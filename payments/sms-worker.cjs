@@ -274,7 +274,10 @@ async function runDebt(eskiz, phones, dry, force, o) {
   const days = Array.isArray(o.days) ? o.days : (Array.isArray(SMS.reminderDays) ? SMS.reminderDays : [1, 4]);   // 0=Yak,1=Dush..6=Shan
   const dow = tashkentDow();                                        // Toshkent kuni (server UTC bo'lsa ham)
   if (!force && !days.includes(dow)) { log(`QARZ: bugun (dow=${dow}) eslatma kuni emas — o'tkazildi.`); return; }
-  const dom = String(Number(o.dayOfMonth || SMS.reminderDayOfMonth || 10)).padStart(2, '0');
+  // To'lov muddati — har oyning 10-sanasi (egasi qarori 2026-11-30): eslatma kuni 10 dan oldin bo'lmaydi (sms.cjs resolveAutoPlan bilan bir xil;
+  //   bu yerda — qo'lda / config.json yo'li uchun ham).
+  const dn = Number(o.dayOfMonth || SMS.reminderDayOfMonth || 10);
+  const dom = String((Number.isInteger(dn) && dn >= 10 && dn <= 28) ? dn : 10).padStart(2, '0');
   const today = tashkentDay();
   let sent = 0, skip = 0, fail = 0, later = 0, quietLeft = 0;
   const byStu = new Map();

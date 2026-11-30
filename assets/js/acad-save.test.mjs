@@ -195,6 +195,7 @@ function monEnv(dbRows, role = 'zavuch') {
     serverTimestamp: () => 'TS', auth: { currentUser: { uid: 'U_Z' } }, confirm: () => true, document: { createElement: () => ({ querySelectorAll: () => [] }) },
     toast: (m, bad) => calls.toast.push([m, !!bad]), errMsg: e => String((e && e.message) || e),
     recomputeMonitoringScore: async sids => { calls.recompute.push([...sids]); }, renderMonRound: (box, ck, period) => { calls.round.push(`${ck}|${period}`); },
+    allowedTabs: () => [], openTab: () => {},   // B12: «Tasdiqlash navbati» havolasi — faqat «Tasdiqlash» bo'limi ruxsat etilganlarga
   });
   vm.runInContext(block + '\n' + MON_SRC + '\n;this.__rm = renderMonitoring;', ctx);
   const row = sid => { const r = list && list.rows.find(x => x.dataset.sid === sid); if (!r) return null;

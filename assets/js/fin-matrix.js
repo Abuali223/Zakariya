@@ -178,7 +178,7 @@ export async function openMatrix(ctx, o) {
       <div id="mx-body" style="margin-top:10px"></div>
     </div>
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn gold" id="mx-xlsx" disabled>⬇ Excel (XLSX)</button></div>`;
-  C.openModal(); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;
+  C.openModal('wide'); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;   // B5: keng oyna
   const fillYears = () => { $('#mx-year').innerHTML = yearOptions(SEL.kind, today).map(y => opt(y, SEL.kind === 'school' ? `${y}/${y + 1}` : String(y), SEL.year)).join(''); };
   fillYears();
   let M = null, busy = false;

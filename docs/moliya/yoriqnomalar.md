@@ -363,6 +363,15 @@ fayl nomi yoki sarlavhada
 
 Ismli nusxa — Direktorda (davomat hisoboti HR’da ham); ekrandagi ro‘yxatlar o‘zgarmagan.
 
+**To‘lov muddati va qarz (egasi qarori, 2026-11-30).** Har oy fakturasi **shu oyning 10-sanasigacha** to‘lanadi: masalan dekabr
+fakturasi — 10-dekabrgacha; shu kungacha to‘lanmagan qismi «kutilmoqda» (muddati kelmagan), 11-dekabrdan — qarz. Qoida hamma joyda
+bir xil: «Moliya» → «Qarzdorlar» (faqat muddati o‘tgan qoldiq; joriy oy 1–10-sanalarida «Kutilmoqda — muddat 10.MM gacha»), bosh
+sahifa «Qarzdorlik» kartasi (o‘quvchi bo‘yicha muddati o‘tgan oylar soni: 1 / 2 / 3+; «Muddati kelmagan (10.MM gacha)» — alohida),
+«O‘quvchilar» belgisi («To‘lanmagan · muddat 10.MM» yoki qizil «Qarz») va filtrlar («Faqat qarzdorlar (muddati o‘tgan)»,
+«To‘lanmaganlar (muddati kelmaganlar ham)»), «To‘lovlar» va A4 hisobot sarlavhasi («Qarzdorlar» / «To‘lanmaganlar … hali qarz emas»),
+qo‘lda va avtomatik SMS eslatma (faqat muddati o‘tgan oylar — «Eslatma» 1–10-sanalarda joriy oy fakturasini qarz deb yubormaydi),
+haftalik «To‘lov yig‘ilishi» kartasi va ota-ona kabineti («To‘lov muddati: 10.MM.YYYY», muddati o‘tganda — «Muddati o‘tgan»).
+
 **Kassa orqali o‘tgan to‘lov** (naqd o‘quv to‘lovi, o‘zaro hisob) summasi, o‘quvchisi, sanasi yoki usuli «To‘lovlar»dan
 o‘zgartirilmaydi va bekor qilinmaydi — xato bo‘lsa shu kuni hujjat «Kassa»da bekor qilinadi, keyin esa Direktor «Qaytarish»
 qiladi (1-bo‘lim, «Xato qildim»). Yopilgan davrdagi to‘lovning sanasi, summasi, usuli o‘zgartirilmaydi va u bekor qilinmaydi;

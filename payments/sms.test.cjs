@@ -287,8 +287,13 @@ const SEND_OK = { status: 200, body: JSON.stringify({ id: 'abc', status: 'waitin
     ok('auto: qarz eslatmasi Dushanba (1,4) -> HA, 10-sanadan', p.debt.run && p.debt.dayOfMonth === 10 && JSON.stringify(p.debt.days) === '[1,4]', p.debt);
     const tue = S.resolveAutoPlan(NS({ debt_reminder: { enabled: true } }), T('2026-11-03T06:00:00Z'), {});
     ok('auto: seshanba -> qarz eslatmasi kuni emas', !tue.debt.run && /Sesh/.test(tue.debt.reason), tue.debt);
-    const dm = S.resolveAutoPlan(NS({ debt_reminder: { enabled: true, dayOfMonth: 5, days: [1] } }), MON, {});
-    ok('auto: oyning kuni sozlamadan (5)', dm.debt.run && dm.debt.dayOfMonth === 5, dm.debt); }
+    const dm = S.resolveAutoPlan(NS({ debt_reminder: { enabled: true, dayOfMonth: 15, days: [1] } }), MON, {});
+    ok('auto: oyning kuni sozlamadan (15)', dm.debt.run && dm.debt.dayOfMonth === 15, dm.debt);
+    // to'lov muddati — 10-sana (egasi qarori 2026-11-30): 10 dan oldingi kun saqlangan bo'lsa ham eslatma 10-sanadan keyin
+    const d5 = S.resolveAutoPlan(NS({ debt_reminder: { enabled: true, dayOfMonth: 5, days: [1] } }), MON, {});
+    ok('auto: oyning kuni 5 -> 10 (muddatdan oldin «qarz» SMS yo‘q)', d5.debt.run && d5.debt.dayOfMonth === 10, d5.debt);
+    const d9 = S.resolveAutoPlan(NS({ debt_reminder: { enabled: true, dayOfMonth: 9, days: [1] } }), MON, {}), d10 = S.resolveAutoPlan(NS({ debt_reminder: { enabled: true, dayOfMonth: 10, days: [1] } }), MON, {});
+    ok('auto: oyning kuni 9 -> 10; 10 -> 10', d9.debt.dayOfMonth === 10 && d10.debt.dayOfMonth === 10, [d9.debt.dayOfMonth, d10.debt.dayOfMonth]); }
   { const night = T('2026-11-02T16:30:00Z');   // Toshkent 21:30
     const p = S.resolveAutoPlan(NS({ debt_reminder: { enabled: true } }), night, {});
     ok('auto: tinch soat (umumiy 9–20) -> 21:30 da yo‘q', !p.debt.run && /tinch soat/.test(p.debt.reason) && p.debt.inWindow === false, p.debt);

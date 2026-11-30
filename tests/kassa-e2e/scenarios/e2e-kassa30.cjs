@@ -8,7 +8,12 @@
 //   3) Direktor tekshiruvi A/B/C: avtobus (yoqish / kalit — 23502 yo'q), «➕ Lavozim» katakchalari, joriy chorak, Xarakteristika (tur
 //      almashganda sinf saqlanadi), «Foydalanuvchilar» kartasi (satrlar yig'indisi = jami), jadval amallari ustuni (yopishqoq), qisqa
 //      rol nomlari, Sinflar «Til» ustuni, sarlavhada ism, davomat «saqlanmagan» belgisi, yangilik sanasi formati, ma'lumotnoma oynasi
-//      (telefon — gorizontal siljish yo'q). 4) Sahifa xatolari yo'q.
+//      (telefon — gorizontal siljish yo'q). B1: sinf tanlanmaganda «Davomat» (maktab bo'yicha holat; sinov kunida sinf «Kiritilmagan» →
+//      saqlangach «Kiritilgan ✓»), «Imtihon jadvali» (yaqin 14 kun), «Baholar» (chorak bo'yicha to'liqlik); B5 keng oyna (RP-09), B6
+//      xabarnomalar (o'chiq tur xira), B11 bosh sahifa (tasdiq soni bir joyda), B12 monitoring → tasdiqlash havolasi.
+//   5) F2: vaqtincha 130 sintetik o'quvchi va shu oy fakturalari (triggerlarsiz; oxirida o'chiriladi) — «O'quvchilar» va «To'lovlar»da
+//      sahifalash («Ko'proq ko'rsatish» / «Hammasini», qidiruv butun ro'yxat bo'yicha), telefon kartochkasida bo'sh kataklar yo'q.
+//   6) Sahifa xatolari yo'q.
 //   Yangi stend bilan (bash stand.sh reset dev):  node scenarios/e2e-kassa30.cjs
 const E = require('../lib/common.cjs'); const fs = require('fs');
 const OUT = E.OUT;
@@ -99,6 +104,10 @@ const qKey = m => (m === 9 || m === 10) ? 'q1' : (m >= 11 ? 'q2' : (m <= 3 ? 'q3
   const dName = q(`select coalesce(nullif(name,''), '') from public.users where id='${ids.R_DIR}'`);
   const who = await D.txt('#who'), whoT = await D.pg.$eval('#who', e => e.title).catch(() => '');
   ok('sarlavhada e-mail emas, ism (e-mail — sichqoncha ustida)', !!dName && who.startsWith(dName) && !who.includes('@') && whoT.includes('@'), [who, dName]);
+  // B11: tasdiq kutayotgan so'rovlar soni — tepadagi tugma va «Tasdiqlash kutmoqda» kartasida (salomlashuv va «Bugun e’tibor»da takrorlanmaydi)
+  await D.pg.waitForFunction(() => { const h = document.getElementById('dv2-hero'), t = document.getElementById('dv2-todo'); return h && t && !h.querySelector('.v2-skel') && !t.querySelector('.v2-skel'); }, null, { timeout: 30000 }).catch(() => {});
+  const hero = await D.txt('#dv2-hero'), todo = await D.txt('#dv2-todo');
+  ok('bosh sahifa: tasdiq soni salomlashuvda va «Bugun e’tibor» ro‘yxatida takrorlanmaydi', !!hero && !/tasdig‘ingizni kutmoqda/.test(hero) && !/so‘rov tasdiqlashni kutmoqda/.test(todo), [hero.slice(0, 200), todo.slice(0, 200)]);
   // A6: «Foydalanuvchilar» kartasi
   await D.pg.waitForFunction(() => document.querySelector('#dv2-users .dv2-gbars'), null, { timeout: 30000 }).catch(() => {});
   const uc = await D.pg.evaluate(() => { const c = document.querySelector('#dv2-users'); const tot = Number((c.querySelector('.dv2-chip') || {}).innerText.replace(/\D/g, '')); const rows = [...c.querySelectorAll('.dv2-gbar b')].map(x => Number(x.innerText.replace(/\D/g, '')) || 0); return { tot, rows }; });
@@ -136,21 +145,100 @@ const qKey = m => (m === 9 || m === 10) ? 'q1' : (m >= 11 ? 'q2' : (m <= 3 ? 'q3
   await D.tab('classes', '#col-card table');
   const langs = await D.pg.$$eval('#col-card td[data-label="Til"]', a => a.map(x => x.innerText.trim()));
   ok('Sinflar: «Til» ustunida «O‘zbek» / «Rus» (xom «uz / ru» emas)', langs.length > 0 && langs.every(x => x === 'O‘zbek' || x === 'Rus'), langs.slice(0, 6));
-  // B3: davomat — saqlanmagan kunda belgi, saqlangach — «saqlangan»
+  // C: pul maydoni — maosh ajratgich bilan («4 500 000»), yozilayotganda ham; saqlanmaydi (oyna yopiladi)
+  await D.tab('staff', '#col-card [data-edit]');
+  await D.pg.$eval('#col-card [data-edit]', x => x.click()); await D.pg.waitForSelector('#m-form input[name="salary"]', { timeout: 10000 }).catch(() => {});
+  const sal0 = await D.pg.$eval('#m-form input[name="salary"]', e => e.value).catch(() => null);
+  await D.pg.fill('#m-form input[name="salary"]', '1234567');
+  const sal1 = await D.pg.$eval('#m-form input[name="salary"]', e => e.value).catch(() => null);
+  await D.pg.click('#m-cancel').catch(() => {}); await D.pg.waitForTimeout(300);
+  ok('Xodim formasi: «Oylik maosh» xonalar ajratgichi bilan («4 500 000»), yozilayotganda ham («1 234 567»)', /^\d{1,3}( \d{3})+$/.test(sal0 || '') && sal1 === '1 234 567', [sal0, sal1]);
+  // B1 + B3: davomat — sinf tanlanmagan: maktab bo'yicha holat; sinov kunida sinf «Kiritilmagan» → «Saqlash»dan keyin «Kiritilgan ✓»
   await D.tab('attendance', '#att-class');
+  await D.pg.waitForSelector('#att-ov', { timeout: 20000 }).catch(() => {});
+  const ovNow = () => D.pg.evaluate(() => { const g = id => ((document.getElementById(id) || {}).innerText || '').trim(); const rows = [...document.querySelectorAll('#att-ov tbody tr')];
+    const num = r => { const c = r.querySelector('td[data-label="Belgilandi"]'); return c ? Number(c.innerText.split('/')[0]) || 0 : 0; };
+    return { t: g('att-ov-tot'), h: ((document.querySelector('#att-ov h3') || {}).innerText || ''), n: rows.length, ent: rows.filter(r => r.dataset.ov !== 'none').length,
+      marked: rows.reduce((a, r) => a + num(r), 0), miss: g('att-ov-miss'),
+      rows: rows.map(r => { const b = r.querySelector('[data-ov-ck]'); return { k: b ? b.dataset.ovCk : '', l: b ? b.innerText.trim() : '', st: r.dataset.ov }; }) }; });
+  const ov0 = await ovNow(), m0 = ov0.t.match(/^(\d+) \/ (\d+) sinf kiritdi · (\d+) \/ (\d+) o‘quvchi belgilandi$/);
+  ok('Davomat (sinf tanlanmagan): «Maktab bo‘yicha» bugungi holat — jami / kiritdi / belgilangan soni jadval bilan mos',
+    !!m0 && /^Maktab bo‘yicha/.test(ov0.h) && ov0.n > 0 && Number(m0[2]) === ov0.n && Number(m0[1]) === ov0.ent && Number(m0[3]) === ov0.marked, { t: ov0.t, h: ov0.h, n: ov0.n, ent: ov0.ent, marked: ov0.marked });
   const ck = await D.pg.evaluate(() => { const s = document.getElementById('att-class'); const o = [...s.options].find(x => x.value); return o ? o.value : null; });
   const today = q(`select to_char(now() at time zone 'Asia/Tashkent', 'YYYY-MM-DD')`);
-  let day = null;
+  let day = null, sidCk = null;
   for (let d = Number(today.slice(8, 10)); d >= 1 && !day; d--) { const ds = `${P}-${String(d).padStart(2, '0')}`; const w = new Date(ds + 'T12:00:00Z').getUTCDay(); if (w === 0 || w === 6) continue;
     if (q(`select count(*) from public.attendance where "classKey" = '${ck}' and month = '${P}' and days ? '${ds.slice(8, 10)}'`) === '0') day = ds; }
   if (ck && day) {
-    await D.pg.selectOption('#att-class', ck); await D.pg.fill('#att-date', day); await D.pg.$eval('#att-date', e => e.dispatchEvent(new Event('change', { bubbles: true })));
+    const dayUz = `${day.slice(8, 10)}.${day.slice(5, 7)}.${day.slice(0, 4)}`;
+    const ovDay = async () => { await D.pg.waitForFunction(d => ((document.querySelector('#att-ov h3') || {}).innerText || '').includes(d), dayUz, { timeout: 20000 }).catch(() => {}); return ovNow(); };
+    await D.pg.fill('#att-date', day); await D.pg.$eval('#att-date', e => e.dispatchEvent(new Event('change', { bubbles: true })));
+    const ovA = await ovDay(), rA = ovA.rows.find(r => r.k === ck) || {};
+    await D.pg.selectOption('#att-class', ck);
     await D.pg.waitForSelector('#att-saved-st', { timeout: 20000 }).catch(() => {});
     const s0 = await D.pg.$eval('#att-saved-st', e => e.dataset.st).catch(() => null), s0t = await D.txt('#att-saved-st');
+    sidCk = await D.pg.$eval('#att-list .att-row', e => e.dataset.sid).catch(() => null);
     await D.pg.click('#att-save'); await D.pg.waitForTimeout(1500);
     const s1 = await D.pg.$eval('#att-saved-st', e => e.dataset.st).catch(() => null);
     ok(`Davomat: kiritilmagan kunda «hali saqlanmagan» belgisi (${day}), «Saqlash»dan keyin — «saqlangan»`, s0 === 'none' && /saqlanmagan/.test(s0t) && s1 === 'all', [s0, s1, s0t.slice(0, 120)]);
+    await D.pg.selectOption('#att-class', '');
+    const ovB = await ovDay(), rB = ovB.rows.find(r => r.k === ck) || {};
+    ok(`Davomat umumiy ko‘rinishi (${day}): ${ck} saqlashdan oldin «Kiritilmagan» (kiritmagan sinflar ro‘yxatida), keyin «Kiritilgan ✓»; «kiritdi» soni +1`,
+      rA.st === 'none' && !!rA.l && ovA.miss.includes(rA.l) && rB.st === 'all' && ovB.ent === ovA.ent + 1 && !ovB.miss.includes(rA.l), { a: [ovA.t, rA, ovA.miss.slice(0, 120)], b: [ovB.t, rB] });
+    await D.pg.$eval(`#att-ov [data-ov-ck="${ck}"]`, x => x.click()).catch(() => {});
+    await D.pg.waitForSelector('#att-saved-st', { timeout: 20000 }).catch(() => {});
+    const back = await D.pg.evaluate(() => { const e = document.getElementById('att-saved-st'); return { v: document.getElementById('att-class').value, st: e ? e.dataset.st : null }; });
+    ok('Davomat umumiy ko‘rinishi: sinf nomini bosish — o‘sha sinf ro‘yxati ochiladi (saqlangan)', back.v === ck && back.st === 'all', back);
   } else ok('Davomat: sinov kuni topildi', false, [ck, day]);
+  // B1: imtihon jadvali — sinf tanlanmagan: yaqin 14 kun imtihonlari (barcha sinflar)
+  if (ck) {
+    const exDay = q(`select to_char((now() at time zone 'Asia/Tashkent')::date + 2, 'YYYY-MM-DD')`), exTo = q(`select to_char((now() at time zone 'Asia/Tashkent')::date + 14, 'YYYY-MM-DD')`);
+    q(`insert into public.exams (id, "classKey", subject, date, "time", room, note) values ('e30-exam', '${ck}', 'E30 Sinov fani', '${exDay}', '09:00', '204', 'yozma') on conflict (id) do update set "classKey" = excluded."classKey", date = excluded.date`);
+    const exN = Number(q(`select count(*) from public.exams where date >= '${today}' and date < '${exTo}'`));
+    await D.tab('exams', '#ex-class'); await D.pg.waitForSelector('#ex-ov', { timeout: 20000 }).catch(() => {});
+    const ex = await D.pg.evaluate(() => ({ n: ((document.getElementById('ex-ov-n') || {}).innerText || ''), t: ((document.getElementById('ex-ov') || {}).innerText || '') }));
+    ok(`Imtihon jadvali (sinf tanlanmagan): yaqin 14 kun imtihonlari (${exN} ta) — fan, vaqt, xona ko‘rinadi`, exN >= 1 && ex.n.startsWith(`${exN} ta`) && ex.t.includes('E30 Sinov fani') && ex.t.includes('09:00 · 204-xona'), ex);
+    await D.pg.$eval(`#ex-ov [data-ex-ck="${ck}"]`, x => x.click()).catch(() => {});
+    await D.pg.waitForSelector('#ex-list', { timeout: 20000 }).catch(() => {});
+    const exc = await D.pg.evaluate(() => ({ v: document.getElementById('ex-class').value, l: ((document.getElementById('ex-list') || {}).innerText || '') }));
+    ok('Imtihon jadvali: sinf nomini bosish — o‘sha sinf imtihonlari (qo‘shish / o‘chirish) ochiladi', exc.v === ck && exc.l.includes('E30 Sinov fani'), exc);
+    q(`delete from public.exams where id = 'e30-exam'`);
+  }
+  // B1: baholar — sinf tanlanmagan: joriy chorak bo'yicha to'liqlik (sinov bahosi — vaqtincha)
+  if (ck && sidCk) {
+    const y0 = Number(P.slice(0, 4)), AY = Number(MM) >= 9 ? `${y0}-${y0 + 1}` : `${y0 - 1}-${y0}`, QK = qKey(Number(MM)), gid = `${sidCk}__${AY}`;
+    const had = q(`select count(*) from public.grades where id = '${gid}'`) !== '0';
+    if (!had) q(`insert into public.grades (id, "studentId", "classKey", year, subjects) values ('${gid}', '${sidCk}', '${ck}', '${AY}', '{"E30 fan": {"${QK}": 5}}'::jsonb)`);
+    const gN = Number(q(`select count(*) from public.grades g where g."classKey" = '${ck}' and g.year = '${AY}' and exists (select 1 from jsonb_each(g.subjects) s(k, v) where jsonb_typeof(v) = 'object' and coalesce(trim(v ->> '${QK}'), '') <> '')`));
+    await D.tab('grades', '#gr-class'); await D.pg.waitForSelector('#gr-ov', { timeout: 20000 }).catch(() => {});
+    const gr = await D.pg.evaluate(k => { const b = document.querySelector(`#gr-ov [data-ov-ck="${k}"]`), tr = b && b.closest('tr'), c = tr && tr.querySelector('td[data-label="Baho qo‘yilgan"]');
+      return { st: tr ? tr.dataset.ov : null, cell: c ? c.innerText.trim() : '', tot: ((document.getElementById('gr-ov-tot') || {}).innerText || ''), h: ((document.querySelector('#gr-ov h3') || {}).innerText || '') }; }, ck);
+    ok(`Baholar (sinf tanlanmagan): «Baholar to‘liqligi» — ${ck}: ${gN} o‘quvchida joriy chorak bahosi`, gN >= 1 && gr.cell.startsWith(`${gN} / `) && (gr.st === 'part' || gr.st === 'all') && /Baholar to‘liqligi/.test(gr.h), gr);
+    if (!had) q(`delete from public.grades where id = '${gid}'`);
+  } else ok('Baholar: sinov o‘quvchisi topildi', false, [ck, sidCk]);
+  // B12: monitoring — qoidalar oddiy yozuvda, tasdiqlash navbatiga havola
+  await D.tab('monitoring', '#mon-class');
+  const monHint = await D.txt('#mon-hint'), hasAppr = !!(await D.pg.$('#mon-go-appr'));
+  if (hasAppr) { await D.pg.click('#mon-go-appr'); await D.pg.waitForTimeout(1500); }
+  const apprH = await D.txt('#view .page-head h2');
+  ok('Monitoring: qoidalar katta harflarsiz; «✅ Tasdiqlash navbati (100 ball) →» — «Tasdiqlash» bo‘limini ochadi', !!monHint && !/HAR OY|TASDIQLANGAN|KEYINGI/.test(monHint) && hasAppr && apprH === 'Tasdiqlash', [monHint.slice(0, 120), hasAppr, apprH]);
+  // B6: xabarnomalar — o'chiq tur xira va izohli; belgilansa (saqlanmaguncha) izoh yo'qoladi
+  await D.tab('notify', '#ntf-set .ntf-type');
+  const nt = await D.pg.evaluate(() => [...document.querySelectorAll('#ntf-set .ntf-type')].map(b => { const n = b.querySelector('.ntf-offnote'), e = b.querySelector('[data-f="enabled"]');
+    return { id: b.dataset.ntf, off: b.classList.contains('ntf-off'), en: !!(e && e.checked), note: !!n && getComputedStyle(n).display !== 'none' }; }));
+  const nt0 = nt.find(x => !x.en); let ntTog = null;
+  if (nt0) { await D.pg.$eval(`#ntf-set .ntf-type[data-ntf="${nt0.id}"] [data-f="enabled"]`, e => { e.checked = true; e.dispatchEvent(new Event('change', { bubbles: true })); });
+    ntTog = await D.pg.$eval(`#ntf-set .ntf-type[data-ntf="${nt0.id}"]`, b => ({ off: b.classList.contains('ntf-off'), note: getComputedStyle(b.querySelector('.ntf-offnote')).display !== 'none' })); }
+  ok('Xabarnomalar: o‘chiq tur — «O‘chiq — … SMS yuborilmaydi» izohi, jadval xira; yoqilganda izoh yo‘qoladi', nt.length > 0 && nt.every(x => x.off === !x.en && x.note === !x.en) && (!nt0 || (ntTog && !ntTog.off && !ntTog.note)), { nt, ntTog });
+  // B5: keng hisobot oynasi (RP-09 matritsa)
+  await D.tab('accounting', '#ac-report');
+  if (await D.pg.$('#ac-rp09')) {
+    await D.pg.click('#ac-rp09'); await D.pg.waitForSelector('#modal-bg.show #mx-body', { timeout: 20000 }).catch(() => {});
+    const mw = await D.pg.evaluate(() => { const m = document.getElementById('modal'); return { wide: m.classList.contains('wide'), w: Math.round(m.getBoundingClientRect().width) }; });
+    await D.pg.click('#m-cancel').catch(() => {}); await D.pg.waitForTimeout(300);
+    const mw2 = await D.pg.evaluate(() => document.getElementById('modal').classList.contains('wide'));
+    ok('RP-09 matritsa — keng oyna (1440 px ekranda ≥ 1000 px); yopilgach oddiy kenglik', mw.wide && mw.w >= 1000 && !mw2, [mw, mw2]);
+  } else ok('Buxgalteriya: «RP-09» tugmasi bor', false, null);
   // D: yangilik sanasi — faqat kk.oo.yyyy
   await D.tab('news', '#add'); await D.pg.click('#add'); await D.pg.waitForSelector('#m-form input[name="date"]', { timeout: 10000 });
   await D.pg.fill('#m-form input[name="date"]', 'Maktab yangi binosi ochildi');
@@ -174,6 +262,51 @@ const qKey = m => (m === 9 || m === 10) ? 'q1' : (m >= 11 ? 'q2' : (m <= 3 ? 'q3
   await T.pg.screenshot({ path: `${OUT}/k30-telefon-malumotnoma.png` }).catch(() => {});
   ok('telefon: ma’lumotnoma oynasi — tugmalar bir qatorli (siqilmaydi), gorizontal siljish yo‘q', mf.n >= 3 && mf.maxH <= 48 && mf.over <= 1 && mf.page <= 1, mf);
   await T.ctx.close();
+
+  // ---- 5) F2: sahifalash — vaqtincha 130 sintetik o'quvchi (2 sinf × 65) va shu oy fakturalari (triggerlarsiz; oxirida o'chiriladi)
+  const SYN = Array.from({ length: 130 }, (_, i) => { const n = String(i + 1).padStart(3, '0'), g = i < 65 ? 2 : 3, l = i < 65 ? 'Y' : 'Z'; return { id: `E30S${n}`, name: `Sinov Sahifa ${n}`, g, l }; });
+  q(`set session_replication_role = replica;
+     insert into public.students(id,"studentId",name,grade,"classLetter",lang,track,"order","payStatus","activeFrom") values ${SYN.map((x, i) => `('${x.id}','${x.id}','${x.name}',${x.g},'${x.l}','uz','',${900 + i},'','2025-09-01')`).join(',')};
+     insert into public.invoices(id,"studentId","studentName","classKey",month,amount,"paidAmount",status) values ${SYN.map(x => `('${x.id}__${P}','${x.id}','${x.name}','uz-${x.g}-${x.l}','${P}',1000000,0,'pending')`).join(',')};`);
+  try {
+    const F = await login(ids.R_DIR);
+    await F.tab('students', '#cls-groups table'); await F.pg.waitForSelector('#stu-more', { timeout: 20000 }).catch(() => {});
+    const sp = () => F.pg.evaluate(() => ({ rows: document.querySelectorAll('#cls-groups tbody tr').length, more: !!document.getElementById('stu-more'),
+      t: ((document.getElementById('stu-more') || {}).innerText || ''), tot: ((document.getElementById('stu-total') || {}).innerText || '') }));
+    const sp0 = await sp(), tot = Number((sp0.tot.match(/Jami: (\d+)/) || [])[1]);
+    ok(`O‘quvchilar (${tot} ta): dastlab butun sinflar bilan ≥ 120 qator, «Ko‘rsatildi: N / ${tot}» va «Ko‘proq ko‘rsatish»`, sp0.more && sp0.rows >= 120 && sp0.rows < tot && sp0.t.includes(`Ko‘rsatildi: ${sp0.rows} / ${tot}`), sp0);
+    const hid = q(`select "studentId" from public.students where grade = 9 and coalesce(nullif("classLetter", ''), track) = 'IT' and coalesce("payStatus", '') in ('', 'faol') order by "studentId" limit 1`);
+    const seen = sid => F.pg.evaluate(x => [...document.querySelectorAll('#cls-groups td[data-label="ID"]')].some(td => td.innerText.trim() === x), sid);
+    const vis0 = await seen(hid);
+    await F.pg.fill('#stu-search', hid); await F.pg.waitForTimeout(600); const found = await seen(hid);
+    await F.pg.fill('#stu-search', ''); await F.pg.waitForTimeout(600);
+    ok('O‘quvchilar: qidiruv butun ro‘yxat bo‘yicha — yashirin sinfdagi o‘quvchi ham topiladi', !!hid && !vis0 && found, [hid, vis0, found]);
+    await F.pg.click('#stu-more-btn'); await F.pg.waitForTimeout(600);
+    const sp1 = await sp();
+    ok('O‘quvchilar: «Ko‘proq ko‘rsatish» — qolgan sinflar ham ko‘rinadi, karta yo‘qoladi', !sp1.more && sp1.rows === tot, sp1);
+    await F.tab('payments', '#pm-body tr[data-pmg]'); await F.pg.waitForSelector('#pm-more', { timeout: 30000 }).catch(() => {});
+    const pp = () => F.pg.evaluate(() => { const trs = [...document.querySelectorAll('#pm-body tr[data-pmg]')];
+      return { all: trs.length, hidden: trs.filter(t => t.style.display === 'none').length, more: !!document.getElementById('pm-more'), t: ((document.getElementById('pm-more-st') || {}).innerText || ''),
+        clr: ((document.getElementById('pm-clear') || {}).className || '') }; });
+    const pp0 = await pp();
+    ok('To‘lovlar: keyingi sinflar yashirin, «Ko‘rsatildi: N / M» va «Ko‘proq ko‘rsatish»; «🗑 To‘lanmaganlarni tozalash» — xavfli (qizil) tugma',
+      pp0.more && pp0.hidden > 0 && pp0.hidden < pp0.all && /^Ko‘rsatildi: \d+ \/ \d+$/.test(pp0.t) && /\bdanger\b/.test(pp0.clr), pp0);
+    await F.pg.click('#pm-all-btn'); await F.pg.waitForTimeout(300);
+    const pp1 = await pp();
+    ok('To‘lovlar: «Hammasini» — barcha qatorlar ko‘rinadi, karta yo‘qoladi', pp1.hidden === 0 && !pp1.more && pp1.all === pp0.all, pp1);
+    await F.ctx.close();
+    const T2 = await login(ids.R_DIR, { vp: { width: 390, height: 844 } });
+    await T2.tab('students', '#cls-groups table');
+    const pc = await T2.pg.evaluate(() => { const td = [...document.querySelectorAll('#cls-groups td[data-label="ID"]')].find(x => x.innerText.trim() === 'E30S001'), tr = td && td.closest('tr');
+      if (!tr) return null; const disp = l => { const c = tr.querySelector(`td[data-label="${l}"]`); return c ? getComputedStyle(c).display : 'yo‘q'; };
+      return { tel: disp('Ota-ona tel.'), kod: disp('Kod (ota-onaga)'), ball: disp('Ball'), att: disp('Davomat %'), id: disp('ID'), h: Math.round(tr.getBoundingClientRect().height), page: document.documentElement.scrollWidth - innerWidth }; });
+    await T2.pg.screenshot({ path: `${OUT}/k30-telefon-oquvchilar.png` }).catch(() => {});
+    ok('telefon: o‘quvchi kartasida bo‘sh kataklar (telefon, kod, ball, davomat) ko‘rsatilmaydi; gorizontal siljish yo‘q',
+      !!pc && pc.tel === 'none' && pc.kod === 'none' && pc.ball === 'none' && pc.att === 'none' && pc.id !== 'none' && pc.page <= 1, pc);
+    await T2.ctx.close();
+  } finally {
+    q(`set session_replication_role = replica; delete from public.invoices where id like 'E30S%'; delete from public.students where id like 'E30S%';`);
+  }
 
   ok('sahifa xatolari yo‘q', allErrs.length === 0, allErrs);
   q(`delete from public.bus_routes where id = 'e30-bus'`);

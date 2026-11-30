@@ -103,7 +103,7 @@ export async function openClassify(ctx, o) {
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button>
       <button type="button" class="btn ghost2" id="cl-sign" style="display:none">✍ Imzolash</button>
       <button type="button" class="btn gold" id="cl-save" disabled>✓ Saqlash</button></div>`;
-  C.openModal();
+  C.openModal('wide');   // B5: keng oyna (4 ustunli jadval)
   const close = () => { C.closeModal(); if (saved && typeof O.onDone === 'function') O.onDone(); };
   $('#m-x').onclick = close; $('#m-cancel').onclick = close;
 

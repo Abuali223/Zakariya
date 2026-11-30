@@ -164,6 +164,7 @@ function makeEskiz(cfg) {
 const DEF_NEW  = "Hurmatli ota-ona! {name} uchun {month} oy to'lovi shakllantirildi: {amount} so'm. Batafsil: iqroacademy.uz. IQROR Academy";
 const DEF_DEBT = "Eslatma: {name} uchun {month} oy to'lovi hali yopilmagan (qarz: {due} so'm). Iltimos, to'lovni amalga oshiring. IQROR Academy";
 const DEF_OTP  = 'IQROR Academy tasdiqlash kodi: {code}. Hech kimga bermang.';   // auth serveri (auth.otpTemplate bo'lmasa)
+const DEBT_DUE_DAY = 10;   // to'lov muddati: har oy fakturasi shu oyning 10-sanasigacha (admin.html PAY_DUE_DAY, auth/sms-remind.cjs bilan bir xil)
 // Telegram matnlari (PKG-10) — Eskiz shabloniga bog'liq emas; «Xabarnomalar»dagi Telegram matni (tgText) bo'lmasa shular.
 //   Bog'lanish tili (bot: uz/ru) bo'yicha. {name} — o'quvchi ismi (to'liq), {month}, {amount}, {due}, {date}.
 const DEF_TG = {
@@ -295,8 +296,10 @@ function resolveAutoPlan(rows, nowMs, smsCfg, opts) {
   const rd = by.debt_reminder || null;
   const pd = base(rd, 'debt', DEF_DEBT);
   pd.days = nsDays(rd, Array.isArray(S.reminderDays) ? S.reminderDays.map(Number) : [1, 4]);
-  const dm = Number((rd && rd.dayOfMonth) || S.reminderDayOfMonth || 10);
-  pd.dayOfMonth = (Number.isInteger(dm) && dm >= 1 && dm <= 28) ? dm : 10;
+  // To'lov muddati — har oyning 10-sanasi (egasi qarori 2026-11-30): 10-sanagacha to'lanmagan faktura hali qarz emas, shuning uchun
+  //   qarz eslatmasi kuni 10 dan oldin bo'lmaydi (sozlamada 1–9 saqlangan bo'lsa ham — 10; kechroq kun, masalan 15 — ruxsat).
+  const dm = Number((rd && rd.dayOfMonth) || S.reminderDayOfMonth || DEBT_DUE_DAY);
+  pd.dayOfMonth = (Number.isInteger(dm) && dm >= DEBT_DUE_DAY && dm <= 28) ? dm : DEBT_DUE_DAY;
   pd.dayOk = pd.days.includes(dow);
   if (!pd.reason) {
     if (!pd.dayOk) pd.reason = pd.days.length ? `bugun (${DOW_UZ[dow]}) eslatma kuni emas` : 'hech qaysi kun tanlanmagan';

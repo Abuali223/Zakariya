@@ -95,6 +95,18 @@ Sana: 2026-10-30. Direktor uchun qisqa versiya — Claude hujjatining «Yo'l xar
 - [M] Ishdan bo'shatish tartibi: auth serverda «bloklash» (rolni olish + status + GoTrue sessiyalari), Foydalanuvchilar bo'limida tugma
 - [S] Qaror: `is_admin`/`is_zavuch` statusni tekshirsinmi (rls.sql:28-30; auth-hardening.sql:58-61) yoki faqat rolni olish kirishni yopadi deb hujjatlash
 - [S] Ikkinchi texnik mas'ul; kalit va parollar ro'yxati xavfsiz joyda
+- [S] nginx xavfsizlik sarlavhalari (Direktor tekshiruvi E, 2026-11-30: jonli saytda HSTS va Permissions-Policy yo'q, `Server`
+  sarlavhasida nginx versiyasi ochiq). `deploy.sh` nginx faylini boshqarmaydi — server administratori qo'lda: sayt `server { … }`
+  blokiga, mavjud `X-Frame-Options` / `nosniff` / `Referrer-Policy` qatorlari YONIGA (ichki `location` o'z `add_header`ini yozsa,
+  yuqoridagilar meros olinmaydi) quyidagini qo'shadi, so'ng `sudo nginx -t && sudo systemctl reload nginx`. Tekshiruv:
+  `curl -sI https://<sayt-domeni>/ | grep -iE 'strict-transport|permissions-policy|^server:'` — `Server: nginx` (versiyasiz).
+  ```nginx
+  server_tokens off;
+  add_header Strict-Transport-Security "max-age=15552000" always;
+  add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;
+  ```
+  Content-Security-Policy — keyinroq: avval bir hafta `Content-Security-Policy-Report-Only` bilan (sahifalarda ichki skriptlar va
+  CDN kutubxonalari bor — darhol majburiy qilinsa sayt ishlamay qolishi mumkin), brauzer konsolidagi ogohlantirishlar ko'rib chiqilgach.
 
 ### Ma'lumot tozaligi va ish tartibi
 - [S] 24 namuna yozuv, bosh sahifa raqamlari, 2099-09 davomat qatorlari

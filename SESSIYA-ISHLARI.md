@@ -3968,6 +3968,56 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   ertalabki davr qulfidan oldin tasniflab imzolash (qulfdan keyin — faqat Direktor davrni qayta ochsa), yanvarni — yanvar yopilishidan
   oldin (`yoriqnomalar.md` 2-bo'lim, `ishga-tushirish.md` taqvimi). Modul bilan birga (`--dev`) — keyingi deploy bilan.
 
+## 104) To'lov muddati — shu oyning 10-sanasi (egasi qarori) va Direktor tekshiruvi topilmalari (A, B, C, D, E, F) — 2026-11-30
+
+- **Egasi (2026-11-30):** «Saytga direktor sifatida kirib barcha bo'limlarini tekshirib ko'r, kamchiliklarini topib aniqlab ber» —
+  tekshiruv: 47 bo'lim × kompyuter (1440 px) va telefon (390 px), lokal nusxa (sintetik ma'lumot) va egasi ruxsati bilan jonli sayt
+  (faqat ko'rish, sinov Direktor hisobi); ro'yxat — A1–A12, B1–B13, C, D, E, F1–F5. So'ng: «To'lov har oyning 10-sanasigacha bo'lishi
+  kerak. Masalan dekabr oyiniki shu oyning 10-sanasida berilmasa qarz hisobida bo'ladi. Qolgan o'zing topgan barcha kamchilik xatolarni
+  ham to'g'rila» (FD-50).
+- **To'lov muddati (A5):** sahifada yagona `DEBT-RULE` bloki (`PAY_DUE_DAY = 10`, `invOverdue`, `payDueDay`, `debtAgingCalc`): bosh
+  sahifa «Qarzdorlik» — o'quvchi bo'yicha muddati o'tgan oylar soni (1 / 2 / 3+, `app.kpi_debt_aging` bilan bir xil), «Muddati kelmagan
+  (10.MM gacha)» alohida; «Moliya → Qarzdorlar» — faqat muddati o'tgan qoldiq, KPI nomlari davri bilan; «O'quvchilar» — «To'lanmagan ·
+  muddat 10.MM» / «Qarz» va filtrlar; «To'lovlar», A4 hisobot, haftalik karta. Server: `kpi_collection` muddati — shu oyning 10-sanasi
+  (`reports-roles.sql`), qo'lda SMS eslatma (`sms-remind`) — faqat muddati o'tgan oylar, avtomatik qarz eslatmasi kuni 10 dan oldin
+  bo'lmaydi (`payments/sms.cjs`, `sms-worker.cjs`; sozlamada 1–9 saqlangan bo'lsa ham 10; sahifada 10–28), ota-ona kabineti — «To'lov
+  muddati: 10.MM.YYYY» va «Muddati o'tgan».
+- **A (1–2-qism, 9198c32):** avtobus 23502 (upsert → `updateDoc`), nusxalash xabari, katakchalar CSS, joriy chorak, Xarakteristika sinfi,
+  «Foydalanuvchilar» kartasi (barcha rollar), yopishqoq amallar ustuni va qisqa rol nomlari, avans izohi (majburiyat), «Oxirgi kasal kun»,
+  ma'lumotnoma oynasi (telefon), maosh yozilmagan ogohlantirishi (A8: Buxgalteriya, bosh sahifa, A4 — o'z `.salmiss` sinfi bilan; avval
+  «ismsiz nusxa» izohi bilan bir sinfda edi — to'liq e2e `k17` da ushlandi va tuzatildi).
+- **B:** B1 — sinf tanlanmaganda maktab bo'yicha umumiy ko'rinish (`ACAD-OV` bloki): «Davomat» (tanlangan sana: har sinf «Kiritilmagan /
+  Qisman / Kiritilgan ✓», yo'q / kech / bemor, kiritmagan sinflar ro'yxati; sinfni bosish — o'sha sinf), «Imtihon jadvali» (yaqin 14 kun,
+  kun bo'yicha), «Baholar» (chorak bo'yicha baho qo'yilgan o'quvchilar ulushi); B2 — pul ko'rsatkichlari nomi va davri; B3 — davomat
+  «saqlanmagan / qisman / saqlangan» belgisi; B4 — telefon kartochkalari ixcham (bo'sh / «—» kataklar ko'rsatilmaydi, tugma yozuvi
+  bo'linmaydi); B5 — keng hisobot oynasi (RP-09, «Statiya tasnifi»: `openModal('wide')`); B6 — o'chiq xabarnoma turi xira va izohli,
+  namunadagi summalar bir xil; B7 — AI holati va PIN izohi; B8 — xavfli standart qiymatlar olib tashlandi; B9 — ommaviy amallar oldidan
+  aniq son bilan tasdiq (Kamera ID importi, bitiruv), «To'lanmaganlarni tozalash» — qizil tugma; B10 — majburiy maydon «*»; B11 — tasdiq
+  soni bosh sahifada bir joyda, arizalar matni aniq; B12 — monitoring qoidalari oddiy yozuvda, tasdiq navbatiga havola; B13 — Kassir + HR
+  ogohlantirishi.
+- **C / D / F:** imlo va atamalar («Ruxsat», «Oktabr», «so'mgacha»…), o'zgarishlar tarixida texnik nomlar o'rniga o'zbekcha, sarlavhada ism,
+  taqvim sarlavhasi; telefon raqamlari o'qishli ko'rinishda (`pmPrettyPhone`: o'quvchilar, umumiy jadvallar, arizalar, lidlar); maosh
+  maydonlari xonalar ajratgichi bilan (`MONEY-FMT`: «4 500 000», o'zgarish son bo'yicha aniqlanadi — tegilmagan maosh qayta yozilmaydi);
+  sayt formalari (sana namunasi, rasm va matn ustunlari, maydonlar tartibi). F1 — minimal ma'lumot chegaralari (`DASH-MIN`: kam davomat /
+  bahodan foiz va «xavf ostida» chiqmaydi); F2 — «O'quvchilar» va «To'lovlar»da sahifalash (`LIST-PAGE`: dastlab 120 qator, sinf
+  bo'linmaydi, «Ko'proq ko'rsatish» / «Hammasini», qidiruv butun ro'yxat bo'yicha); F3 — uzun matn jadvalni cho'zmaydi.
+- **E (server administratori):** `deploy.sh` nginx faylini boshqarmaydi — `JORIY-ETISH-REJA.md` 0-bosqichiga aniq qadamlar: `server_tokens
+  off`, HSTS, Permissions-Policy; CSP — avval bir hafta Report-Only.
+- **Sinovlar:** node — yangi `debt-rule` 6, `dash-min` 7, `acad-ov` 6, `list-page` 3, `money-fmt` 4; `acad-save` (monitoring havolasi
+  uchun sandbox), `sms-remind` (10-sana chegarasi, 154), `payments/sms` (eslatma kuni 5 / 9 → 10, 15 — 15; 89); SQL —
+  `test-audit-11-moliya` Q07–Q10 (qarz yoshi 10-dekabr 23:59 / 11-dekabr 00:01, `kpi_collection` muddati). Mutatsiya: SQL 2/2, JS 11/11
+  (1–2-qism) + 21/21 (umumiy ko'rinish, sahifalash, pul maydoni, eslatma kuni). Brauzer — `k30` (36 tekshiruv: 5- va 20-sana soati,
+  qarzdorlar soni bazadagi qoida bilan, umumiy ko'rinishlar — sinov kunida «Kiritilmagan» → «Kiritilgan ✓», yaqin imtihon, chorak bahosi,
+  monitoring havolasi, xabarnomalar, keng oyna, maosh maydoni, vaqtincha 130 sintetik o'quvchi bilan sahifalash va telefon kartochkasi).
+- **Natija:** to'liq regressiya yakuniy kod ustida (dev zanjir va qayta zanjir, poyga 78/78, jonli zanjir va qayta zanjir, barcha node va
+  server sinovlari) — hammasi yashil (`test-kassa` 339/339, `test-audit-11-moliya` 48/48, `test-rls-matrix` 48/48, `sms-remind` 154);
+  eslatma kuni o'zgarishidan keyin to'lov va sahifa sinovlari yakuniy kodda qayta o'tkazildi (`payments/sms` 89/89, barcha `assets/js`).
+  Brauzer to'plami — 37 o'tish, 896 tekshiruv: hammasi o'tdi, barcha dev qatorlarda `direct=0` (`k30` 36/36; `k17` 27/27 — 9198c32
+  dagi to'liq o'tishda A4 hisobotdagi maosh ogohlantirishi «ismsiz nusxa» izohi sinfida bo'lgani uchun 2 tekshiruv yiqilgan edi, tuzatildi).
+- **Egasi uchun:** deploydan keyin — bosh sahifa «Qarzdorlik», «Moliya → Qarzdorlar», «O'quvchilar» belgilari 10-sana qoidasi bilan;
+  «Xabarnomalar» → «Qarz eslatmasi» kuni 10 dan kichik bo'lsa — 10 ga o'zgartirib saqlang (avtomatik eslatma baribir 10-sanadan keyin
+  yuboriladi). nginx sarlavhalari — server administratoriga (`JORIY-ETISH-REJA.md`). Deploy: `bash ~/iqror-repo/deploy.sh`.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
