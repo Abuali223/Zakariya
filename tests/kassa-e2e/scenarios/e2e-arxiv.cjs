@@ -3,9 +3,10 @@
 //   so'rasa yubora olish uchun»). Urug'da 17 o'quvchi: IQ-0016 — muzlatilgan, IQ-0017 — o'tgan oy chiqib ketgan (arxivda).
 //   Direktor: «O‘quvchilar» jami va sinf kartasi faol ro'yxatdan; qidiruvda arxivga havola; ⏯️ «Chiqarish» — son darhol kamayadi;
 //   kelajak sana — «⏳ Chiqadi» bilan ro'yxatda qoladi; bosh sahifa soni; «🗄 Arxiv» (filtrlar, yig'ma); 📨 Ma'lumotnoma (QR 'certificate',
-//   telefon / to'lovsiz); 🎓 Bitiruv (ommaviy); ↩️ qaytarish; jurnallar (baho — shu o'quv yilida chiqqanlar belgi bilan, monitoring —
-//   oldingi oyda chiqqan yo'q). Qabulxona: ⏹️ chiqarish → arxiv, 📨 ma'lumotnoma (baho / davomat — student_certificate orqali; qabulxona
-//   jadvallarni o'zi o'qiy olmaydi; 📄 ichki ma'lumotnoma va «🖨 Ichki hisobot» ham shu yig'madan), Arxivda ↩️ / 🎓 / CSV yo'q.
+//   telefon / to'lovsiz; baholar yo'q — egasi 2026-11-30: maktabda baho qo'yilmaydi); 🎓 Bitiruv (ommaviy); ↩️ qaytarish; jurnallar
+//   (uy vazifasi — topshirish sanasida o'qiganlar, chiqqan — belgi bilan; monitoring — oldingi oyda chiqqan yo'q). Qabulxona: ⏹️ chiqarish →
+//   arxiv, 📨 ma'lumotnoma (davomat — student_certificate orqali; qabulxona jadvallarni o'zi o'qiy olmaydi; 📄 ichki ma'lumotnoma va
+//   «🖨 Ichki hisobot» ham shu yig'madan; uy vazifasi belgilari qabulxonaga «ko'rsatilmaydi»), Arxivda ↩️ / 🎓 / CSV yo'q.
 //   O'IBDO': menyuda «Arxiv». Kassir: ro'yxat soni (students_billing),
 //   qidiruvda arxivdagi o'quvchi haqida eslatma (havolasiz).
 //   Yangi stend bilan (bash stand.sh reset dev):  node scenarios/e2e-arxiv.cjs
@@ -48,11 +49,14 @@ const st = id => q(`select coalesce("payStatus",'') || '|' || coalesce("exitReas
   const D = await login(ids.R_DIR); const pg = D.pg;
   const today = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);   // Toshkent kuni (sahifadagi tkDay bilan bir xil)
   const plusDays = n => { const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-  // o'zlashtirish ma'lumoti (urug'da yo'q): IQ-0001 va IQ-0003 — baho, davomat (bemor jami kunga kirmaydi), xarakteristika
+  // o'zlashtirish ma'lumoti (urug'da yo'q): IQ-0001 va IQ-0003 — eski baho (endi hech qayerda ko'rsatilmaydi), uy vazifasi belgilari,
+  //   davomat (bemor jami kunga kirmaydi), xarakteristika
   const Y = Number(today.slice(0, 4)), AY = Number(today.slice(5, 7)) >= 9 ? `${Y}-${Y + 1}` : `${Y - 1}-${Y}`, M0 = today.slice(0, 7);
   q(`insert into public.grades (id,"studentId","classKey",year,subjects) values ('IQ-0001__${AY}','IQ-0001','uz-4-A','${AY}','{"Matematika":{"q1":5,"q2":4}}'),('IQ-0003__${AY}','IQ-0003','uz-4-A','${AY}','{"Ona tili":{"q1":4}}') on conflict (id) do update set subjects = excluded.subjects`);
   q(`insert into public.attendance (id,"studentId","classKey",month,days) values ('IQ-0001__${M0}','IQ-0001','uz-4-A','${M0}','{"01":"present","02":"late","03":"absent","04":"sick"}'),('IQ-0003__${M0}','IQ-0003','uz-4-A','${M0}','{"01":"present","02":"present"}') on conflict (id) do update set days = excluded.days`);
   q(`insert into public.characteristics (id,"studentId","classKey",year,quarter,term,text) values ('IQ-0003__${AY}-q1','IQ-0003','uz-4-A','${AY}','q1','${AY}-q1','Sinov xarakteristika matni') on conflict (id) do update set text = excluded.text`);
+  q(`insert into public.homework (id,"classKey",subject,text,"dueDate") values ('ar-hw1','uz-4-A','Ona tili','Sinov vazifa','${today}') on conflict (id) do nothing`);
+  q(`insert into public.homework_marks (id,"homeworkId","studentId",status) values ('ar-hw1__IQ-0001','ar-hw1','IQ-0001','done'),('ar-hw1__IQ-0003','ar-hw1','IQ-0003','not_done') on conflict (id) do nothing`);
   await D.students();
   ok('O‘quvchilar: jami — faol ro‘yxat (17 dan arxivdagi IQ-0017 siz = 16); «🗄 Arxiv (1)»; IQ-0017 ro‘yxatda yo‘q, muzlatilgan IQ-0016 bor',
     (await D.total()) === 16 && /Arxiv \(1\)/.test(await pg.textContent('#stu-arch')) && !(await D.listed('IQ-0017')) && (await D.listed('IQ-0016')),
@@ -105,9 +109,9 @@ const st = id => q(`select coalesce("payStatus",'') || '|' || coalesce("exitReas
   await pg.fill('#tr-ord', '45-o‘'); await pg.fill('#tr-to', 'Sinov 12-maktab');
   const pr = await D.printOf('#tr-print');
   const phone1 = q(`select "parentPhone" from public.student_private where id='IQ-0001'`);
-  ok('📨 Ma’lumotnoma: «O‘QUVCHI HAQIDA MA’LUMOTNOMA», «boshqa ta’lim muassasasiga», ism, holat «O‘qishdan chiqqan», buyruq va manzil, baho va davomat (jami 3 kun); QR bor',
+  ok('📨 Ma’lumotnoma: «O‘QUVCHI HAQIDA MA’LUMOTNOMA», «boshqa ta’lim muassasasiga», ism, holat «O‘qishdan chiqqan», buyruq va manzil, davomat (jami 3 kun); baholar yo‘q; QR bor',
     /O‘QUVCHI HAQIDA MA’LUMOTNOMA/.test(pr.text) && /boshqa ta’lim muassasasiga/.test(pr.text) && /Sinov O‘quvchi 0001/.test(pr.text) && /O‘qishdan chiqqan/.test(pr.text)
-    && /№ 45-o‘/.test(pr.text) && /Sinov 12-maktab/.test(pr.text) && /Matematika 5 4/.test(pr.text) && /jami 3 kun/.test(pr.text) && pr.qr, pr.text.slice(0, 900));
+    && /№ 45-o‘/.test(pr.text) && /Sinov 12-maktab/.test(pr.text) && !/Choraklik baholar|Matematika 5 4/.test(pr.text) && /jami 3 kun/.test(pr.text) && pr.qr, pr.text.slice(0, 900));
   ok('📨 Ma’lumotnomada ichki ketish sababi yozilmaydi («Boshqa maktabga o‘tdi» — yo‘q; izoh ham yo‘q)', !/Boshqa maktabga o‘tdi|Sinov: ko‘chish/.test(pr.text), pr.text.slice(0, 600));
   ok('📨 Ma’lumotnomada telefon raqami, to‘lov (summa / qarz) va sog‘liq yo‘q', !!phone1 && !pr.text.includes(phone1) && !/Jami to‘langan|Qarz|To‘lovlar|Sog‘liq holati/.test(pr.text), pr.text.slice(0, 400));
   ok('QR — issued_documents: IQ-0001 uchun «certificate» bitta', q(`select count(*) from public.issued_documents where "studentDoc"='IQ-0001' and kind='certificate' and "revokedAt" is null`) === '1');
@@ -126,13 +130,21 @@ const st = id => q(`select coalesce("payStatus",'') || '|' || coalesce("exitReas
   ok('Arxiv «🎓 Bitiruvchilar»: IQ-0013, IQ-0014; jami 4', JSON.stringify(rowsG.slice().sort()) === '["IQ-0013","IQ-0014"]' && /4 ta/.test(await pg.textContent('#ar-total')), [rowsG, await pg.textContent('#ar-total')]);
   await pg.selectOption('#ar-type', ''); await pg.waitForTimeout(300);
 
-  // jurnallar: baho — shu o'quv yilida chiqqan/bitirgan belgi bilan; monitoring — oldingi oyda chiqqan IQ-0017 yo'q
-  await D.tab('grades'); await pg.waitForSelector('#gr-class', { timeout: 15000 });
-  const subj = await pg.evaluate(() => { const s = document.querySelector('#gr-subject'); if (!s) return ''; if (s.tagName === 'SELECT') { const o = [...s.options].find(x => x.value); return o ? o.value : ''; } return 'Matematika'; });
+  // jurnallar: uy vazifasi — topshirish sanasida o'qiganlar (o'tgan oy chiqishidan oldingi vazifada IQ-0017 «Chiqdi» belgisi bilan, bugungisida — yo'q);
+  //   monitoring — oldingi oyda chiqqan IQ-0017 yo'q. «Baholar» bo'limi menyuda yo'q.
+  ok('menyuda «Baholar» yo‘q', !(await pg.$('#tabs button[data-tab="grades"]')));
+  const prevD = q(`select "stopFrom" from public.students where id='IQ-0017'`).slice(0, 7) + '-10';
+  q(`insert into public.homework (id,"classKey",subject,text,"dueDate") values ('ar-hw7a','uz-7-A','Tarix','Sinov eski vazifa','${prevD}'),('ar-hw7b','uz-7-A','Tarix','Sinov bugungi vazifa','${today}') on conflict (id) do nothing`);
+  await D.tab('homework'); await pg.waitForSelector('#hw-class', { timeout: 15000 });
+  await pg.selectOption('#hw-class', 'uz-7-A'); await pg.waitForSelector('#hw-list .hw-wrap', { timeout: 15000 }).catch(() => {}); await pg.waitForTimeout(800);
+  const hwRoster = async id => { await pg.click(`.hw-wrap[data-hw="${id}"] [data-mark]`); await pg.waitForSelector(`.hw-wrap[data-hw="${id}"] .hw-mark .att-row`, { timeout: 10000 }).catch(() => {});
+    return (await pg.textContent(`.hw-wrap[data-hw="${id}"] .hw-mark`) || '').replace(/\s+/g, ' '); };
+  const hwA = await hwRoster('ar-hw7a'), hwB = await hwRoster('ar-hw7b');
+  ok('Uy vazifalari 7-«A»: o‘tgan oy (chiqishidan oldin) berilgan vazifa ro‘yxatida IQ-0017 «Chiqdi» belgisi bilan; bugungi vazifada — yo‘q',
+    /Sinov O‘quvchi 0017\s*Chiqdi/.test(hwA) && !/0017/.test(hwB) && /Sinov O‘quvchi 0009/.test(hwB), [hwA.slice(0, 300), hwB.slice(0, 300)]);
+  q(`delete from public.homework where id in ('ar-hw7a','ar-hw7b')`);
+  const subj = 'Matematika';
   const setSubj = async sel => { await pg.evaluate(([sel, v]) => { const s = document.querySelector(sel); if (s.tagName === 'SELECT') s.value = v; else s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); s.dispatchEvent(new Event('input', { bubbles: true })); }, [sel, subj]); };
-  await pg.selectOption('#gr-class', 'uz-7-A'); await setSubj('#gr-subject'); await pg.selectOption('#gr-quarter', 'q1'); await pg.waitForTimeout(1500);
-  const grTxt = (await pg.textContent('#gr-body')).replace(/\s+/g, ' ');
-  ok('Baholar 7-«A»: o‘tgan oy chiqqan IQ-0017 shu o‘quv yili ro‘yxatida «Chiqdi» belgisi bilan', /Sinov O‘quvchi 0017\s*Chiqdi/.test(grTxt), grTxt.slice(0, 300));
   await D.tab('monitoring'); await pg.waitForSelector('#mon-class', { timeout: 15000 });
   await pg.selectOption('#mon-class', 'uz-7-A'); await setSubj('#mon-subject'); await pg.waitForTimeout(1500);
   const monTxt = (await pg.textContent('#mon-body')).replace(/\s+/g, ' ');
@@ -166,15 +178,15 @@ const st = id => q(`select coalesce("payStatus",'') || '|' || coalesce("exitReas
   //   yig'mada yo'q oylik xulosa — «Qabulxona uchun ko'rsatilmaydi».
   const secR = await rp.evaluate(() => { const o = {}; document.querySelectorAll('#rep-inner h4.rep-h').forEach(h => { let t = '', n = h.nextElementSibling;
     while (n && n.tagName !== 'H4') { t += ' ' + n.textContent; n = n.nextElementSibling; } o[h.textContent.trim().split(' ')[0]] = t.replace(/\s+/g, ' ').trim(); }); return o; });
-  ok('qabulxona ichki ma’lumotnomasi (oyna): davomat 100% (2 kun), «Ona tili» 4, xarakteristika — yig‘madan; oylik xulosa «ko‘rsatilmaydi»',
-    /Umumiy davomat ?100%/.test(secR.Davomat) && /2 \/ 0 \/ 0 \(jami 2 kun\)/.test(secR.Davomat) && /Ona tili ?4/.test(secR.Baholar) && !/Ma’lumot yo‘q/.test(secR.Baholar)
+  ok('qabulxona ichki ma’lumotnomasi (oyna): davomat 100% (2 kun), xarakteristika — yig‘madan; uy vazifalari va oylik xulosa «ko‘rsatilmaydi»; baholar yo‘q',
+    /Umumiy davomat ?100%/.test(secR.Davomat) && /2 \/ 0 \/ 0 \(jami 2 kun\)/.test(secR.Davomat) && /Qabulxona uchun ko‘rsatilmaydi\./.test(secR.Uy || '') && !secR.Baholar
       && /Sinov xarakteristika matni/.test(secR.Xarakteristika) && /Qabulxona uchun ko‘rsatilmaydi\./.test(secR['O‘qituvchi']), secR);
   const ichR = await R.printOf('#rep-print');
-  ok('qabulxona «🖨 Ichki hisobot»: davomat, baho, xarakteristika chop etiladi; oylik xulosa «ko‘rsatilmaydi»',
-    /Umumiy davomat ?100%/.test(ichR.text) && /Ona tili ?4/.test(ichR.text) && /Sinov xarakteristika matni/.test(ichR.text) && /Qabulxona uchun ko‘rsatilmaydi\./.test(ichR.text), ichR.text.slice(0, 900));
+  ok('qabulxona «🖨 Ichki hisobot»: davomat, xarakteristika chop etiladi; oylik xulosa «ko‘rsatilmaydi»; baholar yo‘q',
+    /Umumiy davomat ?100%/.test(ichR.text) && !/Ona tili ?4|Choraklik baholar/.test(ichR.text) && /Sinov xarakteristika matni/.test(ichR.text) && /Qabulxona uchun ko‘rsatilmaydi\./.test(ichR.text), ichR.text.slice(0, 900));
   const prR = await R.printOf('#tr-print');
-  ok('qabulxona 📨 Ma’lumotnomasi: baho («Ona tili 4»), davomat (jami 2 kun) va xarakteristika bor (student_certificate orqali); QR bor',
-    /Sinov O‘quvchi 0003/.test(prR.text) && /Ona tili 4/.test(prR.text) && /jami 2 kun/.test(prR.text) && /Sinov xarakteristika matni/.test(prR.text) && prR.qr, prR.text.slice(0, 900));
+  ok('qabulxona 📨 Ma’lumotnomasi: davomat (jami 2 kun) va xarakteristika bor (student_certificate orqali), baholar yo‘q; QR bor',
+    /Sinov O‘quvchi 0003/.test(prR.text) && !/Ona tili 4|Choraklik baholar/.test(prR.text) && /jami 2 kun/.test(prR.text) && /Sinov xarakteristika matni/.test(prR.text) && prR.qr, prR.text.slice(0, 900));
   ok('QR — IQ-0003 uchun «certificate» qabulxona nomidan', q(`select count(*) from public.issued_documents where "studentDoc"='IQ-0003' and kind='certificate' and "issuedBy"='${ids.R_REC}'`) === '1');
   await rp.click('#m-x'); await R.modalGone();
   await R.ctx.close();

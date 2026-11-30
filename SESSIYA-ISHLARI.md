@@ -4018,6 +4018,49 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   «Xabarnomalar» → «Qarz eslatmasi» kuni 10 dan kichik bo'lsa — 10 ga o'zgartirib saqlang (avtomatik eslatma baribir 10-sanadan keyin
   yuboriladi). nginx sarlavhalari — server administratoriga (`JORIY-ETISH-REJA.md`). Deploy: `bash ~/iqror-repo/deploy.sh`.
 
+## 105) «Baholar» o'rniga uy vazifasi bajarilishi (egasi qarori: maktabda baho qo'yilmaydi) — 2026-11-30
+
+- **Egasi (2026-11-30):** «Maktabda baho qo'yilmaydi, faqat uy vazifa bajargani yoki bajarmagani nazorat qilinadi. Baho faqat
+  monitoringda bal qo'yiladi. Kunlik baholash rejimi kerak emas».
+- **Server (yangi `homework-marks.sql`, `run-all.sql` da `inv-parts.sql` dan keyin):** `homework_marks` — vazifa × o'quvchi: `done` /
+  `not_done` (qator yo'q — tekshirilmagan). Qo'riqchi trigger: kalit `homeworkId__studentId` (boshqa kalit yuborilsa ham bitta qator),
+  sinf — doim vazifaning sinfi, o'quvchi shu sinfda bo'lishi shart (`app.sid_in_class`), kim / qachon — server; vazifa yoki o'quvchini
+  o'zgartirib bo'lmaydi; vazifa o'chirilsa belgilari ham (cascade). RLS: yozadi — Direktor, O'IBDO', shu sinfga biriktirilgan o'qituvchi;
+  ko'radi — ular, sinf kuratori / sinf rahbari va ota-ona (faqat o'z farzandi); tizimga kirmagan — yo'q. `homework`: endi shu sinf
+  o'qituvchisi va O'IBDO' ham qo'shadi (avval faqat Direktor), `"createdBy"` — trigger; tahrirlash / o'chirish: Direktor va O'IBDO' —
+  istalganini, o'qituvchi — faqat o'zi qo'shganini (boshqa fan o'qituvchisining vazifasi va belgilari jim o'chib ketmasin). `grades`
+  jadvali va eski yozuvlar bazada qoladi (o'chirilmaydi, hech qayerda ko'rsatilmaydi).
+- **Sahifa (`admin.html`):** «Baholar» bo'limi olib tashlandi (menyu, rollar, chizuvchi funksiya; bosh sahifadagi «O‘rtacha ball» →
+  «Monitoring»; eski saqlangan manzil — «Uy vazifalari»ga). «Uy vazifalari» endi o'qituvchi (o'z sinflari, fan — o'ziga biriktirilgani)
+  va O'IBDO' uchun ham: sinf tanlanmaganda — oxirgi 14 kun umumiy ko'rinishi (`ACAD-OV` blokida `hwCounts`, `homeworkOverview`: har sinf —
+  vazifalar, belgilangan / kutilgan, bajardi / bajarmadi, bajarilish foizi; «Vazifa berilmagan sinflar»; sinf nomini bosish — o'sha
+  sinf); sinf ichida — yangi vazifa (topshirish sanasi majburiy, standart — bugun), kartada «✓ bajardi · ✗ bajarmadi · — belgilanmagan»,
+  «Belgilash» paneli: ro'yxat — topshirish sanasida o'qiyotganlar (`stuEnrolledOn` — davomat bilan bitta qoida; chiqqan o'quvchi
+  chiqishidan oldingi vazifada «Chiqdi» belgisi bilan) va shu vazifaga belgisi borlar, «✓ Hammasi bajardi», belgini qayta bosish — bekor;
+  «Saqlash» — faqat shu panelda o'zgartirilganlar, saqlash paytida bazadan qayta o'qiladi va shu orada boshqa xodim o'zgartirgan belgi
+  ustiga yozilmaydi (`acadPlan`); ro'yxatda eng yangi 30 vazifa, «Yana …». 📄 ichki ma'lumotnoma — «Baholar» o'rniga «Uy vazifalari
+  (bajarilishi)» (fan bo'yicha bajardi / bajarmadi / foiz, jami; belgilarni ko'ra olmaydigan lavozimga — «ko'rsatilmaydi», jadval
+  o'qilmaydi); 🎓 rasmiy profil va 📨 ma'lumotnomadan choraklik baholar olib tashlandi (u yerda — davomat, monitoring, xarakteristika).
+  Izoh matnlari: biriktirilgan fanlar, «Sinflar», Arxiv.
+- **Ota-ona kabineti (`index.html`):** «Baholar» bo'limi (choraklar jadvali, o'sish grafigi) va rasmiy profil PDF'idagi choraklik baholar
+  olib tashlandi; «Uy vazifalari» — har vazifa holati (✓ Bajardi / ✗ Bajarmadi / Tekshirilmagan), «Bajarilish» foizi, sana KK.OO.YYYY;
+  belgilar o'qilmasa — holat ko'rsatilmaydi. Sayt matnlari (meta, bosh ekran, kabinet: «baholari» → «uy vazifalari, monitoring
+  natijalari»). AI yordamchisining o'quvchi xulosasida (standart holda o'chiq) baho o'rniga uy vazifasi statistikasi.
+- **Sinovlar:** SQL — yangi `test-homework-marks.sql` (25: har rol bilan yozish / ko'rish, yangi va mavjud belgi, qo'riqchi, server
+  kaliti, to'g'ridan-to'g'ri UPDATE, cascade, o'qituvchi faqat o'z vazifasini o'chiradi); `test-sales-role` umumiy urug'iga yangi jadval
+  qiymati. Node — `acad-ov` 7 (hwCounts, homeworkOverview, «Baholar» yo'qligi), `stu-report` 10 (uy vazifalari bo'limi; qabulxona, kassir,
+  boshqa sinf o'qituvchisi — «ko'rsatilmaydi»; `stuHwHtml`), `stu-arch`. Mutatsiya: SQL 29/29, JS 20/21 (bittasi ekvivalent — noma'lum
+  holat ikki joyda e'tiborsiz qoldiriladi). Brauzer — yangi `hw` (`e2e-uyvazifa.cjs`, 19: o'qituvchi → Direktor → ota-ona kabineti,
+  shu orada boshqa xodim o'zgartirgan belgi), `k30` (chorak tanlovi — «Xarakteristika»da, uy vazifalari umumiy ko'rinishi; 37), `ar`
+  (uy vazifasi ro'yxatida chiqqan o'quvchi, ma'lumotnomalarda baho yo'q; 31).
+- **Natija:** to'liq regressiya (dev zanjir va qayta zanjir, poyga 78/78, jonli zanjir va qayta zanjir, barcha node va server sinovlari) —
+  hammasi yashil (`test-homework-marks` 25/25 ikkala zanjirda va qayta zanjirdan keyin; `test-sales-role` 121/121 — urug' tuzatilgach
+  dev va jonli zanjirda qayta o'tkazildi). Brauzer to'plami — 38 o'tish, 917 tekshiruv: hammasi o'tdi, barcha dev qatorlarda
+  `direct=0` (`hw` 19/19, `k30` 37/37, `ar` 31/31); saqlash paytida yana bosilgan belgi «saqlangan» deb hisoblanmasligi (davomatdagi
+  kabi) tuzatilgach `hw` yakuniy kodda qayta o'tkazildi — 19/19.
+- **Egasi uchun:** deploydan keyin o'qituvchilarda «Uy vazifalari» bo'limi ochiladi — sinf va fan biriktirilgan bo'lishi kerak
+  («Foydalanuvchilar» → «Tahrirlash»); ota-onalar kabinetida «Baholar» o'rniga har vazifa holati. Deploy: `bash ~/iqror-repo/deploy.sh`.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

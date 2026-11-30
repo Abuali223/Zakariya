@@ -105,8 +105,9 @@ test('admin.html: sonlar faol ro‘yxatdan; arxiv sahifasi va ma’lumotnoma ula
   assert.ok(ADM.includes("if(!keepArchived){ const ay=acadYearStart(); students=(students||[]).filter(s=>stuInPeriod(s, ay)); }"), 'classGroupsMap — shu o‘quv yili');
   assert.ok(ADM.includes('keys.filter(k=>def.has(k) || ((classes[k]&&classes[k].list)||[]).some(s=>stuInPeriod(s, ay)))'), 'liveClassKeys — shu o‘quv yili');
   assert.equal((ADM.match(/const clsKeysU=\[\.\.\.CLS\.keys, /g) || []).length, 2, 'o‘qituvchi / foydalanuvchi oynasi: biriktirilgan sinf o‘chib ketmaydi');
-  assert.equal((ADM.match(/classGroupsMap\(students, true\), keys=liveClassKeys\(classes,_allK\)/g) || []).length, 4, 'davomat, baho, monitoring, xarakteristika');
-  assert.equal((ADM.match(/cls\.list\.filter\(s=>stuInPeriod\(s, /g) || []).length, 3, 'baho, monitoring, xarakteristika ro‘yxati davr bo‘yicha');
+  assert.equal((ADM.match(/classGroupsMap\(students, true\), keys=liveClassKeys\(classes,_allK\)/g) || []).length, 4, 'davomat, uy vazifalari, monitoring, xarakteristika');
+  assert.equal((ADM.match(/cls\.list\.filter\(s=>stuInPeriod\(s, /g) || []).length, 2, 'monitoring, xarakteristika ro‘yxati davr bo‘yicha («Baholar» 2026-11-30 da olib tashlandi)');
+  assert.ok(ADM.includes('return cls.list.filter(s=>stuEnrolledOn(s, d) || M[sidOf(s)])'), 'uy vazifasi ro‘yxati — topshirish sanasida o‘qiyotganlar + belgisi borlar');
   // eski «Ketganlar» oynasi Arxivga qo'shildi
   assert.ok(!ADM.includes('function openLeavers('), 'openLeavers yo‘q');
   assert.ok(ADM.includes("['bitirdi','🎓 Maktabni tugatdi (bitiruvchi)']"), 'bitiruv sababi');

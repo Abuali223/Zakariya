@@ -147,6 +147,7 @@ set local iqror.migrating = '1';
 \ir student-archive.sql
 \ir sheets-sync.sql
 \ir inv-parts.sql
+\ir homework-marks.sql
 -- F2.9 (moliya rejasi «Huquqlar II»): pul jadvallariga to'g'ridan-to'g'ri yozuv detektori / qulfi va pul funksiyalari bayrog'i —
 --   zanjirning OXIRIDA (rls-* fayllaridan oldin): pul funksiyalarini qayta ta'riflaydigan barcha fayllardan keyin bayroq qo'yadi.
 --dev \ir fin-guard.sql

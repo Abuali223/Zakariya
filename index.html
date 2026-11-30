@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Iqror Academy — IT va MED yo‘nalishlarida kuchli maktab ta'limi</title>
-<meta name="description" content="Iqror Academy — IT va MED yo‘nalishlarida chuqurlashtirilgan, to‘liq kunlik maktab ta'limi. Ota-onalar farzandining baholari, davomati va to‘lovlarini shaxsiy kabinetda kuzatadi.">
+<meta name="description" content="Iqror Academy — IT va MED yo‘nalishlarida chuqurlashtirilgan, to‘liq kunlik maktab ta'limi. Ota-onalar farzandining uy vazifalari, monitoring natijalari, davomati va to‘lovlarini shaxsiy kabinetda kuzatadi.">
 <meta name="theme-color" content="#155A4E">
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -418,21 +418,7 @@
     #kab-detail.kab-2col > .kab-main{margin-top:0}
     .kab-att-card .metrics{gap:12px}
     .ktt-grid{grid-template-columns:repeat(3,1fr)}
-    .gchart svg{max-width:560px}
   }
-  /* Kabinet: baholar jadvali + grafik */
-  .gtable-wrap{overflow-x:auto;margin-bottom:14px}
-  .gtable{width:100%;border-collapse:collapse;font-size:13.5px;min-width:340px}
-  .gtable th{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:8px 6px;text-align:center;border-bottom:1px solid var(--border)}
-  .gtable th:first-child{text-align:left}
-  .gtable td{padding:7px 6px;text-align:center;border-bottom:1px solid var(--border)}
-  .gtable tbody tr:last-child td{border-bottom:none}
-  .gtable .gsub{font-weight:600;color:var(--ink);text-align:left}
-  .gtable .gavg{font-weight:700;color:var(--teal)}
-  .gtable .gcell{font-weight:700;color:var(--muted)}
-  .gtable .gcell.g5{color:#1F9982}.gtable .gcell.g4{color:#2E9A88}.gtable .gcell.g3{color:#B98A2E}.gtable .gcell.g2{color:#C86A3A}
-  .gchart{background:var(--bg);border-radius:12px;padding:14px 12px 6px}
-  .gchart-t{font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.06em}
   /* Kabinet: dars jadvali + uy vazifalari */
   .ktt-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
   .ktt-day{background:var(--bg);border-radius:10px;padding:12px 14px}
@@ -447,6 +433,10 @@
   .khw-subj{font-weight:700;font-size:13.5px;color:var(--teal)}
   .khw-due{font-size:12px;color:var(--muted);flex:0 0 auto}
   .khw-text{font-size:14px;color:var(--ink);overflow-wrap:anywhere}
+  .khw-foot{margin-top:6px}
+  .khw-st{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;background:#EEF1EF;color:var(--muted)}
+  .khw-st.done{background:#E7F6EE;color:#1F7A4D}
+  .khw-st.nd{background:#FDECEC;color:#B42318}
 
   /* ---- FOOTER ---- */
   footer{background:var(--teal-d);color:rgba(255,255,255,.75)}
@@ -807,7 +797,7 @@ const T = {
     cta_enroll:"Ariza yuborish",
     hero_badge:"2026/27 o‘quv yiliga qabul ochiq",
     hero_title:"IT va MED yo‘nalishlarida kuchli maktab ta'limi",
-    hero_sub:"Har bir o‘quvchining baholari, davomati va o‘sish dinamikasi — ota-onasining shaxsiy kabinetida; saytda ommaga ko‘rsatilmaydi.",
+    hero_sub:"Har bir o‘quvchining monitoring natijalari, uy vazifalari, davomati va o‘sish dinamikasi — ota-onasining shaxsiy kabinetida; saytda ommaga ko‘rsatilmaydi.",
     hero_btn1:"Ariza yuborish",
     hero_visual_cap:"Iqror Academy — natijaga yo‘naltirilgan zamonaviy maktab",
     stat1:"o‘quvchi",stat2:"o‘qituvchi",stat3:"universitetga kirish",stat4:"xalqaro yutuq",
@@ -878,7 +868,7 @@ const T = {
     cls_pick:"— tanlang —",cls_prep:"Tayyorlov",
     kab_nav:"Kabinet",
     kab_kicker:"Shaxsiy kabinet",kab_title:"Mening kabinetim",
-    kab_sub:"Farzandlaringiz ID raqamlarini kiriting — bir nechta farzandni qo‘shib, har birining natijalari, davomati va baholarini shu yerda kuzatib borasiz.",
+    kab_sub:"Farzandlaringiz ID raqamlarini kiriting — bir nechta farzandni qo‘shib, har birining natijalari, davomati va uy vazifalarini shu yerda kuzatib borasiz.",
     kab_login:"Kabinetdan foydalanish uchun avval tizimga kiring (Kirish tugmasi).",
     kab_prompt:"Farzandingizning maktab bergan ID raqamini kiriting (bir nechtasini qo‘shishingiz mumkin):",
     kab_ph:"Masalan: IQ-1004",kab_save:"Saqlash",kab_change:"ID ni o‘zgartirish",kab_add:"Qo‘shish",
@@ -889,7 +879,6 @@ const T = {
     kab_missing:"Saqlangan ID bo‘yicha ma’lumot topilmadi:",
     kab_att_title:"Davomat",kab_att_loading:"Davomat yuklanmoqda…",kab_att_none:"Hozircha davomat kiritilmagan.",
     kab_att_rate:"Davomat",kab_att_present:"Keldi",kab_att_absent:"Kelmadi",kab_att_late:"Kechikdi",kab_att_excused:"Sababli",kab_att_sick:"Bemor",
-    kab_gr_title:"Baholar",kab_gr_loading:"Baholar yuklanmoqda…",kab_gr_none:"Hozircha baho kiritilmagan.",
     kab_mon_title:"Monitoring baholari",kab_mon_loading:"Monitoring yuklanmoqda…",kab_mon_none:"Hozircha tasdiqlangan monitoring bahosi yo‘q.",
     kab_ts_title:"O‘qituvchi xulosasi",kab_ts_loading:"Yuklanmoqda…",kab_ts_note:"Sinf rahbari / fan o‘qituvchisi tomonidan yozilgan.",
     kab_pf_title:"Choraklik xarakteristika",kab_pf_general:"Umumiy xarakteristika",kab_pf_subjects:"Fan o‘qituvchilari izohi",kab_pf_note:"Sinf rahbari va fan o‘qituvchilari tomonidan to‘ldiriladi.",
@@ -898,11 +887,11 @@ const T = {
     rate_title:"Ustozlarga baho",rate_hint:"Har bir ustozga 1–5 yulduz qo‘ying. Sizdan bitta ovoz — istalgan vaqt o‘zgartirsangiz bo‘ladi.",rate_g5:"Reyting qo‘yish 5-sinfdan boshlab mumkin.",rate_thanks:"Rahmat! Bahoyingiz qabul qilindi.",rate_err:"Saqlanmadi. Qayta urining.",
     exam_title:"📅 Imtihon jadvali",exam_loading:"Yuklanmoqda…",exam_none:"Hozircha imtihon rejalashtirilmagan.",
     kab_pay_title:"To‘lovlar",kab_pay_loading:"To‘lovlar yuklanmoqda…",kab_pay_none:"Hozircha to‘lov hisob-fakturasi yo‘q.",kab_pay_paid:"To‘landi",kab_pay_soon:"To‘lov tez orada ulanadi",kab_pay_note:"Tugmani bosib Click yoki Uzum ilovasi orqali to‘lang. To‘lov qabul qilingach, holat avtomatik «To‘landi» bo‘ladi.",som:"so‘m",
-    kab_gr_avg:"O‘rtacha",kab_gr_subjects:"Fanlar",kab_gr_quarters:"Choraklar",
-    kab_gr_subject:"Fan",kab_gr_year:"Yillik",kab_gr_dynamics:"O‘sish dinamikasi (chorak o‘rtachasi)",
     kab_tt_title:"Dars jadvali",kab_tt_loading:"Jadval yuklanmoqda…",kab_tt_none:"Dars jadvali hali kiritilmagan.",
     kab_wd_mon:"Dushanba",kab_wd_tue:"Seshanba",kab_wd_wed:"Chorshanba",kab_wd_thu:"Payshanba",kab_wd_fri:"Juma",kab_wd_sat:"Shanba",
     kab_hw_title:"Uy vazifalari",kab_hw_loading:"Vazifalar yuklanmoqda…",kab_hw_none:"Hozircha uy vazifasi yo‘q.",
+    kab_hw_done:"Bajardi",kab_hw_notdone:"Bajarmadi",kab_hw_unmarked:"Tekshirilmagan",kab_hw_rate:"Bajarilish",
+    kab_hw_note:"O‘qituvchi har vazifani tekshirib «Bajardi» yoki «Bajarmadi» deb belgilaydi. Maktabda baho qo‘yilmaydi — ball faqat monitoringda.",
     dirs:["O‘zbek sinf","Rus sinf"],
     grade:g=>g+"-sinf"
   },
@@ -911,7 +900,7 @@ const T = {
     cta_enroll:"Отправить заявку",
     hero_badge:"Открыт набор на 2026/27 учебный год",
     hero_title:"Сильное школьное образование по направлениям IT и MED",
-    hero_sub:"Оценки, посещаемость и динамика роста каждого ученика — в личном кабинете родителей; публично на сайте не показываются.",
+    hero_sub:"Результаты мониторинга, домашние задания, посещаемость и динамика роста каждого ученика — в личном кабинете родителей; публично на сайте не показываются.",
     hero_btn1:"Отправить заявку",
     hero_visual_cap:"Iqror Academy — современная школа, ориентированная на результат",
     stat1:"учеников",stat2:"преподавателя",stat3:"поступление в вуз",stat4:"международных наград",
@@ -982,7 +971,7 @@ const T = {
     cls_pick:"— выберите —",cls_prep:"Подготовка",
     kab_nav:"Кабинет",
     kab_kicker:"Личный кабинет",kab_title:"Мой кабинет",
-    kab_sub:"Введите ID ваших детей — можно добавить несколько детей и следить за результатами, посещаемостью и оценками каждого здесь.",
+    kab_sub:"Введите ID ваших детей — можно добавить несколько детей и следить за результатами, посещаемостью и домашними заданиями каждого здесь.",
     kab_login:"Чтобы пользоваться кабинетом, сначала войдите (кнопка «Войти»).",
     kab_prompt:"Введите ID, выданный школой вашему ребёнку (можно добавить несколько):",
     kab_ph:"Например: IQ-1004",kab_save:"Сохранить",kab_change:"Изменить ID",kab_add:"Добавить",
@@ -993,7 +982,6 @@ const T = {
     kab_missing:"По сохранённому ID данные не найдены:",
     kab_att_title:"Посещаемость",kab_att_loading:"Загрузка посещаемости…",kab_att_none:"Посещаемость пока не внесена.",
     kab_att_rate:"Посещаемость",kab_att_present:"Присут.",kab_att_absent:"Пропуск",kab_att_late:"Опоздал",kab_att_excused:"Уваж.",kab_att_sick:"Болезнь",
-    kab_gr_title:"Оценки",kab_gr_loading:"Загрузка оценок…",kab_gr_none:"Оценки пока не внесены.",
     kab_mon_title:"Мониторинг",kab_mon_loading:"Загрузка мониторинга…",kab_mon_none:"Пока нет подтверждённых оценок мониторинга.",
     kab_ts_title:"Отзыв учителя",kab_ts_loading:"Загрузка…",kab_ts_note:"Написано классным руководителем / учителем.",
     kab_pf_title:"Четвертная характеристика",kab_pf_general:"Общая характеристика",kab_pf_subjects:"Отзывы учителей-предметников",kab_pf_note:"Заполняется классным руководителем и учителями-предметниками.",
@@ -1002,11 +990,11 @@ const T = {
     rate_title:"Оценка учителей",rate_hint:"Поставьте каждому учителю 1–5 звёзд. Один голос от вас — можно изменить в любое время.",rate_g5:"Оценивать можно с 5 класса.",rate_thanks:"Спасибо! Ваша оценка принята.",rate_err:"Не сохранено. Попробуйте ещё раз.",
     exam_title:"📅 Расписание экзаменов",exam_loading:"Загрузка…",exam_none:"Экзамены пока не запланированы.",
     kab_pay_title:"Оплаты",kab_pay_loading:"Загрузка оплат…",kab_pay_none:"Пока нет счетов на оплату.",kab_pay_paid:"Оплачено",kab_pay_soon:"Оплата скоро будет подключена",kab_pay_note:"Нажмите кнопку и оплатите через приложение Click или Uzum. После оплаты статус автоматически станет «Оплачено».",som:"сум",
-    kab_gr_avg:"Средний",kab_gr_subjects:"Предметы",kab_gr_quarters:"Четверти",
-    kab_gr_subject:"Предмет",kab_gr_year:"Год",kab_gr_dynamics:"Динамика роста (среднее за четверть)",
     kab_tt_title:"Расписание",kab_tt_loading:"Загрузка расписания…",kab_tt_none:"Расписание пока не внесено.",
     kab_wd_mon:"Понедельник",kab_wd_tue:"Вторник",kab_wd_wed:"Среда",kab_wd_thu:"Четверг",kab_wd_fri:"Пятница",kab_wd_sat:"Суббота",
     kab_hw_title:"Домашние задания",kab_hw_loading:"Загрузка заданий…",kab_hw_none:"Домашних заданий пока нет.",
+    kab_hw_done:"Выполнил",kab_hw_notdone:"Не выполнил",kab_hw_unmarked:"Не проверено",kab_hw_rate:"Выполнение",
+    kab_hw_note:"Учитель проверяет каждое задание и отмечает «Выполнил» или «Не выполнил». Оценки в школе не ставятся — баллы только в мониторинге.",
     dirs:["Узбекский класс","Русский класс"],
     grade:g=>g+" класс"
   }
@@ -1398,7 +1386,7 @@ function renderKabinet(){
   }).join('');
   const s = findStudent(active);
   // Maktabdan chiqqan farzand (s.left — arxiv qoidasi, toChild): rasmiy profil tugmasi o'rnida aniq xabar (A7-07; server ham rad etadi).
-  const detail = s ? (studentCardHTML(s)+`<div class="kab-main"><div id="kab-ann"></div><div id="kab-menu"></div><div id="kab-tg"></div><div class="kab-att-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">${s.left?`<div id="kab-dl-left" class="small" style="color:#B45309">${esc(t.kab_dl_left)}</div>`:`<div class="small" style="color:var(--muted)">${esc(t.kab_dl_hint)}</div><button id="kab-dl-btn" class="btn" style="background:var(--brand,#1F9982);color:#fff;border:none;padding:10px 16px;border-radius:10px;font-weight:600;cursor:pointer">${esc(t.kab_dl)}</button>`}</div><div id="kab-profile"></div><div id="kab-tsummary"></div><div id="kab-invoices"></div><div id="kab-health"></div><div id="kab-att"></div><div id="kab-grades"></div><div id="kab-monitoring"></div><div id="kab-timetable"></div><div id="kab-exams"></div><div id="kab-homework"></div><div id="kab-rating"></div><div id="kab-feedback"></div></div>`)
+  const detail = s ? (studentCardHTML(s)+`<div class="kab-main"><div id="kab-ann"></div><div id="kab-menu"></div><div id="kab-tg"></div><div class="kab-att-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">${s.left?`<div id="kab-dl-left" class="small" style="color:#B45309">${esc(t.kab_dl_left)}</div>`:`<div class="small" style="color:var(--muted)">${esc(t.kab_dl_hint)}</div><button id="kab-dl-btn" class="btn" style="background:var(--brand,#1F9982);color:#fff;border:none;padding:10px 16px;border-radius:10px;font-weight:600;cursor:pointer">${esc(t.kab_dl)}</button>`}</div><div id="kab-profile"></div><div id="kab-tsummary"></div><div id="kab-invoices"></div><div id="kab-health"></div><div id="kab-att"></div><div id="kab-monitoring"></div><div id="kab-timetable"></div><div id="kab-exams"></div><div id="kab-homework"></div><div id="kab-rating"></div><div id="kab-feedback"></div></div>`)
     : `<div class="cls-empty" style="margin-top:16px">${esc(t.kab_missing)} <b>${esc(active)}</b></div>`;
   host.innerHTML = `<div class="kab-children"><div class="kab-children-l">${esc(t.kab_children)} <span class="kab-cnt">${childIds.length}</span></div>
       <div class="kab-chips">${chips}${pendChips}</div>${addForm}</div>
@@ -1409,7 +1397,7 @@ function renderKabinet(){
   host.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async(e)=>{ e.stopPropagation(); if(!confirm(t.kab_remove_q)) return; try{ await A.removeChild(b.dataset.rm); }catch(err){} renderKabinet(); });
   wireAdd();
   if(s){ const dl=$("#kab-dl-btn"); if(dl) dl.onclick=()=>downloadParentProfile(s, dl);
-    renderKabRank(s); renderKabAnnouncements(s); renderKabMenu(); renderKabTelegram(); renderKabProfile(s.id); renderKabTeacherSummary(s.id); renderKabInvoices(s.id); renderKabHealth(s.id); renderKabAttendance(s.id); renderKabGrades(s.id); renderKabMonitoring(s.id); renderKabTimetable(s); renderKabExams(s); renderKabHomework(s); renderKabRating(s); renderKabFeedback(s); }
+    renderKabRank(s); renderKabAnnouncements(s); renderKabMenu(); renderKabTelegram(); renderKabProfile(s.id); renderKabTeacherSummary(s.id); renderKabInvoices(s.id); renderKabHealth(s.id); renderKabAttendance(s.id); renderKabMonitoring(s.id); renderKabTimetable(s); renderKabExams(s); renderKabHomework(s); renderKabRating(s); renderKabFeedback(s); }
 }
 
 // 🚌 Maktab avtobusi — kabinetда jonli xarita (Leaflet + OpenStreetMap).
@@ -1619,8 +1607,8 @@ async function downloadParentProfile(s, btn){
     // QR — o'quvchi ID emas, hujjat tekshirish kodi (issue_doc_token; bitta hujjat — shu ism va sinf bilan — uchun bitta kod,
     //   ko'p marta tekshiriladi; sinf o'zgargach chop etilgani yangi kod oladi).
     //   Kod olinmasa — hujjat QR'siz chiqadi va ogohlantirish ko'rsatiladi (yuklab olish to'xtamaydi).
-    const [priv, att, mon, grd, chars, notes, olys, tok] = await Promise.all([
-      FB.getStudentPrivate(sid), FB.getAttendance(sid), FB.getMonitoring(sid), FB.getGrades(sid), FB.getCharacteristics(sid), FB.getSubjectNotes(sid),
+    const [priv, att, mon, chars, notes, olys, tok] = await Promise.all([
+      FB.getStudentPrivate(sid), FB.getAttendance(sid), FB.getMonitoring(sid), FB.getCharacteristics(sid), FB.getSubjectNotes(sid),
       (FB.getOlympiads?FB.getOlympiads(sid):[]), (FB.issueDocToken?FB.issueDocToken(sid,'profile'):null)
     ]);
     // Server rad etdi — farzand maktabdan chiqqan (A7-07; sahifa ochilgandan keyin chiqarilgan bo'lsa ham): «rasmiy» hujjat QR'siz ham
@@ -1636,9 +1624,6 @@ async function downloadParentProfile(s, btn){
     const attPct=total?Math.round(100*(present+late)/total):null;   // avval ko'paytirish (bazadagi trigger bilan bir xil yaxlitlash)
     const monBy={}; (mon||[]).forEach(m=>{ if(m&&typeof m.score==='number'){ (monBy[m.subject||'—']=monBy[m.subject||'—']||[]).push(m.score); } });
     const monRows=Object.keys(monBy).sort().map(sub=>{ const a=monBy[sub]; const avg=Math.round(a.reduce((x,y)=>x+y,0)/a.length); return `<tr><td>${esc(sub)}</td><td style="text-align:center">${avg}</td></tr>`; }).join('');
-    const subs=(grd&&grd.subjects)||{}; const qs=['q1','q2','q3','q4']; const qv=(q,k)=>(q[k]!=null?q[k]:q[k.slice(1)]);   // jurnal 'q1'..'q4' yozadi (eski '1'..'4' ham o'qiladi)
-    const gBody=Object.keys(subs).sort().map(sub=>{ const q=subs[sub]||{}; const nums=qs.map(k=>qv(q,k)).filter(v=>typeof v==='number'); const avg=nums.length?(nums.reduce((x,y)=>x+y,0)/nums.length).toFixed(1):'—'; return `<tr><td>${esc(sub)}</td>${qs.map(k=>`<td style="text-align:center">${qv(q,k)==null?'—':esc(String(qv(q,k)))}</td>`).join('')}<td style="text-align:center"><b>${avg}</b></td></tr>`; }).join('');
-    const gradesHtml=gBody?`<table class="rep-t"><thead><tr><th>Fan</th><th>1-ch</th><th>2-ch</th><th>3-ch</th><th>4-ch</th><th>O‘rt.</th></tr></thead><tbody>${gBody}</tbody></table>`:'<div class="small muted">Ma’lumot yo‘q.</div>';
     const QN={q1:'1-chorak',q2:'2-chorak',q3:'3-chorak',q4:'4-chorak'};
     const termLbl=(term)=>{ const p=String(term||'').split('-'); const q=p.pop(); return `${QN[q]||q} · ${p.join('-')}`; };
     const stamp=(when)=>{ const w=fmtWhen(when); return w?` <span class="small muted">(${esc(w)})</span>`:''; };
@@ -1677,8 +1662,6 @@ async function downloadParentProfile(s, btn){
       <table class="rep-t"><tbody><tr><td style="width:42%">Umumiy davomat</td><td><b>${attPct==null?'—':attPct+'%'}</b> <span class="small muted">(kelgan ${present}, kechikkan ${late}, kelmagan ${absent}; jami ${total} kun)</span></td></tr></tbody></table>
       <div class="small" style="font-weight:700;color:#155A4E;margin:10px 0 4px">Monitoring — fan bo‘yicha o‘rtacha ball</div>
       ${monRows?`<table class="rep-t"><thead><tr><th>Fan</th><th style="text-align:center">Ball</th></tr></thead><tbody>${monRows}</tbody></table>`:'<div class="small muted">Ma’lumot yo‘q.</div>'}
-      <div class="small" style="font-weight:700;color:#155A4E;margin:10px 0 4px">Choraklik baholar</div>
-      ${gradesHtml}
       <div class="p-sec">3. Xarakteristika (choraklik)</div>
       ${charHTML}
       <div class="p-sec">4. Yutuqlar</div>
@@ -1947,50 +1930,8 @@ async function renderKabAttendance(studentId){
     ${recent?`<div class="att-legend"><span><i style="background:#1F9982"></i>${esc(t.kab_att_present)}</span><span><i style="background:#C86A3A"></i>${esc(t.kab_att_absent)}</span><span><i style="background:#DBB05A"></i>${esc(t.kab_att_late)}</span><span><i style="background:#8AA0A0"></i>${esc(t.kab_att_excused)}</span>${a.recent.some(r=>r.st==='sick')?`<span><i style="background:#8B6DB3"></i>${esc(t.kab_att_sick)}</span>`:''}</div><div class="att-recent">${recent}</div>`:''}
   </div>`;
 }
-function growthChart(qAvg, t){
-  const labels=["I","II","III","IV"];
-  const pts=qAvg.map((v,i)=>({i,v})).filter(p=>p.v!=null);
-  if(!pts.length) return "";
-  const W=320,H=124,padL=24,padR=12,padT=14,padB=26,ymin=2,ymax=5;
-  const x=i=>padL+(i/3)*(W-padL-padR);
-  const y=v=>padT+(1-(Math.max(ymin,Math.min(ymax,v))-ymin)/(ymax-ymin))*(H-padT-padB);
-  const grid=[2,3,4,5].map(g=>`<line x1="${padL}" y1="${y(g).toFixed(1)}" x2="${W-padR}" y2="${y(g).toFixed(1)}" stroke="var(--border)" stroke-width="1"/><text x="${padL-6}" y="${(y(g)+3).toFixed(1)}" text-anchor="end" font-size="9" fill="var(--muted)">${g}</text>`).join('');
-  const xlab=labels.map((l,i)=>`<text x="${x(i).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="var(--muted)">${l}</text>`).join('');
-  const path=pts.map((p,k)=>`${k?'L':'M'}${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
-  const dots=pts.map(p=>`<circle cx="${x(p.i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="4" fill="#155A4E"/><text x="${x(p.i).toFixed(1)}" y="${(y(p.v)-9).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#155A4E">${p.v.toFixed(1)}</text>`).join('');
-  return `<div class="gchart"><div class="gchart-t">${esc(t.kab_gr_dynamics)}</div><svg viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(t.kab_gr_dynamics)}">${grid}${xlab}<path d="${path}" fill="none" stroke="#2E9A88" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>${dots}</svg></div>`;
-}
-async function renderKabGrades(studentId){
-  const t=T[lang], box=$("#kab-grades"); if(!box || !(window.IqrorFB&&window.IqrorFB.getGrades)) return;
-  box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_gr_title)}</div><div class="cls-empty" style="margin:0;padding:16px">${esc(t.kab_gr_loading)}</div></div>`;
-  const g=await window.IqrorFB.getGrades(studentId);
-  if($("#kab-grades")!==box) return;
-  const subjects=(g&&g.subjects)?g.subjects:{};
-  const QS=["q1","q2","q3","q4"];
-  const gv=v=>{ v=Number(v); return v>0?v:null; };
-  const cellCls=v=>{ v=Number(v); return v>=5?'g5':v>=4?'g4':v>=3?'g3':v>=2?'g2':''; };
-  const names=Object.keys(subjects).filter(n=>QS.some(q=>gv(subjects[n][q])!=null)).sort((a,b)=>a.localeCompare(b));
-  if(!names.length){ box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_gr_title)}</div><div class="cls-empty" style="margin:0;padding:16px">${esc(t.kab_gr_none)}</div></div>`; return; }
-  const rows=names.map(n=>{
-    const cells=QS.map(q=>{ const v=gv(subjects[n][q]); return `<td class="gcell ${v?cellCls(v):''}">${v!=null?v:'—'}</td>`; }).join('');
-    const vals=QS.map(q=>gv(subjects[n][q])).filter(x=>x!=null);
-    const avg=vals.length?(vals.reduce((s,x)=>s+x,0)/vals.length):null;
-    return `<tr><td class="gsub">${esc(n)}</td>${cells}<td class="gavg">${avg!=null?avg.toFixed(1):'—'}</td></tr>`;
-  }).join('');
-  const qAvg=QS.map(q=>{ const vals=names.map(n=>gv(subjects[n][q])).filter(x=>x!=null); return vals.length?vals.reduce((s,x)=>s+x,0)/vals.length:null; });
-  const allVals=names.flatMap(n=>QS.map(q=>gv(subjects[n][q])).filter(x=>x!=null));
-  const overall=allVals.length?(allVals.reduce((s,x)=>s+x,0)/allVals.length):null;
-  box.innerHTML=`<div class="kab-att-card">
-    <div class="subs-l">${esc(t.kab_gr_title)}${g&&g.year?` · ${esc(g.year)}`:''}</div>
-    <div class="metrics">
-      <div class="m"><b>${overall!=null?overall.toFixed(1):'—'}</b><span>${esc(t.kab_gr_avg)}</span></div>
-      <div class="m"><b>${names.length}</b><span>${esc(t.kab_gr_subjects)}</span></div>
-      <div class="m"><b>${qAvg.filter(x=>x!=null).length}/4</b><span>${esc(t.kab_gr_quarters)}</span></div>
-    </div>
-    <div class="gtable-wrap"><table class="gtable"><thead><tr><th>${esc(t.kab_gr_subject)}</th><th>I</th><th>II</th><th>III</th><th>IV</th><th>${esc(t.kab_gr_year)}</th></tr></thead><tbody>${rows}</tbody></table></div>
-    ${growthChart(qAvg,t)}
-  </div>`;
-}
+// «Baholar» (choraklik baholar jadvali va o'sish grafigi) olib tashlandi — egasi 2026-11-30: maktabda baho qo'yilmaydi, faqat uy vazifasi
+//   bajarilishi nazorat qilinadi (renderKabHomework: har vazifa bo'yicha «Bajardi / Bajarmadi»); ball — faqat monitoringda.
 function kabClassKey(s){ return `${s.lng||'uz'}-${Number(s.g)||0}-${s.cls||'-'}`; }
 async function renderKabTimetable(s){
   const t=T[lang], box=$("#kab-timetable"); if(!box || !(window.IqrorFB&&window.IqrorFB.getTimetable)) return;
@@ -2004,14 +1945,25 @@ async function renderKabTimetable(s){
     return `<div class="ktt-day"><div class="ktt-day-h">${esc(l)}</div>${rows.map(r=>`<div class="ktt-row"><span class="ktt-time">${esc(r.time||'')}</span><span class="ktt-subj">${esc(r.subject||'')}</span></div>`).join('')}</div>`; };
   box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_tt_title)}</div><div class="ktt-grid">${WD.map(dayCol).join('')}</div></div>`;
 }
+// Uy vazifalari: farzand sinfining vazifalari + o'qituvchi qo'ygan belgi (homework_marks: «Bajardi» / «Bajarmadi»; belgisiz — «Tekshirilmagan»).
+//   Bajarilish — belgilangan vazifalar ichida «Bajardi» ulushi (belgilanmagan vazifa hisobga kirmaydi). Belgilar o'qilmasa (tarmoq, eski
+//   server) — faqat vazifalar ro'yxati (holat ko'rsatilmaydi: «Tekshirilmagan» noto'g'ri xulosa bermasin).
 async function renderKabHomework(s){
   const t=T[lang], box=$("#kab-homework"); if(!box || !(window.IqrorFB&&window.IqrorFB.getHomework)) return;
   box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_hw_title)}</div><div class="cls-empty" style="margin:0;padding:16px">${esc(t.kab_hw_loading)}</div></div>`;
-  const items=await window.IqrorFB.getHomework(kabClassKey(s));
+  const [items, marks]=await Promise.all([ window.IqrorFB.getHomework(kabClassKey(s)), window.IqrorFB.getHomeworkMarks ? window.IqrorFB.getHomeworkMarks(s.id) : null ]);
   if($("#kab-homework")!==box) return;
   if(!items || !items.length){ box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_hw_title)}</div><div class="cls-empty" style="margin:0;padding:16px">${esc(t.kab_hw_none)}</div></div>`; return; }
-  const list=items.slice(0,20).map(h=>`<div class="khw-item"><div class="khw-top"><span class="khw-subj">${esc(h.subject||'')}</span>${h.dueDate?`<span class="khw-due">📅 ${esc(h.dueDate)}</span>`:''}</div><div class="khw-text">${esc(h.text||'')}</div></div>`).join('');
-  box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_hw_title)}</div><div class="khw-list">${list}</div></div>`;
+  const M=marks||{}; let done=0, nd=0;
+  const dd=v=>{ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v||'')); return m?`${m[3]}.${m[2]}.${m[1]}`:String(v||''); };   // 2026-11-30 -> 30.11.2026
+  items.forEach(h=>{ const st=M[String(h.id)]; if(st==='done') done++; else if(st==='not_done') nd++; });
+  const rate=(done+nd)?Math.round(done/(done+nd)*100):null;
+  const badge=h=>{ const st=M[String(h.id)]; return st==='done'?`<span class="khw-st done">✓ ${esc(t.kab_hw_done)}</span>`:(st==='not_done'?`<span class="khw-st nd">✗ ${esc(t.kab_hw_notdone)}</span>`:`<span class="khw-st">${esc(t.kab_hw_unmarked)}</span>`); };
+  const list=items.slice(0,20).map(h=>`<div class="khw-item" data-khw="${esc(marks?(M[String(h.id)]||'none'):'')}"><div class="khw-top"><span class="khw-subj">${esc(h.subject||'')}</span>${h.dueDate?`<span class="khw-due">📅 ${esc(dd(h.dueDate))}</span>`:''}</div><div class="khw-text">${esc(h.text||'')}</div>${marks?`<div class="khw-foot">${badge(h)}</div>`:''}</div>`).join('');
+  box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_hw_title)}</div>
+    ${marks?`<div class="metrics" id="kab-hw-metrics"><div class="m"><b>${rate==null?'—':rate+'%'}</b><span>${esc(t.kab_hw_rate)}</span></div><div class="m"><b>${done}</b><span>${esc(t.kab_hw_done)}</span></div><div class="m"><b>${nd}</b><span>${esc(t.kab_hw_notdone)}</span></div></div>
+    <div class="small" style="color:var(--muted);margin:0 0 10px">${esc(t.kab_hw_note)}</div>`:''}
+    <div class="khw-list">${list}</div></div>`;
 }
 function renderContact(){
   const a=$("#c-address"); if(a)a.textContent=lang==="uz"?CONTACT.address_uz:(CONTACT.address_ru||CONTACT.address_uz);
@@ -2296,20 +2248,6 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
           return {present,absent,late,excused,total:present+absent+late,recent:recent.slice(0,15)};
         }catch(e){ return null; }
       },
-      async getGrades(studentId){
-        if(!db||!fsMod||!studentId) return null;
-        const { collection, getDocs, query, where } = fsMod;
-        try{
-          const snap = await getDocs(query(collection(db,'grades'), where('studentId','==',studentId)));
-          // FAQAT eng so'nggi o'quv yili (jadval sarlavhasi bitta yilni ko'rsatadi; admin ham yil bo'yicha yuritadi).
-          //   Avval barcha yillar birlashtirilib, joriy yilda hali qo'yilmagan choraklar o'tgan yildan to'ldirilardi.
-          const rows=[]; snap.forEach(s=>rows.push(s.data()||{}));
-          const year=rows.map(d=>String(d.year||'')).sort().pop()||'';
-          const subjects={};
-          rows.filter(d=>String(d.year||'')===year).forEach(d=>{ const subs=d.subjects||{}; Object.keys(subs).forEach(name=>{ subjects[name]=Object.assign({},subjects[name]||{},subs[name]); }); });
-          return { subjects, year };
-        }catch(e){ return null; }
-      },
       async getMonitoring(studentId){
         if(!db||!fsMod||!studentId) return null;
         const { collection, getDocs, query, where } = fsMod;
@@ -2448,9 +2386,20 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         const { collection, getDocs, query, where } = fsMod;
         try{
           const snap=await getDocs(query(collection(db,'homework'), where('classKey','==',classKey)));
-          const items=snap.docs.map(d=>d.data());
+          const items=snap.docs.map(d=>({ ...d.data(), id:d.id }));
           items.sort((a,b)=>String(b.dueDate||'').localeCompare(String(a.dueDate||'')));
           return items;
+        }catch(e){ return null; }
+      },
+      // Uy vazifasi belgilari (o'qituvchi qo'yadi): { vazifa ID: 'done' | 'not_done' } — faqat o'z farzandi (bazada RLS: app.owns_child).
+      //   O'qilmasa — null (kabinet holatni ko'rsatmaydi).
+      async getHomeworkMarks(studentId){
+        if(!db||!fsMod||!studentId) return null;
+        const { collection, getDocs, query, where } = fsMod;
+        try{
+          const snap=await getDocs(query(collection(db,'homework_marks'), where('studentId','==',studentId)));
+          const out={}; snap.forEach(d=>{ const x=d.data()||{}; if(x.homeworkId && (x.status==='done'||x.status==='not_done')) out[String(x.homeworkId)]=x.status; });
+          return out;
         }catch(e){ return null; }
       },
       // Arz-shikoyat / e'tirof — ota-ona/o'quvchi maktab ma'muriyatiga yuboradi (feedback).

@@ -82,7 +82,7 @@ Bu ikki Node xizmati Firebase Admin SDK o'rniga **Supabase service_role** ishlat
 15. ☐ o'quv-platforma.html anonim kirib, progress saqlanadi — `signInAnonymously`
 
 ### Ota-ona kabineti (index.html)
-16. ☐ Farzand baholari, davomat, to'lovlar ko'rinadi
+16. ☐ Farzandning uy vazifalari (bajardi / bajarmadi), monitoring, davomat, to'lovlar ko'rinadi
 17. ☐ Chorak profili (xarakteristika + fan izohlari) ko'rinadi
 18. ☐ Rasmiy profil PDF + QR yaratiladi; `verify.html?id=...` tekshiradi
 19. ☐ **BEGONA ota-ona boshqa bola ma'lumotini KO'RMAYDI** (RLS) ★

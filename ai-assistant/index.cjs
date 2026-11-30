@@ -154,12 +154,14 @@ async function loadStudentData(sid){
   const rows = new Map(); if(byId.exists) rows.set(byId.id, byId.data()); (bySid.docs||[]).forEach(d => rows.set(d.id, d.data()));
   if(rows.size !== 1) return null;
   const [docId, s] = [...rows.entries()][0];
-  const key = String((s && s.studentId) || docId);   // davomat/monitoring/faktura/baho — kanonik studentId bilan
-  const [attSnap, monSnap, invSnap, grdSnap] = await Promise.all([
+  const key = String((s && s.studentId) || docId);   // davomat/monitoring/faktura/uy vazifasi — kanonik studentId bilan
+  // Uy vazifasi belgilari (homework_marks, egasi 2026-11-30: maktabda baho qo'yilmaydi — faqat «bajardi / bajarmadi»); jadval hali
+  //   bo'lmagan eski bazada — bo'sh (xulosa to'xtamaydi).
+  const [attSnap, monSnap, invSnap, hwSnap] = await Promise.all([
     db.collection('attendance').where('studentId','==',key).get(),
     db.collection('monitoring').where('studentId','==',key).get(),
     db.collection('invoices').where('studentId','==',key).get(),
-    db.collection('grades').where('studentId','==',key).get()
+    db.collection('homework_marks').where('studentId','==',key).get().catch(() => ({ docs: [] }))
   ]);
   // Davomat % — admin.html recomputeAttendancePct / bazadagi trigger (attendance-sync.sql) bilan BIR XIL formula:
   //   (keldi + kech) / (jami − bemor − sababli). Avval bemor/sababli kunlar ham maxrajga kirib, AI boshqa raqam aytardi.
@@ -173,8 +175,8 @@ async function loadStudentData(sid){
   const paidAmt = i => i.status==='paid' ? (Number(i.amount)||0) : ((i.status==='reversed'||i.status==='canceled')?0:(Number(i.paidAmount)||0));   // admin.html paidAmt bilan bir xil
   const paid = inv.reduce((x,i)=>x+paidAmt(i),0);
   const due  = inv.reduce((x,i)=>x+((i.status==='canceled'||i.status==='reversed')?0:Math.max(0,(Number(i.amount)||0)-paidAmt(i))),0);
-  const grades = grdSnap.docs.map(d=>d.data());
-  return { s, attPct, present, late, absent, total, sick, excused, mon, paid, due, grades };
+  let hwDone=0, hwNot=0; (hwSnap.docs||[]).forEach(d=>{ const st=(d.data()||{}).status; if(st==='done') hwDone++; else if(st==='not_done') hwNot++; });
+  return { s, attPct, present, late, absent, total, sick, excused, mon, paid, due, hwDone, hwNot };
 }
 function studentDataText(d){
   const s=d.s; const g=Number(s.grade)||0;
@@ -183,6 +185,7 @@ function studentDataText(d){
   L.push(`Davomat: ${d.attPct==null?'ma’lumot yo‘q':d.attPct+'%'} (kelgan ${d.present}, kechikkan ${d.late}, kelmagan ${d.absent}, jami ${d.total} kun${(d.sick||d.excused)?`; bemor ${d.sick||0}, sababli ${d.excused||0} — foizga kirmaydi`:''}).`);
   L.push(`Umumiy ball: ${s.score==null?'—':s.score}.`);
   if(d.mon.length) L.push('Monitoring (fan — ball): ' + d.mon.map(m=>`${m.subject} ${m.avg}`).join(', ') + '.');
+  if(d.hwDone || d.hwNot) L.push(`Uy vazifalari: bajardi ${d.hwDone}, bajarmadi ${d.hwNot} (${Math.round(100*d.hwDone/(d.hwDone+d.hwNot))}%).`);
   L.push(`To‘lov: to‘langan ${fmtSom(d.paid)}, qarz ${fmtSom(d.due)}.`);
   return L.join('\n');
 }

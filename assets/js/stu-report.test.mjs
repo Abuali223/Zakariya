@@ -3,6 +3,8 @@
 //   olmaydi (D6) — oyna va ichki hisobot bu bo'limlarni «Ma'lumot yo'q», «Umumiy davomat —» deb chiqarardi (go'yo yozuv yo'qdek).
 //   Endi ular 📨 ma'lumotnoma / 🎓 rasmiy profil bilan bir xil yig'madan (student_certificate); yig'mada yo'q bo'lim (oylik xulosa) yoki
 //   yig'ma olinmasa — «qabulxona uchun ko'rsatilmaydi». Direktor / O'IBDO' — avvalgidek o'zi o'qigan jadvallardan (yig'ma chaqirilmaydi).
+//   «Baholar» bo'limi o'rniga — «Uy vazifalari (bajarilishi)» (egasi 2026-11-30: maktabda baho qo'yilmaydi): fan bo'yicha «Bajardi /
+//   Bajarmadi» va foiz; belgilarni bazada ko'ra olmaydigan lavozimlarga (qabulxona, kassir) — «ko'rsatilmaydi», jadval o'qilmaydi.
 //   Funksiya admin.html'dan nomi bo'yicha o'qiladi; baza (RLS natijasi) va DOM — soxta. Ma'lumotlar to'qima («Sinov …», 99800… raqam).
 //   node --test assets/js/stu-report.test.mjs
 import test from 'node:test';
@@ -21,12 +23,13 @@ function fn(name) {
   return out.join('\n');
 }
 const topConst = name => AL.find(l => new RegExp(`^const ${name}\\s*=`).test(l)) || '';
-const SRC = [topConst('esc'), topConst('QUARTERS'), topConst('PROV_LBL'), ...['fmtSom', 'fmtWhen', 'gradeName', 'classKeyOf', 'supervisedClasses', 'stuGradesHtml', 'openStudentReport'].map(fn)].join('\n');
+const SRC = [topConst('esc'), topConst('QUARTERS'), topConst('PROV_LBL'), ...['fmtSom', 'fmtWhen', 'gradeName', 'classKeyOf', 'supervisedClasses', 'stuHwHtml', 'openStudentReport'].map(fn)].join('\n');
 
 const ROW = { _id: 'IQ-0701', studentId: 'IQ-0701', name: 'Sinov Yetti', grade: 7, classLetter: 'B', lang: 'uz', score: 88 };
 const PRIV = { birthDate: '2015-03-04', pinfl: '12345678901234', parentPhone: '998001112233', address: 'Sinov ko‘chasi 1' };
 const INV = [{ id: 'inv1', studentId: 'IQ-0701', month: '2026-10', amount: 1900000, status: 'paid', provider: 'cash', paidAt: '2026-10-05' }];
-// student_certificate javobi (student-archive.sql): baho, davomat soni, tasdiqlangan monitoring o'rtachasi, xarakteristikalar, fan izohlari
+// student_certificate javobi (student-archive.sql): eski baholar (endi ko'rsatilmaydi), davomat soni, tasdiqlangan monitoring o'rtachasi,
+//   xarakteristikalar, fan izohlari
 const CERT = {
   sid: 'IQ-0701',
   grades: [{ year: '2026-2027', subjects: { Matematika: { q1: 5, q2: 4 } } }],
@@ -38,7 +41,7 @@ const CERT = {
   ach: [],
 };
 
-function env({ role = 'reception', isAdmin = false, cert = CERT, certErr = null, rows = { invoices: INV }, roles = null, homeroom = [] } = {}) {
+function env({ role = 'reception', isAdmin = false, cert = CERT, certErr = null, rows = { invoices: INV }, roles = null, homeroom = [], assigned = [] } = {}) {
   const els = {}, calls = { rpc: [], reads: [], printed: [], writes: [] };
   // innerHTML / appendChild bilan qo'shilgan id'lar $('#id') bilan topiladi (haqiqiy DOM kabi).
   const reg = h => { const re = /id="([^"]+)"/g; let m; while ((m = re.exec(h))) els['#' + m[1]] = mk(); };
@@ -50,7 +53,7 @@ function env({ role = 'reception', isAdmin = false, cert = CERT, certErr = null,
   }
   for (const k of ['#modal', '#modal .modal-b', '#modal .modal-f']) els[k] = mk();
   const ctx = vm.createContext({
-    SESSION: { role, isAdmin, roles: roles || [role], homeroomClasses: homeroom, assignedClasses: [] },
+    SESSION: { role, isAdmin, roles: roles || [role], homeroomClasses: homeroom, assignedClasses: assigned },
     $: s => els[s] || null, document: { createElement: () => mk() }, openModal: () => {}, closeModal: () => {}, renderMath: () => {},
     db: {}, doc: (_d, c, id) => ({ c, id }), collection: (_d, c) => c, where: (f, op, v) => ({ f, op, v }), query: (c, w) => ({ c, w }),
     getDoc: async ref => { calls.reads.push(ref.c); return ref.c === 'student_private' ? { exists: () => true, data: () => ({ ...PRIV }) } : { exists: () => false, data: () => ({}) }; },
@@ -66,11 +69,12 @@ function env({ role = 'reception', isAdmin = false, cert = CERT, certErr = null,
 const section = (html, title) => { const a = html.indexOf(`<h4 class="rep-h">${title}`); const b = html.indexOf('<h4 class="rep-h">', a + 10); return a < 0 ? '' : html.slice(a, b < 0 ? undefined : b); };
 
 test('openStudentReport va yordamchilari topildi', () => {
-  for (const n of ['openStudentReport', 'stuGradesHtml', 'fmtWhen', 'fmtSom']) assert.ok(fn(n).length > 0, n);
+  for (const n of ['openStudentReport', 'stuHwHtml', 'fmtWhen', 'fmtSom']) assert.ok(fn(n).length > 0, n);
+  assert.equal(fn('stuGradesHtml'), '', 'choraklik baholar jadvali olib tashlangan');
   assert.ok(topConst('QUARTERS') && topConst('PROV_LBL') && topConst('esc'));
 });
 
-test('A3-04 qoldig‘i: qabulxona — davomat, monitoring, baholar, xarakteristika student_certificate yig‘masidan (oynada ham, ichki hisobotda ham)', async () => {
+test('A3-04 qoldig‘i: qabulxona — davomat, monitoring, xarakteristika student_certificate yig‘masidan (oynada ham, ichki hisobotda ham)', async () => {
   const E = env();
   await E.open();
   const h = E.body();
@@ -79,10 +83,12 @@ test('A3-04 qoldig‘i: qabulxona — davomat, monitoring, baholar, xarakteristi
   assert.match(section(h, 'Davomat'), /15 \/ 3 \/ 2 \(jami 20 kun\)/);
   assert.match(h, /Davomat<\/td><td><b>90%<\/b>/, 'yuqoridagi jadvaldagi «Davomat» qatori ham');
   assert.match(section(h, 'Monitoring'), /<td>Fizika<\/td><td style="text-align:center">88<\/td>.*<td>Matematika<\/td><td style="text-align:center">92<\/td>/s);
-  assert.match(section(h, 'Baholar'), /2026-2027-o‘quv yili[\s\S]*<td>Matematika<\/td><td style="text-align:center">5<\/td><td style="text-align:center">4<\/td>/);
+  assert.match(section(h, 'Uy vazifalari'), /Qabulxona uchun ko‘rsatilmaydi\./, 'uy vazifasi belgilari qabulxonaga ochiq emas');
+  assert.doesNotMatch(h, /<h4 class="rep-h">Baholar|o‘quv yili/, 'yig‘madagi eski baholar ko‘rsatilmaydi');
+  assert.ok(!E.calls.reads.includes('homework_marks') && !E.calls.reads.includes('grades'), JSON.stringify(E.calls.reads));
   assert.match(section(h, 'Xarakteristika'), /Sinov: faol o‘quvchi[\s\S]*Sinov Kurator[\s\S]*Fizika[\s\S]*Sinov: tajribalarda faol/);
   assert.match(section(h, 'O‘qituvchi xulosasi'), /Qabulxona uchun ko‘rsatilmaydi\./, 'oylik xulosa yig‘mada yo‘q — «ko‘rsatilmaydi», «Yozuv yo‘q» emas');
-  for (const t of ['Davomat', 'Monitoring', 'Baholar', 'Xarakteristika', 'O‘qituvchi xulosasi']) {
+  for (const t of ['Davomat', 'Monitoring', 'Uy vazifalari', 'Xarakteristika', 'O‘qituvchi xulosasi']) {
     assert.doesNotMatch(section(h, t), /Ma’lumot yo‘q|Yozuv yo‘q/, `${t}: bo‘sh deb ko‘rsatilmaydi`);
   }
   // To'lovlar bo'limi o'zgarmagan (qabulxona fakturalarni RLS bilan o'qiydi); sog'liq / tibbiy jadvallar o'qilmaydi.
@@ -95,23 +101,28 @@ test('A3-04 qoldig‘i: qabulxona — davomat, monitoring, baholar, xarakteristi
   assert.match(p, /<td>Fizika<\/td><td style="text-align:center">88<\/td>/);
   assert.match(p, /Sinov: tajribalarda faol/);
   assert.match(section(p, 'O‘qituvchi xulosasi'), /Qabulxona uchun ko‘rsatilmaydi\./);
-  assert.doesNotMatch(section(p, 'Monitoring') + section(p, 'Baholar'), /Ma’lumot yo‘q/);
+  assert.doesNotMatch(section(p, 'Monitoring') + section(p, 'Uy vazifalari'), /Ma’lumot yo‘q/);
 });
 
 test('qabulxona, yig‘ma olinmadi (eski baza / tarmoq) — bo‘limlar «ko‘rsatilmaydi», «Ma’lumot yo‘q» / «Umumiy davomat —» emas', async () => {
   const E = env({ certErr: Object.assign(new Error('Could not find the function public.student_certificate'), { code: 'PGRST202' }) });
   await E.open();
   const h = E.body();
-  for (const t of ['Davomat', 'Monitoring', 'Baholar', 'Xarakteristika', 'O‘qituvchi xulosasi']) {
+  for (const t of ['Davomat', 'Monitoring', 'Xarakteristika', 'O‘qituvchi xulosasi']) {
     assert.match(section(h, t), /Qabulxona uchun ko‘rsatilmaydi \(ma’lumot olinmadi\)\./, t);
     assert.doesNotMatch(section(h, t), /Ma’lumot yo‘q|Yozuv yo‘q|Umumiy davomat/, t);
   }
+  assert.match(section(h, 'Uy vazifalari'), /Qabulxona uchun ko‘rsatilmaydi\./);
+  assert.doesNotMatch(section(h, 'Uy vazifalari'), /Ma’lumot yo‘q/);
   assert.match(h, /Davomat<\/td><td><b>qabulxona uchun ko‘rsatilmaydi<\/b>/);
 });
 
 test('Direktor — avvalgidek o‘zi o‘qigan jadvallardan (yig‘ma chaqirilmaydi); bo‘sh bo‘lim — «Ma’lumot yo‘q» / «Yozuv yo‘q»', async () => {
   const E = env({ role: 'director', isAdmin: true, rows: {
     invoices: INV,
+    homework_marks: [{ homeworkId: 'hw1', studentId: 'IQ-0701', status: 'done' }, { homeworkId: 'hw2', studentId: 'IQ-0701', status: 'not_done' },
+      { homeworkId: 'hw3', studentId: 'IQ-0701', status: 'done' }, { homeworkId: 'hw4', studentId: 'IQ-0701', status: 'done' }],
+    homework: [{ id: 'hw1', subject: 'Matematika' }, { id: 'hw2', subject: 'Matematika' }, { id: 'hw3', subject: 'Matematika' }, { id: 'hw4', subject: 'Fizika' }],
     attendance: [{ studentId: 'IQ-0701', month: '2026-10', days: { '01': 'present', '02': 'late', '03': 'absent', '06': 'sick', '07': 'present' } }],
     monitoring: [{ studentId: 'IQ-0701', subject: 'Fizika', score: 81, status: 'approved' }, { studentId: 'IQ-0701', subject: 'Fizika', score: 99, status: 'pending' }],
   } });
@@ -120,9 +131,41 @@ test('Direktor — avvalgidek o‘zi o‘qigan jadvallardan (yig‘ma chaqirilma
   assert.deepEqual(E.calls.rpc, [], 'Direktor uchun yig‘ma chaqirilmaydi');
   assert.match(section(h, 'Davomat'), /Umumiy davomat<\/td><td><b>75%<\/b>[\s\S]*2 \/ 1 \/ 1 \(jami 4 kun\)/);
   assert.match(section(h, 'Monitoring'), /<td>Fizika<\/td><td style="text-align:center">81<\/td>/);
-  assert.match(section(h, 'Baholar'), /Ma’lumot yo‘q\./);
+  const hw = section(h, 'Uy vazifalari');
+  assert.match(hw, /<td>Fizika<\/td><td style="text-align:center">1<\/td><td style="text-align:center">0<\/td><td style="text-align:center">100%<\/td>[\s\S]*<td>Matematika<\/td><td style="text-align:center">2<\/td><td style="text-align:center">1<\/td><td style="text-align:center">67%<\/td>/);
+  assert.match(hw, /<b>Jami<\/b>[\s\S]*<b>3<\/b>[\s\S]*<b>1<\/b>[\s\S]*<b>75%<\/b>/);
+  assert.ok(E.calls.reads.includes('homework_marks') && E.calls.reads.includes('homework'));
   assert.match(section(h, 'O‘qituvchi xulosasi'), /Yozuv yo‘q\./);
   assert.doesNotMatch(h, /ko‘rsatilmaydi/);
+});
+
+test('uy vazifalari: belgisi yo‘q — «Ma’lumot yo‘q»; kassir (belgilarni ko‘ra olmaydi) — «ko‘rsatilmaydi», jadval o‘qilmaydi; sinf o‘qituvchisi — o‘qiydi', async () => {
+  const D = env({ role: 'director', isAdmin: true });
+  await D.open();
+  assert.match(section(D.body(), 'Uy vazifalari'), /Ma’lumot yo‘q\./);
+  const K = env({ role: 'kassir', rows: { invoices: INV, homework_marks: [{ homeworkId: 'hw1', studentId: 'IQ-0701', status: 'done' }] } });
+  await K.open();
+  assert.match(section(K.body(), 'Uy vazifalari'), /Bu lavozim uchun ko‘rsatilmaydi\./);
+  assert.ok(!K.calls.reads.includes('homework_marks'), JSON.stringify(K.calls.reads));
+  const T = env({ role: 'teacher', assigned: ['uz-7-B'], rows: { invoices: INV, homework_marks: [{ homeworkId: 'hw1', studentId: 'IQ-0701', status: 'not_done' }], homework: [{ id: 'hw1', subject: 'Tarix' }] } });
+  await T.open();
+  assert.match(section(T.body(), 'Uy vazifalari'), /<td>Tarix<\/td><td style="text-align:center">0<\/td><td style="text-align:center">1<\/td><td style="text-align:center">0%<\/td>/);
+  const T2 = env({ role: 'teacher', assigned: ['uz-5-A'], rows: { invoices: INV, homework_marks: [{ homeworkId: 'hw1', studentId: 'IQ-0701', status: 'done' }] } });
+  await T2.open();
+  assert.match(section(T2.body(), 'Uy vazifalari'), /Bu lavozim uchun ko‘rsatilmaydi\./, 'boshqa sinf o‘qituvchisi');
+});
+
+test('stuHwHtml: fan bo‘yicha, alifbo tartibida; noma’lum holat sanalmaydi; fani topilmagan vazifa — «—»; bo‘sh — ""', () => {
+  const ctx = vm.createContext({});
+  vm.runInContext([topConst('esc'), fn('stuHwHtml')].join('\n') + '\n;this.__f = stuHwHtml;', ctx);
+  const f = ctx.__f;
+  assert.equal(f([], {}), '');
+  assert.equal(f([{ homeworkId: 'a', status: 'partial' }], { a: { subject: 'X' } }), '');
+  const h = f([{ homeworkId: 'a', status: 'done' }, { homeworkId: 'b', status: 'not_done' }, { homeworkId: 'z', status: 'done' }, null],
+    { a: { subject: 'Ona tili' }, b: { subject: 'Ona tili' } });
+  assert.match(h, /<td>—<\/td><td style="text-align:center">1<\/td><td style="text-align:center">0<\/td><td style="text-align:center">100%<\/td>[\s\S]*<td>Ona tili<\/td><td style="text-align:center">1<\/td><td style="text-align:center">1<\/td><td style="text-align:center">50%<\/td>/);
+  assert.match(h, /<b>Jami<\/b><\/td><td style="text-align:center"><b>2<\/b><\/td><td style="text-align:center"><b>1<\/b><\/td><td style="text-align:center"><b>67%<\/b>/);
+  assert.match(f([{ homeworkId: 'a', status: 'done' }], { a: { subject: '<b>x</b>' } }), /&lt;b&gt;x&lt;\/b&gt;/, 'fan nomi ekranlanadi');
 });
 
 test('3-raund: qo‘shimcha «Qabulxona» rolidagi sinf rahbari (faol rol — reception) — o‘zi o‘qiy oladigan oylik xulosa ko‘rsatiladi', async () => {

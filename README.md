@@ -11,8 +11,8 @@ Ikki tilli (o‘zbek / rus).
 
 | Fayl | Tavsif |
 |------|--------|
-| `index.html` | **Asosiy sayt** — mustaqil (self-contained) landing sahifa: hero, yo‘nalishlar, o‘quvchi natijalari (reyting + ID qidiruv), o‘qituvchilar, yutuqlar, galereya, narxlar, FAQ, aloqa/ariza formasi, **ota-ona kabineti** (davomat, baholar, monitoring, to‘lovlar, dars jadvali, uy vazifalari, choraklik xarakteristika, **avtobus kuzatuvi**) va AI chatbot. |
-| `admin.html` | **Admin panel** — o‘quvchilar/o‘qituvchilar CRUD, davomat, baholar, monitoring, xarakteristika, to‘lovlar, arizalar, import (Excel/CSV/Google Sheets), ma'lumotnoma (transkript) chop etish. Rollar: admin, zavuch, kurator, sinf rahbari, fan o‘qituvchisi, moliya, kassir. |
+| `index.html` | **Asosiy sayt** — mustaqil (self-contained) landing sahifa: hero, yo‘nalishlar, o‘quvchi natijalari (reyting + ID qidiruv), o‘qituvchilar, yutuqlar, galereya, narxlar, FAQ, aloqa/ariza formasi, **ota-ona kabineti** (davomat, monitoring, to‘lovlar, dars jadvali, uy vazifalari — har biri «Bajardi / Bajarmadi» va bajarilish foizi, choraklik xarakteristika, **avtobus kuzatuvi**) va AI chatbot. |
+| `admin.html` | **Admin panel** — o‘quvchilar/o‘qituvchilar CRUD, davomat, uy vazifalari (har o‘quvchi «Bajardi / Bajarmadi»; maktabda baho qo‘yilmaydi — ball faqat monitoringda), monitoring, xarakteristika, to‘lovlar, arizalar, import (Excel/CSV/Google Sheets), ma'lumotnoma (transkript) chop etish. Rollar: admin, zavuch, kurator, sinf rahbari, fan o‘qituvchisi, moliya, kassir. |
 | `imtihon.html` | **O‘qituvchilar tanlovi** — nomzodlar uchun imtihon sahifasi (savollar KaTeX bilan; javoblarni direktor qo‘lda baholaydi). |
 | `oquv-platforma.html` | O‘quvchilar uchun oflayn o‘quv platformasi (darslar, SRS kartochkalar, testlar, AI murabbiy) — IT va tibbiyot bo‘yicha. |
 | `haydovchi.html` | **Avtobus haydovchisi** — maxfiy havola orqali (login yo‘q) joylashuvni ulashish sahifasi. |
@@ -29,7 +29,7 @@ Loyiha **o‘z serverida** ishlaydi (ilgari Firebase'da edi — endi to‘liq
 Supabase/PostgreSQL'ga ko‘chirilgan):
 
 - **Nginx** — statik saytni (`/var/www/iqror`) uzatadi.
-- **Supabase (PostgreSQL)** — barcha ma'lumotlar (o‘quvchilar, baholar, davomat,
+- **Supabase (PostgreSQL)** — barcha ma'lumotlar (o‘quvchilar, uy vazifasi belgilari, monitoring, davomat,
   to‘lovlar, xarakteristika, arizalar, avtobus…). Ruxsatlar — **RLS** (Row Level
   Security) siyosatlari: `migration/*.sql`.
 - **Supabase Storage** — rasmlar; ruxsatlar `migration/storage-rls.sql`.

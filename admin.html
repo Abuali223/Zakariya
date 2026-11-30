@@ -194,12 +194,6 @@
   .uchk:hover{background:#fff}
   .uchk input{width:auto;flex:0 0 auto}
   .gr-year{font-size:12.5px;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px}
-  .gr-sel{border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:14px;font-weight:700;background:#fff;color:var(--ink);width:auto;min-width:92px;max-width:120px;flex:0 0 auto;font-family:var(--sans);cursor:pointer}
-  .gr-sel.g5{background:#1F9982;border-color:#1F9982;color:#fff}
-  .gr-sel.g4{background:#2E9A88;border-color:#2E9A88;color:#fff}
-  .gr-sel.g3{background:#E6C282;border-color:#DBB05A;color:#5C3A10}
-  .gr-sel.g2{background:#C86A3A;border-color:#C86A3A;color:#fff}
-  @media(max-width:640px){ .gr-sel{width:100%} }
   /* Rasm yuklash */
   .img-field{grid-column:1/-1}
   .img-up{display:flex;align-items:center;gap:14px}
@@ -229,6 +223,13 @@
   .hw-subj{font-weight:700;font-size:14px;color:var(--teal)}
   .hw-text{font-size:14px;color:var(--ink);margin-top:2px;overflow-wrap:anywhere}
   .hw-due{font-size:12.5px;color:var(--muted);margin-top:4px}
+  .hw-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:flex-start;flex:0 0 auto}
+  .hw-wrap{border-bottom:1px solid var(--border-2)}
+  .hw-wrap:last-child{border-bottom:none}
+  .hw-wrap .hw-item{border-bottom:none}
+  .hw-mark{border-top:1px dashed var(--border);background:#FBFCFB}
+  .hw-mark-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px}
+  .hw-mark-foot{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--border-2)}
   /* Sinf bo'yicha kartochkalar (O'quvchilar) */
   .cls-card{margin-bottom:18px}
   .cls-card-head{display:flex;align-items:center;gap:12px;padding:15px 20px;border-bottom:1px solid var(--border-2);flex-wrap:wrap}
@@ -1203,7 +1204,7 @@ const SCHEMAS = {
   },
   classes: {
     title:'Sinflar', icon:mi('M160-120q-33 0-56.5-23.5T80-200v-560q0-33 23.5-56.5T160-800h240l80 80h320q33 0 56.5 23.5T880-640v440q0 33-23.5 56.5T800-120H160Zm0-80h640v-440H447l-80-80H160v520Zm0 0v-520 520Zm320-140q42 0 71-29t29-71q0-42-29-71t-71-29q-42 0-71 29t-29 71q0 42 29 71t71 29Zm0-80q-8 0-14-6t-6-14q0-8 6-14t14-6q8 0 14 6t6 14q0 8-6 14t-14 6Z'), order:'order',
-    hint:'Bu yerda sinf yaratsangiz, o‘quvchi qo‘shmasangiz ham u davomat, baholar va foydalanuvchi tayinlash ro‘yxatlarida paydo bo‘ladi. Guruh harfini (A/B/IT/MED) va tilni belgilang. «Sinf rahbari»ni tanlasangiz — o‘sha xodim shu sinf davomatini yuritish huquqini avtomatik oladi. Ro‘yxat sinf raqami va guruh harfi bo‘yicha o‘zi tartiblanadi (1-A, 1-B, 2-A…).',
+    hint:'Bu yerda sinf yaratsangiz, o‘quvchi qo‘shmasangiz ham u davomat, uy vazifalari va foydalanuvchi tayinlash ro‘yxatlarida paydo bo‘ladi. Guruh harfini (A/B/IT/MED) va tilni belgilang. «Sinf rahbari»ni tanlasangiz — o‘sha xodim shu sinf davomatini yuritish huquqini avtomatik oladi. Ro‘yxat sinf raqami va guruh harfi bo‘yicha o‘zi tartiblanadi (1-A, 1-B, 2-A…).',
     // Jadval sinf raqami -> guruh harfi -> til bo'yicha tabiiy tartibda ko'rsatiladi (1-A, 1-B, 2-A…)
     sortFn:(a,b)=> (Number(a.grade)||0)-(Number(b.grade)||0)
       || String(a.letter||'').localeCompare(String(b.letter||''))
@@ -1230,7 +1231,7 @@ const SCHEMAS = {
         let studs=null; try{ studs=(await loadCol('students','order')).filter(s=>classKeyOf(s)===oldKey); }catch(e){ studs=null; }
         if(studs===null){ keepOld=true; toast('O‘quvchilar ro‘yxati o‘qilmadi — o‘quvchilar ko‘chirilmadi; eski sinf rahbari saqlandi. Qayta urinib ko‘ring.',true); }
         else if(studs.length){
-          if(confirm(`Bu sinfda ${studs.length} o‘quvchi bor («${oldKey}»).\nUlarni ham yangi sinfga («${newKey}») o‘tkazaymi?\n\nHa — o‘quvchilar sinfi yangilanadi (davomat/baholar yangi sinf rahbariga, fan o‘qituvchilari biriktiruvi yangi sinfga o‘tadi).\nYo‘q — o‘quvchilar eski sinfda qoladi (eski sinf rahbari ham saqlanadi).`)){
+          if(confirm(`Bu sinfda ${studs.length} o‘quvchi bor («${oldKey}»).\nUlarni ham yangi sinfga («${newKey}») o‘tkazaymi?\n\nHa — o‘quvchilar sinfi yangilanadi (davomat yangi sinf rahbariga, fan o‘qituvchilari biriktiruvi — uy vazifalari, monitoring — yangi sinfga o‘tadi).\nYo‘q — o‘quvchilar eski sinfda qoladi (eski sinf rahbari ham saqlanadi).`)){
             let ok=0, bad=0;
             for(const s of studs){ try{ await updateDoc(doc(db,'students',s._id), { grade:Number(data.grade)||0, classLetter:String(data.letter||''), lang:data.lang||'uz' }); ok++; }catch(e){ bad++; } }
             cache.students=null; movedN=ok;
@@ -1470,7 +1471,7 @@ let SESSION = { role:'', isAdmin:false, assignedClasses:[], assignedSubjects:[],
 const ROLE_LABEL = { director:'Direktor', admin:'Ma‘muriyat rahbari', admin_head:'Ma‘muriyat rahbari', zavuch:'O‘IBDO‘', kurator:'Kurator', teacher:'O‘qituvchi', hr:'HR', finance_mgr:'Moliya menejeri', accountant:'Buxgalter', marketing_mgr:'Marketing menejeri', sales:'Sotuvchi', reception:'Qabulxona xodimi', treasurer:'G‘aznachi', kassir:'Kassir', nurse:'Hamshira', facilities:'Xo‘jalik xodimi', head_chef:'Bosh oshpaz', kitchen:'Oshxona xodimi', cleaner:'Tozalov xodimi', guard:'Qorovul', security:'Xavfsizlik xodimi', parent:'Ota-ona', student:'O‘quvchi' };
 // Har bir xodim roli ko'radigan tab(lar) (Direktor — superuser, hammasi).
 // Ma'muriyat rahbari (admin/admin_head): qabul (arz-shikoyat/kasal keyingi paketlarда qo'shiladi).
-const ROLE_TABS = { kurator:['attendance','profile'], teacher:['grades','monitoring','profile'], zavuch:['grades','monitoring','exams','olympiads','announce','profile','archive'],
+const ROLE_TABS = { kurator:['attendance','profile'], teacher:['homework','monitoring','profile'], zavuch:['homework','monitoring','exams','olympiads','announce','profile','archive'],
   hr:['teachers','staff','staffatt'], admin:['enrollments','feedback','canteen'], admin_head:['enrollments','feedback','canteen'],
   reception:['enrollments','students','archive'],   // Qabulxona xodimi: arizalar (qabul) + o'quvchilar ro'yxati + arxiv (ma'lumotnoma beradi)
   finance_mgr:['payments','finance','planfact','accounting','pricetable','staffatt','notify'], treasurer:['payments'], kassir:['payments','students','staffatt'], marketing_mgr:['marketing','enrollments'], nurse:['medical','sick'],
@@ -2084,7 +2085,6 @@ function buildTabs(){
     {k:'archive', icon:mi('M120-840h720v160H120Zm40 200h640v480H160Zm200 80v80h240v-80Z'), t:'Arxiv'},   // chiqarilgan / bitirgan o'quvchilar
     {k:'sales', icon:mi('M798-120q-125 0-247-54.5T329-329Q229-429 174.5-551T120-798q0-18 12-30t30-12h162q14 0 25 9.5t13 22.5l26 140q2 16-1 27t-11 19l-97 98q20 37 47.5 71.5T387-386q31 31 65 57.5t72 48.5l94-94q9-9 23.5-13.5T670-390l138 28q14 4 23 14.5t9 23.5v162q0 18-12 30t-30 12ZM241-600l66-66-17-94h-89q5 41 14 81t26 79Zm358 358q39 17 79.5 27t81.5 13v-88l-94-19-67 67ZM241-600Zm358 358Z'), t:'Ota-onalar bilan aloqa'},   // sotuvchi (va Direktor)
     {k:'attendance', icon:mi('M160-120q-33 0-56.5-23.5T80-200v-560q0-33 23.5-56.5T160-840h640q33 0 56.5 23.5T880-760v560q0 33-23.5 56.5T800-120H160Zm0-80h640v-560H160v560Zm40-80h200v-80H200v80Zm382-80 198-198-57-57-141 142-57-57-56 57 113 113Zm-382-80h200v-80H200v80Zm0-160h200v-80H200v80Z'), t:'Davomat'},
-    {k:'grades', icon:mi('m354-287 126-76 126 77-33-144 111-96-146-13-58-136-58 135-146 13 111 97-33 143ZM233-120l65-281L80-590l288-25 112-265 112 265 288 25-218 189 65 281-247-149-247 149Z'), t:'Baholar'},
     {k:'monitoring', icon:mi('M160-160v-320h160v320H160Zm240 0v-640h160v640H400Zm240 0v-440h160v440H640Z'), t:'Monitoring'},
     {k:'profile', icon:mi('M240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T720-80H240Zm280-520v-200H240v640h480v-440H520ZM360-280h240v-80H360v80Zm0-160h140v-80H360v80Zm-120 320v-640 640Z'), t:'Xarakteristika'},
     {k:'timetable', icon:mi('M200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Zm0-480h560v-80H200v80Zm0 0v-80 80Z'), t:'Dars jadvali'},
@@ -2152,7 +2152,7 @@ const NAV_TOP = ['approvals'];   // doim eng yuqorida, guruhsiz (navbatda kutayo
 const NAV_GROUPS = [
   { g:'boshqaruv', t:'Boshqaruv',            icon:'dashboard',  keys:['dashboard','weekly','changelog'] },
   { g:'qabul',     t:'O‘quvchilar',          icon:'students',   keys:['enrollments','students','archive','classes','marketing','sales','feedback'] },
-  { g:'talim',     t:'O‘quv jarayoni',       icon:'grades',     keys:['attendance','grades','monitoring','profile','timetable','homework','exams','olympiads','announce'] },
+  { g:'talim',     t:'O‘quv jarayoni',       icon:'grades',     keys:['attendance','homework','monitoring','profile','timetable','exams','olympiads','announce'] },
   { g:'xodimlar',  t:'Xodimlar',             icon:'staff',      keys:['teachers','staff','staffatt','applications'] },
   { g:'moliya',    t:'Moliya',               icon:'finance',    keys:['payments','kassa','finance','accounting','planfact','pricetable'] },
   { g:'xizmat',    t:'Xizmatlar',            icon:'medical',    keys:['medical','sick','canteen','bus','checkins'] },
@@ -2316,7 +2316,7 @@ function renderTab(tab){
   if(tab==='students') return renderStudents();
   if(tab==='archive') return renderArchive();
   if(tab==='attendance') return renderAttendance();
-  if(tab==='grades') return renderGrades();
+  if(tab==='grades') return renderHomework();   // egasi 2026-11-30: baho qo'yilmaydi — eski «Baholar» manzili «Uy vazifalari»ga
   if(tab==='monitoring') return renderMonitoring();
   if(tab==='profile') return renderProfile();
   if(tab==='timetable') return renderTimetable();
@@ -2782,10 +2782,10 @@ async function renderDashboardV2(){
   // F1: o'rtacha — kamida 20 % (va kamida 5) o'quvchi baholangan bo'lsa (DASH_MIN); aks holda «ma'lumot yetarli emas»
   const scoreOk=dashEnough(sc.length, C.n, DASH_MIN.scoreShare, DASH_MIN.scoreMin);
   const scAvg=(sc.length && scoreOk)?Math.round(sc.reduce((a,b)=>a+b,0)/sc.length):null;
-  const kScore=`<div class="dv2-h"><h3>O‘rtacha ball</h3>${go('grades','Baholar')}</div>
+  const kScore=`<div class="dv2-h"><h3>O‘rtacha ball</h3>${go('monitoring','Monitoring')}</div>
     <div class="dv2-num">${scAvg==null?'<b class="dv2-big">—</b>':dv2Big(scAvg)}<small>/ 100</small></div>
     ${scoreOk?dv2Seg(dist,10)+dv2Leg(dist):''}
-    <div class="dv2-foot" id="dv2-score-foot">${!sc.length?'Hali baho kiritilmagan — ball «Monitoring» tasdiqlanganda yoziladi':(scoreOk?`<b>${dv2N(sc.length)}</b> / ${dv2N(C.n)} o‘quvchi baholangan`:`<b>Ma’lumot yetarli emas</b>: ${dv2N(sc.length)} / ${dv2N(C.n)} o‘quvchi baholangan (o‘rtacha kamida ${Math.round(DASH_MIN.scoreShare*100)} % baholanganda ko‘rsatiladi)`)}</div>`;
+    <div class="dv2-foot" id="dv2-score-foot">${!sc.length?'Hali ball yo‘q — ball «Monitoring» tasdiqlanganda yoziladi':(scoreOk?`<b>${dv2N(sc.length)}</b> / ${dv2N(C.n)} o‘quvchi baholangan`:`<b>Ma’lumot yetarli emas</b>: ${dv2N(sc.length)} / ${dv2N(C.n)} o‘quvchi baholangan (o‘rtacha kamida ${Math.round(DASH_MIN.scoreShare*100)} % baholanganda ko‘rsatiladi)`)}</div>`;
   const kpiEl=put('dv2-kpis', `<div class="card dv2-card" id="dv2-k-att">${dv2Skel(118)}</div><div class="card dv2-card">${kScore}</div><div class="card dv2-card" id="dv2-k-pay">${dv2Skel(118)}</div><div class="card dv2-card">${kStu}</div>`);
   if(!kpiEl) return;
 
@@ -3604,9 +3604,17 @@ function stuExitPatch(s, dt, reason, note, by){
   if(cur==='sinov') p.activeFrom=addDaysStr(p.stopFrom, 1);
   return p; }
 // STU-ARCH:END
+// Shu SANADA o'qiyotganmi (davomat ro'yxati, maktab bo'yicha ko'rinish, uy vazifasi ro'yxati — bitta qoida): o'tgan to'xtatilgan davr
+//   (muzlatish->qaytish tarixi) kunlari — yo'q; hali qabul qilinmagan (activeFrom keyin) — yo'q; «Chiqdi» / «Muzlatilgan» to'xtatilgan
+//   sanadan KEYIN (yoki sanasiz) — yo'q (billingInterval bilan bir xil chegara).
+function stuEnrolledOn(s, date){ const st=s.payStatus||''; const sf=String(s.stopFrom||'').slice(0,10);
+  if(inPause(s, date)) return false;
+  const af=String(s.activeFrom||'').slice(0,10); if(/^\d{4}-\d{2}-\d{2}$/.test(af) && date<af && (st===''||st==='faol')) return false;
+  return !((st==='chiqdi'||st==='muzlatilgan') && (!sf || date>sf)); }
 const ATT_STATUS=[['present','Keldi','att-present'],['absent','Yo‘q','att-absent'],['late','Kech','att-late'],['excused','Sababli','att-excused'],['sick','Bemor','att-sick']];
-// ACAD-OV:BEGIN — sinf tanlanmagandagi maktab bo'yicha umumiy ko'rinish (Direktor tekshiruvi B1: «Davomat», «Baholar», «Imtihon jadvali»
-//   bo'sh «— tanlang —» bilan ochilardi — bugun qaysi sinf davomat kiritmagani, baholar to'liqligi, yaqin imtihonlar ko'rinmasdi).
+// ACAD-OV:BEGIN — sinf tanlanmagandagi maktab bo'yicha umumiy ko'rinish (Direktor tekshiruvi B1: «Davomat», «Imtihon jadvali» bo'sh
+//   «— tanlang —» bilan ochilardi — bugun qaysi sinf davomat kiritmagani, yaqin imtihonlar ko'rinmasdi; «Uy vazifalari» — oxirgi 14 kun
+//   bajarilishi: egasi 2026-11-30 qarori bilan «Baholar» bo'limi olib tashlandi, maktabda faqat uy vazifasi bajarilishi nazorat qilinadi).
 //   Sof yordamchilar (sinovi: assets/js/acad-ov.test.mjs — blok shu fayldan o'qiladi). groups — [{ k, label, ids:[o'quvchi ID] }]
 //   (shu sanada / shu o'quv yilida o'qiyotganlar); o'quvchisi yo'q sinf ko'rsatilmaydi.
 const ACAD_OV_DAYS=14;   // «Yaqin imtihonlar»: bugundan boshlab 14 kun (shu va keyingi hafta)
@@ -3630,22 +3638,34 @@ function examsAhead(items, from, to){
   return (items||[]).filter(x=>x && D.test(String(x.date||'')) && String(x.date)>=String(from) && String(x.date)<String(to))
     .sort((a,b)=>cmp(String(a.date),String(b.date)) || cmp(String(a.time||'~'),String(b.time||'~')) || cmp(String(a.classKey||''),String(b.classKey||'')));
 }
-// Baholar: docs — grades hujjatlari ({ studentId, subjects:{ fan:{ q1:5, … } } }), q — chorak. Har sinf: shu chorakda kamida bitta fandan
-//   baho qo'yilgan o'quvchilar, baholar soni, fanlar soni. Bo'shatilgan katak (null / '') hisobga kirmaydi.
-function gradesOverview(groups, docs, q){
-  const by={}; (docs||[]).forEach(d=>{ if(d && d.studentId!=null && d.subjects && typeof d.subjects==='object') by[String(d.studentId)]=d.subjects; });
-  const rows=[];
-  (groups||[]).forEach(g=>{ const ids=((g&&g.ids)||[]).map(String); if(!ids.length) return;
-    const subj=new Set(); let graded=0, cells=0;
-    ids.forEach(id=>{ const S=by[id]||{}; let has=false;
-      Object.keys(S).forEach(f=>{ const c=S[f], v=(c && typeof c==='object' && !Array.isArray(c)) ? c[q] : null;
-        if(v!=null && String(v).trim()!==''){ has=true; cells++; subj.add(f); } });
-      if(has) graded++; });
-    rows.push({ k:g.k, label:g.label, n:ids.length, graded, cells, subjects:subj.size, pct:Math.round(graded/ids.length*100), st:graded===0?'none':(graded<ids.length?'part':'all') }); });
-  return rows;
+// Uy vazifasi bitta vazifa bo'yicha: ids — ro'yxat (topshirish sanasida o'qiyotganlar), M — { o'quvchi ID: 'done' | 'not_done' }.
+//   Bajardi / bajarmadi — barcha belgilar (ro'yxatdan chiqqan, lekin belgilangan o'quvchi ham); belgilanmagan — ro'yxatdagi belgisizlar.
+function hwCounts(ids, M){
+  const m=M||{}, ok=k=>m[k]==='done'||m[k]==='not_done', set=new Set((ids||[]).map(String));
+  let done=0, notDone=0; Object.keys(m).forEach(k=>{ if(m[k]==='done') done++; else if(m[k]==='not_done') notDone++; });
+  const unmarked=[...set].filter(id=>!ok(id)).length;
+  return { done, notDone, unmarked, n:unmarked+done+notDone };
 }
-// Umumiy ko'rinish holat belgisi (davomat / baho)
-function acadOvChip(st, t){ const c=st==='none'?['#FDECEC','#B42318']:(st==='part'?['#FFFBF2','#B45309']:['#E7F6EE','#1F7A4D']);
+// Uy vazifalari: hws — vazifalar ({ _id, classKey }), marks — belgilar ({ homeworkId, studentId, status }), groups — sinflar (ids — shu
+//   davrda o'qiyotganlar). Har sinf: vazifalar soni, kutilgan belgilar (vazifa × o'quvchi; ro'yxatda yo'q, lekin belgilangan ham), belgilangan,
+//   bajardi / bajarmadi, bajarilish foizi (belgilanganlar ichida «Bajardi»), belgisiz vazifalar. Holat: nohw — davrda vazifa berilmagan;
+//   none — vazifa bor, birorta belgi yo'q; part — qisman; all — hammasi belgilangan. Noma'lum holatli belgi (done / not_done emas) sanalmaydi.
+function homeworkOverview(groups, hws, marks){
+  const byHw={}; (marks||[]).forEach(m=>{ if(!m || m.homeworkId==null || m.studentId==null) return; const st=String(m.status||'');
+    if(st==='done' || st==='not_done') (byHw[String(m.homeworkId)]=byHw[String(m.homeworkId)]||{})[String(m.studentId)]=st; });
+  const hwBy={}; (hws||[]).forEach(h=>{ if(h && h._id!=null && h.classKey) (hwBy[String(h.classKey)]=hwBy[String(h.classKey)]||[]).push(String(h._id)); });
+  const rows=[], tot={ classes:0, hw:0, slots:0, marked:0, done:0, notDone:0, nohw:[] };
+  (groups||[]).forEach(g=>{ const ids=((g&&g.ids)||[]).map(String); if(!ids.length) return;
+    const list=hwBy[String(g.k)]||[], r={ k:g.k, label:g.label, n:ids.length, hw:list.length, slots:0, marked:0, done:0, notDone:0, unmarkedHw:0 };
+    list.forEach(hid=>{ const c=hwCounts(ids, byHw[hid]); r.slots+=c.n; r.done+=c.done; r.notDone+=c.notDone; r.marked+=c.done+c.notDone; if(!(c.done+c.notDone)) r.unmarkedHw++; });
+    r.pct=r.marked ? Math.round(r.done/r.marked*100) : null;
+    r.st=!r.hw ? 'nohw' : (r.marked===0 ? 'none' : (r.marked<r.slots ? 'part' : 'all'));
+    rows.push(r); tot.classes++; tot.hw+=r.hw; tot.slots+=r.slots; tot.marked+=r.marked; tot.done+=r.done; tot.notDone+=r.notDone; if(!r.hw) tot.nohw.push(r); });
+  tot.pct=tot.marked ? Math.round(tot.done/tot.marked*100) : null;
+  return { rows, tot };
+}
+// Umumiy ko'rinish holat belgisi (davomat / uy vazifasi): none — qizil, part — sariq, nohw (vazifa berilmagan) — kulrang, all — yashil
+function acadOvChip(st, t){ const c=st==='none'?['#FDECEC','#B42318']:(st==='part'?['#FFFBF2','#B45309']:(st==='nohw'?['#F1F3F2','#5F6B66']:['#E7F6EE','#1F7A4D']));
   return `<span class="chip" data-ovst="${st}" style="background:${c[0]};color:${c[1]};font-weight:700">${t}</span>`; }
 // ACAD-OV:END
 // LIST-PAGE:BEGIN — katta ro'yxatlarni bo'lib ko'rsatish (Direktor tekshiruvi F2: «O'quvchilar» 331 qator / ~2 000 tugma, «To'lovlar» 395 qator /
@@ -3775,11 +3795,8 @@ async function renderAttendance(){
   $('#att-class').innerHTML = `<option value="">— tanlang —</option>` + visKeys.map(k=>`<option value="${esc(k)}">${esc(classes[k].label)}</option>`).join('');
   if(!SESSION.isAdmin && !visKeys.length){ $('#att-body').innerHTML=`<div class="cls-empty" style="margin:0">Sizga hali sinf rahbarligi biriktirilmagan. Administratorga murojaat qiling.</div>`; }
   let attGen=0;
-  // Shu SANADA o'qiyotganmi — sinf ro'yxati va maktab bo'yicha ko'rinish uchun bir xil qoida (izoh — load ichida, enrolledOn).
-  const enrolledOnDate=(s, date)=>{ const st=s.payStatus||''; const sf=String(s.stopFrom||'').slice(0,10);
-    if(inPause(s, date)) return false;   // o'tgan to'xtatilgan davr (muzlatish->qaytish tarixi) — o'sha kunlari o'qimagan
-    const af=String(s.activeFrom||'').slice(0,10); if(/^\d{4}-\d{2}-\d{2}$/.test(af) && date<af && (st===''||st==='faol')) return false;   // hali qabul qilinmagan (keyingi sanadan boshlaydi)
-    return !((st==='chiqdi'||st==='muzlatilgan') && (!sf || date>sf)); };
+  // Shu SANADA o'qiyotganmi — sinf ro'yxati va maktab bo'yicha ko'rinish uchun bir xil qoida (stuEnrolledOn; izoh — load ichida, enrolledOn).
+  const enrolledOnDate=stuEnrolledOn;
   // B1 (Direktor tekshiruvi): sinf tanlanmagan — tanlangan sana bo'yicha maktab (kurator — o'z sinflari) holati: qaysi sinf davomat
   //   kiritgan / kiritmagan, yo'q / kech / bemor soni (attOverview). Sinf nomini bosish — o'sha sinf ro'yxatini ochadi.
   let ovGen=0;
@@ -3934,13 +3951,13 @@ async function renderAttendance(){
   if(!SESSION.isAdmin && visKeys.length===1) $('#att-class').value=visKeys[0];
   load();   // B1: sinf tanlanmagan bo'lsa — maktab bo'yicha bugungi holat
 }
-// ACAD-SAVE:BEGIN — jurnal ekranlari (baholar, monitoring, xarakteristika / fan izohi / oylik xulosa) uchun «nima yoziladi» rejasi
+// ACAD-SAVE:BEGIN — jurnal ekranlari (uy vazifasi belgilari, monitoring, xarakteristika / fan izohi / oylik xulosa) uchun «nima yoziladi» rejasi
 //   (sof; sinovi: assets/js/acad-save.test.mjs — blok shu fayldan o'qiladi). Audit A3-01 / A3-07: avval «Saqlash» sahifa ochilgandagi
-//   nusxadan BARCHA qatorlarni qayta yozardi — shu orada boshqa xodim qilgan o'zgarish (O'IBDO' tasdig'i, boshqa o'qituvchining bahosi,
+//   nusxadan BARCHA qatorlarni qayta yozardi — shu orada boshqa xodim qilgan o'zgarish (O'IBDO' tasdig'i, boshqa o'qituvchining belgisi,
 //   xarakteristika tuzatishi) jim yo'qolar, tegilmagan xarakteristikalarning muallifi / sanasi ham almashardi. Endi faqat foydalanuvchi
 //   SHU ekranda o'zgartirgan qatorlar yoziladi; saqlash paytida bazadan qayta o'qilgan qiymat ochilgandagidan farq qilsa — ustiga
 //   yozilmaydi, ogohlantiriladi (davomatdagi «touched / kept» qoidasi bilan bir xil).
-// Umumiy reja (baho katagi, matn): r = { id, loaded, val, cur, touched } — qiymatlar solishtirishga tayyor satr ('' — yo'q): loaded —
+// Umumiy reja (uy vazifasi belgisi, matn): r = { id, loaded, val, cur, touched } — qiymatlar solishtirishga tayyor satr ('' — yo'q): loaded —
 //   ochilgandagi, cur — saqlash paytida bazadan qayta o'qilgani, val — ekrandagi. Natija: write — yoziladi; del — bo'shatilgan (bazada
 //   bor); conflict — shu orada boshqa xodim o'zgartirgan (tegilmaydi); same — bazada allaqachon shu qiymat.
 function acadPlan(rows){
@@ -3996,7 +4013,7 @@ function monPlan(rows, o){
   return out;
 }
 // ACAD-SAVE:END
-/* ---- Baholar jurnali (choraklar) ---- */
+/* ---- Fan tanlash va choraklar (Monitoring, Xarakteristika; «Baholar» jurnali 2026-11-30 da olib tashlandi) ---- */
 const SUBJECTS=['Matematika','Algebra','Geometriya','Ona tili','Adabiyot','Ingliz tili','Rus tili','Fizika','Kimyo','Biologiya','Geografiya','Tarix','Informatika','Jismoniy tarbiya','Chizmachilik','Tarbiya'];
 /* Fan tanlash: to'liq <select> (datalist emas — datalist tanlangandan keyin
    variantlarni filtrlab, fanni almashtirishga xalaqit berardi). O'qituvchi faqat
@@ -4027,125 +4044,8 @@ const QUARTERS=[['q1','1-chorak'],['q2','2-chorak'],['q3','3-chorak'],['q4','4-c
 function curQuarterKey(d){ const m=Number(String(tkDay(d||new Date())).slice(5,7)); return (m===9||m===10)?'q1':(m>=11?'q2':(m<=3?'q3':'q4')); }
 const quarterOpts=()=>{ const cq=curQuarterKey(); return QUARTERS.map(q=>`<option value="${q[0]}"${q[0]===cq?' selected':''}>${esc(q[1])}</option>`).join(''); };
 function academicYear(){ const d=new Date(), y=d.getFullYear(), m=d.getMonth()+1; return m>=9?`${y}-${y+1}`:`${y-1}-${y}`; }
-function gradeCls(v){ v=Number(v); return v>=5?'g5':v>=4?'g4':v>=3?'g3':v>=2?'g2':''; }
-async function renderGrades(){
-  const year=academicYear();
-  $('#view').innerHTML = `<div class="page-head"><h2>Baholar</h2></div>
-    <div class="card" style="padding:18px 20px;margin-bottom:16px">
-      <div class="gr-year">${year} o‘quv yili</div>
-      <div class="att-controls">
-        <label>Sinf<select id="gr-class"><option value="">— tanlang —</option></select></label>
-        <label>Fan${fanPicker('gr-subject')}</label>
-        <label>Chorak<select id="gr-quarter">${quarterOpts()}</select></label>
-      </div>
-    </div>
-    <div id="gr-body"><div class="card"><div class="loading">Yuklanmoqda…</div></div></div>`;
-  let students;
-  try{ students=(cache.students&&cache.students.length)?cache.students:await loadCol('students','order'); cache.students=students; }
-  catch(e){ $('#gr-body').innerHTML=`<div class="card"><div class="empty">Xatolik: ${esc(e.code||e.message)}</div></div>`; return; }
-  await loadDefinedClasses();
-  const {classes,keys:_allK}=classGroupsMap(students, true), keys=liveClassKeys(classes,_allK);
-  // Zavuch (O'IBDO') — butun maktab baholar jurnalini ko'radi (direktor kabi barcha sinflar) (roles[9]).
-  const grAll = SESSION.isAdmin || SESSION.role==='zavuch';
-  const gvisKeys = grAll ? keys : keys.filter(k=>SESSION.assignedClasses.includes(k));
-  $('#gr-class').innerHTML=`<option value="">— tanlang —</option>`+gvisKeys.map(k=>`<option value="${esc(k)}">${esc(classes[k].label)}</option>`).join('');
-  if(!grAll && !gvisKeys.length){ $('#gr-body').innerHTML=`<div class="cls-empty" style="margin:0">Sizga hali sinf biriktirilmagan. Administratorga murojaat qiling.</div>`; }
-  // B1 (Direktor tekshiruvi): sinf tanlanmagan — tanlangan chorak bo'yicha sinflarda baholar to'liqligi (gradesOverview): kamida bitta
-  //   fandan bahosi bor o'quvchilar, fanlar va baholar soni. Sinf nomini bosish — o'sha sinfni tanlaydi (fan tanlab baho qo'yiladi).
-  let grGen=0;
-  const overview=async()=>{
-    if(!gvisKeys.length) return;   // sinf biriktirilmagan — yuqoridagi xabar qoladi
-    const q=$('#gr-quarter').value, my=++grGen, qLabel=(QUARTERS.find(x=>x[0]===q)||['',''])[1];
-    if(!q){ $('#gr-body').innerHTML=`<div class="cls-empty" style="margin:0">Chorakni tanlang.</div>`; return; }
-    $('#gr-body').innerHTML=`<div class="card"><div class="loading">Yuklanmoqda…</div></div>`;
-    let docs=[], ok=true;
-    try{ const sn=await getDocs(query(collection(db,'grades'), where('year','==',year))); docs=sn.docs.map(d=>{ const x=d.data()||{}; return { studentId:String(x.studentId||String(d.id).split('__')[0]), subjects:x.subjects }; }); }catch(e){ ok=false; }
-    if(my!==grGen || $('#gr-class').value || $('#gr-quarter').value!==q || !$('#gr-body')) return;
-    if(!ok){ $('#gr-body').innerHTML=`<div class="card"><div class="empty">Baholar o‘qilmadi — sinfni tanlang yoki sahifani yangilang.</div></div>`; return; }
-    // o'quvchilar: hozir o'qiyotganlar + shu o'quv yili bahosi bor arxivdagilar (chiqqanidan keyin baho kutilmaydi — maxrajni oshirmasin)
-    const has=new Set(docs.map(d=>d.studentId)), sidOf=s=>String(s.studentId||s._id);
-    const rows=gradesOverview(gvisKeys.map(k=>({ k, label:classes[k].label, ids:classes[k].list.filter(s=>!stuArchived(s) || has.has(sidOf(s))).map(sidOf) })), docs, q);
-    const tot=rows.reduce((a,r)=>({ n:a.n+r.n, g:a.g+r.graded, c:a.c+r.cells }), { n:0, g:0, c:0 });
-    const trs=rows.map(r=>`<tr data-ov="${esc(r.st)}"><td data-label="Sinf"><button type="button" class="btn sm ghost2" data-ov-ck="${esc(r.k)}" title="Shu sinfni tanlash">${esc(r.label)}</button></td>
-      <td data-label="Holat">${acadOvChip(r.st, r.st==='none'?'Baho yo‘q':(r.st==='part'?`${r.pct} %`:'Hammasi ✓'))}</td><td data-label="Baho qo‘yilgan">${r.graded} / ${r.n} o‘quvchi</td>
-      <td data-label="Fanlar">${r.subjects||'<span class="td-na">—</span>'}</td><td data-label="Baholar">${r.cells||'<span class="td-na">—</span>'}</td></tr>`).join('');
-    $('#gr-body').innerHTML=`<div class="card" id="gr-ov"><div class="cls-card-head"><h3>Baholar to‘liqligi — ${esc(qLabel)}</h3><span class="cls-count" id="gr-ov-tot">${tot.g} / ${tot.n} o‘quvchida baho bor · ${tot.c} ta baho</span></div>
-      <div class="small muted" style="margin:0 20px 8px">«Baho qo‘yilgan» — shu chorakda kamida bitta fandan bahosi bor o‘quvchi. Sinf nomini bosing, so‘ng fanni tanlang.</div>
-      ${rows.length?`<div class="tablewrap"><table><thead><tr><th>Sinf</th><th>Holat</th><th>Baho qo‘yilgan</th><th>Fanlar</th><th>Baholar</th></tr></thead><tbody>${trs}</tbody></table></div>`:'<div class="empty">Sinflarda o‘quvchi yo‘q.</div>'}</div>`;
-    $('#gr-body').querySelectorAll('[data-ov-ck]').forEach(b=>b.onclick=()=>{ $('#gr-class').value=b.dataset.ovCk; load(); });
-  };
-  const load=async()=>{
-    const ck=$('#gr-class').value, subject=$('#gr-subject').value.trim(), q=$('#gr-quarter').value;
-    if(!ck){ overview(); return; }
-    const myGen=++grGen;   // yo'ldagi umumiy ko'rinish / oldingi sinf yuklashi yangi ekranni bosmasin
-    if(!subject||!q){ $('#gr-body').innerHTML=`<div class="cls-empty" style="margin:0">${subject?'Chorakni':'Fanni'} tanlang.</div>`; return; }
-    const cls=classes[ck], qLabel=(QUARTERS.find(x=>x[0]===q)||['','',''])[1];
-    $('#gr-body').innerHTML=`<div class="card"><div class="loading">Yuklanmoqda…</div></div>`;
-    const existing={};
-    try{
-      const snaps=await Promise.all(cls.list.map(s=>getDoc(doc(db,'grades',`${s.studentId||s._id}__${year}`)).catch(()=>null)));
-      snaps.forEach((sn,i)=>{ if(sn&&sn.exists()){ const subs=sn.data().subjects||{}; const sid=cls.list[i].studentId||cls.list[i]._id; existing[sid]=(subs[subject]&&subs[subject][q]!=null)?subs[subject][q]:''; } });
-    }catch(e){}
-    if(myGen!==grGen || !$('#gr-body')) return;
-    // Arxivdagi o'quvchi — shu o'quv yilida chiqqan bo'lsa yoki shu yilga baho hujjati bo'lsa (o'tgan yillar bitiruvchilari — yo'q).
-    const yStart=String(year).slice(0,4)+'-09-01';
-    const ordered=cls.list.filter(s=>stuInPeriod(s, yStart, Object.prototype.hasOwnProperty.call(existing, s.studentId||s._id))).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
-    const state={}; ordered.forEach(s=>{ const sid=s.studentId||s._id; state[sid]=(existing[sid]==null?'':String(existing[sid])); });
-    const optsFor=v=>['','5','4','3','2'].map(o=>`<option value="${o}" ${String(v)===o?'selected':''}>${o||'—'}</option>`).join('');
-    const rowsHtml=ordered.map(s=>{ const sid=s.studentId||s._id;
-      return `<div class="att-row" data-sid="${esc(sid)}"><span class="att-nm">${esc(s.name||sid)}${stuArcChip(s)}</span><select class="gr-sel ${gradeCls(state[sid])}" data-sid="${esc(sid)}">${optsFor(state[sid])}</select></div>`;
-    }).join('');
-    $('#gr-body').innerHTML=`<div class="card"><div class="cls-card-head"><h3>${esc(cls.label)}</h3><span class="cls-count">${ordered.length} o‘quvchi · ${esc(subject)} · ${esc(qLabel)}</span></div>
-      <div id="gr-list">${rowsHtml}</div>
-      <div style="padding:14px 20px;border-top:1px solid var(--border-2);display:flex;justify-content:flex-end"><button class="btn gold" id="gr-save">Saqlash</button></div></div>`;
-    const touched=new Set();   // A3-07: foydalanuvchi shu ekranda o'zi o'zgartirgan o'quvchilar — faqat ular yoziladi
-    $('#gr-list').querySelectorAll('.gr-sel').forEach(sel=>sel.addEventListener('change',()=>{ state[sel.dataset.sid]=sel.value; touched.add(sel.dataset.sid); sel.className='gr-sel '+gradeCls(sel.value); }));
-    $('#gr-save').addEventListener('click',async()=>{
-      const btn=$('#gr-save'); btn.disabled=true; btn.textContent='Saqlanmoqda…';
-      try{
-        const nm=sid=>{ const st=cls.list.find(x=>String(x.studentId||x._id)===String(sid)); return st?(st.name||sid):sid; };
-        const cand=[...touched].filter(sid=>Object.prototype.hasOwnProperty.call(state, sid)), sfx=`__${year}`;
-        // Shim jsonb'ni chuqur birlashtirmaydi (subjects ustunini butunlay almashtiradi) — saqlash paytida har o'quvchining HOZIRGI
-        //   fanlar/choraklarini o'qib, faqat SHU katakni ustiga qo'yamiz: boshqa fan / chorak (shu orada boshqa o'qituvchi qo'ygani ham) saqlanadi.
-        const existSubs={}; let readOk=false;
-        try{ for(let i=0;i<cand.length;i+=50){ const sn=await getDocs(query(collection(db,'grades'), where('id','in',cand.slice(i,i+50).map(sid=>sid+sfx))));
-            sn.docs.forEach(d=>{ existSubs[String(d.id).slice(0,-sfx.length)]=(d.data()||{}).subjects||{}; }); }
-          readOk=true; }catch(e){ readOk=false; }
-        // frontend[5]: mavjud baholar O'QILMASA (tarmoq/RLS) subjects ustunini butunlay
-        // almashtirmaymiz — boshqa fan/choraklardagi baholar yo'qolmasin. Saqlashni bekor qilamiz.
-        if(!readOk) throw new Error("Mavjud baholar o‘qilmadi — saqlash bekor qilindi (baholar yo‘qolmasligi uchun). Qayta urining.");
-        // A3-07: faqat o'zgartirilgan kataklar; ochilgandan beri bazada o'zgargan katak (masalan O'IBDO' tuzatgan) — eski nusxa bilan
-        //   ustiga yozilmaydi. Bo'shatilgan baho — katakka null (yozuv qoladi).
-        const cellOf=sid=>{ const s=existSubs[sid], v=s&&s[subject]&&s[subject][q]; return v==null?'':String(v); };
-        const plan=acadPlan(cand.map(sid=>({ id:sid, loaded:existing[sid]==null?'':String(existing[sid]), val:String(state[sid]==null?'':state[sid]), cur:cellOf(sid), touched:true })));
-        const todo=[...plan.write, ...plan.del];
-        // Har o'quvchi ALOHIDA (8 tadan parallel): bitta satr rad etilsa qolganlari saqlanadi va kimlar
-        //   saqlanmagani ko'rsatiladi (avval writeBatch birinchi xatoda to'xtab, qolgan baholar jim yo'qolardi).
-        const failed=[]; let okN=0;
-        for(let i=0;i<todo.length;i+=8){
-          await Promise.all(todo.slice(i,i+8).map(async sid=>{ const grade=String(state[sid]==null?'':state[sid]);
-            const cur=existSubs[sid]||{};
-            const merged=Object.assign({}, cur, {[subject]: Object.assign({}, cur[subject]||{}, {[q]: grade===''?null:Number(grade)})});
-            try{ await setDoc(doc(db,'grades',sid+sfx),{studentId:sid,classKey:ck,year,subjects:merged},{merge:true}); okN++;
-              existing[sid]=grade; if(String(state[sid])===grade) touched.delete(sid); }   // saqlangani — keyingi «Saqlash» uchun yangi asos
-            catch(e){ failed.push({ sid, err:(e&&(e.message||e.code))||'xato' }); }
-          }));
-        }
-        plan.same.forEach(sid=>{ existing[sid]=String(state[sid]); touched.delete(sid); });
-        const cf=plan.conflict.length ? ` · ${plan.conflict.length} o‘quvchining bahosini shu orada boshqa xodim o‘zgartirgan — uniki saqlandi, sizniki yozilmadi (sahifani yangilang): ${plan.conflict.slice(0,4).map(nm).join(', ')}${plan.conflict.length>4?'…':''}` : '';
-        if(failed.length) toast(`Saqlandi: ${okN} ta. SAQLANMADI ${failed.length} ta: ${failed.slice(0,4).map(f=>nm(f.sid)).join(', ')}${failed.length>4?'…':''} (${failed[0].err}).${cf}`, true);
-        else if(!okN && !cf) toast(cand.length?'Baholar bazada allaqachon shunday ✓':'O‘zgartirilgan baho yo‘q');
-        else toast(`Baholar saqlandi ✓${okN?` (${okN} ta)`:''}${cf}`, !!cf);
-      }catch(e){ toast('Xatolik: '+errMsg(e),true); }
-      btn.disabled=false; btn.textContent='Saqlash';
-    });
-  };
-  $('#gr-class').addEventListener('change',load);
-  wireSubjectPicker('gr-subject', load);
-  $('#gr-quarter').addEventListener('change',load);
-  if(!SESSION.isAdmin && gvisKeys.length===1) $('#gr-class').value=gvisKeys[0];
-  load();   // B1: sinf tanlanmagan — chorak bo'yicha baholar to'liqligi
-}
+// «Baholar» (choraklik baho jurnali) olib tashlandi — egasi 2026-11-30: maktabda baho qo'yilmaydi, faqat uy vazifasi bajarilishi
+//   nazorat qilinadi (renderHomework), ball — faqat «Monitoring»da. grades jadvali va eski yozuvlar bazada qoladi.
 /* ---- Monitoring baholari (o'qituvchi kiritadi, zavuch tasdiqlaydi) ---- */
 const MONPERIODS=[['m1','1-monitoring'],['m2','2-monitoring'],['m3','3-monitoring'],['m4','4-monitoring']];
 // Fan -> docId bo'lagi. Kirill (o'zbek+rus) LOTINGA o'giriladi — aks holda "Математика"/"Физика"
@@ -4942,49 +4842,179 @@ async function renderTimetable(){
   };
   $('#tt-class').addEventListener('change',load);
 }
-/* ---- Uy vazifalari ---- */
-function hwCard(h){
-  return `<div class="hw-item"><div class="hw-item-main"><div class="hw-subj">${esc(h.subject||'')}</div><div class="hw-text">${esc(h.text||'')}</div>${h.dueDate?`<div class="hw-due">📅 ${esc(h.dueDate)}</div>`:''}</div><button class="btn sm danger" data-del="${esc(h._id)}">O‘chir</button></div>`;
+/* ---- Uy vazifalari: vazifa + har o'quvchi bo'yicha «Bajardi / Bajarmadi» (egasi 2026-11-30: maktabda baho qo'yilmaydi — faqat
+   uy vazifasi bajarilishi nazorat qilinadi; ball — faqat «Monitoring»da). Yozadi: Direktor, O'IBDO' (butun maktab), shu sinfga
+   biriktirilgan o'qituvchi (bazada homework_marks RLS + qo'riqchi: kalit, sinf, kim — server qo'yadi). Ota-ona kabinetida ko'rinadi. ---- */
+const HW_PAGE=30;   // sinf ro'yxatida dastlab ko'rsatiladigan vazifalar (eng yangilari); «Yana» — yana shuncha
+// Belgilar: [homeworkId, ...] -> [{ _id, homeworkId, studentId, status }] (50 tadan bo'lib: so'rov manzili uzayib ketmasin)
+async function hwMarksFor(ids){
+  const u=[...new Set((ids||[]).filter(Boolean).map(String))], out=[];
+  for(let i=0;i<u.length;i+=50){ const sn=await getDocs(query(collection(db,'homework_marks'), where('homeworkId','in',u.slice(i,i+50))));
+    sn.docs.forEach(d=>out.push({ _id:d.id, ...d.data() })); }
+  return out;
+}
+function hwCountsHtml(c){
+  return `<span class="hw-cnt" data-hwcnt="${c.done}/${c.notDone}/${c.unmarked}"><b style="color:#1F7A4D">✓ ${c.done}</b> bajardi · <b style="color:#B42318">✗ ${c.notDone}</b> bajarmadi${c.unmarked?` · <span title="Hali belgilanmagan o‘quvchilar">— ${c.unmarked} belgilanmagan</span>`:''}</span>`;
+}
+function hwCard(h, c, canDel){
+  return `<div class="hw-wrap" data-hw="${esc(h._id)}"><div class="hw-item"><div class="hw-item-main"><div class="hw-subj">${esc(h.subject||'')}</div><div class="hw-text">${esc(h.text||'')}</div>
+    <div class="hw-due">${h.dueDate?`📅 ${esc(fmtDayUz(h.dueDate))}`:'📅 sana yo‘q'} · ${c?hwCountsHtml(c):''}</div></div>
+    <div class="hw-acts"><button type="button" class="btn sm gold" data-mark="${esc(h._id)}" title="Har o‘quvchi uchun «Bajardi» / «Bajarmadi»">Belgilash</button>${canDel?`<button type="button" class="btn sm danger" data-del="${esc(h._id)}">O‘chir</button>`:''}</div></div>
+    <div class="hw-mark" hidden></div></div>`;
 }
 async function renderHomework(){
+  const vg=VIEW_GEN;   // boshqa bo'limga o'tib qaytilsa — yangi ekran (eski yuklash / saqlash unga tegmaydi)
+  const canAll=SESSION.isAdmin || SESSION.role==='zavuch';
+  const me=(auth.currentUser&&auth.currentUser.uid)||'';
   $('#view').innerHTML = `<div class="page-head"><h2>Uy vazifalari</h2></div>
     <div class="card" style="padding:18px 20px;margin-bottom:16px"><div class="att-controls">
       <label>Sinf<select id="hw-class"><option value="">— tanlang —</option></select></label>
-    </div></div>
-    <div id="hw-body"><div class="cls-empty" style="margin:0">Sinfni tanlang.</div></div>`;
+    </div>
+    <div class="small muted" id="hw-hint" style="margin-top:8px">Maktabda baho qo‘yilmaydi: har uy vazifasi bo‘yicha o‘quvchi «Bajardi» yoki «Bajarmadi» deb belgilanadi — ota-ona kabinetida ko‘rinadi. Ball — faqat «Monitoring»da.</div></div>
+    <div id="hw-body"><div class="card"><div class="loading">Yuklanmoqda…</div></div></div>`;
   let students;
   try{ students=(cache.students&&cache.students.length)?cache.students:await loadCol('students','order'); cache.students=students; }
   catch(e){ $('#hw-body').innerHTML=`<div class="card"><div class="empty">Xatolik: ${esc(e.code||e.message)}</div></div>`; return; }
   await loadDefinedClasses();
-  const {classes,keys}=classGroupsMap(students);
-  $('#hw-class').innerHTML=`<option value="">— tanlang —</option>`+keys.map(k=>`<option value="${esc(k)}">${esc(classes[k].label)}</option>`).join('');
-  const load=async()=>{
-    const ck=$('#hw-class').value; if(!ck){ $('#hw-body').innerHTML=`<div class="cls-empty" style="margin:0">Sinfni tanlang.</div>`; return; }
-    const cls=classes[ck];
+  if(vg!==VIEW_GEN || !$('#hw-body')) return;
+  // Arxivdagilar ham olinadi: vazifa ro'yxati topshirish sanasi bo'yicha (stuEnrolledOn) — chiqqan kunigacha belgilanadi.
+  const {classes,keys:_allK}=classGroupsMap(students, true), keys=liveClassKeys(classes,_allK);
+  const visKeys=canAll ? keys : keys.filter(k=>(SESSION.assignedClasses||[]).includes(k)), visSet=new Set(visKeys);
+  $('#hw-class').innerHTML=`<option value="">— tanlang —</option>`+visKeys.map(k=>`<option value="${esc(k)}">${esc(classes[k].label)}</option>`).join('');
+  const sidOf=s=>String(s.studentId||s._id);
+  let ovGen=0, clsGen=0, showN=HW_PAGE;
+  // Sinf tanlanmagan — oxirgi 14 kun (topshirish sanasi bo'yicha) har sinf: vazifalar, belgilangan, bajardi / bajarmadi, foiz.
+  const overview=async()=>{
+    if(!visKeys.length){ $('#hw-body').innerHTML=`<div class="cls-empty" style="margin:0">Sizga hali sinf biriktirilmagan. Administratorga murojaat qiling.</div>`; return; }
+    const my=++ovGen, to=todayStr(), from=addDaysStr(to, -(ACAD_OV_DAYS-1));
     $('#hw-body').innerHTML=`<div class="card"><div class="loading">Yuklanmoqda…</div></div>`;
-    let items=[];
-    try{ const snap=await getDocs(query(collection(db,'homework'), where('classKey','==',ck))); items=snap.docs.map(d=>({_id:d.id,...d.data()})); }catch(e){}
-    items.sort((a,b)=>String(b.dueDate||'').localeCompare(String(a.dueDate||'')));
-    const list=items.length? items.map(hwCard).join('') : `<div class="empty">Hozircha vazifa yo‘q.</div>`;
+    let hws=[], marks=[], ok=true;
+    try{ const sn=await getDocs(query(collection(db,'homework'), where('dueDate','>=',from), where('dueDate','<=',to)));
+      hws=sn.docs.map(d=>({ _id:d.id, ...d.data() })).filter(h=>visSet.has(String(h.classKey||'')));
+      marks=await hwMarksFor(hws.map(h=>h._id)); }
+    catch(e){ ok=false; }
+    if(my!==ovGen || vg!==VIEW_GEN || !$('#hw-body') || $('#hw-class').value) return;
+    if(!ok){ $('#hw-body').innerHTML=`<div class="card"><div class="empty">Uy vazifalari o‘qilmadi — sinfni tanlang yoki sahifani yangilang.</div></div>`; return; }
+    const groups=visKeys.map(k=>({ k, label:classes[k].label, ids:classes[k].list.filter(s=>stuEnrolledOn(s, to)).map(sidOf) }));
+    const {rows, tot}=homeworkOverview(groups, hws, marks);
+    const NA='<span class="td-na">—</span>';
+    const chip=r=>r.st==='nohw'?acadOvChip('nohw','Vazifa yo‘q'):acadOvChip(r.st, r.st==='none'?'Belgilanmagan':(r.st==='part'?'Qisman':'Belgilangan ✓'));
+    const trs=rows.map(r=>`<tr data-ov="${esc(r.st)}"><td data-label="Sinf"><button type="button" class="btn sm ghost2" data-ov-ck="${esc(r.k)}" title="Shu sinf uy vazifalarini ochish">${esc(r.label)}</button></td>
+      <td data-label="Holat">${chip(r)}</td><td data-label="Vazifalar">${r.hw||NA}</td><td data-label="Belgilandi">${r.hw?`${r.marked} / ${r.slots}`:NA}</td>
+      <td data-label="Bajardi">${r.done||NA}</td><td data-label="Bajarmadi">${r.notDone||NA}</td><td data-label="Bajarilish">${r.pct==null?NA:`<b>${r.pct}%</b>`}</td></tr>`).join('');
+    const nohw=tot.nohw.length?`<div class="small" id="hw-ov-nohw" style="margin:0 20px 8px;color:#B45309;font-weight:600">Vazifa berilmagan sinflar (${tot.nohw.length}): ${esc(tot.nohw.slice(0,12).map(r=>r.label).join(', '))}${tot.nohw.length>12?` va yana ${tot.nohw.length-12} ta`:''}</div>`:'';
+    $('#hw-body').innerHTML=`<div class="card" id="hw-ov"><div class="cls-card-head"><h3>${canAll?'Maktab bo‘yicha':'Sinflaringiz'} — oxirgi ${ACAD_OV_DAYS} kun</h3><span class="cls-count" id="hw-ov-tot">${tot.hw} vazifa · ${tot.marked} / ${tot.slots} belgi${tot.pct==null?'':` · bajarilish ${tot.pct}%`}</span></div>
+      ${nohw}<div class="small muted" style="margin:0 20px 8px">${esc(fmtDayUz(from))} – ${esc(fmtDayUz(to))} (topshirish sanasi bo‘yicha). Bajarilish — belgilanganlar ichida «Bajardi» ulushi. Sinf nomini bosing — o‘sha sinf vazifalari ochiladi.</div>
+      ${rows.length?`<div class="tablewrap"><table><thead><tr><th>Sinf</th><th>Holat</th><th>Vazifalar</th><th>Belgilandi</th><th>Bajardi</th><th>Bajarmadi</th><th>Bajarilish</th></tr></thead><tbody>${trs}</tbody></table></div>`:'<div class="empty">O‘qiyotgan o‘quvchisi bor sinf yo‘q.</div>'}</div>`;
+    $('#hw-body').querySelectorAll('[data-ov-ck]').forEach(b=>b.onclick=()=>{ $('#hw-class').value=b.dataset.ovCk; showN=HW_PAGE; load(); });
+  };
+  const load=async()=>{
+    const ck=$('#hw-class').value;
+    if(!ck){ ++clsGen; overview(); return; }   // yo'ldagi sinf yuklashi umumiy ko'rinishni bosmasin
+    ++ovGen;
+    const cls=classes[ck], my=++clsGen;
+    $('#hw-body').innerHTML=`<div class="card"><div class="loading">Yuklanmoqda…</div></div>`;
+    let items=[], marks=[], ok=true;
+    try{ const snap=await getDocs(query(collection(db,'homework'), where('classKey','==',ck))); items=snap.docs.map(d=>({ _id:d.id, ...d.data() })); }catch(e){ ok=false; }
+    const sortKey=h=>String(h.dueDate||'');
+    items.sort((a,b)=>sortKey(b).localeCompare(sortKey(a)) || String(b._id).localeCompare(String(a._id)));
+    const shown=items.slice(0, showN);
+    if(ok){ try{ marks=await hwMarksFor(shown.map(h=>h._id)); }catch(e){ ok=false; } }
+    if(my!==clsGen || vg!==VIEW_GEN || !$('#hw-body') || $('#hw-class').value!==ck) return;
+    if(!ok){ $('#hw-body').innerHTML=`<div class="card"><div class="empty">Uy vazifalari o‘qilmadi — sahifani yangilab, qayta urining.</div></div>`; return; }
+    const byHw={}; marks.forEach(m=>{ (byHw[String(m.homeworkId)]=byHw[String(m.homeworkId)]||{})[String(m.studentId)]=String(m.status||''); });
+    // Ro'yxat — topshirish sanasida shu sinfda o'qiyotganlar + shu vazifaga belgisi borlar (mavjud belgi yashirinmasin)
+    const rosterOf=h=>{ const d=/^\d{4}-\d{2}-\d{2}$/.test(String(h.dueDate||''))?String(h.dueDate):todayStr(), M=byHw[String(h._id)]||{};
+      return cls.list.filter(s=>stuEnrolledOn(s, d) || M[sidOf(s)]).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))); };
+    const countsOf=h=>hwCounts(rosterOf(h).map(sidOf), byHw[String(h._id)]||{});
+    const canDel=h=>canAll || (!!me && String(h.createdBy||'')===me);   // o'qituvchi — faqat o'zi qo'shganini (bazada homework_del ham shunday)
+    const today=todayStr();
     $('#hw-body').innerHTML=`
       <div class="card" style="margin-bottom:16px"><div class="cls-card-head"><h3>Yangi vazifa — ${esc(cls.label)}</h3></div>
         <div style="padding:16px 20px">
-          <div class="grid2"><div><label>Fan</label><input id="hw-subject" placeholder="Masalan: Matematika"></div>
-          <div><label>Topshirish sanasi</label><input id="hw-due" type="date"></div></div>
+          <div class="grid2"><div><label>Fan</label>${fanPicker('hw-subject')}</div>
+          <div><label>Topshirish sanasi</label><input id="hw-due" type="date" value="${esc(today)}"></div></div>
           <div style="margin-top:10px"><label>Vazifa matni</label><textarea id="hw-text" rows="2" placeholder="Vazifa tavsifi…"></textarea></div>
           <div style="margin-top:12px;display:flex;justify-content:flex-end"><button class="btn gold" id="hw-add">Qo‘shish</button></div>
         </div></div>
-      <div class="card"><div class="cls-card-head"><h3>Vazifalar</h3><span class="cls-count">${items.length}</span></div><div id="hw-list">${list}</div></div>`;
+      <div class="card"><div class="cls-card-head"><h3>Vazifalar</h3><span class="cls-count" id="hw-n">${items.length}</span></div>
+        <div class="small muted" style="margin:0 20px 8px">«Belgilash» — har o‘quvchi uchun «Bajardi» yoki «Bajarmadi»; belgini qayta bosish uni olib tashlaydi. Ro‘yxat — topshirish sanasida shu sinfda o‘qiyotganlar.</div>
+        <div id="hw-list">${shown.length?shown.map(h=>hwCard(h, countsOf(h), canDel(h))).join(''):'<div class="empty">Hozircha vazifa yo‘q.</div>'}</div>
+        ${items.length>shown.length?`<div style="padding:12px 20px;border-top:1px solid var(--border-2)"><button type="button" class="btn sm" id="hw-more">Yana ${Math.min(HW_PAGE, items.length-shown.length)} ta (jami ${items.length})</button></div>`:''}</div>`;
+    wireSubjectPicker('hw-subject', ()=>{});
+    if($('#hw-more')) $('#hw-more').onclick=()=>{ showN+=HW_PAGE; load(); };
     $('#hw-add').onclick=async()=>{
-      const subject=$('#hw-subject').value.trim(), text=$('#hw-text').value.trim(), due=$('#hw-due').value;
-      if(!subject||!text){ toast('Fan va vazifa matnini kiriting',true); return; }
+      const subject=String($('#hw-subject').value||'').trim(), text=$('#hw-text').value.trim(), due=$('#hw-due').value;
+      if(!subject || subject==='__other__' || !text){ toast('Fan va vazifa matnini kiriting',true); return; }
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(due)){ toast('Topshirish sanasini tanlang',true); return; }
       const btn=$('#hw-add'); btn.disabled=true; btn.textContent='Saqlanmoqda…';
-      try{ await addDoc(collection(db,'homework'),{classKey:ck,subject,text,dueDate:due||'',createdAt:serverTimestamp()}); toast('Vazifa qo‘shildi ✓'); load(); }
+      try{ await addDoc(collection(db,'homework'),{ classKey:ck, subject, text, dueDate:due, createdAt:serverTimestamp() }); toast('Vazifa qo‘shildi ✓'); if(vg===VIEW_GEN) load(); }
       catch(e){ toast('Xatolik: '+errMsg(e),true); btn.disabled=false; btn.textContent='Qo‘shish'; }
     };
-    $('#hw-list').querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{ if(!confirm('Vazifa o‘chirilsinmi?'))return; try{ await deleteDoc(doc(db,'homework',b.dataset.del)); toast('O‘chirildi'); load(); }catch(e){ toast('Xatolik',true); } });
+    const byId=id=>items.find(h=>String(h._id)===String(id));
+    $('#hw-list').querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
+      if(!confirm('Vazifa va uning «Bajardi / Bajarmadi» belgilari o‘chirilsinmi?')) return;
+      try{ await deleteDoc(doc(db,'homework',b.dataset.del)); toast('O‘chirildi'); if(vg===VIEW_GEN) load(); }catch(e){ toast('Xatolik: '+errMsg(e),true); } });
+    $('#hw-list').querySelectorAll('[data-mark]').forEach(b=>b.onclick=()=>{ const h=byId(b.dataset.mark), wrap=b.closest('.hw-wrap'); if(h && wrap) openMark(h, wrap); });
+    // Belgilash paneli (kartochka ostida). Qayta bosish — yopadi. Saqlash — faqat SHU panelda o'zgartirilgan o'quvchilar; saqlash
+    //   paytida bazadan qayta o'qiladi: shu orada boshqa xodim o'zgartirgan belgi ustiga yozilmaydi (acadPlan — davomat bilan bir xil qoida).
+    const openMark=(h, wrap)=>{
+      const panel=wrap.querySelector('.hw-mark'); if(!panel) return;
+      if(!panel.hidden){ panel.hidden=true; panel.innerHTML=''; return; }
+      const hid=String(h._id), roster=rosterOf(h), M=byHw[hid]=byHw[hid]||{};
+      const state={}, loaded={}, touched=new Set();
+      roster.forEach(s=>{ const sid=sidOf(s); loaded[sid]=state[sid]=(M[sid]==='done'||M[sid]==='not_done')?M[sid]:''; });
+      const btnRow=sid=>['done','not_done'].map(st=>`<button type="button" class="att-b ${st==='done'?'att-present':'att-absent'} ${state[sid]===st?'on':''}" data-st="${st}">${st==='done'?'Bajardi':'Bajarmadi'}</button>`).join('');
+      panel.innerHTML=roster.length?`<div class="hw-mark-bar"><b>${esc(h.subject||'Vazifa')}</b><span class="small muted">${roster.length} o‘quvchi${h.dueDate?' · '+esc(fmtDayUz(h.dueDate)):''}</span>
+          <button type="button" class="btn sm" data-hw-all>✓ Hammasi bajardi</button></div>
+        <div class="hw-mark-list">${roster.map(s=>{ const sid=sidOf(s); return `<div class="att-row" data-sid="${esc(sid)}"><span class="att-nm">${esc(s.name||sid)}${stuArcChip(s)}</span><div class="att-btns">${btnRow(sid)}</div></div>`; }).join('')}</div>
+        <div class="hw-mark-foot"><span class="small muted" data-hw-st>Belgilanmagan: ${roster.filter(s=>!state[sidOf(s)]).length}</span><span style="display:flex;gap:8px"><button type="button" class="btn ghost" data-hw-close>Yopish</button><button type="button" class="btn gold" data-hw-save>Saqlash</button></span></div>`
+        : `<div class="empty">Topshirish sanasida bu sinfda o‘qiyotgan o‘quvchi yo‘q.</div>`;
+      panel.hidden=false;
+      if(!roster.length) return;
+      const paint=sid=>{ const row=[...panel.querySelectorAll('.att-row')].find(x=>x.dataset.sid===sid); if(row) row.querySelectorAll('.att-b').forEach(x=>x.classList.toggle('on', x.dataset.st===state[sid])); };
+      const stLine=()=>{ const el=panel.querySelector('[data-hw-st]'); if(el) el.textContent=`Belgilanmagan: ${roster.filter(s=>!state[sidOf(s)]).length}`; };
+      panel.querySelectorAll('.att-row').forEach(row=>row.querySelectorAll('.att-b').forEach(x=>x.addEventListener('click',()=>{ const sid=row.dataset.sid;
+        state[sid]=state[sid]===x.dataset.st?'':x.dataset.st; touched.add(sid); paint(sid); stLine(); })));
+      panel.querySelector('[data-hw-all]').onclick=()=>{ roster.forEach(s=>{ const sid=sidOf(s); state[sid]='done'; touched.add(sid); paint(sid); }); stLine(); };
+      panel.querySelector('[data-hw-close]').onclick=()=>{ panel.hidden=true; panel.innerHTML=''; };
+      panel.querySelector('[data-hw-save]').onclick=async()=>{
+        const sb=panel.querySelector('[data-hw-save]'); sb.disabled=true; sb.textContent='Saqlanmoqda…';
+        try{
+          const cur={}, ids={};
+          const sn=await getDocs(query(collection(db,'homework_marks'), where('homeworkId','==',hid)));
+          sn.docs.forEach(d=>{ const x=d.data()||{}, sid=String(x.studentId||''); cur[sid]=String(x.status||''); ids[sid]=d.id; });
+          const plan=acadPlan(roster.map(s=>{ const sid=sidOf(s); return { id:sid, loaded:loaded[sid], val:state[sid], cur:cur[sid]||'', touched:touched.has(sid) }; }));
+          const failed=[], done=[];
+          // Yoziladigan qiymat reja paytida olinadi: saqlash davomida bosilgan yangi belgi (state o'zgaradi) «saqlangan» deb hisoblanmasin.
+          const ops=[...plan.write.map(sid=>['w',sid,state[sid]]), ...plan.del.map(sid=>['d',sid,''])];
+          for(let i=0;i<ops.length;i+=8){
+            await Promise.all(ops.slice(i,i+8).map(async([k,sid,v])=>{
+              try{ if(k==='w') await setDoc(doc(db,'homework_marks',`${hid}__${sid}`),{ homeworkId:hid, studentId:sid, classKey:ck, status:v },{merge:true});
+                   else await deleteDoc(doc(db,'homework_marks', ids[sid]||`${hid}__${sid}`));
+                   done.push([sid,v]); }
+              catch(e){ failed.push({ sid, err:errMsg(e) }); } })); }
+          if(vg!==VIEW_GEN) return;
+          // Saqlangan (bazadagi) qiymat — keyingi «Saqlash» uchun yangi asos; shu orada boshqa xodim o'zgartirgani (conflict) — bazadagi
+          //   holat ko'rsatiladi. Saqlash paytida yana bosilgan belgi (state ≠ saqlangan) tegilgan bo'lib qoladi.
+          const settle=(sid,v)=>{ loaded[sid]=v; if(v) M[sid]=v; else delete M[sid]; if(state[sid]===v) touched.delete(sid); };
+          done.forEach(([sid,v])=>settle(sid,v));
+          plan.same.forEach(sid=>settle(sid, cur[sid]||''));
+          plan.conflict.forEach(sid=>{ state[sid]=cur[sid]||''; settle(sid, cur[sid]||''); paint(sid); });
+          stLine();
+          const cnt=wrap.querySelector('.hw-cnt'); if(cnt) cnt.outerHTML=hwCountsHtml(countsOf(h));
+          const nm=sid=>{ const st=roster.find(x=>sidOf(x)===sid); return st?(st.name||sid):sid; };
+          if(failed.length) toast(`Saqlandi: ${done.length} ta. SAQLANMADI ${failed.length} ta: ${failed.slice(0,4).map(f=>nm(f.sid)).join(', ')}${failed.length>4?'…':''} (${failed[0].err}). Qayta «Saqlash» bosing.`, true);
+          else if(!done.length && !plan.conflict.length) toast(plan.same.length?'Belgilar allaqachon saqlangan ✓':'O‘zgarish yo‘q');
+          else toast(`Saqlandi ✓ (${done.length} ta)`+(plan.conflict.length?` · ${plan.conflict.length} o‘quvchining belgisini shu orada boshqa xodim o‘zgartirgan — uniki ko‘rsatildi, kerak bo‘lsa qayta belgilang`:''));
+        }catch(e){ toast('Xatolik: '+errMsg(e),true); }
+        sb.disabled=false; sb.textContent='Saqlash';
+      };
+    };
   };
-  $('#hw-class').addEventListener('change',load);
+  $('#hw-class').addEventListener('change',()=>{ showN=HW_PAGE; load(); });
+  if(!canAll && visKeys.length===1) $('#hw-class').value=visKeys[0];
+  load();
 }
 // ==== IMTIHON JADVALI — har sinf uchun; o'quvchi/ota-ona kabinetда ko'radi (Direktor + Zavuch) ====
 async function renderExams(){
@@ -5665,14 +5695,16 @@ async function openStatusModal(s, collName, onSaved, opts){
     }catch(e){ btn.disabled=false; toast('Xatolik: '+errMsg(e),true); }
   };
 }
-// Choraklik baholar jadvali (yil bo'yicha) — ichki ma'lumotnoma, rasmiy profil va 📨 Ma'lumotnoma uchun bitta ko'rinish.
-//   list: [{year, subjects:{fan:{q1..q4}}}] (jurnal 'q1'..'q4' yozadi; eski '1'..'4' ham o'qiladi).
-function stuGradesHtml(list){
-  return (list||[]).slice().sort((a,b)=>String(a.year||'').localeCompare(String(b.year||''))).map(gd=>{
-    const subs=(gd&&gd.subjects)||{}; const qs=['q1','q2','q3','q4']; const qv=(q,k)=>(q[k]!=null?q[k]:q[k.slice(1)]);
-    const body=Object.keys(subs).sort().map(sub=>{ const q=subs[sub]||{}; const vals=qs.map(k=>qv(q,k)); const nums=vals.filter(v=>typeof v==='number'); const avg=nums.length?(nums.reduce((x,y)=>x+y,0)/nums.length).toFixed(1):'—'; return `<tr><td>${esc(sub)}</td>${qs.map(k=>`<td style="text-align:center">${qv(q,k)==null?'—':esc(String(qv(q,k)))}</td>`).join('')}<td style="text-align:center"><b>${avg}</b></td></tr>`; }).join('');
-    return body?`<div style="margin-top:8px"><div class="small muted">${esc(String(gd.year||''))}-o‘quv yili</div><table class="rep-t"><thead><tr><th>Fan</th><th>1-ch</th><th>2-ch</th><th>3-ch</th><th>4-ch</th><th>O‘rt.</th></tr></thead><tbody>${body}</tbody></table></div>`:'';
-  }).join('');
+// Uy vazifalari bajarilishi (fan bo'yicha) — ichki ma'lumotnoma uchun (egasi 2026-11-30: maktabda baho qo'yilmaydi; choraklik baholar
+//   jadvali olib tashlandi). marks — o'quvchi belgilari ({ homeworkId, status: 'done' | 'not_done' }), hw — { vazifa ID: { subject } }
+//   (vazifa o'chirilsa belgilari ham o'chadi — cascade). Belgi yo'q — '' (chaqiruvchi «Ma'lumot yo'q» deydi).
+function stuHwHtml(marks, hw){
+  const by={}; (marks||[]).forEach(m=>{ const st=String((m&&m.status)||''); if(st!=='done' && st!=='not_done') return;
+    const sub=String(((hw||{})[String(m.homeworkId)]||{}).subject||'—'), r=by[sub]=by[sub]||{ d:0, n:0 }; if(st==='done') r.d++; else r.n++; });
+  const subs=Object.keys(by).sort((a,b)=>a.localeCompare(b)); if(!subs.length) return '';
+  const pct=r=>Math.round(r.d/(r.d+r.n)*100)+'%', T=subs.reduce((t,k)=>({ d:t.d+by[k].d, n:t.n+by[k].n }), { d:0, n:0 }), c='style="text-align:center"';
+  return `<table class="rep-t"><thead><tr><th>Fan</th><th ${c}>Bajardi</th><th ${c}>Bajarmadi</th><th ${c}>Bajarilish</th></tr></thead><tbody>${subs.map(k=>`<tr><td>${esc(k)}</td><td ${c}>${by[k].d}</td><td ${c}>${by[k].n}</td><td ${c}>${pct(by[k])}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td><b>Jami</b></td><td ${c}><b>${T.d}</b></td><td ${c}><b>${T.n}</b></td><td ${c}><b>${pct(T)}</b></td></tr></tfoot></table>`;
 }
 async function openStudentReport(sid, row, opts){
   $('#modal').innerHTML = `<div class="modal-h"><h3>Ma’lumotnoma</h3><button class="x" id="m-x">×</button></div>
@@ -5685,7 +5717,7 @@ async function openStudentReport(sid, row, opts){
     if(!s){ $('#modal .modal-b').innerHTML='<div class="empty">O‘quvchi topilmadi.</div>'; return; }
     const curMonth = (()=>{ const n=new Date(); return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0'); })();
     // MUHIM (kalit mutanosibligi): sid = hujjat _id. student_private _id bilan kalitlangan (to'g'ri),
-    // lekin attendance/monitoring/invoices/grades/summaries/characteristics/subject_notes studentId bilan
+    // lekin attendance/monitoring/invoices/homework_marks/summaries/characteristics/subject_notes studentId bilan
     // kalitlangan. Import qilingan o'quvchida (_id≠studentId) bularni sid=_id bilan qidirsak BO'SH chiqadi
     // -> hisobot davomat/baho/to'lovni ko'rsatmaydi. studentId bo'yicha qidiramiz.
     const qid = (s && s.studentId) || sid;
@@ -5694,12 +5726,15 @@ async function openStudentReport(sid, row, opts){
     //   Endi ular 📨 ma'lumotnoma / 🎓 rasmiy profil bilan BIR XIL yig'madan (student_certificate) quriladi; yig'mada yo'q bo'lim
     //   (oylik xulosa) yoki yig'ma olinmasa — «qabulxona uchun ko'rsatilmaydi». Yig'mada sog'liq va to'lov yo'q — yangi ma'lumot ochilmaydi.
     const isRec = SESSION.role==='reception';
-    const [privD, attSnap, monSnap, invSnap, grdSnap, sumSnap, charSnap, noteSnap, achSnap, RC] = await Promise.all([
+    // Uy vazifasi belgilari (homework_marks): bazada ko'radi — Direktor, O'IBDO', shu sinf o'qituvchisi / kuratori / sinf rahbari (va
+    //   ota-ona). Boshqa lavozimlar (qabulxona, kassir, moliya) uchun bo'lim «ko'rsatilmaydi» — «Ma'lumot yo'q» noto'g'ri xulosa bermasin.
+    const ckS=classKeyOf(s), canHw=SESSION.isAdmin || SESSION.role==='zavuch' || (SESSION.assignedClasses||[]).includes(ckS) || supervisedClasses().has(ckS);
+    const [privD, attSnap, monSnap, invSnap, hwmSnap, sumSnap, charSnap, noteSnap, achSnap, RC] = await Promise.all([
       getDoc(doc(db,'student_private',sid)).then(d=>d.exists()?d.data():{}).catch(()=>({})),
       getDocs(query(collection(db,'attendance'), where('studentId','==',qid))).catch(()=>({docs:[]})),
       getDocs(query(collection(db,'monitoring'), where('studentId','==',qid))).catch(()=>({docs:[]})),
       getDocs(query(collection(db,'invoices'), where('studentId','==',qid))).catch(()=>({docs:[]})),
-      getDocs(query(collection(db,'grades'), where('studentId','==',qid))).catch(()=>({docs:[]})),
+      canHw ? getDocs(query(collection(db,'homework_marks'), where('studentId','==',qid))).catch(()=>({docs:[]})) : {docs:[]},
       getDocs(query(collection(db,'student_summaries'), where('studentId','==',qid))).catch(()=>({docs:[]})),
       getDocs(query(collection(db,'characteristics'), where('studentId','==',qid))).catch(()=>({docs:[]})),
       getDocs(query(collection(db,'subject_notes'), where('studentId','==',qid))).catch(()=>({docs:[]})),
@@ -5759,9 +5794,11 @@ async function openStudentReport(sid, row, opts){
     // Monitoring (tasdiqlangan) — fan bo'yicha o'rtacha
     const monBySub={}; monSnap.docs.forEach(d=>{ const m=d.data(); if(m && m.status==='approved' && typeof m.score==='number'){ (monBySub[m.subject||'—']=monBySub[m.subject||'—']||[]).push(m.score); } });
     const monRows = RC ? certMonRows(RC) : Object.keys(monBySub).sort().map(sub=>{ const a=monBySub[sub]; const avg=Math.round(a.reduce((x,y)=>x+y,0)/a.length); return `<tr><td>${esc(sub)}</td><td style="text-align:center">${avg}</td></tr>`; }).join('');
-    // Baholar — yil bo'yicha
-    const grades = grdSnap.docs.map(d=>d.data()).sort((a,b)=>String(a.year||'').localeCompare(String(b.year||'')));
-    const gradesHtml = RC ? stuGradesHtml(Array.isArray(RC.grades)?RC.grades:[]) : stuGradesHtml(grades);
+    // Uy vazifalari — belgilar va ularning fanlari (vazifalar 50 tadan o'qiladi)
+    const hwMarks=hwmSnap.docs.map(d=>d.data()||{}), hwById={};
+    { const ids=[...new Set(hwMarks.map(m=>String(m.homeworkId||'')).filter(Boolean))];
+      for(let i=0;i<ids.length;i+=50){ try{ const sn=await getDocs(query(collection(db,'homework'), where('id','in',ids.slice(i,i+50)))); sn.docs.forEach(d=>{ hwById[d.id]=d.data()||{}; }); }catch(e){} } }
+    const hwHtml=stuHwHtml(hwMarks, hwById), hwNo=`<div class="small muted">${isRec?'Qabulxona':'Bu lavozim'} uchun ko‘rsatilmaydi.</div>`;
     const noData = recHide ? recNo : '<div class="small muted">Ma’lumot yo‘q.</div>';
     // To'lovlar (buxgalteriya)
     const inv = invSnap.docs.map(d=>({_id:d.id,...d.data()})).sort((a,b)=>String(a.month||'').localeCompare(String(b.month||'')));
@@ -5799,8 +5836,8 @@ async function openStudentReport(sid, row, opts){
       </tbody></table>`}
       <h4 class="rep-h">Monitoring (fan bo‘yicha o‘rtacha ball)</h4>
       ${monRows?`<table class="rep-t"><thead><tr><th>Fan</th><th style="text-align:center">Ball</th></tr></thead><tbody>${monRows}</tbody></table>`:noData}
-      <h4 class="rep-h">Baholar</h4>
-      ${gradesHtml||noData}
+      <h4 class="rep-h">Uy vazifalari (bajarilishi)</h4>
+      ${canHw ? (hwHtml||'<div class="small muted">Ma’lumot yo‘q.</div>') : hwNo}
       <h4 class="rep-h">To‘lovlar (buxgalteriya)</h4>
       ${inv.length?`<table class="rep-t"><thead><tr><th>Oy</th><th style="text-align:right">Summa</th><th>Holat</th><th>Usul</th><th>To‘langan sana</th></tr></thead><tbody>${invRows}</tbody>
         <tfoot><tr><td colspan="5" style="padding-top:8px"><b>Jami to‘langan:</b> ${fmtSom(paidSum)} &nbsp;·&nbsp; <b>Qarz (kutilmoqda):</b> ${fmtSom(dueSum)}</td></tr></tfoot></table>`:'<div class="small muted">To‘lov yozuvi yo‘q.</div>'}
@@ -5855,7 +5892,7 @@ async function openStudentReport(sid, row, opts){
     // 🎓 RASMIY PROFIL — universitetga beriladigan to'liq, muhr/imzo o'rni va QR bilan (to'lov ma'lumoti YO'Q)
     if($('#rep-prof')) $('#rep-prof').onclick=async()=>{
       const pb=$('#rep-prof'); if(pb && pb.disabled) return; if(pb) pb.disabled=true;
-      // O'zlashtirish (davomat, monitoring, baholar, BARCHA choraklar xarakteristikasi, yutuqlar) — 📨 ma'lumotnoma bilan bir xil yig'madan.
+      // O'zlashtirish (davomat, monitoring, BARCHA choraklar xarakteristikasi, yutuqlar) — 📨 ma'lumotnoma bilan bir xil yig'madan.
       const CD=await certData('Rasmiy profil'); if(CD===false){ if(pb) pb.disabled=false; return; }
       // QR — o'quvchi ID emas, hujjat tekshirish kodi (issue_doc_token: bir hujjat uchun bitta, ko'p marta tekshiriladi).
       //   Kalit — hujjat id (_id, o'zgarmas): eski importdagi to'qnash studentId boshqa bolaga tushmasin. Kod olinmasa —
@@ -5874,7 +5911,6 @@ async function openStudentReport(sid, row, opts){
       const A=CD&&CD.att ? { present:Number(CD.att.present)||0, late:Number(CD.att.late)||0, absent:Number(CD.att.absent)||0, total:Number(CD.att.total)||0 } : { present, late, absent, total };
       const aPct=A.total?Math.round(100*(A.present+A.late)/A.total):null;
       const mRows=CD ? certMonRows(CD) : monRows;
-      const gHtml=CD ? stuGradesHtml(Array.isArray(CD.grades)?CD.grades:[]) : gradesHtml;
       const cHtml=CD ? certCharHTML(CD) : charBodyHTML;
       const achHTML=ach.length?`<ul style="margin:4px 0;padding-left:20px">${ach.map(o=>{ const what=[o.name, o.subject&&o.name?`(${o.subject})`:o.subject].filter(Boolean).join(' ');
         const tail=[LV[o.level]||o.level, RS[String(o.result)]||o.result].filter(Boolean).join(' — ');
@@ -5899,8 +5935,6 @@ async function openStudentReport(sid, row, opts){
         </tbody></table>
         <div class="small" style="font-weight:700;color:#155A4E;margin:10px 0 4px">Monitoring — fan bo‘yicha o‘rtacha ball</div>
         ${mRows?`<table class="rep-t"><thead><tr><th>Fan</th><th style="text-align:center">Ball</th></tr></thead><tbody>${mRows}</tbody></table>`:'<div class="small muted">Ma’lumot yo‘q.</div>'}
-        <div class="small" style="font-weight:700;color:#155A4E;margin:10px 0 4px">Choraklik baholar</div>
-        ${gHtml||'<div class="small muted">Ma’lumot yo‘q.</div>'}
         <div class="p-sec">3. Xarakteristika (choraklik)</div>
         ${cHtml}
         <div class="p-sec">4. Yutuqlar</div>
@@ -6011,7 +6045,6 @@ async function openStudentReport(sid, row, opts){
         // O'zlashtirish — server yig'masidan (CD); u yo'q (eski baza, direktor / O'IBDO') — oynadagi ma'lumotdan.
         const A=CD&&CD.att ? { present:Number(CD.att.present)||0, late:Number(CD.att.late)||0, absent:Number(CD.att.absent)||0, total:Number(CD.att.total)||0 } : { present, late, absent, total };
         const aPct=A.total?Math.round(100*(A.present+A.late)/A.total):null;
-        const gHtml=CD ? stuGradesHtml(Array.isArray(CD.grades)?CD.grades:[]) : gradesHtml;
         const mRows=CD ? certMonRows(CD) : monRows;
         // Oxirgi davr xarakteristikasi (umumiy) — ixtiyoriy.
         let charHTML='';
@@ -6037,8 +6070,6 @@ async function openStudentReport(sid, row, opts){
           <div class="p-sec">2. Ta’lim ma’lumotlari</div>${tRows(eduRows)}
           <div class="p-sec">3. O‘zlashtirish va davomat</div>
           <table class="rep-t"><tbody><tr><td style="width:40%">Umumiy davomat</td><td><b>${aPct==null?'—':aPct+'%'}</b> <span class="small muted">(kelgan ${A.present}, kechikkan ${A.late}, kelmagan ${A.absent}; jami ${A.total} kun)</span></td></tr></tbody></table>
-          <div class="small" style="font-weight:700;color:#155A4E;margin:10px 0 4px">Choraklik baholar</div>
-          ${gHtml||'<div class="small muted">Ma’lumot yo‘q.</div>'}
           ${mRows?`<div class="small" style="font-weight:700;color:#155A4E;margin:10px 0 4px">Monitoring — fan bo‘yicha o‘rtacha ball</div><table class="rep-t"><thead><tr><th>Fan</th><th style="text-align:center">Ball</th></tr></thead><tbody>${mRows}</tbody></table>`:''}
           ${charHTML}${achHTML}
           <div class="small muted" style="margin-top:12px">Tibbiy ma’lumotlar (tibbiy karta) maktab hamshirasi orqali alohida beriladi. Ma’lumotnoma talab qilingan joyga taqdim etish uchun berildi.</div>
@@ -6208,7 +6239,7 @@ async function openTeacherClassPicker(t, onDone){
     <div style="padding:22px 24px;display:flex;flex-direction:column;gap:18px">
       ${roleNote}
       <div><label class="ulbl">Biriktirilgan sinflar <span class="small muted" style="font-weight:400">— bir nechtasini belgilang</span></label><div class="uchk-grid">${clsChecks}</div></div>
-      <div><label class="ulbl">Biriktirilgan fanlar <span class="small muted" style="font-weight:400">— baho kiritadigan fan(lar)</span></label><div class="uchk-grid">${subjChecks}</div></div>
+      <div><label class="ulbl">Biriktirilgan fanlar <span class="small muted" style="font-weight:400">— uy vazifasi va monitoring kiritadigan fan(lar)</span></label><div class="uchk-grid">${subjChecks}</div></div>
     </div>
     <div style="display:flex;justify-content:flex-end;gap:10px;padding:16px 24px;border-top:1px solid var(--border)">
       <button class="btn" id="tc-cancel">Bekor</button><button class="btn gold" id="tc-save">Saqlash</button></div>
@@ -7177,7 +7208,7 @@ function openUserEditor(u, CLS, roleOpts, opts){
         <select id="u-role" style="width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:10px;font-size:15px;background:#fff"${isSelf?' disabled':''}>${roleOpts.map(o=>`<option value="${o[0]}" ${(preRole?preRole===o[0]:u.role===o[0])?'selected':''}>${esc(o[1])}</option>`).join('')}</select>${roleHint}${isSelf?'<div class="small muted" style="margin-top:6px">O‘z rolingizni o‘zgartira olmaysiz — buni boshqa Direktor qiladi.</div>':''}</div>
       <div id="u-cls-wrap"><label class="ulbl">Biriktirilgan sinflar <span class="small muted" style="font-weight:400">— bir nechtasini belgilang</span></label>
         <div class="uchk-grid">${clsChecks}</div></div>
-      <div id="u-subj-wrap"><label class="ulbl">Biriktirilgan fanlar <span class="small muted" style="font-weight:400">— o‘qituvchi baho kiritadigan fan(lar)</span></label>
+      <div id="u-subj-wrap"><label class="ulbl">Biriktirilgan fanlar <span class="small muted" style="font-weight:400">— o‘qituvchi uy vazifasi va monitoring kiritadigan fan(lar)</span></label>
         <div class="uchk-grid">${subjChecks}</div></div>
       ${linkSection}
       <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="u-ver" ${(u.verified||opts.approve)?'checked':''} style="width:auto"> Tasdiqlangan</label>
@@ -8079,7 +8110,7 @@ async function renderArchive(opts){
   const F='padding:8px 10px;border:1px solid var(--border);border-radius:9px;font:inherit';
   $('#view').innerHTML=`<div class="page-head"><h2>🗄 Arxiv <span id="ar-total" class="chip it" style="font-size:13px;vertical-align:middle">…</span></h2>
     <div class="ph-actions">${allowedTabs().includes('students')||isDir?'<button class="btn ghost2" id="ar-back">← O‘quvchilar</button>':''}${isDir?'<button class="btn ghost2" id="ar-grad" title="Bitiruvchi sinf(lar)ni bir yo‘la rasmiylashtirish">🎓 Bitiruv</button><button class="btn ghost2" id="ar-csv" title="Arxiv ro‘yxati shaxsiy ma’lumot bilan (faqat direktor)">⬇ CSV</button>':''}</div></div>
-    <p class="small muted" style="margin:-8px 0 14px">Chiqarilgan va maktabni bitirgan o‘quvchilar. Ular faol ro‘yxat va sonlarda hisoblanmaydi; barcha ma’lumoti (baholar, davomat, to‘lovlar, ota-ona bog‘lanishi) saqlanadi. Boshqa maktab so‘rasa — «📨 Ma’lumotnoma» (QR kod bilan tekshiriladi; telefon, sog‘liq va to‘lov ma’lumotisiz).</p>
+    <p class="small muted" style="margin:-8px 0 14px">Chiqarilgan va maktabni bitirgan o‘quvchilar. Ular faol ro‘yxat va sonlarda hisoblanmaydi; barcha ma’lumoti (davomat, monitoring, uy vazifalari, to‘lovlar, ota-ona bog‘lanishi) saqlanadi. Boshqa maktab so‘rasa — «📨 Ma’lumotnoma» (QR kod bilan tekshiriladi; telefon, sog‘liq va to‘lov ma’lumotisiz).</p>
     <div class="card" style="padding:12px 16px;margin-bottom:12px">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
         <input id="ar-q" class="search-inp" placeholder="Qidiruv: ism, ID, JSHSHIR yoki telefon…" autocomplete="off" value="${esc(opts.q||'')}">
@@ -8125,7 +8156,7 @@ async function renderArchive(opts){
         <td data-label="Oxirgi sinf">${esc(classLabelOf(s))}</td>
         <td data-label="Holat / sabab">${g?'<span class="chip it">🎓 Bitirgan</span>':`<span class="chip" style="background:#eef2ee;color:#667">Chiqarilgan</span> <span class="small">${esc(arcReasonLbl(s.exitReason))}</span>`}${s.exitNote?`<div class="small muted">${esc(s.exitNote)}</div>`:''}</td>
         <td data-label="Qarz">${db==null?'<span class="muted">—</span>':(db>0?`<b style="color:#B42318">${fmtSom(db)}</b>`:'0')}</td>
-        <td class="td-actions"><div class="row-actions"><button class="btn sm ghost2" data-arrep="${esc(s._id)}" title="Ichki ma’lumotnoma: baholar, davomat, to‘lovlar">📄</button>${canDoc?`<button class="btn sm" data-arcert="${esc(s._id)}" title="Boshqa maktabga ma’lumotnoma — QR bilan; telefon, sog‘liq va to‘lov ma’lumotisiz">📨 Ma’lumotnoma</button>`:''}${isDir?`<button class="btn sm ghost2" data-arback="${esc(s._id)}" title="Qaytarish — qayta faollashtirish (⏯️ Holat)">↩️</button>`:''}</div></td></tr>`; }).join('')}</tbody></table></div>${list.length>LIM?`<div class="small muted" style="padding:10px 16px">Birinchi ${LIM} tasi ko‘rsatildi (jami ${list.length}) — qidiruv yoki filtrni toraytiring.</div>`:''}</div>`;
+        <td class="td-actions"><div class="row-actions"><button class="btn sm ghost2" data-arrep="${esc(s._id)}" title="Ichki ma’lumotnoma: davomat, monitoring, uy vazifalari, to‘lovlar">📄</button>${canDoc?`<button class="btn sm" data-arcert="${esc(s._id)}" title="Boshqa maktabga ma’lumotnoma — QR bilan; telefon, sog‘liq va to‘lov ma’lumotisiz">📨 Ma’lumotnoma</button>`:''}${isDir?`<button class="btn sm ghost2" data-arback="${esc(s._id)}" title="Qaytarish — qayta faollashtirish (⏯️ Holat)">↩️</button>`:''}</div></td></tr>`; }).join('')}</tbody></table></div>${list.length>LIM?`<div class="small muted" style="padding:10px 16px">Birinchi ${LIM} tasi ko‘rsatildi (jami ${list.length}) — qidiruv yoki filtrni toraytiring.</div>`:''}</div>`;
     labelTable();
     const byId=id=>arc.find(x=>String(x._id)===String(id));
     $('#ar-list').querySelectorAll('[data-arrep]').forEach(b=>b.onclick=()=>openStudentReport(b.dataset.arrep, byId(b.dataset.arrep)));

@@ -9,7 +9,8 @@
 //      almashganda sinf saqlanadi), «Foydalanuvchilar» kartasi (satrlar yig'indisi = jami), jadval amallari ustuni (yopishqoq), qisqa
 //      rol nomlari, Sinflar «Til» ustuni, sarlavhada ism, davomat «saqlanmagan» belgisi, yangilik sanasi formati, ma'lumotnoma oynasi
 //      (telefon — gorizontal siljish yo'q). B1: sinf tanlanmaganda «Davomat» (maktab bo'yicha holat; sinov kunida sinf «Kiritilmagan» →
-//      saqlangach «Kiritilgan ✓»), «Imtihon jadvali» (yaqin 14 kun), «Baholar» (chorak bo'yicha to'liqlik); B5 keng oyna (RP-09), B6
+//      saqlangach «Kiritilgan ✓»), «Imtihon jadvali» (yaqin 14 kun), «Uy vazifalari» (oxirgi 14 kun bajarilishi; «Baholar» bo'limi
+//      2026-11-30 da olib tashlandi — menyuda yo'q); B5 keng oyna (RP-09), B6
 //      xabarnomalar (o'chiq tur xira), B11 bosh sahifa (tasdiq soni bir joyda), B12 monitoring → tasdiqlash havolasi.
 //   5) F2: vaqtincha 130 sintetik o'quvchi va shu oy fakturalari (triggerlarsiz; oxirida o'chiriladi) — «O'quvchilar» va «To'lovlar»da
 //      sahifalash («Ko'proq ko'rsatish» / «Hammasini», qidiruv butun ro'yxat bo'yicha), telefon kartochkasida bo'sh kataklar yo'q.
@@ -93,10 +94,12 @@ const qKey = m => (m === 9 || m === 10) ? 'q1' : (m >= 11 ? 'q2' : (m <= 3 ? 'q3
   await Y.pg.waitForFunction(() => !document.querySelector('#dv2-debt .v2-skel'), null, { timeout: 30000 }).catch(() => {});
   const d05 = await Y.txt('#dv2-debt');
   ok(`5-sana: bosh sahifa — «Muddati kelmagan (${DUE} gacha)», muddati o‘tgan jami 0`, d05.includes(`Muddati kelmagan (${DUE} gacha)`) && /muddati o‘tgan jami: 0/.test(d05), d05.slice(0, 400));
-  // A3: chorak — brauzer sanasi bo'yicha joriy chorak
-  await Y.tab('grades', '#gr-quarter');
-  const qv = await Y.pg.$eval('#gr-quarter', e => e.value).catch(() => null);
-  ok(`Baholar: «Chorak» joriy chorak bilan ochiladi (${qKey(Number(MM))})`, qv === qKey(Number(MM)), qv);
+  // A3: chorak — brauzer sanasi bo'yicha joriy chorak («Baholar» olib tashlangan — chorak tanlovi «Xarakteristika»da)
+  const yTabs = await Y.pg.$$eval('#tabs button[data-tab]', a => a.map(x => x.dataset.tab));
+  ok('menyuda «Baholar» yo‘q (egasi 2026-11-30: baho qo‘yilmaydi), «Uy vazifalari» bor', !yTabs.includes('grades') && yTabs.includes('homework'), yTabs);
+  await Y.tab('profile', '#pf-quarter');
+  const qv = await Y.pg.$eval('#pf-quarter', e => e.value).catch(() => null);
+  ok(`Xarakteristika: «Chorak» joriy chorak bilan ochiladi (${qKey(Number(MM))})`, qv === qKey(Number(MM)), qv);
   await Y.ctx.close();
 
   // ---- 3) Direktor tekshiruvi tuzatishlari (kompyuter, 1440 px)
@@ -204,18 +207,18 @@ const qKey = m => (m === 9 || m === 10) ? 'q1' : (m >= 11 ? 'q2' : (m <= 3 ? 'q3
     ok('Imtihon jadvali: sinf nomini bosish — o‘sha sinf imtihonlari (qo‘shish / o‘chirish) ochiladi', exc.v === ck && exc.l.includes('E30 Sinov fani'), exc);
     q(`delete from public.exams where id = 'e30-exam'`);
   }
-  // B1: baholar — sinf tanlanmagan: joriy chorak bo'yicha to'liqlik (sinov bahosi — vaqtincha)
+  // B1: uy vazifalari — sinf tanlanmagan: oxirgi 14 kun bajarilishi (sinov vazifasi va belgisi — vaqtincha)
   if (ck && sidCk) {
-    const y0 = Number(P.slice(0, 4)), AY = Number(MM) >= 9 ? `${y0}-${y0 + 1}` : `${y0 - 1}-${y0}`, QK = qKey(Number(MM)), gid = `${sidCk}__${AY}`;
-    const had = q(`select count(*) from public.grades where id = '${gid}'`) !== '0';
-    if (!had) q(`insert into public.grades (id, "studentId", "classKey", year, subjects) values ('${gid}', '${sidCk}', '${ck}', '${AY}', '{"E30 fan": {"${QK}": 5}}'::jsonb)`);
-    const gN = Number(q(`select count(*) from public.grades g where g."classKey" = '${ck}' and g.year = '${AY}' and exists (select 1 from jsonb_each(g.subjects) s(k, v) where jsonb_typeof(v) = 'object' and coalesce(trim(v ->> '${QK}'), '') <> '')`));
-    await D.tab('grades', '#gr-class'); await D.pg.waitForSelector('#gr-ov', { timeout: 20000 }).catch(() => {});
-    const gr = await D.pg.evaluate(k => { const b = document.querySelector(`#gr-ov [data-ov-ck="${k}"]`), tr = b && b.closest('tr'), c = tr && tr.querySelector('td[data-label="Baho qo‘yilgan"]');
-      return { st: tr ? tr.dataset.ov : null, cell: c ? c.innerText.trim() : '', tot: ((document.getElementById('gr-ov-tot') || {}).innerText || ''), h: ((document.querySelector('#gr-ov h3') || {}).innerText || '') }; }, ck);
-    ok(`Baholar (sinf tanlanmagan): «Baholar to‘liqligi» — ${ck}: ${gN} o‘quvchida joriy chorak bahosi`, gN >= 1 && gr.cell.startsWith(`${gN} / `) && (gr.st === 'part' || gr.st === 'all') && /Baholar to‘liqligi/.test(gr.h), gr);
-    if (!had) q(`delete from public.grades where id = '${gid}'`);
-  } else ok('Baholar: sinov o‘quvchisi topildi', false, [ck, sidCk]);
+    const hwDay = q(`select to_char((now() at time zone 'Asia/Tashkent')::date, 'YYYY-MM-DD')`);
+    q(`insert into public.homework (id, "classKey", subject, text, "dueDate") values ('e30-hw', '${ck}', 'E30 fan', 'E30 vazifa', '${hwDay}') on conflict (id) do update set "classKey" = excluded."classKey", "dueDate" = excluded."dueDate"`);
+    q(`insert into public.homework_marks (id, "homeworkId", "studentId", status) values ('e30-hw__${sidCk}', 'e30-hw', '${sidCk}', 'done') on conflict (id) do update set status = 'done'`);
+    await D.tab('homework', '#hw-class'); await D.pg.waitForSelector('#hw-ov', { timeout: 20000 }).catch(() => {});
+    const hv = await D.pg.evaluate(k => { const bt = document.querySelector(`#hw-ov [data-ov-ck="${k}"]`), tr = bt && bt.closest('tr'), c = l => { const x = tr && tr.querySelector(`td[data-label="${l}"]`); return x ? x.innerText.trim() : ''; };
+      return { st: tr ? tr.dataset.ov : null, hw: c('Vazifalar'), d: c('Bajardi'), p: c('Bajarilish'), tot: ((document.getElementById('hw-ov-tot') || {}).innerText || ''), h: ((document.querySelector('#hw-ov h3') || {}).innerText || '') }; }, ck);
+    ok(`Uy vazifalari (sinf tanlanmagan): «Maktab bo‘yicha — oxirgi 14 kun» — ${ck}: 1 vazifa, bajardi 1, 100 %`,
+      /^Maktab bo‘yicha — oxirgi 14 kun/.test(hv.h) && (hv.st === 'part' || hv.st === 'all') && hv.hw === '1' && hv.d === '1' && hv.p === '100%' && /vazifa/.test(hv.tot), hv);
+    q(`delete from public.homework where id = 'e30-hw'`);
+  } else ok('Uy vazifalari: sinov o‘quvchisi topildi', false, [ck, sidCk]);
   // B12: monitoring — qoidalar oddiy yozuvda, tasdiqlash navbatiga havola
   await D.tab('monitoring', '#mon-class');
   const monHint = await D.txt('#mon-hint'), hasAppr = !!(await D.pg.$('#mon-go-appr'));
