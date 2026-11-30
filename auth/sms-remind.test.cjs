@@ -157,9 +157,17 @@ function setup(opts) {
   { const { R, state } = setup({ now: Date.parse('2026-10-15T20:30:00Z'), smsCfg: { sendHours: false } });   // tunda — tinch soat o'chirilgan
     await R({ jwt: 'uid_dir', studentId: 'IQ-9268' });
     ok('id Toshkent sanasi bilan', !!state.sms_log.find(x => x.id === 'remind__IQ-9268__2026-10-16'), state.sms_log.map(x => x.id)); }
+  // To'lov muddati — shu oyning 10-sanasi (egasi qarori 2026-11-30): noyabr fakturasi 1–10-noyabrda hali qarz emas, 11-noyabrdan — qarz.
   { const { R } = setup({ now: Date.parse('2026-10-31T19:30:00Z') });   // Toshkent: 2026-11-01 00:30
     const p = await R({ jwt: 'uid_dir', studentId: 'IQ-9255', preview: true });
-    ok('oy chegarasi: Toshkentda noyabr boshlandi -> noyabr fakturasi ham qarz', p.months.includes('2026-11') && p.due === 4510000 + 2900000, p); }
+    ok('oy chegarasi: Toshkentda noyabr boshlandi -> noyabr fakturasi hali qarz EMAS (muddat 10-noyabr), faqat sentabr–oktabr',
+      !p.months.includes('2026-11') && p.due === 4510000 && JSON.stringify(p.months) === JSON.stringify(['2026-09', '2026-10']), p); }
+  { const { R } = setup({ now: Date.parse('2026-11-10T18:59:00Z') });   // Toshkent: 2026-11-10 23:59 — muddat kuni hali tugamagan
+    const p = await R({ jwt: 'uid_dir', studentId: 'IQ-9255', preview: true });
+    ok('10-noyabr (Toshkent, 23:59): noyabr fakturasi hali qarz emas', !p.months.includes('2026-11') && p.due === 4510000, p); }
+  { const { R } = setup({ now: Date.parse('2026-11-10T19:30:00Z') });   // UTC hali 10-noyabr, Toshkentda 2026-11-11 00:30
+    const p = await R({ jwt: 'uid_dir', studentId: 'IQ-9255', preview: true });
+    ok('11-noyabr (Toshkent sanasi bilan; UTC hali 10-sana) -> noyabr fakturasi ham qarz', p.months.includes('2026-11') && p.due === 4510000 + 2900000, p); }
 
   sec('Eskiz xatosi -> failed, qayta urinish, maks. urinish');
   { const { R, sent, state } = setup({ failNext: 1 });

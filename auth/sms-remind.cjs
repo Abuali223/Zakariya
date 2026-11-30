@@ -34,6 +34,7 @@
  *     naqshga sig'adigan shaklda (payments/eskiz-template.cjs composeSms). Naqshlar Eskiz'dan o'qiladi (10 daqiqa kesh).
  */
 const L = require('./lib.cjs');
+const DUE_DAY = 10;   // to'lov muddati: har oy fakturasi shu oyning 10-sanasigacha (admin.html PAY_DUE_DAY bilan bir xil)
 const { DEF_DEBT, tashkentDay, tashkentDayStartISO, definitelyNotSent, sendStatus, smsName, sendWindow, inWindow, nsWindow } = require('../payments/sms.cjs');
 const { composeSms, smsSom, smsMonths } = require('../payments/eskiz-template.cjs');
 
@@ -186,10 +187,14 @@ function makeSmsRemind(deps) {
     const intlOnly = !phone && !!pv && !!(L.normPhone(pv.parentPhone) || L.normPhone(pv.parentPhone2));
 
     // 4) Qarz — serverda (o'quvchining BARCHA kalitlaridagi fakturalar).
-    const curMonth = tashkentDay(now()).slice(0, 7);
+    //   To'lov muddati — SHU oyning 10-sanasi (egasi qarori 2026-11-30): eslatmaga faqat muddati o'tgan oylar kiradi — oldingi oylar va
+    //   10-sanadan keyin joriy oy (sms-worker «faqat 10-sanadan keyin», app.kpi_debt_aging, «Moliya → Qarzdorlar» bilan bir xil).
+    //   Avval joriy oy fakturasi 1–10-sanalarda ham «qarz» summasiga qo'shilardi.
+    const today = tashkentDay(now()), curMonth = today.slice(0, 7), dd = Number(today.slice(8, 10));
+    const overdue = m => m < curMonth || (m === curMonth && dd > DUE_DAY);
     const ir = await sb.from('invoices').select('id,month,amount,paidAmount,status,studentName').in('studentId', keys);
     if (ir.error) return { ok: false, code: 'server', error: 'Server xatosi (fakturalar). Keyinroq urinib ko‘ring.' };
-    const debts = (ir.data || []).filter(i => i.month && String(i.month) <= curMonth)
+    const debts = (ir.data || []).filter(i => i.month && overdue(String(i.month).slice(0, 7)))
       .map(i => ({ id: i.id, month: String(i.month), due: debtOf(i), nm: i.studentName }))
       .filter(x => x.due > 0).sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
     const due = debts.reduce((s, x) => s + x.due, 0);

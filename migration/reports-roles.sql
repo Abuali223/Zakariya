@@ -335,7 +335,8 @@ create policy cm_del on public.canteen_menu for delete using (app.is_admin() or 
 select app.chlog_attach('canteen_menu', 'breakfast,lunch,snack,note,allergens');
 
 -- 7) «Reja va tushum» (Direktor, Moliya menejeri): oy × sinf — hisoblangan (bekor/qaytarilganlarsiz), to'langan, qarz,
---    yig'ilish %; har oy uchun 10-sana / oy oxiri / keyingi oyning 10-sanasi kesimi (shu paytgacha TO'LIQ to'langan
+--    yig'ilish %; har oy uchun 10-sana (to'lov MUDDATI — shu oyning 10-sanasi, egasi qarori 2026-11-30) / oy oxiri / keyingi oyning
+--    10-sanasi kesimi (shu paytgacha TO'LIQ to'langan
 --    fakturalar summasi — paidAt bo'yicha; qisman to'lov vaqti saqlanmaydi). Serverda yig'iladi (1000 qator cheklovi yo'q).
 --    To'langan qism (A6-04): holati 'paid' — TO'LIQ summa (Moliya, Buxgalteriya, bosh sahifa va «To'lovlar»dagi paidAmt bilan bir
 --    xil), aks holda min(paidAmount, summa). Avval "paidAmount"i bo'sh eski / import 'paid' faktura «to'lanmagan» sanalardi:
@@ -488,7 +489,8 @@ grant execute on function public.money_rule_violations() to authenticated, servi
 
 -- 9) Direktorning haftalik ko'rsatkichlari («📊 Haftalik hisobot», faqat Direktor). Har ko'rsatkich — shu hafta va o'tgan
 --    hafta (taqqoslash uchun). Ta'riflar — «Yo'l xaritasi» → «Direktorning haftalik sahifasi» jadvali.
---   (1) To'lov yig'ilishi: baholanayotgan oy = (sana − 10 kun) oyi (muddati — keyingi oyning 10-sanasi); shu paytgacha TO'LIQ
+--   (1) To'lov yig'ilishi: baholanayotgan oy = (sana − 10 kun) oyi — to'lov muddati (SHU oyning 10-sanasi, egasi qarori 2026-11-30)
+--       eng so'nggi o'tgan oy: 11-sanadan joriy oy, 1–10-sanalarda o'tgan oy; shu paytgacha TO'LIQ
 --       to'langan fakturalar summasi / hisoblangan (bekor/qaytarilganlarsiz); qisman to'lovlar bilan — alohida (hozir; holati
 --       'paid' — to'liq summa, A6-04).
 --   (2) Qarz muddati: o'tgan oylar (va 10-sanadan keyin joriy oy) bo'yicha to'liq to'lanmagan oylar soni har o'quvchiga —
@@ -512,7 +514,8 @@ language sql stable security definer set search_path = public, app, pg_temp as $
            where i.month = m.mon and coalesce(i.status, '') not in ('canceled', 'reversed') and coalesce(i.amount, 0) > 0
              and (i."createdAt" is null or i."createdAt" <= p_at))
   select jsonb_build_object('month', (select mon from m),
-    'deadline', to_char(((select mon from m) || '-01')::date + interval '1 month' + interval '9 days', 'YYYY-MM-DD'),
+    -- muddat — SHU oyning 10-sanasi (avval «keyingi oyning 10-sanasi» deb ko'rsatilardi; app.kpi_debt_aging bilan bir qoida)
+    'deadline', (select mon from m) || '-10',
     'billed', coalesce(sum(amt), 0),
     'rate', case when sum(amt) > 0 then round(100.0 * coalesce(sum(amt) filter (where st = 'paid' and (pat is null or pat <= p_at)), 0) / sum(amt), 1) end,
     'ratePartial', case when sum(amt) > 0 then round(100.0 * sum(paid) / sum(amt), 1) end)

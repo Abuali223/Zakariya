@@ -301,7 +301,7 @@ export function voidExpense(ctx, o) {
     <div class="modal-b"><div class="small">${esc(o.what || '')}</div>
       <div class="small muted" style="margin-top:8px">Xarajat «Buxgalteriya» hisobidan chiqadi; reyestrda «bekor qilingan» bo‘lib qoladi (kim, qachon, nima sababdan — ko‘rinadi). Sababi (kamida 3 belgi):</div>
       <textarea id="xe-reason" rows="3" maxlength="500" style="${FLD};margin-top:8px"></textarea></div>
-    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn danger" id="xe-vok">Bekor qilish</button></div>`;
+    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn danger" id="xe-vok">Xarajatni bekor qilish</button></div>`;
   C.openModal(); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;
   let busy = false;
   $('#xe-vok').onclick = async () => {

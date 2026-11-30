@@ -128,7 +128,7 @@ const NAMES = /sinov/i;   // urug'dagi barcha shaxs ismlari «Sinov …» (o'quv
   const rowsDiff = (dd, id) => (dd.tables.length !== id.tables.length ? [{ jadvallar: [dd.tables.length, id.tables.length] }]
     : dd.tables.map((t, k) => ({ h2: t.h2, d: norm(t, true), i: norm(id.tables[k], false) })).filter(x => bag(x.d) !== bag(x.i)).map(x => ({ h2: x.h2, d: x.d.slice(0, 3), i: x.i.slice(0, 3) })));
   const fullRows = (doc, re) => { const t = doc.tables.find(x => re.test(x.h2)); return t ? t.rows.filter(r => r.length === t.th.length && r.length > 2).length : 0; };
-  const lvCol = doc => { const t = doc.tables.find(x => /^Oydagi ruhsat/.test(x.h2)); return JSON.stringify(t ? t.rows.map(r => r[1]).sort() : []); };
+  const lvCol = doc => { const t = doc.tables.find(x => /^Oydagi ruxsat/.test(x.h2)); return JSON.stringify(t ? t.rows.map(r => r[1]).sort() : []); };
   const LV_IDS = JSON.stringify([s2Pid, t2Pid].sort()), LV_NAMES = JSON.stringify([s2Name, t2Name].sort()), UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
   // ---------------- 1) Direktor: ismli nusxalar (o'zgarmagan)
@@ -170,8 +170,8 @@ const NAMES = /sinov/i;   // urug'dagi barcha shaxs ismlari «Sinov …» (o'quv
       && ma.doc.th.includes('Xodim (maosh ID)') && !ma.doc.th.includes('O‘quvchi') && /^Moliya menejeri:/.test(ma.doc.sign), { note: ma.doc.note, title: ma.doc.title, sign: ma.doc.sign, th: ma.doc.th });
   ok('MM A4: umumiy ko‘rsatkichlar va bo‘lim jamlari (qarz, avans, maosh) Direktor nusxasi bilan bir xil', ma.doc.kpi === da.doc.kpi && JSON.stringify(ma.doc.h2) === JSON.stringify(da.doc.h2), { m: [ma.doc.kpi, ma.doc.h2], d: [da.doc.kpi, da.doc.h2] });
   ok('MM A4: qarzdorlar, avans va maosh jadvallari (qolgan jadvallar ham) qatorma-qator Direktor nusxasi bilan bir xil — o‘quvchi ID va xodim maosh ID’si o‘sha qatorda (Direktor nusxasidagi ism → bazadagi maosh ID)',
-    fullRows(da.doc, /^Qarzdorlar/) > 0 && fullRows(da.doc, /^Avans/) > 0 && fullRows(da.doc, /^Oylik maosh/) > 0 && rowsDiff(da.doc, ma.doc).length === 0,
-    { diff: rowsDiff(da.doc, ma.doc), n: [fullRows(da.doc, /^Qarzdorlar/), fullRows(da.doc, /^Avans/), fullRows(da.doc, /^Oylik maosh/)] });
+    fullRows(da.doc, /^(Qarzdorlar|To‘lanmaganlar)/) > 0 && fullRows(da.doc, /^Avans/) > 0 && fullRows(da.doc, /^Oylik maosh/) > 0 && rowsDiff(da.doc, ma.doc).length === 0,
+    { diff: rowsDiff(da.doc, ma.doc), n: [fullRows(da.doc, /^(Qarzdorlar|To‘lanmaganlar)/), fullRows(da.doc, /^Avans/), fullRows(da.doc, /^Oylik maosh/)] });
   const ms = await staffReport(m);
   ok('MM davomat hisoboti: xodim ismi, lavozimi, ruhsat sababi, tayyorlagan / tasdiqlagan ismi va email yo‘q; maosh ID’lari bor',
     !NAMES.test(ms.text) && none(ms.text, positions) && !/@/.test(ms.text) && has(ms.text, staffIds) && /Tayyorladi \(Moliya menejeri\) \(/.test(ms.sign) && /Tasdiqladi \(HR\) \(/.test(ms.sign), { sign: ms.sign, text: ms.text.slice(0, 700) });
@@ -179,8 +179,8 @@ const NAMES = /sinov/i;   // urug'dagi barcha shaxs ismlari «Sinov …» (o'quv
     /^Ismsiz nusxa \(FD-28\): xodimlar maosh ID’si bilan.*to‘liq nusxa — Direktor va HR’da$/.test(ms.note) && /-ismsiz$/.test(ms.title) && ms.th.includes('Xodim (maosh ID)') && !ms.th.includes('Sabab'), { note: ms.note, title: ms.title, th: ms.th });
   ok('MM davomat hisoboti: JAMI qatori Direktor nusxasi bilan bir xil', !!ms.tfoot && ms.tfoot === ds.tfoot, { m: ms.tfoot, d: ds.tfoot });
   ok('MM davomat hisoboti: xodimlar va ruhsat / kasallik jadvallari qatorma-qator Direktor nusxasi bilan bir xil — har qatorda o‘sha xodimning maosh ID’si (va kamera ID’si; ruhsatda — maosh ID, tur, dan, gacha), Direktor nusxasidagi ism → bazadagi maosh ID, «Sabab»siz',
-    fullRows(ds, /^$/) === staff.length && fullRows(ds, /^Oydagi ruhsat/) === 2 && rowsDiff(ds, ms).length === 0,
-    { diff: rowsDiff(ds, ms), n: [fullRows(ds, /^$/), fullRows(ds, /^Oydagi ruhsat/)] });
+    fullRows(ds, /^$/) === staff.length && fullRows(ds, /^Oydagi ruxsat/) === 2 && rowsDiff(ds, ms).length === 0,
+    { diff: rowsDiff(ds, ms), n: [fullRows(ds, /^$/), fullRows(ds, /^Oydagi ruxsat/)] });
   ok('MM davomat hisoboti: ruhsat / kasallik ro‘yxatida xodim — maosh ID’si bilan, davomat ro‘yxatida yo‘q («Kamera ID»siz) o‘qituvchi ham; ichki qator id yo‘q (Direktor nusxasida — ism)',
     lvCol(ms) === LV_IDS && !UUID.test(ms.text) && lvCol(ds) === LV_NAMES, { m: lvCol(ms), d: lvCol(ds), uuid: (ms.text.match(UUID) || [])[0] });
   await m.ctx.close();

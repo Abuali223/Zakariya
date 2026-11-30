@@ -127,6 +127,21 @@ select zz.chk('Q05 haftalik «Qarz muddati» — 2+ oy: 2',
 select zz.chk('Q06 o''tmishdagi payt (2026-09-05): faqat avgust muddati o''tgan — 1 o''quvchi (ketgan), 1 oy',
   (select (r->>'m1') || '/' || (r->>'m2plus') || ' ' || (r->'inactive'->>'n') from (select app.kpi_debt_aging('2026-09-05 12:00+05') r) x), '^1/0 1$');
 
+-- ===== (Q2) To'lov muddati — SHU oyning 10-sanasi (egasi qarori 2026-11-30): 10-sanagacha «kutilmoqda», 11-sanadan qarz =====
+--   Faol B ga noyabr fakturasi (boshqa qarzi yo'q): 10-noyabr 23:59 da hali qarz emas, 11-noyabr 00:01 dan — 1 oy. Sinovdan keyin o'chiriladi.
+insert into public.invoices (id, "studentId", "studentName", "classKey", month, amount, "paidAmount", status, "createdAt", "paidAt") values
+  ('IQ-0302__2026-11','IQ-0302','Sinov Faol B','uz-5-A','2026-11',1000000,0,'pending','2026-11-01 09:00+05',null);
+select zz.chk('Q07 10-noyabr 23:59 (Toshkent): noyabr fakturasi hali qarz emas — 1/1/1, 2+ oy — 2',
+  (select (r->>'m1') || '/' || (r->>'m2') || '/' || (r->>'m3') || ' ' || (r->>'m2plus') from (select app.kpi_debt_aging('2026-11-10 23:59+05') r) x), '^1/1/1 2$');
+select zz.chk('Q08 11-noyabr 00:01 (Toshkent; UTC hali 10-noyabr): noyabr fakturasi muddati o''tgan — faol B 1 oy: 2/1/1',
+  (select (r->>'m1') || '/' || (r->>'m2') || '/' || (r->>'m3') || ' ' || (r->>'m2plus') from (select app.kpi_debt_aging('2026-11-11 00:01+05') r) x), '^2/1/1 2$');
+select zz.chk('Q09 haftalik «To''lov yig''ilishi»: muddat — SHU oyning 10-sanasi (10-noyabrgacha oktabr / 10-okt, 11-noyabrdan noyabr / 10-noy); avval keyingi oyning 10-sanasi',
+  (select (a->>'month') || ' ' || (a->>'deadline') || ' | ' || (b->>'month') || ' ' || (b->>'deadline')
+     from (select app.kpi_collection('2026-11-10 23:59+05') a, app.kpi_collection('2026-11-11 00:01+05') b) x), '^2026-10 2026-10-10 \| 2026-11 2026-11-10$');
+delete from public.invoices where id = 'IQ-0302__2026-11';
+select zz.chk('Q10 sinov fakturasi o''chirildi — keyingi bo''limlarga ta''sir yo''q',
+  (select count(*)::text from public.invoices where id = 'IQ-0302__2026-11'), '^0$');
+
 -- ===== (P) Holati 'paid', "paidAmount" bo'sh — to'liq to'langan (A6-04) =====
 select zz.chk('P01 «Reja va tushum» oktyabr: hisoblangan 4 000 000, to''langan 1 400 000, qarz 2 600 000 (to''langan + qarz = hisoblangan), 35%',
   zz.as('U_FM', $q$select (m->>'billed') || ' ' || (m->>'paid') || ' ' || (m->>'debt') || ' ' || (m->>'rate') from (select public.finance_plan_actual('2026-10', '2026-10')->'months'->0 m) x$q$),

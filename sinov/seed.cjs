@@ -197,7 +197,7 @@ for (const s of STUDENTS) {
   const exit = s.payStatus === 'chiqdi';
   ins('students', { id: s.sid, studentId: s.sid, name: s.name, grade: s.cls.grade, classLetter: s.cls.letter, lang: s.cls.lang, track: s.cls.track,
     order: s.n, score: 60 + (s.n * 7) % 40, attendance: 85 + (s.n * 3) % 15, payStatus: s.payStatus || '', activeFrom: s.payStatus === 'sinov' ? '' : SCHOOL_START,
-    stopFrom: s.stopFrom || '', exitReason: exit ? 'kochish' : null, exitNote: exit ? 'Sinov yozuvi: oila ko‘chib ketdi (namuna)' : null,
+    stopFrom: s.stopFrom || '', exitReason: exit ? 'kochdi' : null, exitNote: exit ? 'Sinov yozuvi: oila ko‘chib ketdi (namuna)' : null,
     exitAt: exit ? s.stopFrom : null, exitBy: exit ? U.direktor.uid : null });
   ins('student_private', { id: s.sid, fatherName: s.father, motherName: s.mother, parentPhone: s.phone, address: `Sinov shahri, Namuna ko‘chasi, ${s.n}-uy`,
     birthDate: `${SY - 6 - s.cls.grade}-${pad(1 + (s.n % 12))}-${pad(1 + (s.n * 5) % 28)}` });
