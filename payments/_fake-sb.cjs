@@ -15,7 +15,8 @@
 //        ? { createClient: () => makeFake(state) } : orig(req,...a);
 // =====================================================================
 
-const NOW = '2026-08-01T12:00:00+05:00';   // test uchun qat'iy "hozir" (faqat truthy/ketma-ketlik muhim)
+const NOW = '2026-08-01T12:00:00+05:00';
+const MAX_ROWS = 1000;                      // PostgREST db-max-rows (Supabase standarti)   // test uchun qat'iy "hozir" (faqat truthy/ketma-ketlik muhim)
 
 // QAT'IY SXEMA: haqiqiy PostgREST jadvalda YO'Q ustunga yozishni rad etadi (PGRST204) — butun yozuv yo'qoladi.
 //   Avval soxta mijoz HAR QANDAY kalitni qabul qilardi -> payments."appliedTo"/"note" kabi yo'q ustunga yozish
@@ -25,8 +26,10 @@ function badCol(table, obj) { const cols = SCHEMA && SCHEMA[table]; if (!Array.i
   for (const k of Object.keys(obj || {})) if (!cols.includes(k)) return { code: 'PGRST204', message: `Could not find the '${k}' column of '${table}' in the schema cache` };
   return null; }
 
-// [f, v] — tenglik (eq); [f, [v1, v2, ...], 'in'] — ro'yxatdagi biri (in).
-function match(r, filters) { return filters.every(([f, v, op]) => op === 'in' ? v.map(String).includes(String(r[f])) : String(r[f]) === String(v)); }
+// [f, v] — tenglik (eq); [f, [v1, v2, ...], 'in'] — ro'yxatdagi biri (in); [f, v, 'gte'] — vaqt / son: r[f] >= v (null — mos emas).
+const geq = (a, b) => { if (a == null || a === '') return false; const x = Date.parse(a), y = Date.parse(b);
+  return (isFinite(x) && isFinite(y)) ? x >= y : Number(a) >= Number(b); };
+function match(r, filters) { return filters.every(([f, v, op]) => op === 'in' ? v.map(String).includes(String(r[f])) : op === 'gte' ? geq(r[f], v) : String(r[f]) === String(v)); }
 
 function makeFake(state, nowFn) {
   const now = nowFn || (() => NOW);
@@ -120,17 +123,25 @@ function makeFake(state, nowFn) {
 
   return {
     from(table) {
-      const filters = [];
+      const filters = []; let rng = null;
       const api = {
         select() { return api; },
+        order() { return api; },
+        range(a, z) { rng = [a, z]; return api; },
         eq(f, v) { filters.push([f, v]); return api; },
         in(f, vals) { filters.push([f, Array.from(vals || []), 'in']); return api; },
+        gte(f, v) { filters.push([f, v, 'gte']); return api; },
         maybeSingle() { const rows = Object.values(state[table] || {}).filter(r => match(r, filters)); return Promise.resolve({ data: rows[0] || null, error: null }); },
         upsert(obj) { const bc = badCol(table, obj); if (bc) return Promise.resolve({ error: bc }); tbl(table)[obj.id] = Object.assign({}, state[table][obj.id], obj); return Promise.resolve({ error: null }); },
         insert(obj) { const bc = badCol(table, obj); if (bc) return Promise.resolve({ error: bc }); if (tbl(table)[obj.id]) return Promise.resolve({ error: { message: 'dup' } }); state[table][obj.id] = obj; return Promise.resolve({ error: null }); },
         update(obj) { const bc = badCol(table, obj); return { eq(f, v) { if (bc) return Promise.resolve({ error: bc }); for (const id in state[table] || {}) if (String(state[table][id][f]) === String(v)) Object.assign(state[table][id], obj); return Promise.resolve({ error: null }); } }; },
         delete() { return { eq(f, v) { for (const id in state[table] || {}) if (String(state[table][id][f]) === String(v)) delete state[table][id]; return Promise.resolve({ error: null }); } }; },
-        then(res) { const rows = Object.values(state[table] || {}).filter(r => match(r, filters)); return Promise.resolve({ data: rows, error: null }).then(res); },
+        // PostgREST max-rows (Supabase standarti 1000): range'siz so'rov ham 1000 qatordan ko'p qaytarmaydi (JIM kesiladi).
+        //   state.__failTables — shu jadvallarni o'qish xato qaytaradi (bazaga ulanish uzilishi sinovi).
+        then(res) { if ((state.__failTables || []).includes(table)) return Promise.resolve({ data: null, error: { message: 'fake: read failed ' + table } }).then(res);
+          let rows = Object.values(state[table] || {}).filter(r => match(r, filters)).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+          rows = rng ? rows.slice(rng[0], Math.min(rng[1] + 1, rng[0] + MAX_ROWS)) : rows.slice(0, MAX_ROWS);
+          return Promise.resolve({ data: rows, error: null }).then(res); },
       };
       return api;
     },

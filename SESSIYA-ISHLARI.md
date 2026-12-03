@@ -4061,6 +4061,52 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Egasi uchun:** deploydan keyin o'qituvchilarda «Uy vazifalari» bo'limi ochiladi — sinf va fan biriktirilgan bo'lishi kerak
   («Foydalanuvchilar» → «Tahrirlash»); ota-onalar kabinetida «Baholar» o'rniga har vazifa holati. Deploy: `bash ~/iqror-repo/deploy.sh`.
 
+## 106) Biriktirilmagan to'lovlar sababi: server biriktirishi kuchaytirildi, «Sabab» ustuni va telefon takliflari — 2026-12-03
+
+- **Egasi (2026-12-03):** «Nega to'lovlar birikmayabdi? sababini aniqlab ber» (jonli sahifa skrinshoti: «Biriktirilmagan to'lovlar»da
+  Click to'lovlari «o'quvchi topilmadi»; ism / telefonlar bu yerga yozilmaydi).
+- **Sabab (tahlil):** ID'siz (erkin) Click to'lovida server o'quvchini kod, so'ng **telefon (+ ism)** bo'yicha qidiradi. To'lov
+  biriktirilmay qoladi, agar (1) to'lovchi telefoni hech bir o'quvchi kartasida (ota-ona telefoni) yo'q bo'lsa — eng ko'p uchraydigan
+  holat; (2) telefon kartada bor, lekin ism qat'iy qoida bilan rad etilgan bo'lsa (avval faqat bitta so'z to'liq mos kelishi
+  tekshirilardi: «Mahammadsinova Hadicha» ↔ «Muhammadsinova Xadicha» — rad); (3) ism yozilmagan, telefon / kod yo'q, aka-ukani ajratib
+  bo'lmagan. Har to'lovda sabab (`raw.via`) yozilardi, lekin hech qayerda ko'rsatilmasdi. Qo'shimcha topilmalar: avvalgi qoida
+  familiyasi bir xil BOSHQA farzandni «mos» deb o'tkazardi (noto'g'ri biriktirish xavfi); server adapteri jadvalni bitta so'rovda
+  o'qirdi — PostgREST `max-rows` (1000) katta maktabda 1000-dan keyingi o'quvchilarni jim kesardi; xodim qo'lda biriktirgan telefon
+  keyingi to'lovlarga ta'sir qilmasdi.
+- **Server (`payments/index.cjs`):** `findStudentByPhone` — telefon nomzodlari: kartadagi ota-ona telefoni **va** shu telefondan oxirgi
+  730 kunda biriktirilgan (`applied` / `paid`) Click to'lovlari egalari (`historySids`; bir marta qo'lda biriktirilgan telefon keyin o'zi
+  ishlaydi). Ism — `sb/name-match.js` (admin takliflari bilan bir xil ball): ≥ 75% — biriktiriladi; kuchsiz moslik (bitta so'z —
+  familiya / ota-ona ismi) — avvalgidek, lekin yozilgan sinf raqami telefon egasinikiga zid bo'lmasa; aka-uka — to'liq ism → eng mosi
+  (≥ 75%, ikkinchisidan ≥ 15% yuqori) → yagona familiya → sinf; yozilgan ism telefoni mos bo'lmagan boshqa o'quvchiga > 5% ko'proq mos —
+  qo'lda; ism yozilmagan — qo'lda. Uch o'qish parallel; `student_private` yoki `students` o'qilmasa — `error` (noto'g'ri «telefon
+  topilmadi» emas), tarix o'qilmasa — faqat karta bilan. `raw` ga sabab: `why` (`nophone` / `phone` / `noname` / `name` / `other` /
+  `siblings` / `error`), `cands`; topilganda `how` (`name` / `overlap` / `class`), `src` (`card` / `history`); Click complete ularni saqlaydi.
+- **`server/sb-admin.js`:** `get()` id tartibida 1000 tadan sahifalaydi; `select(...)` — faqat kerakli ustunlar (+ id). Soxta mijozlar
+  (`payments/_fake-sb.cjs`, `ai-assistant/ai.test.cjs`) — `order` / `range`, `gte`, `max-rows` (1000) va o'qish xatosi (`__failTables`).
+- **Admin (`admin.html`):** «Biriktirilmagan to'lovlar»da **«Sabab»** ustuni (qisqa matn + batafsil izoh; eski qatorlar — holat bo'yicha,
+  noma'lum — «—»; buxgalterda ustun yo'q — u biriktirmaydi, matnlar telefon / ismga oid) va jadval ustidagi izoh. «Biriktirish» oynasi:
+  sabab qatori; telefon bo'yicha takliflar — 📞 kartasida shu telefon bor o'quvchi (`student_phones`, ilike + oxirgi 9 raqam), 🕘 shu
+  telefondan avval biriktirilgan to'lov egasi; ism taklifida telefon belgisi (qator takrorlanmaydi); telefon hozir hech qayerda yo'q —
+  📵 izoh (sabab o'zi shu bo'lsa — takrorlanmaydi); to'lovchi qatorida bo'sh maydon uchun ortiqcha «·» yo'q. Sof funksiyalar — PAY-WHY
+  bloki (`payWhy`, `phoneKey`, `phoneCands`, `histCands`).
+- **Sinovlar:** `payments/attr.test.cjs` 18 → 63 (to'qima ism / telefonlar: ism varianti, telefonsiz aka-uka, ota-ona ismi va sinf
+  zidligi, tarix — muddat / holat / provayder / kanonik ID, egizaklar, chegaralar 75% / 15% / 5%, sabablar, complete, 1200+ o'quvchi,
+  o'qish xatolari); `server/sb-admin.test.cjs` 18 (sahifalash, aynan 1000, select); yangi `assets/js/pay-why.test.mjs` 9 (server bilan
+  moslik: har sabab kodi va `normPhone`). Mutatsiya: 68 dan 66 (server 49, adapter 5, sahifa 14); qolgan 2 — ekvivalent (aynan 75% va
+  aynan +5% tengligi). Brauzer — yangi `pb` (`e2e-biriktirish.cjs`, 18).
+- **Natija:** to'liq regressiya (dev zanjir va qayta zanjir — 39 SQL to'plam, jonli zanjir va qayta zanjir, `test-auth-rls` alohida bazada
+  har to'rt holatda 24/24 qiymat + 3 kutilgan rad, poyga 78/78 va 9/9, barcha node va server sinovlari) — hammasi yashil. Brauzer
+  to'plami — 39 o'tish, 935 tekshiruv: hammasi o'tdi, barcha dev qatorlarda `direct=0` (`pb` 18/18). Shu kunning birinchi to'liq
+  o'tishida ikki eski ssenariy sanaga bog'liq chiqdi (oyning 3-kuni): `k4` — urug'dagi Click to'lovi har oyning 3-sanasida, kunlik hisobotga
+  tushardi (bugun bo'lsa bir kun oldinga suriladi); `k17` — qarzdorlarni eski qoida bilan (joriy oy ham) hisoblardi, sahifa esa 10-sana
+  qoidasi bilan (1–10-kunlari qarzdor va CSV tugmasi yo'q) — shu kunlarda brauzer soati joriy oyning 20-sanasiga qo'yiladi (`k30` kabi).
+  Tuzatilgach to'liq to'plam qayta o'tkazildi. Lokal sinov stendi (PG16 klasteri, PostgREST 12.2.3, supabase-js to'plami) konteyner qayta
+  ishga tushgandan keyin noldan tiklandi — `local/` git'ga kirmaydi.
+- **Egasi uchun:** deploydan keyin «Biriktirilmagan to'lovlar»dagi «Sabab» ustuni har to'lovning aniq sababini ko'rsatadi (eski
+  to'lovlarda — umumiy holat). Eng ko'p sabab — to'lovchi telefoni o'quvchi kartasida yo'q: «Biriktirish» oynasida 📞 / 🕘 takliflar bor;
+  bir marta biriktirilgan telefondan keyingi to'lovlar (ism mos bo'lsa) o'zi biriktiriladi, doimiy yechim — ota-ona telefonini kartaga
+  yozish. Mavjud biriktirilmagan to'lovlar avtomatik qayta ko'rilmaydi (qo'lda biriktiriladi). Deploy: `bash ~/iqror-repo/deploy.sh`.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

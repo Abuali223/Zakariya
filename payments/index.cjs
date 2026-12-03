@@ -297,35 +297,91 @@ const nameOverlap = (a, b) => {
   return normTxt(b).split(' ').filter(w => w.length >= 3).some(w => ta.has(w));
 };
 
-// Telefon (+ ism/sinf bilan aniqlashtirish) bo'yicha o'quvchini topadi.
-// Qaytadi: { status:'ok', studentId } | 'notfound' | 'ambiguous' | 'nophone'.
+// Ism mosligi — sb/name-match.js («Biriktirish» oynasidagi «Ehtimol shu o'quvchi» takliflari bilan BIR XIL ball: kiril / lotin,
+//   x↔h, o↔u, qo'sh harf, «-xon», otasining ismi va «o'g'li / qizi»). Avval faqat bitta so'z (≥3 harf) to'liq mos kelishi
+//   tekshirilardi: «Mahammadsinova Hadicha» ↔ «Muhammadsinova Xadicha» rad etilar, familiyasi bir xil BOSHQA farzand esa «mos»
+//   deb o'tardi. Avtomatik biriktirish chegaralari:
+//   NAME_OK     — telefoni mos o'quvchining ismi kamida shuncha mos bo'lsa biriktiriladi (75% — takliflardagi «yuqori moslik»);
+//   NAME_GAP    — bir telefonli aka-uka orasida eng mosi ikkinchisidan kamida shuncha yuqori bo'lsin (aks holda — sinf / qo'lda);
+//   NAME_BETTER — yozilgan ism telefoni mos BO'LMAGAN boshqa o'quvchiga (masalan kartasida telefon yo'q aka-uka) shuncha
+//   ko'proq mos bo'lsa — telefon egasiga biriktirilmaydi, qo'lda tanlanadi.
+const NM = require('../sb/name-match.js');
+const NAME_OK = 0.75, NAME_GAP = 0.15, NAME_BETTER = 0.05;
+// Yozilgan sinfdagi raqam (0–11) — «6b», «6-sinf B», «6 б» -> 6; raqam yo'q yoki noto'g'ri («xxx») -> null.
+const typedGrade = k => { const m = translit(k).match(/\d{1,2}/); const g = m ? Number(m[0]) : NaN; return (g >= 0 && g <= 11) ? g : null; };
+// Shu telefondan avval biriktirilgan Click to'lovlari egalari (kanonik studentId): matched, holati applied / paid — xodim qo'lda
+//   biriktirgani ham, kod / telefon bilan avtomatik biriktirilgani ham. Faqat oxirgi HISTORY_DAYS kun va kerakli ustunlar o'qiladi
+//   (jadval yillar davomida o'sadi). O'qib bo'lmasa — bo'sh (faqat karta telefoni bilan, avvalgidek).
+const HISTORY_DAYS = 730;
+async function historySids(ph){
+  const out = new Set();
+  try{
+    const since = new Date(Date.now() - HISTORY_DAYS * 864e5).toISOString();
+    const snap = await db.collection('payments').where('provider', '==', 'click').where('matched', '==', true)
+      .where('createdAt', '>=', since).select('studentId', 'payerPhone', 'status').get();
+    for(const d of snap.docs){ const x = d.data() || {}, sid = String(x.studentId || '').trim();
+      if(sid && (x.status === 'applied' || x.status === 'paid') && normPhone(x.payerPhone) === ph) out.add(sid); }
+  }catch(e){}
+  return out;
+}
+// Telefon (+ ism / sinf) bo'yicha o'quvchini topadi. Telefon nomzodlari: (1) o'quvchi kartasidagi ota-ona telefoni (student_private:
+//   parentPhone / parentPhone2) va (2) shu telefondan avval biriktirilgan to'lovlar egalari (historySids) — xodim to'lovni bir marta
+//   qo'lda biriktirsa, shu telefondan keyingi to'lov (ism mos bo'lsa) o'zi biriktiriladi, kartaga telefon yozilmagan bo'lsa ham.
+// Qaytadi: { status:'ok', studentId (doc id), how:'name'|'overlap'|'class', src:'card'|'history' }
+//   yoki { status:'notfound'|'ambiguous'|'nophone'|'error', why, n } — why (sababi «Biriktirilmagan to'lovlar»da ko'rsatiladi):
+//   'nophone' — telefon yozilmagan; 'phone' — telefon hech bir kartada / biriktirilgan to'lovda yo'q; 'noname' — ism yozilmagan;
+//   'name' — telefon egasining ismi mos emas; 'other' — yozilgan ism BOSHQA o'quvchiga ko'proq mos; 'siblings' — bir telefonli
+//   bir nechta o'quvchi, ism / sinf bilan ajratib bo'lmadi; 'error' — bazani o'qib bo'lmadi. n — telefoni mos o'quvchilar soni.
 async function findStudentByPhone(phone, name, klass){
-  const ph = normPhone(phone); if(ph.length < 7) return { status:'nophone' };
-  let privs;
-  try{ privs = (await db.collection('student_private').get()).docs.map(d=>({ id:d.id, ...(d.data()||{}) })); }
-  catch(e){ return { status:'error' }; }
-  const ids = privs.filter(x => normPhone(x.parentPhone) === ph || normPhone(x.parentPhone2) === ph).map(x => x.id);
-  if(!ids.length) return { status:'notfound' };
-  // Nomzod o'quvchilar (ism/sinf tekshiruvi) — BITTA bo'lsa ham yuklaymiz: bir xil telefonли
-  // (aka-uka yoki xato kiritilgan) boshqa bolaning to'lovi shu bolaga ko'r-ko'rona tushmasin.
-  let studs = [];
-  try{ studs = (await db.collection('students').get()).docs.map(d=>({ id:d.id, ...(d.data()||{}) })); }catch(e){}
-  const cand = studs.filter(s => ids.includes(s.id));
-  const nm = normTxt(name), kl = normClass(klass);
-  if(ids.length === 1){
-    // Bitta telefon mos. Ism BERILGAN va o'sha o'quvchiga mos kelsagina biriktiramiz.
-    // Ism YO'Q (bo'sh) yoki mos emas -> ko'r-ko'rona telefonga ishonmaymiz (bir xil/xato terilган
-    // telefon boshqa oilaga tegishli bo'lishi mumkin) -> 'ambiguous' -> admin qo'lда biriktiradi
-    // (biriktirilmagan ro'yxatда telefon ko'rinadi, bir bosishда ulanadi).
-    if(nm && cand.length === 1 && nameOverlap(cand[0].name, name)) return { status:'ok', studentId: ids[0] };
-    return { status:'ambiguous', candidates: ids };
+  const ph = normPhone(phone); if(ph.length < 7) return { status:'nophone', why:'nophone', n:0 };
+  // Uchala o'qish parallel (Click javob kutish vaqti cheklangan). student_private yoki students o'qilmasa — xato (telefon / ism
+  //   tekshirib bo'lmadi; «telefon topilmadi» deb noto'g'ri sabab ko'rsatilmasin). O'quvchilar (ism/sinf tekshiruvi) — nomzod BITTA
+  //   bo'lsa ham kerak: bir xil telefonli (aka-uka yoki xato kiritilgan) boshqa bolaning to'lovi shu bolaga ko'r-ko'rona tushmasin.
+  //   To'lov tarixi o'qilmasa — faqat karta telefoni bilan (historySids bo'sh qaytaradi).
+  const rows = c => db.collection(c).get().then(s => s.docs.map(d => ({ id:d.id, ...(d.data()||{}) })));
+  const [privs, studs, hist] = await Promise.all([rows('student_private').catch(() => null), rows('students').catch(() => null), historySids(ph)]);
+  if(!privs || !studs) return { status:'error', why:'error', n:0 };
+  const cardIds = new Set(privs.filter(x => normPhone(x.parentPhone) === ph || normPhone(x.parentPhone2) === ph).map(x => String(x.id)));
+  const histIds = new Set();
+  if(hist.size) for(const s of studs){ const sid = String(s.studentId || '').trim() || String(s.id); if(hist.has(sid) || hist.has(String(s.id))) histIds.add(String(s.id)); }
+  const ids = new Set([...cardIds, ...histIds]);
+  const cand = studs.filter(s => ids.has(String(s.id)));
+  if(!cand.length) return { status:'notfound', why:'phone', n:0 };
+  const src = s => cardIds.has(String(s.id)) ? 'card' : 'history';
+  const nm = normTxt(name), kl = normClass(klass), g = typedGrade(klass);
+  // Ism YO'Q -> ko'r-ko'rona telefonga ishonmaymiz (bir xil / xato terilgan telefon boshqa oilaga tegishli bo'lishi mumkin) ->
+  //   admin qo'lda biriktiradi (biriktirilmagan ro'yxatda telefon ko'rinadi, bir bosishda ulanadi).
+  if(!nm) return { status:'ambiguous', why:'noname', n:cand.length };
+  // Yozilgan ism butun maktab bo'yicha: eng mos o'quvchilar (NAME_OK dan yuqori) — «boshqa o'quvchiga ko'proq mos» tekshiruvi.
+  //   Hammasi (limitsiz): ism bo'yicha sinf yoki familiya bilan tanlangan nomzoddan yuqori turgan har bir boshqa o'quvchi ko'rinsin.
+  const named = studs.filter(s => s && s.name);
+  const top = NM.rankByName(name, named, { minName: NAME_OK, limit: named.length || 1 });
+  const simOf = s => NM.nameSimilarity(name, s.name);
+  const betterOther = (s, v) => top.some(x => !ids.has(String(x.item.id)) && x.nameScore > v + NAME_BETTER);
+  // Yozilgan sinf raqami telefon egasinikiga zid (masalan «6b» — o'quvchi 9-sinfda): familiya bo'yicha (kuchsiz) moslikda — boshqa farzand.
+  const gradeClash = s => { const sg = (s.grade == null || s.grade === '') ? NaN : Number(s.grade); return g != null && Number.isFinite(sg) && sg !== g; };
+  const ok = (s, how) => ({ status:'ok', studentId: s.id, how, src: src(s) });
+  if(cand.length === 1){
+    const c = cand[0], v = simOf(c);
+    if(betterOther(c, v)) return { status:'ambiguous', why:'other', n:1 };
+    if(v >= NAME_OK) return ok(c, 'name');
+    // Kuchsiz moslik (avvalgi qoida): bitta so'z (familiya, ota-onaning o'z ismi) — sinf raqami zid bo'lmasa.
+    if(nameOverlap(c.name, name) && !gradeClash(c)) return ok(c, 'overlap');
+    return { status:'ambiguous', why:'name', n:1 };
   }
-  // Aka-uka (bir telefon) — ism/sinf bilan ajratamiz.
-  let hit = nm ? cand.filter(s => normTxt(s.name) === nm) : [];                          // (1) to'liq ism
-  if(hit.length !== 1 && nm){ const ov = cand.filter(s => nameOverlap(s.name, name)); if(ov.length === 1) hit = ov; }  // (2) ism-so'z mos
-  if(hit.length !== 1 && kl){ const byCls = cand.filter(s => normClass(String(s.grade||'') + (s.classLetter || s.track || '')) === kl); if(byCls.length === 1) hit = byCls; }  // (3) sinf
-  if(hit.length === 1) return { status:'ok', studentId: hit[0].id };
-  return { status:'ambiguous', candidates: ids };
+  // Aka-uka (bir telefon) — ism / sinf bilan ajratamiz.
+  const exact = cand.filter(s => normTxt(s.name) === nm);                                                 // (1) to'liq ism
+  if(exact.length === 1) return ok(exact[0], 'name');
+  let hit = null, how = '';
+  const sc = cand.map(s => ({ s, v: simOf(s) })).sort((a, b) => b.v - a.v);                               // (2) ism mosligi
+  if(sc[0].v >= NAME_OK && sc[0].v - sc[1].v >= NAME_GAP){ hit = sc[0].s; how = 'name'; }
+  if(!hit){ const ov = cand.filter(s => nameOverlap(s.name, name) && !gradeClash(s)); if(ov.length === 1){ hit = ov[0]; how = 'overlap'; } }   // (3) ism-so'z
+  if(!hit && kl){ const byCls = cand.filter(s => normClass(String(s.grade||'') + (s.classLetter || s.track || '')) === kl); if(byCls.length === 1){ hit = byCls[0]; how = 'class'; } }   // (4) sinf
+  if(hit){
+    if(betterOther(hit, simOf(hit))) return { status:'ambiguous', why:'other', n:cand.length };
+    return ok(hit, how);
+  }
+  return { status:'ambiguous', why:'siblings', n:cand.length };
 }
 
 // KANONIK o'quvchi kaliti: student_codes / student_private hujjat id'si = students.id (doc _id), butun moliya
@@ -395,9 +451,9 @@ async function attributeStudent(mti, params){
     // matnda boshqa o'quvchining kodi (yoki tekshirilmagan kodga o'xshash bo'lak) yoki boshqa o'quvchining ID'si — qo'lda
     if(!onlyOwnCodes(mk, new Set([doc]), [mti, params && params.param2], ph)
        || (await otherStudentInText(texts, doc, sid, new Set(mk.found.keys()))) !== false) return { sid: null, via: 'code_conflict' };
-    return { sid, via:'phone' };
+    return { sid, via:'phone', how: r.how, src: r.src };
   }
-  return { sid: null, via: r.status };
+  return { sid: null, via: r.status, why: r.why, n: r.n };
 }
 // Kod EGASI bo'yicha biriktirish — faqat yuqoridagi qoidalar o'quvchi topmaganda (kod kiril / «O» harfli yoki guruhlab yozilgan):
 //   matndagi BARCHA kodlar (kodMasker topgan — joriy yoki eski) BITTA o'quvchiniki, o'quvchi mavjud va matnda BOSHQA o'quvchi
@@ -627,10 +683,14 @@ async function handlePrepare(p){
   //   ham yo'q: qo'lda biriktiriladi.
   if(!at.sid && at.via !== 'code_conflict' && mti.includes('__')){ const sid = await invoiceIdSid(mask, mti, phone, klass); if(sid) at = { sid, via:'invoice-id' }; }
   if(!at.sid && at.via !== 'code_conflict'){ const sid = await ownerSid(mask, mti, phone, klass); if(sid) at = { sid, via:'code_norm' }; }
+  // raw.via — qaysi yo'l bilan topildi / nega topilmadi; why / cands (biriktirilmaganda) va how / src (telefon bo'yicha topilganda) —
+  //   «Biriktirilmagan to'lovlar»dagi «Sabab» ustuni va tekshiruv uchun (shaxsiy ma'lumot yo'q).
+  //   Bo'sh (undefined) maydonlar JSON'da yozilmaydi.
+  const why = at.sid ? { how: at.how, src: at.src } : { why: at.why, cands: at.n };
   await payRef.set({ provider:'click', click_trans_id:String(p.click_trans_id), merchant_trans_id:mtiS,
     studentId: at.sid || '', matched: !!at.sid, merchant_prepare_id:prepareId, amount, status:'prepared',
     payerName: mtiS, payerPhone: mask(phone), payerClass: mask(klass),
-    raw:{ mode:'freeform', via: at.via }, createdAt: FieldValue.serverTimestamp() });
+    raw: Object.assign({ mode:'freeform', via: at.via }, why), createdAt: FieldValue.serverTimestamp() });
   return { click_trans_id:p.click_trans_id, merchant_trans_id:mti, merchant_prepare_id:prepareId, error:0, error_note:'Success' };
 }
 // Shu to'lov tranzaksiyasi allaqachon QO'LLANGANmi? (applied_payments posboni — apply_to_invoice / apply_payment

@@ -15,11 +15,14 @@ function builder(table) {
     gte(f, v) { rec.ops.push(['gte', f, v]); return b; },
     lt(f, v) { rec.ops.push(['lt', f, v]); return b; },
     lte(f, v) { rec.ops.push(['lte', f, v]); return b; },
+    order(f, o) { rec.ops.push(['order', f, o && o.ascending]); return b; },
+    range(a, z) { rec.ops.push(['range', a, z]); rec.range = [a, z]; return b; },
     upsert(obj, o) { rec.ops.push(['upsert', obj, o]); return b; },
     update(obj) { rec.ops.push(['update', obj]); return b; },
     delete() { rec.ops.push(['delete']); return b; },
     maybeSingle() { rec.single = true; return Promise.resolve({ data: CANNED[0] || null, error: null }); },
-    then(res) { return Promise.resolve({ data: CANNED, error: null }).then(res); },
+    // range() berilgan bo'lsa — CANNED ning shu oralig'i (sahifalash sinovi); aks holda hammasi
+    then(res) { const d = rec.range ? CANNED.slice(rec.range[0], rec.range[1] + 1) : CANNED; return Promise.resolve({ data: d, error: null }).then(res); },
   };
   REC = rec;
   return b;
@@ -48,14 +51,33 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + '  (got 
   // collection().where(==).get()  (server faqat == ishlatadi)
   CANNED = [{ id: 'A1' }, { id: 'A2' }];
   const q = await db.collection('applications').where('status', '==', 'submitted').get();
-  eq(REC.ops, [['select', '*'], ['eq', 'status', 'submitted']], 'where(==) -> select().eq()');
+  eq(REC.ops, [['select', '*'], ['eq', 'status', 'submitted'], ['order', 'id', true], ['range', 0, 999]], 'where(==) -> select().eq() + id tartibi va sahifa');
   ok(q.size === 2 && q.docs[0].id === 'A1' && q.docs[0].exists === true, 'query snapshot docs/size');
   ok(typeof q.docs[0].ref.set === 'function', 'query doc .ref mavjud (set bor)');
 
   // collection().get() (filtersiz)
   CANNED = [{ id: 'X' }];
   await db.collection('students').get();
-  eq(REC.ops, [['select', '*']], 'collection.get -> select() (filtersiz)');
+  eq(REC.ops, [['select', '*'], ['order', 'id', true], ['range', 0, 999]], 'collection.get -> select() (filtersiz) + sahifa');
+
+  // Sahifalash: PostgREST max-rows (1000) dan katta jadval — hammasi o'qiladi (avval 1000 tadan keyingilari jim kesilardi)
+  CANNED = Array.from({ length: 2345 }, (_, i) => ({ id: 'S' + String(i).padStart(5, '0') }));
+  const RECS = []; const mk = fake.from; fake.from = t => { const b = mk(t); RECS.push(REC); return b; };
+  const big = await db.collection('student_private').get();
+  fake.from = mk;
+  ok(big.size === 2345 && big.docs[2344].id === 'S02344', `sahifalash: 2345 qatorning hammasi (got ${big.size})`);
+  eq(RECS.map(r => r.range), [[0, 999], [1000, 1999], [2000, 2999]], 'sahifalar: 0–999, 1000–1999, 2000–2999 (oxirgisi to\'liq emas — to\'xtaydi)');
+  CANNED = Array.from({ length: 1000 }, (_, i) => ({ id: 'T' + i }));
+  const RECS2 = []; fake.from = t => { const b = mk(t); RECS2.push(REC); return b; };
+  const exact = await db.collection('students').get();
+  fake.from = mk;
+  ok(exact.size === 1000 && RECS2.length === 2, `aynan 1000 qator: yana bitta (bo'sh) sahifa so'raladi va to'xtaydi (sahifalar ${RECS2.length})`);
+
+  // select('a','b') -> faqat shu ustunlar + id
+  CANNED = [{ id: 'P1', studentId: 'IQ-1', payerPhone: '001112233' }];
+  const sel = await db.collection('payments').where('matched', '==', true).select('studentId', 'payerPhone').get();
+  eq(REC.ops.slice(0, 2), [['select', 'id,studentId,payerPhone'], ['eq', 'matched', true]], 'select(...) -> select("id,a,b") + where');
+  ok(sel.size === 1 && sel.docs[0].data().payerPhone === '001112233', 'select natijasi');
 
   // doc().set(data) -> upsert(onConflict=id)
   await db.collection('payments').doc('P1').set({ status: 'prepared', amount: 500000 });

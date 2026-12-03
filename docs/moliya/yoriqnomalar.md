@@ -57,6 +57,15 @@ o‘quvchining ID si yoki kodi bo‘lmasa, to‘lov o‘quvchiga avtomatik birik
 matndagi ID, ism yoki telefon bo‘yicha odatdagidek qo‘lda biriktiring («Biriktirish»); aniqlab bo‘lmasa — to‘lovchiga telefon
 qiling yoki Direktorga ayting. Ota-ona kodni so‘rasa — qabulxonaga yuboring (6-bo‘lim).
 
+**Biriktirilmagan to‘lov — «Sabab».** «⚠️ Biriktirilmagan to‘lovlar» jadvalidagi «Sabab» ustuni tizim to‘lovni nega o‘zi biriktira
+olmaganini ko‘rsatadi (sichqonchani ustiga olib borsangiz — batafsil): «Telefon kartalarda yo‘q» (eng ko‘p uchraydi — to‘lovchi
+telefoni hech bir o‘quvchi kartasida yo‘q), «Telefon yozilmagan», «Ism yozilmagan», «Ism mos emas» (telefon kartada bor, ism boshqa —
+boshqa farzand bo‘lishi mumkin), «Ism boshqa o‘quvchiga mos», «Telefon N ta o‘quvchida» (aka-uka), «Kod / ID boshqa o‘quvchiniki»,
+«Faktura topilmadi». «Biriktirish» oynasida sabab va takliflar chiqadi: 📞 — kartasida shu telefon bor o‘quvchi, 🕘 — shu telefondan
+avval to‘lagan o‘quvchi, «% mos» — ism bo‘yicha; ism to‘liq mos kelmasa tasdiqlashda ogohlantiriladi. Bir marta qo‘lda biriktirilgan
+telefondan keyingi to‘lovlar (ism mos bo‘lsa) o‘zi biriktiriladi; doimiy yechim — ota-ona telefonini o‘quvchi kartasiga yozish
+(qabulxona yoki Direktor).
+
 **Boshqa kirim** — «+ Kirim»: operatsiya tanlanadi («Bankdan naqd», «Hisobdordan qaytim», «Xodim qaytargan pul», «Kamomadni
 qoplash (xodim)», «Forma va tovarlar», «Boshqa kirim», «Qarz / ta’sischi mablag‘i» — bunisi Direktor tasdig‘i bilan), **kimdan**
 (ro‘yxatdan tanlanadi), summa, asos (hujjat nomi, raqami, sanasi) → «Qabul qilish» → chop etish. «Boshqa kirim»da pul **o‘quvchi

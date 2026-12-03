@@ -123,6 +123,9 @@ const allErrs = [];
     // naqd o'quv to'lovi (kassir nomidan; «To'lov» oynasi alohida ssenariyda sinalgan) va Click to'lovi (kassaga kirmaydi)
     const pay = asUser(ids.R_KAS, `select public.record_manual_payment('man_e4_0001', '${sid}', 400000, 'cash', null, '', '', 'Sinov Ota', null, '{"fiscalNo":"900001"}'::jsonb)::text`);
     ok('naqd o‘quv to‘lovi kirim orderi bilan yozildi', /"kassa": \{/.test(pay) && /"no": 3/.test(pay), pay.slice(0, 300));
+    // Urug'dagi Click to'lovi (click_e2e_1) — har oyning 3-sanasida: bugun 3-sana bo'lsa u ham kunlik hisobotga tushib, kanallar summasi
+    //   o'zgarardi (ssenariy har oyning 3-kunida yiqilardi). Shunday bo'lsa — bir kun oldinga suriladi (oy o'zgarmaydi).
+    q(`set session_replication_role = replica; update public.payments set "createdAt" = "createdAt" - interval '1 day' where id = 'click_e2e_1' and ("createdAt" at time zone 'Asia/Tashkent')::date = app.fin_today()`);
     q(`set session_replication_role = replica; insert into public.payments (id, "studentId", provider, amount, status, matched, raw, "createdAt") values ('clk_e4_1', '${sid}', 'click', 300000, 'applied', true, '{}', app.fin_now())`);
     // chiqim: yangi kontragentga xarajat 120 000 → Moliya menejeri tasdiqlaydi → kassir beradi
     await s.pg.click('#ks-out'); await s.pg.waitForSelector('#kf-op'); await s.pg.selectOption('#kf-op', 'out_expense'); await s.pg.waitForSelector('#kf-pnew');

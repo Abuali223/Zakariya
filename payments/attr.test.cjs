@@ -12,7 +12,7 @@ const CFGFILE = path.join(__dirname, '_attr-config.json');
 const SECRET = 'ATTRSECRET';
 fs.writeFileSync(CFGFILE, JSON.stringify({ backend: 'supabase', supabaseUrl: 'http://x', serviceRoleKey: 'k', click: { serviceId: '111', secretKey: SECRET } }));
 process.env.IQROR_CONFIG = '_attr-config.json';
-const { handlePrepare } = require('./index.cjs');
+const { handlePrepare, handleComplete } = require('./index.cjs');
 
 let fails = 0; const ok = (c, m) => { console.log((c ? '✓ ' : '✗ FAIL ') + m); if (!c) fails++; };
 function sign(p) { return crypto.createHash('md5').update([p.click_trans_id, p.service_id, SECRET, p.merchant_trans_id, p.amount, p.action, p.sign_time].join('')).digest('hex'); }
@@ -106,6 +106,188 @@ async function prep(name, phone, klass, amount) {
   state.student_codes['IQ-0042'] = { id: 'IQ-0042', code: '9F8E7D6C5B4A' };
   r = await prep('9f8e7d6c5b4a', '', '');
   ok(r.matched === true && r.studentId === 'IQ-0042', `T14b o'chirilgan dublikat kodi -> tirik IQ-0042 (got ${r.studentId})`);
+
+  // ===== PAY-ATTR (2026-12): ism variantlari, aka-uka himoyasi, to'lov tarixidan o'rganish, sabab (raw.why) =====
+  //   Ism va telefonlar to'qima (+998 00 …). Avvalgi qoida (bitta so'z to'liq mos) ism variantini rad etar, familiyasi bir xil
+  //   BOSHQA farzandni esa «mos» deb o'tkazardi.
+  const addStu = (id, name, grade, cls, phone, phone2) => {
+    state.students[id] = { id, studentId: id, name, grade, classLetter: cls };
+    if (phone !== undefined) state.student_private[id] = { id, parentPhone: phone, parentPhone2: phone2 || '' };
+  };
+  const via = r => `via=${r.raw && r.raw.via}, why=${r.raw && r.raw.why}, how=${r.raw && r.raw.how}, src=${r.raw && r.raw.src}, n=${r.raw && r.raw.cands}`;
+  const unm = (r, why, n) => r.matched === false && !r.studentId && r.raw && r.raw.why === why && (n === undefined || r.raw.cands === n);
+
+  // P1: ism varianti (x↔h, u↔a, «-xon»), birorta so'z to'liq mos EMAS -> endi biriktiriladi (avval — qo'lda)
+  addStu('IQ-7101', 'Muhammadsinova Xadichaxon', 6, 'B', '+998001110001');
+  r = await prep('Mahammadsinova Hadicha', '+998 00 111 00 01', '6b');
+  ok(r.matched === true && r.studentId === 'IQ-7101' && r.raw.via === 'phone' && r.raw.how === 'name' && r.raw.src === 'card' && r.raw.why === undefined,
+    `P1 ism varianti (Xadichaxon ~ Hadicha) -> IQ-7101 (${via(r)})`);
+
+  // P2: kartasida telefon YO'Q aka-uka: telefon Jasurniki, yozilgan ism — Bobur -> Jasurga TUSHMAYDI ('other'), qo'lda
+  addStu('IQ-7102', 'Sinovov Jasur', 9, 'A', '+998001110002');
+  addStu('IQ-7103', 'Sinovov Bobur', 6, 'B');
+  r = await prep('Sinovov Bobur', '001110002', '6b');
+  ok(unm(r, 'other', 1) && r.raw.via === 'ambiguous', `P2 telefon egasi Jasur, ism Bobur (telefonsiz aka-uka) -> biriktirilmagan (${via(r)})`);
+  // P3: ota-onaning o'z ismi (familiya mos, sinf yozilmagan) — avvalgi qoida saqlanadi: telefon egasiga ('overlap')
+  r = await prep('Sinovov Rustam', '001110002', '');
+  ok(r.matched === true && r.studentId === 'IQ-7102' && r.raw.how === 'overlap', `P3 ota-ona ismi (familiya) -> IQ-7102 (${via(r)})`);
+  // P3b: o'sha, lekin yozilgan sinf (6) telefon egasining sinfiga (9) zid -> boshqa farzand bo'lishi mumkin -> qo'lda ('name')
+  r = await prep('Sinovov Rustam', '001110002', '6-sinf');
+  ok(unm(r, 'name', 1), `P3b familiya mos, sinf zid (6 / 9) -> biriktirilmagan (${via(r)})`);
+  r = await prep('Sinovov Rustam', '001110002', '9 а');
+  ok(r.matched === true && r.studentId === 'IQ-7102' && r.raw.how === 'overlap', `P3c familiya mos, sinf mos («9 а») -> IQ-7102 (${via(r)})`);
+  r = await prep('Sinovov Rustam', '001110002', '11-A');
+  ok(unm(r, 'name', 1), `P3f familiya mos, sinf zid (11 / 9) -> biriktirilmagan (${via(r)})`);
+  // P3d: sinfi noma'lum o'quvchi (grade bo'sh) — yozilgan sinf zid deb hisoblanmaydi
+  addStu('IQ-7110', 'Sinovxonov Elyor', '', '', '+998001110010');
+  r = await prep('Sinovxonov Rustam', '001110010', '7b');
+  ok(r.matched === true && r.studentId === 'IQ-7110' && r.raw.how === 'overlap', `P3d sinfi noma'lum o'quvchi, familiya mos -> IQ-7110 (${via(r)})`);
+  // P3e: «xxx» kabi sinf (raqamsiz) — zid emas
+  r = await prep('Sinovov Rustam', '001110002', 'xxx');
+  ok(r.matched === true && r.studentId === 'IQ-7102', `P3e sinf «xxx» -> IQ-7102 (${via(r)})`);
+
+  // P4: TARIX — kartada telefon yo'q, lekin shu telefondan avval xodim qo'lda biriktirgan (applied) -> keyingisi o'zi biriktiriladi
+  addStu('IQ-7104', 'Sinovova Malika', 4, 'A');
+  const ago = d => new Date(Date.now() - d * 864e5).toISOString();
+  state.payments['click_h1'] = { id: 'click_h1', provider: 'click', matched: true, status: 'applied', studentId: 'IQ-7104', payerPhone: '+998 00 111 00 04', amount: 100, createdAt: ago(30) };
+  r = await prep('Sinovova Malika', '001110004', '4a');
+  ok(r.matched === true && r.studentId === 'IQ-7104' && r.raw.src === 'history' && r.raw.how === 'name', `P4 tarix (avval qo'lda biriktirilgan telefon) -> IQ-7104 (${via(r)})`);
+  // P4b: tarix bor, lekin ism mos emas -> qo'lda ('name')
+  r = await prep('Sinovov Akmal', '001110004', '');
+  ok(unm(r, 'name', 1), `P4b tarix bor, ism boshqa -> biriktirilmagan (${via(r)})`);
+  // P4c: eski tarix (730 kundan oldin), qaytarilgan (reversed) yoki biriktirilmagan to'lov — hisobga olinmaydi
+  addStu('IQ-7105', 'Sinovova Zarina', 5, 'A');
+  state.payments['click_h2'] = { id: 'click_h2', provider: 'click', matched: true, status: 'applied', studentId: 'IQ-7105', payerPhone: '001110005', amount: 100, createdAt: ago(800) };
+  state.payments['click_h3'] = { id: 'click_h3', provider: 'click', matched: true, status: 'reversed', studentId: 'IQ-7105', payerPhone: '001110006', amount: 100, createdAt: ago(10) };
+  state.payments['click_h4'] = { id: 'click_h4', provider: 'click', matched: false, status: 'unmatched', studentId: 'IQ-7105', payerPhone: '001110011', amount: 100, createdAt: ago(10) };
+  state.payments['uzum_h5'] = { id: 'uzum_h5', provider: 'uzum', matched: true, status: 'applied', studentId: 'IQ-7105', payerPhone: '001110012', amount: 100, createdAt: ago(10) };
+  state.payments['click_h8'] = { id: 'click_h8', provider: 'click', matched: false, status: 'applied', studentId: 'IQ-7105', payerPhone: '001110021', amount: 100, createdAt: ago(10) };
+  for (const [ph, lbl] of [['001110005', 'eski (800 kun)'], ['001110006', 'reversed'], ['001110011', 'matched=false'], ['001110012', 'Uzum'], ['001110021', 'matched=false, applied']]) {
+    r = await prep('Sinovova Zarina', ph, '5a');
+    ok(unm(r, 'phone', 0) && r.raw.via === 'notfound', `P4c tarix: ${lbl} -> hisobga olinmaydi (${via(r)})`);
+  }
+  state.payments['click_h6'] = { id: 'click_h6', provider: 'click', matched: true, status: 'paid', studentId: 'IQ-7105', payerPhone: '998001110013', amount: 100, createdAt: ago(5) };
+  r = await prep('Sinovova Zarina', '+998 00 111 00 13', '');
+  ok(r.matched === true && r.studentId === 'IQ-7105' && r.raw.src === 'history', `P4d tarix: status «paid» ham hisobga olinadi (${via(r)})`);
+
+  // P5: aka-uka (bir telefon) — ism varianti bilan ajratiladi (avval: ikkalasida familiya mos -> sinfsiz qo'lda)
+  addStu('IQ-7106', 'Sinovov Xumoyun', 7, 'A', '+998001110007');
+  addStu('IQ-7107', 'Sinovov Bekzod', 3, 'B', '001110007');
+  r = await prep('Sinovov Humoyun', '001110007', '');
+  ok(r.matched === true && r.studentId === 'IQ-7106' && r.raw.how === 'name', `P5 aka-uka, ism varianti -> IQ-7106 (${via(r)})`);
+  // P5b: ota-ona ismi (ikkalasiga familiya mos) + sinf raqami bittasiga mos -> o'sha ('overlap', sinf zid emas)
+  r = await prep('Sinovov Rustam', '001110007', '3b');
+  ok(r.matched === true && r.studentId === 'IQ-7107' && r.raw.how === 'overlap', `P5b aka-uka, familiya + sinf raqami -> IQ-7107 (${via(r)})`);
+  // P5c: ajratadigan belgi yo'q -> qo'lda ('siblings', 2 nomzod)
+  r = await prep('Sinovov Rustam', '001110007', '');
+  ok(unm(r, 'siblings', 2), `P5c aka-uka, ism / sinf ajratmaydi -> biriktirilmagan (${via(r)})`);
+  // P5d: egizaklar (Xasan / Xusan): «Husan» -> Xusan (100% vs 78%, farq >= 15%), «Hasan» -> Xasan
+  addStu('IQ-7108', 'Sinovov Xasan', 5, 'A', '+998001110009');
+  addStu('IQ-7109', 'Sinovov Xusan', 5, 'A', '001110009');
+  r = await prep('Sinovov Husan', '001110009', '5a');
+  ok(r.matched === true && r.studentId === 'IQ-7109' && r.raw.how === 'name', `P5d egizak «Husan» -> Xusan IQ-7109 (${via(r)})`);
+  r = await prep('Sinovov Hasan', '001110009', '5a');
+  ok(r.matched === true && r.studentId === 'IQ-7108' && r.raw.how === 'name', `P5e egizak «Hasan» -> Xasan IQ-7108 (${via(r)})`);
+  // P5f: ikkala aka-ukaga yaqin ism (86% / 79%, farq < 15%), sinf ajratmaydi -> qo'lda
+  addStu('IQ-7111', 'Sinovova Mohinur', 8, 'A', '+998001110014');
+  addStu('IQ-7112', 'Sinovova Muhinur', 8, 'A', '001110014');
+  r = await prep('Sinovova Mohinura', '001110014', '8a');
+  ok(unm(r, 'siblings', 2), `P5f aka-uka, ism ikkalasiga yaqin (farq < 15%) -> biriktirilmagan (${via(r)})`);
+
+  // P5g: aka-uka ismlari yaqin (Mohinur / Muhinur, bir sinf) — to'liq yozilgan ism hal qiladi
+  r = await prep('Sinovova Mohinur', '001110014', '8a');
+  ok(r.matched === true && r.studentId === 'IQ-7111' && r.raw.how === 'name', `P5g aka-uka, to'liq ism -> IQ-7111 (${via(r)})`);
+  // P5h: aka-uka, eng mos ism ham 75% dan past (49%) — farq katta bo'lsa ham avtomatik emas -> qo'lda
+  addStu('IQ-7118', 'Sinovbekova Zarina', 4, 'A', '+998001110022');
+  addStu('IQ-7119', 'Sinovbekova Gulnora', 5, 'B', '001110022');
+  r = await prep('Sinovbekova Gulyoz', '001110022', '');     // Gulnora ~49%, Zarina ~3% -> 'siblings'
+  ok(unm(r, 'siblings', 2), `P5h aka-uka, eng mos ism < 75% -> biriktirilmagan (${via(r)})`);
+  // P5i: aka-uka, ism ikkalasiga yaqin (86% / 79%), yozilgan sinf faqat biriniki -> o'sha ('overlap'); boshqa aka-ukaning yuqoriroq
+  //   balli «boshqa o'quvchi» hisoblanmaydi (u ham telefon nomzodi)
+  addStu('IQ-7120', 'Sinovjonova Mohinur', 8, 'A', '+998001110020');
+  addStu('IQ-7121', 'Sinovjonova Muhinur', 7, 'B', '001110020');
+  r = await prep('Sinovjonova Mohinura', '001110020', '7b');
+  ok(r.matched === true && r.studentId === 'IQ-7121' && r.raw.how === 'overlap', `P5i aka-uka, sinf raqami hal qiladi -> IQ-7121 (${via(r)})`);
+  // P5j: aka-uka ichidan ism bo'yicha tanlangan (Xumoyun 89%), lekin telefonsiz BOSHQA o'quvchiga (Xumoyunbek 100%) ko'proq mos -> qo'lda
+  addStu('IQ-7122', 'Sinovov Xumoyunbek', 6, 'A');
+  r = await prep('Sinovov Humoyunbek', '001110007', '');
+  ok(unm(r, 'other', 2), `P5j aka-uka, ism telefonsiz boshqa o'quvchiga ko'proq mos -> biriktirilmagan (${via(r)})`);
+
+  // P6: «boshqa o'quvchiga ko'proq mos» chegarasi (5%): telefon Muhinurniki (yolg'iz), Mohinur — telefonsiz
+  addStu('IQ-7113', 'Sinovqulova Mohinur', 2, 'A');
+  addStu('IQ-7114', 'Sinovqulova Muhinur', 2, 'B', '+998001110015');
+  r = await prep('Sinovqulova Mohinura', '001110015', '');   // Muhinur 79% , Mohinur 86% (+7% > 5%) -> 'other'
+  ok(unm(r, 'other', 1), `P6 ism boshqa (telefonsiz) o'quvchiga 7% ko'proq mos -> biriktirilmagan (${via(r)})`);
+  r = await prep('Sinovqulova Mahinur', '001110015', '');    // ikkalasiga 84% (teng) -> telefon egasiga
+  ok(r.matched === true && r.studentId === 'IQ-7114' && r.raw.how === 'name', `P6b ism ikkalasiga teng mos -> telefon egasi IQ-7114 (${via(r)})`);
+  // P6e: boshqa o'quvchi atigi 1% ko'proq mos (90% / 89%) — farq 5% dan kam -> telefon egasiga
+  addStu('IQ-7123', 'Sinovaliyev Muhammadali', 3, 'A', '+998001110023');
+  addStu('IQ-7124', 'Sinovaliyev Muhammadamin', 3, 'B');
+  r = await prep('Sinovaliyev Muhammadami', '001110023', '');
+  ok(r.matched === true && r.studentId === 'IQ-7123' && r.raw.how === 'name', `P6e boshqa o'quvchi 1% ko'proq mos -> telefon egasi IQ-7123 (${via(r)})`);
+  // P6f: aka-uka: eng mosi 80% (Muhammadamin), ikkinchisi 69% (Muhammadaziz; 75% dan past, lekin farq 11% < 15%) -> qo'lda
+  state.student_private['IQ-7124'] = { id: 'IQ-7124', parentPhone: '+998001110024', parentPhone2: '' };
+  addStu('IQ-7125', 'Sinovaliyev Muhammadaziz', 6, 'A', '001110024');
+  r = await prep('Sinovaliyev Muhammadam', '001110024', '');
+  ok(unm(r, 'siblings', 2), `P6f aka-uka 80% / 69% (farq < 15%) -> biriktirilmagan (${via(r)})`);
+  // P6c: NAME_OK chegarasi: 75.1% -> ism bo'yicha ('name'); 67.5% -> faqat familiya ('overlap')
+  addStu('IQ-7115', 'Sinovbekov Sardorbek', 10, 'A', '+998001110016');
+  r = await prep('Sinovbekov Sarvarbek', '001110016', '');
+  ok(r.matched === true && r.studentId === 'IQ-7115' && r.raw.how === 'name', `P6c 75% moslik -> 'name' (${via(r)})`);
+  addStu('IQ-7116', 'Sinovbekova Gulnoza', 10, 'B', '+998001110017');
+  r = await prep('Sinovbekova Gulyoz', '001110017', '');
+  ok(r.matched === true && r.studentId === 'IQ-7116' && r.raw.how === 'overlap', `P6d 67% moslik -> 'overlap' (${via(r)})`);
+
+  // P7: sabab (raw.why / raw.cands) — «Biriktirilmagan to'lovlar»dagi «Sabab» ustuni uchun
+  r = await prep('Sinovova Nodira', '+998 00 111 99 99', '');
+  ok(unm(r, 'phone', 0) && r.raw.via === 'notfound', `P7 telefon hech qayerda yo'q -> why=phone (${via(r)})`);
+  r = await prep('Sinovova Nodira', '', '');
+  ok(unm(r, 'nophone', 0) && r.raw.via === 'nophone', `P7b telefon yozilmagan -> why=nophone (${via(r)})`);
+  r = await prep('', '001110002', '');
+  ok(unm(r, 'noname', 1) && r.raw.via === 'ambiguous', `P7c ism yozilmagan -> why=noname (${via(r)})`);
+  r = await prep('Sinovxonova Nodira', '001110016', '');
+  ok(unm(r, 'name', 1), `P7d telefon bitta o'quvchida, ism butunlay boshqa -> why=name (${via(r)})`);
+  // P7e: Click complete sababni saqlaydi (raw birlashtiriladi)
+  { const ct = String(++ctN), q = { click_trans_id: ct, service_id: '111', merchant_trans_id: 'Sinovova Nodira', amount: '2900000', action: '0', sign_time: '2026-09-10 08:00:00', param2: '', param3: '001119998' };
+    q.sign_string = sign(q); await handlePrepare(q);
+    const pid = state.payments['click_' + ct].merchant_prepare_id;
+    const c = { click_trans_id: ct, service_id: '111', merchant_trans_id: q.merchant_trans_id, merchant_prepare_id: String(pid), amount: q.amount, action: '1', error: '0', sign_time: q.sign_time };
+    c.sign_string = crypto.createHash('md5').update([c.click_trans_id, c.service_id, SECRET, c.merchant_trans_id, c.merchant_prepare_id, c.amount, c.action, c.sign_time].join('')).digest('hex');
+    await handleComplete(c);
+    const row = state.payments['click_' + ct] || {};
+    ok(row.status === 'unmatched' && row.raw && row.raw.why === 'phone' && row.raw.via === 'notfound', `P7e complete'dan keyin ham sabab saqlanadi (status=${row.status}, ${via(row)})`); }
+
+  // P9: tarix — import qilingan o'quvchi (doc id fbX9kQ2, kanonik IQ-0042): to'lovda kanonik ID -> o'quvchi topiladi
+  state.payments['click_h7'] = { id: 'click_h7', provider: 'click', matched: true, status: 'applied', studentId: 'IQ-0042', payerPhone: '001110019', amount: 100, createdAt: ago(400) };
+  r = await prep('Karimov Sardor', '001110019', '');
+  ok(r.matched === true && r.studentId === 'IQ-0042' && r.raw.src === 'history', `P9 tarix (400 kun oldin, kanonik ID, doc id boshqa) -> IQ-0042 (${via(r)})`);
+  // P9b: yozilgan «sinf» — yil (2025) yoki 11 dan katta raqam — sinf raqami emas, zid deb hisoblanmaydi
+  r = await prep('Sinovov Rustam', '001110002', '2025');
+  ok(r.matched === true && r.studentId === 'IQ-7102' && r.raw.how === 'overlap', `P9b sinf o'rnida yil «2025» -> zid emas, IQ-7102 (${via(r)})`);
+  r = await prep('Sinovov Rustam', '001110002', '12-sinf');
+  ok(r.matched === true && r.studentId === 'IQ-7102', `P9c «12-sinf» -> zid emas, IQ-7102 (${via(r)})`);
+  // P10: bazani o'qib bo'lmadi: student_private yoki students -> 'error' (noto'g'ri «telefon topilmadi» emas); to'lov tarixi
+  //   o'qilmasa — karta telefoni bilan avvalgidek biriktiriladi
+  state.__failTables = ['student_private'];
+  r = await prep('Sinovov Jasur', '001110002', '');
+  ok(unm(r, 'error', 0) && r.raw.via === 'error', `P10 student_private o'qilmadi -> why=error (${via(r)})`);
+  state.__failTables = ['students'];
+  r = await prep('Sinovov Jasur', '001110002', '');
+  ok(r.matched !== true && r.raw && r.raw.via === 'error', `P10b students o'qilmadi -> via=error (${via(r)})`);
+  state.__failTables = ['payments'];
+  r = await prep('Sinovov Jasur', '001110002', '');
+  ok(r.matched === true && r.studentId === 'IQ-7102' && r.raw.src === 'card', `P10c to'lov tarixi o'qilmadi -> karta telefoni bilan IQ-7102 (${via(r)})`);
+  r = await prep('Sinovova Malika', '001110004', '');
+  ok(unm(r, 'phone', 0), `P10d tarix o'qilmadi, kartada telefon yo'q -> why=phone (${via(r)})`);
+  state.__failTables = [];
+
+  // P8: katta maktab (> 1000 o'quvchi): PostgREST max-rows (1000) — oxirgi sahifadagi o'quvchi ham topiladi (sahifalab o'qish)
+  for (let i = 0; i < 1200; i++) { const id = 'FX-' + String(i).padStart(4, '0');
+    state.students[id] = { id, studentId: id, name: 'Sinovfiller Bola' + i, grade: 1, classLetter: 'A' };
+    state.student_private[id] = { id, parentPhone: '02' + String(i).padStart(7, '0'), parentPhone2: '' }; }
+  addStu('ZZ-7117', 'Sinovqulova Ozoda', 11, 'A', '+998001110018');
+  r = await prep('Sinovqulova Ozoda', '001110018', '');
+  ok(r.matched === true && r.studentId === 'ZZ-7117', `P8 1200+ o'quvchi, oxirgi sahifadagi -> ZZ-7117 (${via(r)})`);
 
   fs.unlinkSync(CFGFILE);
   console.log(fails ? `\n❌ ${fails} FAILED` : '\n✅ ALL PASS — attribution ismni tekshiradi');

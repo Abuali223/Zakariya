@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # =====================================================================
 # «Kassa» brauzer ssenariylari — hammasi ketma-ket, har biri YANGI stend bilan (LOKAL; ishga-tushirish.md §3.2, 3-qadam).
-#   bash run-all.sh                     — to'liq to'plam: kassa 1–30 + to'lov va eski oqimlar (dev va prod zanjir) + arxiv, sotuvchi, uy vazifasi, dizayn
+#   bash run-all.sh                     — to'liq to'plam: kassa 1–30 + to'lov va eski oqimlar (dev va prod zanjir) + arxiv, sotuvchi, uy vazifasi,
+#                                          to'lov biriktirish sababi, dizayn
 #   bash run-all.sh k5 k3 pay:dev ui     — tanlanganlari (kN, pay:dev|prod, legacy:dev|prod, ar — o'quvchilar arxivi, sl — «Sotuvchi» roli, hw — uy vazifasi,
-#                                          ui — yagona dizayn). Dizayn bitta — yangi (v2); eski dizayn (v1) 2026-11-24 da olib tashlangan,
+#                                          pb — biriktirilmagan to'lov sababi va telefon takliflari, ui — yagona dizayn). Dizayn bitta — yangi (v2); eski dizayn (v1) 2026-11-24 da olib tashlangan,
 #                                          «kN:v2» kabi eski yozuv ham qabul qilinadi, «:v1» — rad.
 #   Natija: local/out/<vaqt>/summary.txt (har qator: rc, JAMI, fail soni; dev zanjirda direct — detektor jurnali, F2.9) va har ssenariy chiqishi; oxirida xulosa.
 #   Kutilgan sonlar — README.md («Kutilgan natija»). Hamma qatorda fail=0 va rc=0 bo'lishi kerak.
@@ -23,7 +24,7 @@ one(){
     dn=" | direct=$(e2e_psql -q -At -d "$E2E_DB" -c 'select count(*) from public.fin_direct_log' 2>/dev/null)"; fi
   echo "$tag: rc=$rc | $(grep -E 'JAMI' "$OUT/$tag.out" | tail -1) | fail=$(grep -cE '^FAIL|XATO' "$OUT/$tag.out")$dn" >> "$SUM"
 }
-run(){   # kN | pay:dev|prod | legacy:dev|prod | ar | sl | hw | ui
+run(){   # kN | pay:dev|prod | legacy:dev|prod | ar | sl | hw | pb | ui
   local spec=$1 name=${1%%:*} var=${1##*:}
   [ "$var" = "$spec" ] && var=v2   # variant yozilmagan — yagona dizayn
   case "$name:$var" in *:v1) echo "$spec: eski dizayn (v1) olib tashlangan — faqat v2" >> "$SUM"; return ;; esac
@@ -34,13 +35,14 @@ run(){   # kN | pay:dev|prod | legacy:dev|prod | ar | sl | hw | ui
     ar) fresh dev "$spec" && one "$name.$var" e2e-arxiv.cjs "$var" ;;   # o'quvchilar arxivi (egasi 2026-11-18)
     sl) fresh dev "$spec" && one "$name.$var" e2e-sales.cjs "$var" ;;   # «Sotuvchi» roli (egasi 2026-11-19)
     hw) fresh dev "$spec" && one "$name.$var" e2e-uyvazifa.cjs "$var" ;;   # uy vazifasi bajarilishi (egasi 2026-11-30: baho qo'yilmaydi)
+    pb) fresh dev "$spec" && one "$name.$var" e2e-biriktirish.cjs "$var" ;;   # biriktirilmagan to'lov sababi, telefon takliflari (egasi 2026-12-03)
     ui) fresh dev "$spec" && one "$name" e2e-ui.cjs ;;   # yagona dizayn (egasi 2026-11-24)
     *) echo "$spec: noma'lum ssenariy" >> "$SUM" ;;
   esac
 }
 if [ $# -gt 0 ]; then SPECS=("$@"); else
   SPECS=(); for n in 5 3 1 2 4 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do SPECS+=("k$n"); done
-  SPECS+=(pay:dev legacy:dev pay:prod legacy:prod ar sl hw ui)
+  SPECS+=(pay:dev legacy:dev pay:prod legacy:prod ar sl hw pb ui)
 fi
 for s in "${SPECS[@]}"; do run "$s"; done
 bash "$E2E_DIR/stand.sh" down >/dev/null 2>&1 || true

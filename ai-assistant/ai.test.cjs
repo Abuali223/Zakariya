@@ -33,12 +33,13 @@ const READS = [];
 function fakeClient() {
   const from = t => {
     READS.push(t);
-    const f = [];
+    const f = []; let rng = null;   // range — server/sb-admin.js get() sahifalab o'qiydi (order('id') + range)
     const rows = () => (DATA[t] || []).filter(r => f.every(([k, v]) => String(r[k]) === String(v))).map(r => ({ ...r }));
     const b = {
       select() { return b; }, eq(k, v) { f.push([k, v]); return b; }, in() { return b; }, contains() { return b; },
+      order() { return b; }, range(a, z) { rng = [a, z]; return b; },
       maybeSingle() { return Promise.resolve({ data: rows()[0] || null, error: null }); },
-      then(res, rej) { return Promise.resolve({ data: rows(), error: null }).then(res, rej); },
+      then(res, rej) { const d = rng ? rows().slice(rng[0], rng[1] + 1) : rows(); return Promise.resolve({ data: d, error: null }).then(res, rej); },
     };
     return b;
   };

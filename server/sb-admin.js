@@ -8,6 +8,7 @@
 //   db.collection(t).doc(id).get()/set(data[,{merge}])/update(data)/delete()
 //   db.collection(t).get()
 //   db.collection(t).where(field,op,value).get()      (chainable)
+//   db.collection(t).where(...).select('a','b').get() (faqat shu ustunlar + id — Firestore Query.select)
 //   snapshot.docs[i].{id, exists, ref, data()}         (exists = PROPERTY, admin uslubi)
 //   FieldValue.serverTimestamp()
 //   verifyToken(db, jwt) -> uid | null
@@ -65,15 +66,28 @@ function makeDocRef(sb, table, id) {
   return ref;
 }
 
-function makeQuery(sb, table, cons) {
+// PostgREST max-rows (Supabase standarti — 1000): undan katta jadval bitta so'rovda JIM kesiladi (masalan to'lov serveri
+//   student_private / students ning hammasini o'qib telefon bo'yicha o'quvchi qidiradi — 1000 dan keyingilari topilmay qolardi).
+//   Shu sabab get() id bo'yicha barqaror tartib bilan sahifalab o'qiydi (sahifa < PAGE — oxirgisi; brauzerdagi sb/ shim bilan bir xil).
+const PAGE = 1000;
+function makeQuery(sb, table, cons, fields) {
   return {
-    where(field, op, value) { return makeQuery(sb, table, cons.concat([{ field, op, value }])); },
+    where(field, op, value) { return makeQuery(sb, table, cons.concat([{ field, op, value }]), fields); },
+    select(...fs) { return makeQuery(sb, table, cons, fs.flat().filter(Boolean).map(String)); },
     async get() {
-      let q = sb.from(table).select('*');
-      q = applyCons(q, cons);
-      const { data, error } = await q;
-      if (error) throw error;
-      const docs = (data || []).map(r => ({ id: r.id, exists: true, ref: makeDocRef(sb, table, r.id), data: () => r }));
+      const cols = (fields && fields.length) ? ['id', ...fields.filter(f => f !== 'id')].join(',') : '*';
+      let rows = [];
+      for (let from = 0; ; from += PAGE) {
+        let q = sb.from(table).select(cols);
+        q = applyCons(q, cons);
+        q = q.order('id', { ascending: true }).range(from, from + PAGE - 1);
+        const { data, error } = await q;
+        if (error) throw error;
+        const page = data || [];
+        rows = rows.concat(page);
+        if (page.length < PAGE) break;
+      }
+      const docs = rows.map(r => ({ id: r.id, exists: true, ref: makeDocRef(sb, table, r.id), data: () => r }));
       return { docs, size: docs.length, empty: docs.length === 0, forEach: fn => docs.forEach(fn) };
     },
   };

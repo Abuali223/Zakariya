@@ -64,11 +64,16 @@ const NAMES = /sinov/i;   // urug'dagi barcha shaxs ismlari «Sinov …» (o'quv
     debtN > 0 && debtSum > 0 && !!topName && !!avName && staff.length === 2 && !!s2Cam && !t2Cam && people.every(n => (PAY[n] || []).length === 1),
     { debtN, debtSum, topSid, avSid, staff, s2: [s2Pid, s2Name, s2Cam], t2: [t2Pid, t2Name, t2Cam], pay: people.map(n => [n, PAY[n]]) });
 
+  // To'lov muddati — shu oyning 10-sanasi (2026-11-30): 1–10-kunlari joriy oy fakturasi hali qarz emas, urug'da esa qarz faqat joriy oyda —
+  //   «Moliya»da qarzdorlar (va CSV tugmasi) bo'lmay, ssenariy oyning boshida yiqilardi. Shu kunlarda brauzer soati joriy oyning 20-sanasiga
+  //   qo'yiladi (k30 kabi): sahifadagi qarz qoidasi debtSql (shu oygacha) bilan bir xil bo'ladi. Seans muddati — soat siljishiga yetadi.
+  const FIX_DAY = Number(today.slice(8, 10)) <= 10 ? `${mon}-20T12:00:00+05:00` : '';
   async function login(uid) {
     const email = q(`select email from public.users where id='${uid}'`);
     const ctx = await b.newContext({ timezoneId: 'Asia/Tashkent', viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+    if (FIX_DAY) await ctx.clock.setFixedTime(new Date(FIX_DAY));
     await ctx.addInitScript(([k, v, ui]) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, v); localStorage.setItem('iqror_ui', ui); localStorage.setItem('iqror-enroll-seen', String(Date.now() + 864e5 * 365)); } catch (e) {} },
-      ['sb-127-auth-token', JSON.stringify(session(uid, email, { displayName: 'SINOV' })), UI]);
+      ['sb-127-auth-token', JSON.stringify(session(uid, email, { displayName: 'SINOV' }, 40 * 86400)), UI]);
     const pg = await ctx.newPage();
     pg.on('pageerror', e => allErrs.push(String(e.stack || e.message).split('\n').slice(0, 3).join(' <- ').slice(0, 400)));
     pg.on('dialog', d => d.accept().catch(() => {}));

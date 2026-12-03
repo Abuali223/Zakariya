@@ -49,6 +49,34 @@ Click ikki bosqichda chaqiradi (Prepare → Complete). Imzo:
 Bu server imzoni tekshiradi, summani hisob-faktura bilan solishtiradi, ikki marta
 to'lashning oldini oladi va faqat to'g'ri to'lovda «paid» qiladi.
 
+### 4.1 ID'siz (erkin) Click to'lovi — o'quvchini aniqlash va «Sabab»
+Ota-ona Click'da hisob-faktura raqamisiz to'lasa (`merchant_trans_id` — o'zi yozgan matn, `param2` — sinf, `param3` — telefon), server
+o'quvchini quyidagi tartibda qidiradi (`attributeStudent`, `findStudentByPhone`):
+1. **ID + kod / faqat kod** (pastda, «Xavfsizlik» — kod qoidalari).
+2. **Telefon (+ ism / sinf).** Telefon nomzodlari: o'quvchi kartasidagi ota-ona telefoni (`student_private.parentPhone` /
+   `parentPhone2`, oxirgi 9 raqam) **va** shu telefondan oxirgi 730 kunda biriktirilgan (`applied` / `paid`) Click to'lovlari egalari —
+   xodim to'lovni bir marta qo'lda biriktirsa, shu telefondan keyingi to'lov (ism mos bo'lsa) o'zi biriktiriladi, kartaga telefon
+   yozilmagan bo'lsa ham. Ism `sb/name-match.js` bilan solishtiriladi (admin oynasidagi «Ehtimol shu o'quvchi» bilan bir xil ball:
+   kiril / lotin, x↔h, o↔u, qo'sh harf, «-xon»):
+   - yozilgan ism telefon egasiga **≥ 75%** mos — biriktiriladi; kuchsiz moslik (bitta so'z — familiya yoki ota-onaning o'z ismi) —
+     avvalgidek, faqat yozilgan sinf raqami telefon egasining sinfiga zid bo'lmasa;
+   - bir telefonli aka-uka: to'liq ism → eng mosi (≥ 75% va ikkinchisidan **≥ 15%** yuqori) → yagona familiya mosligi → sinf;
+   - yozilgan ism telefoni mos BO'LMAGAN boshqa o'quvchiga (masalan kartasida telefon yo'q aka-uka) **> 5%** ko'proq mos — biriktirilmaydi;
+   - ism yozilmagan — biriktirilmaydi (bir xil / xato terilgan telefon boshqa oilaniki bo'lishi mumkin).
+3. **Kod egasi / faktura ID** (kiril yoki guruhlab yozilgan kod, «IQ-0050__2026-08»).
+
+Topilmasa to'lov «Biriktirilmagan to'lovlar»ga tushadi. `payments.raw` — sabab (shaxsiy ma'lumotsiz): `via` — `nophone` (telefon
+yozilmagan), `notfound` (telefon hech bir kartada va biriktirilgan to'lovda yo'q), `ambiguous`, `code_conflict`, `error`; `why` — aniq sabab
+(`nophone` / `phone` / `noname` / `name` — ism telefon egasiga mos emas / `other` — ism boshqa o'quvchiga ko'proq mos / `siblings` — aka-ukani
+ajratib bo'lmadi / `error`), `cands` — telefoni mos o'quvchilar soni; topilganda `via: 'phone'`, `how` (`name` / `overlap` / `class`) va
+`src` (`card` / `history`). Admin panel: «Biriktirilmagan to'lovlar»da **«Sabab»** ustuni (buxgalterdan tashqari), «Biriktirish» oynasida
+sabab qatori va telefon bo'yicha takliflar — 📞 kartasida shu telefon bor o'quvchi, 🕘 shu telefondan avval to'lagan o'quvchi, 📵 telefon
+hech qayerda yo'q. Eng ko'p sabab — to'lovchi telefoni kartada yo'q: biriktirgandan keyin keyingi to'lovlar o'zi biriktiriladi, doimiy
+yechim — telefonni o'quvchi kartasiga yozish. Sinov: `node payments/attr.test.cjs`.
+
+> Server jadvallarni o'qishda sahifalaydi (`server/sb-admin.js`: id tartibida 1000 tadan) — PostgREST `max-rows` (1000) chegarasi
+> katta maktabda 1000-dan keyingi o'quvchilarni jim kesib, ularning to'lovlari telefon bo'yicha topilmay qolardi.
+
 ## 5. Saytda to'lov havolasi (config/payments)
 Kabinet «Click» tugmasini `config/payments` hujjatidagi ochiq IDlardan tuzadi.
 Admin panel orqali yoki qo'lda Firestore'da quyidagini yozing:

@@ -11510,6 +11510,37 @@ async function renderMarketing(){
   $('#mk-month').addEventListener('change',()=>draw($('#mk-month').value||curMonth()));
 }
 
+// PAY-WHY:BEGIN — biriktirilmagan to'lov SABABI va telefon bo'yicha nomzodlar (sof funksiyalar; assets/js/pay-why.test.mjs).
+//   To'lov serveri (payments/index.cjs: attributeStudent / findStudentByPhone) to'lov qatoriga raw.via (qaysi qoida), o'quvchi
+//   topilmasa raw.why (aniq sabab) va raw.cands (telefoni mos o'quvchilar soni) yozadi. Eski qatorlarda why yo'q — umumiy matn.
+function payWhy(p){
+  const r=(p&&p.raw)||{}, via=String(r.via||''), why=String(r.why||''), n=Math.floor(Number(r.cands)||0);
+  if(r.mode==='precise') return { t:'Faktura topilmadi', h:'To‘lov hisob-faktura raqami bilan kelgan, lekin faktura o‘chirilgan yoki bekor qilingan va o‘quvchisi aniqlanmadi.' };
+  if(via==='nophone') return { t:'Telefon yozilmagan', h:'To‘lovchi telefon raqamini yozmagan, kod yoki ID ham yo‘q — o‘quvchini ism bo‘yicha tanlang.' };
+  if(via==='notfound') return { t:'Telefon kartalarda yo‘q', h:'Bu telefon hech bir o‘quvchi kartasida (ota-ona telefoni) ham, avval biriktirilgan to‘lovlarda ham yo‘q. Biriktirsangiz, shu telefondan keyingi to‘lovlar (ism mos bo‘lsa) o‘zi biriktiriladi; doimiy yechim — telefonni o‘quvchi kartasiga yozish.' };
+  if(via==='ambiguous'){
+    if(why==='noname') return { t:'Ism yozilmagan', h:`Telefon ${n>1?n+' ta o‘quvchiga':'o‘quvchiga'} mos keladi, lekin to‘lovchi ism yozmagan — tizim ko‘r-ko‘rona biriktirmaydi. «Biriktirish» oynasida telefoni mos o‘quvchi ko‘rsatiladi.` };
+    if(why==='name') return { t:'Ism mos emas', h:'Telefon o‘quvchi kartasida (yoki avvalgi to‘lovda) bor, lekin yozilgan ism unga mos kelmadi — boshqa farzand bo‘lishi mumkin.' };
+    if(why==='other') return { t:'Ism boshqa o‘quvchiga mos', h:'Yozilgan ism telefon egasidan ko‘ra boshqa o‘quvchiga ko‘proq mos (masalan kartasida telefoni yo‘q aka-uka) — qaysi biri ekanini tekshiring.' };
+    if(why==='siblings') return { t:n>1?`Telefon ${n} ta o‘quvchida`:'Aka-uka — aniqlanmadi', h:'Bir telefonli aka-uka: ism va sinf bilan ajratib bo‘lmadi. To‘lov bir nechtasi uchun bo‘lsa — «Bir nechaga bo‘lib».' };
+    return { t:'Aniqlab bo‘lmadi', h:'Telefon kartada bor, lekin ism / sinf bilan o‘quvchini aniqlab bo‘lmadi.' };
+  }
+  if(via==='code_conflict') return { t:'Kod / ID boshqa o‘quvchiniki', h:'Ism yoki telefon bir o‘quvchini, matndagi kod yoki ID esa boshqasini ko‘rsatadi — tekshirib biriktiring.' };
+  if(via==='error') return { t:'Server xatosi', h:'To‘lov kelganda server bazani o‘qiy olmadi (vaqtinchalik) — qo‘lda biriktiring.' };
+  return { t:'—', h:'' };
+}
+// Telefon kaliti — server normPhone bilan bir xil: faqat raqamlar, oxirgi 9 ta («+998 90 …» / «90 …» farqi yo'q).
+function phoneKey(v){ return String(v==null?'':v).replace(/\D/g,'').slice(-9); }
+// student_phones qatorlaridan (id = o'quvchi hujjat id'si) telefoni mos o'quvchilar (takrorsiz). Kalit 7 raqamdan qisqa — yo'q.
+function phoneCands(rows, phone){ const k=phoneKey(phone); if(k.length<7) return [];
+  return [...new Set((rows||[]).filter(r=>r && (phoneKey(r.parentPhone)===k || phoneKey(r.parentPhone2)===k)).map(r=>String(r._id||r.id)))]; }
+// Shu telefondan avval biriktirilgan Click to'lovlari egalari (kanonik studentId, takrorsiz) — server historySids qoidasi:
+//   matched, holati applied / paid.
+function histCands(pays, phone){ const k=phoneKey(phone); if(k.length<7) return [];
+  return [...new Set((pays||[]).filter(x=>x && x.provider==='click' && x.matched===true && (x.status==='applied'||x.status==='paid')
+    && String(x.studentId||'').trim() && phoneKey(x.payerPhone)===k).map(x=>String(x.studentId).trim()))]; }
+// PAY-WHY:END
+
 // Biriktirilmagan Click to'lovini o'quvchiga QO'LDA biriktirish (balansga qo'llash).
 async function openAssign(payment, students, reload){
   if(!payment) return;
@@ -11520,7 +11551,8 @@ async function openAssign(payment, students, reload){
   const fmtInt=n=>String(Math.round(Number(n)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
   $('#modal').innerHTML = `<div class="modal-h"><h3>To‘lovni biriktirish</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b">
-      <div class="small muted" style="margin-bottom:8px">To‘lovchi: <b>${esc(payment.payerName||'—')}</b> · ${esc(payment.payerPhone||'')} · ${esc(payment.payerClass||'')} · summa <b>${fmtSom(total)}</b></div>
+      <div class="small muted" style="margin-bottom:8px">To‘lovchi: <b>${esc(payment.payerName||'—')}</b>${[payment.payerPhone,payment.payerClass].map(v=>String(v||'').trim()).filter(Boolean).map(v=>' · '+esc(v)).join('')} · summa <b>${fmtSom(total)}</b></div>
+      ${(()=>{ const w=payWhy(payment); return w.t==='—' ? '' : `<div class="small" id="as-why" style="margin:-2px 0 10px">Sabab: <b>${esc(w.t)}</b>${w.h?` — <span class="muted">${esc(w.h)}</span>`:''}</div>`; })()}
       <div style="display:flex;gap:8px;margin-bottom:10px">
         <button type="button" class="btn sm gold" id="as-mode-1">👤 Bitta o‘quvchiga</button>
         <button type="button" class="btn sm ghost2" id="as-mode-2">👥 Bir nechaga bo‘lib</button>
@@ -11534,6 +11566,7 @@ async function openAssign(payment, students, reload){
   openModal(); $('#m-x').onclick=closeModal; $('#m-cancel').onclick=closeModal;
   let mode=1, busy=false; const picked={};   // sid -> summa (bo'lib rejimi)
   let sugs=[], ready=false;                  // «Ehtimol shu o'quvchi» takliflari; ready — ro'yxat chizilishi mumkin
+  let phs=[], phNote='';                     // telefoni mos o'quvchilar [{ s, sid, src:'card'|'history' }] va izoh (telefon hech qayerda yo'q)
 
   // ⚠️ Ism to'liq mos kelmasa (taklif foizi, ro'yxatdan tanlansa — ism o'xshashligi < 75%) — tasdiqlash oynasida ogohlantirish:
   //   kassir o'xshash ismli yoki qo'shni qatordagi BOSHQA o'quvchini tanlab qo'ymasin. Taklifdan tanlansa — doim ko'rsatilgan
@@ -11665,8 +11698,36 @@ async function openAssign(payment, students, reload){
     if(ok) info.forEach(o=>{ o.monthly = o.pm ? o.pAmt : (o.fm ? o.fAmt : null); });
     return NM.pickSuggestions(cands, total, it=>ok?info.get(it):{debt:null, monthly:null}, { min:0.6, limit:3 });
   };
+  // ---- Telefon bo'yicha: kartasida shu telefon bor o'quvchilar (student_phones; RLS — Direktor, qabulxona, kassa/moliya) va shu
+  //   telefondan avval biriktirilgan Click to'lovlari egalari — to'lov serveri biriktirishda foydalanadigan manbalarning o'zi.
+  //   Bazada raqam bo'shliq / belgilar bilan saqlangan bo'lishi mumkin — oxirgi 7 raqam orasiga «*» (ilike), so'ng aniq
+  //   tekshiruv (phoneCands / histCands: oxirgi 9 raqam). O'qib bo'lmagan manba — null (izoh ko'rsatilmaydi).
+  const loadPhone=async()=>{
+    const k=phoneKey(payment.payerPhone); if(k.length<7) return null;
+    const pat='*'+k.slice(-7).split('').join('*')+'*';
+    const q=(t,cons)=>getDocs(query(collection(db,t), ...cons, limit(50))).then(sn=>sn.docs.map(d=>Object.assign({ _id:d.id }, d.data())), ()=>null);
+    const [a,b,h]=await Promise.all([ q('student_phones',[where('parentPhone','ilike',pat)]), q('student_phones',[where('parentPhone2','ilike',pat)]),
+      q('payments',[where('provider','==','click'), where('matched','==',true), where('payerPhone','ilike',pat)]) ]);
+    return { cards: (a&&b) ? phoneCands([...a,...b], k) : null, hist: h ? histCands(h, k) : null };
+  };
+  const setPhone=(ph)=>{ phs=[]; phNote=''; if(!ph) return;
+    const byDoc={}; list.forEach(st=>{ byDoc[String(st._id)]=st; });
+    const add=(st,src)=>{ if(!st) return; const sid=String(st.studentId||st._id); if(!phs.some(x=>x.sid===sid)) phs.push({ s:st, sid, src }); };
+    (ph.cards||[]).forEach(id=>add(byDoc[id],'card'));
+    (ph.hist||[]).forEach(id=>add(sById[id]||byDoc[id],'history'));
+    phs=phs.slice(0,6);
+    // To'lov kelgandagi sabab ham «telefon kartalarda yo'q» bo'lsa — «Sabab» qatori buni aytgan, izoh takrorlanmaydi; boshqa sabab
+    //   bo'lsa (masalan o'shanda kartada bor edi, keyin o'zgargan) — hozirgi holat izohi ko'rsatiladi.
+    if(ph.cards && ph.hist && !ph.cards.length && !ph.hist.length && String((payment.raw||{}).via||'')!=='notfound')
+      phNote='📵 Bu telefon hech bir o‘quvchi kartasida yo‘q va undan avval biriktirilgan to‘lov ham yo‘q. Biriktirsangiz — shu telefondan keyingi to‘lovlar (ism mos bo‘lsa) o‘zi biriktiriladi; doimiy yechim — telefonni o‘quvchi kartasiga yozish.';
+  };
+  const PH_LBL={ card:'📞 kartadagi telefon mos', history:'🕘 avval shu telefondan to‘langan' };
   const drawSug=()=>{ const el=$('#as-sug'); if(!el) return;
-    if(!sugs.length){ el.innerHTML=''; return; }
+    const nameSet=new Set(sugs.map(x=>String(x.item.studentId||x.item._id))), phBy={}; phs.forEach(x=>{ phBy[x.sid]=x; });
+    const phOnly=phs.filter(x=>!nameSet.has(x.sid));
+    const note=phNote?`<div class="small" id="as-ph-note" style="border:1px dashed var(--border);border-radius:10px;padding:8px 10px;margin-bottom:10px;background:var(--bg)">${esc(phNote)}</div>`:'';
+    if(!sugs.length && !phOnly.length){ el.innerHTML=note; return; }
+    const phChip=sid=>phBy[sid]?` <span class="chip as-ph" style="background:#EAF1FB;color:#1D4E89;font-weight:700;white-space:nowrap">${PH_LBL[phBy[sid].src]}</span>`:'';
     const pc=p=>p>=90?['#E3F4EC','#1F7A55']:p>=75?['#EAF3F0','#236B5D']:['#FFF1DE','#B54708'];
     el.innerHTML=`<div style="border:1px solid var(--gold);border-radius:10px;padding:8px 10px 4px;margin-bottom:10px;background:#FFFBF2">
       <div class="small" style="font-weight:700;margin-bottom:6px">💡 Ehtimol shu o‘quvchi:</div>
@@ -11676,9 +11737,12 @@ async function openAssign(payment, students, reload){
         const why = x.bonus>=0.1 ? ' · <span class="muted" title="Joriy qarzi to‘lov summasiga teng">qarz = summa ✓</span>'
           : (x.bonus>0 ? ' · <span class="muted" title="Oylik to‘lovi to‘lov summasiga teng">oylik = summa ✓</span>' : '');
         return `<div data-sug="${esc(sid)}" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 10px;padding:8px 10px;border:1px solid var(--border-2);border-radius:8px;margin-bottom:6px;cursor:pointer;background:#fff">
-          <span style="flex:1 1 200px;min-width:0;overflow-wrap:break-word"><b>${esc(s.name||'')}</b> <span class="small muted" style="white-space:nowrap">${esc(sub(s))}</span><div class="small">${debt}${why}</div></span>
+          <span style="flex:1 1 200px;min-width:0;overflow-wrap:break-word"><b>${esc(s.name||'')}</b> <span class="small muted" style="white-space:nowrap">${esc(sub(s))}</span><div class="small">${debt}${why}${phChip(sid)}</div></span>
           <span style="display:flex;align-items:center;gap:8px;margin-left:auto"><span class="chip" style="background:${c[0]};color:${c[1]};font-weight:700;white-space:nowrap">${x.percent}% mos</span><span class="btn sm gold">${mode===2?'+ Qo‘shish':'Tanlash'}</span></span></div>`; }).join('')}
-    </div>`;
+      ${phOnly.map(x=>`<div data-sug="${esc(x.sid)}" data-ph="${esc(x.src)}" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 10px;padding:8px 10px;border:1px solid var(--border-2);border-radius:8px;margin-bottom:6px;cursor:pointer;background:#fff">
+          <span style="flex:1 1 200px;min-width:0;overflow-wrap:break-word"><b>${esc(x.s.name||'')}</b> <span class="small muted" style="white-space:nowrap">${esc(sub(x.s))}</span><div class="small">${phChip(x.sid)}</div></span>
+          <span style="display:flex;align-items:center;gap:8px;margin-left:auto"><span class="btn sm gold">${mode===2?'+ Qo‘shish':'Tanlash'}</span></span></div>`).join('')}
+    </div>${note}`;
     el.querySelectorAll('[data-sug]').forEach(r=>r.onclick=()=>pickSid(r.dataset.sug));
   };
   const setMode=(m)=>{ mode=m;
@@ -11688,11 +11752,12 @@ async function openAssign(payment, students, reload){
   $('#as-search').addEventListener('input',e=>draw(e.target.value));
   setMode(1); draw('');
   // Takliflar (odatda bir zumda; modul ko'pi bilan ~2.5 s, qarz so'rovi qolgan vaqt kutiladi — kechikkan qarz natijasi
-  //   tashlanadi, ism bo'yicha takliflar «qarz: —» bilan qoladi). Oyna yopilgan/almashgan bo'lsa — tegilmaydi.
+  //   tashlanadi, ism bo'yicha takliflar «qarz: —» bilan qoladi). Telefon bo'yicha qidiruv — parallel, shu chegara bilan (kechiksa —
+  //   telefon takliflarisiz). Oyna yopilgan/almashgan bo'lsa — tegilmaydi.
   { const sugEl=$('#as-sug');
-    loadSug().catch(()=>[]).then(r=>{
+    Promise.all([ loadSug().catch(()=>[]), Promise.race([ loadPhone().catch(()=>null), sleep(SUG_WAIT).then(()=>null) ]) ]).then(([r,ph])=>{
       if($('#as-sug')!==sugEl) return;
-      sugs=r||[]; ready=true; drawSug(); draw($('#as-search').value); }); }
+      sugs=r||[]; setPhone(ph); ready=true; drawSug(); draw($('#as-search').value); }); }
 }
 // Summani o'quvchi balansiga qo'llaydi (waterfall) — to'lov serveri bilan bir xil mantiq.
 // payId berilса — IDEMPOTENT: applied_payments posboni bir to'lovni ikki marta qo'llatmaydi.
@@ -13235,10 +13300,12 @@ async function renderPayments(){
         <td data-label="Izoh" class="small">${esc((p.raw&&p.raw.reverseNote)||'')}</td>
         ${SESSION.isAdmin?`<td class="td-actions"><button class="btn sm ghost2" data-ph="${esc(p.studentId||'')}" title="To‘lov / avans tarixi">📋</button><button class="btn sm danger" data-mrrev="${esc(p._id)}" title="Provayder qaytargan pulni fakturadan ayirish — refund yozilmaydi">↩ Fakturadan</button><button class="btn sm" data-mrdone="${esc(p._id)}">✓ Bajarildi</button></td>`:''}</tr>`).join('')}</tbody></table></div></div>` : '';
     const unmatchedCard = unmatched.length ? `<div class="card" style="margin-bottom:14px;border-color:var(--gold)"><div class="cls-card-head"><h3>⚠️ Biriktirilmagan to‘lovlar</h3><span class="cls-count">${unmatched.length} ta · o‘quvchi topilmadi (qo‘lda biriktiring)</span></div>
-      <div class="tablewrap"><table><thead><tr>${accRO()?'<th>Sana</th><th>Provayder</th>':'<th>To‘lovchi</th><th>Telefon</th><th>Sinf</th>'}<th>Summa</th><th></th></tr></thead><tbody>${unmatched.map(u=>`<tr>
+      ${accRO()?'':`<div class="small muted" id="pm-unm-note" style="padding:0 16px 6px">«Sabab» — to‘lov kelganda tizim nega o‘quvchini o‘zi topa olmagani (sichqonchani ustiga olib boring — batafsil). Eng ko‘p uchraydigani — to‘lovchi telefoni o‘quvchi kartasida yo‘q: biriktirgandan keyin shu telefondan keladigan to‘lovlar (ism mos bo‘lsa) o‘zi biriktiriladi.</div>`}
+      <div class="tablewrap"><table><thead><tr>${accRO()?'<th>Sana</th><th>Provayder</th>':'<th>To‘lovchi</th><th>Telefon</th><th>Sinf</th>'}<th>Summa</th>${accRO()?'':'<th>Sabab</th>'}<th></th></tr></thead><tbody>${unmatched.map(u=>{ const w=payWhy(u); return `<tr>
         ${accRO()?`<td data-label="Sana">${esc(tkDay(u.createdAt)||'—')}</td><td data-label="Provayder">${esc(PROV_LBL[u.provider]||u.provider||'—')}</td>`:`<td data-label="To‘lovchi">${esc(u.payerName||'—')}</td><td data-label="Telefon">${esc(u.payerPhone||'—')}</td><td data-label="Sinf">${esc(u.payerClass||'—')}</td>`}
         <td data-label="Summa"><b>${fmtSom(u.amount)}</b></td>
-        <td class="td-actions">${accRO()?'':`<button class="btn sm gold" data-assign="${esc(u._id)}">Biriktirish</button>`}${SESSION.isAdmin?` <button class="btn sm danger" data-refund-pay="${esc(u._id)}" title="Adashib tushgan to‘lovni qaytarish (direktor paroli)">↩ Qaytarish</button>`:''}</td></tr>`).join('')}</tbody></table></div></div>` : '';
+        ${accRO()?'':`<td data-label="Sabab" class="small pay-why"${w.h?` title="${esc(w.h)}"`:''}>${esc(w.t)}</td>`}
+        <td class="td-actions">${accRO()?'':`<button class="btn sm gold" data-assign="${esc(u._id)}">Biriktirish</button>`}${SESSION.isAdmin?` <button class="btn sm danger" data-refund-pay="${esc(u._id)}" title="Adashib tushgan to‘lovni qaytarish (direktor paroli)">↩ Qaytarish</button>`:''}</td></tr>`; }).join('')}</tbody></table></div></div>` : '';
     // O'quvchisi topilmagan (eski/o'chirilgan / ID o'zgargan) invoyslar — statistika bilan farqni tushuntiradi + tozalash.
     const orphanCard = orphan.length ? `<div class="card" style="margin-bottom:14px;border-color:#B42318"><div class="cls-card-head"><h3>⚠️ O‘quvchisi topilmagan hisob-fakturalar</h3><span class="cls-count">${orphan.length} ta · o‘quvchi ro‘yxatda yo‘q</span></div>
       <div style="padding:10px 16px" class="small muted">Bu oyda jami <b>${rows.length}</b> hisob-faktura, ro‘yxatda esa <b>${curAll.length}</b> o‘quvchi — farq (${orphan.length} ta) o‘chirilgan yoki ID‘si o‘zgargan o‘quvchilarnikidir.${SESSION.isAdmin?' Tozalash uchun quyidagi tugmani bosing.':''}</div>
