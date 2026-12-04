@@ -509,11 +509,12 @@ begin
     end if;
     -- state-4: kassa hujjatisiz NAQD to'lov qatori (yuqoridagi izoh); kanal yozuvi katta-kichik harf / bo'sh joy bilan ham ('CASH', ' Cash ')
     if lower(btrim(coalesce(new.provider, ''))) <> 'cash' or coalesce(current_setting('iqror.money_rpc', true), '') = '1' then return new; end if;
+    -- kassa kuni — F3.1 ta'rifi (app.pay_rday; yangi qatorning yakunlangan payti — trg_pay_received keyin yozadigan qiymat, app.pay_recv_calc)
     v_cnt := app.counts_as_receipt(new.id, new.status, new.provider, new.amount);
-    v_day := app.pay_day(coalesce(new."createdAt", app.fin_now()), new.raw);
+    v_day := app.pay_rday(coalesce(new."createdAt", app.fin_now()), app.pay_recv_calc(new, old), new.raw);
     if tg_op = 'UPDATE' and lower(btrim(coalesce(old.provider, ''))) = 'cash'
        and not (v_cnt and not app.counts_as_receipt(old.id, old.status, old.provider, old.amount))
-       and not (v_cnt and v_day is distinct from app.pay_day(coalesce(old."createdAt", app.fin_now()), old.raw)) then   -- createdAt bo'sh eski qator: ikkala tomon bir xil
+       and not (v_cnt and v_day is distinct from app.pay_rday(coalesce(old."createdAt", app.fin_now()), old."receivedAt", old.raw)) then   -- createdAt bo'sh eski qator: ikkala tomon bir xil
       return new;   -- naqd qatorning boshqa o'zgarishi (izoh, belgi, bekor qilish) — avvalgidek (davr qulfi alohida)
     end if;
     if not app.kassa_live() then
@@ -551,7 +552,7 @@ begin
   if new.amount is distinct from old.amount or new.provider is distinct from old.provider or new."studentId" is distinct from old."studentId"
      or new.status is distinct from old.status or new.matched is distinct from old.matched or new."cashDocId" is distinct from old."cashDocId"
      or new."fiscalNo" is distinct from old."fiscalNo" or new."createdAt" is distinct from old."createdAt"
-     or app.pay_day(new."createdAt", new.raw) is distinct from app.pay_day(old."createdAt", old.raw) then
+     or app.pay_rday(new."createdAt", app.pay_recv_calc(new, old), new.raw) is distinct from app.pay_rday(old."createdAt", old."receivedAt", old.raw) then
     raise exception 'Bu to''lov kassa hujjatiga bog''langan — o''zgartirilmaydi (xato bo''lsa «Kassa» bo''limida hujjatni bekor qiling)' using errcode = '42501', hint = 'kassa:linked_row';
   end if;
   return new;
@@ -668,7 +669,7 @@ begin
     end if;
   elsif v_target = 'payment' then
     -- qator qulfi: shu to'lov bo'yicha so'rovlar navbatga turadi (kassa_link_prelock ham shu qatorni qulflaydi)
-    select coalesce(pm.status, ''), coalesce(pm.amount, 0), app.pay_day(pm."createdAt", pm.raw) into v_pst, v_pamt, v_pday
+    select coalesce(pm.status, ''), coalesce(pm.amount, 0), app.pay_rday(pm."createdAt", pm."receivedAt", pm.raw) into v_pst, v_pamt, v_pday
       from public.payments pm where pm.id = v_tid for update;
     if not found then raise exception 'To''lov topilmadi' using errcode = '22023', hint = 'kassa:not_found'; end if;
     if v_pst not in ('unmatched', '') then

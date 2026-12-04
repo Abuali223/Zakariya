@@ -209,8 +209,8 @@ update public.payments set status = 'applied', "studentId" = 'IQ-0301', matched 
 -- tarixiy import / server yozuvi tushum holatida va o'z vaqti bilan — "receivedAt" = o'sha vaqt (import payti emas)
 insert into public.payments (id, "studentId", provider, amount, status, raw, matched, "createdAt") values
   ('p_imp_r6', 'IQ-0302', 'bank', 11000, 'applied', null, true, '2026-11-13 12:00+05');
--- yakshanba 23:59 prepare, dushanba 00:05 complete — dushanba 'since'da (yuqori chegara "createdAt" < bugun boshi; 'payments' va
---   'late'da yo'q). Yuqori chegara "receivedAt" bo'lsa — hech qaysi hisobotda chiqmasdi.
+-- yakshanba 23:59 prepare, dushanba 00:05 complete — F3.1 (yakunlangan sana): kassa kuni — tushgan payt, ya'ni dushanba: dushanba
+--   to'lovlarida ('payments'), 'since' va 'late'da yo'q (avval prepare kuni — yakshanba — bo'yicha 'since'da edi).
 insert into app.fin_clock (id, t) values (1, '2026-11-15 23:59+05') on conflict (id) do update set t = excluded.t;
 insert into public.payments (id, "studentId", provider, amount, status, raw, matched, "createdAt") values
   ('click_r7', 'IQ-0301', 'click', 13000, 'prepared', '{"mode":"precise"}', true, '2026-11-15 23:59+05');
@@ -219,14 +219,14 @@ update public.payments set status = 'applied', merchant_confirm_id = 'mc_r7' whe
 select zz.chk('R02 complete (19:30) — "receivedAt" = tushumga aylangan payt; "createdAt" o''zgarmagan (18:59:50)',
   (select ((to_jsonb(p) ->> 'receivedAt')::timestamptz = '2026-11-13 19:30+05')::text || ' ' || (p."createdAt" = '2026-11-13 18:59:50+05')::text
      from public.payments p where p.id = 'click_r1'), '^true true$');
-select zz.chk('R03 dushanba ''since'': juma 18:59:50 da prepare, hisobotdan keyin complete bo''lgan Click ham — 6 ta, 2 213 000 (avval 5 ta, 1 713 000 — yo''qolardi)',
-  zz.as('U_DIR', $q$select (s->>'count') || ' ' || (s->>'sum') from (select public.director_daily('2026-11-16')->'since' s) x$q$), '^6 2213000$');
-select zz.chk('R04 kassa kuni bo''yicha: 13 — 3 ta 1 000 000 (Click o''z kuni — kiritilgan juma), 15 — yakshanba 23:59 dagi bilan 2 ta',
+select zz.chk('R03 dushanba ''since'': juma 18:59:50 da prepare, hisobotdan keyin complete bo''lgan Click ham — 5 ta, 2 200 000 (yakshanba 23:59 / dushanba 00:05 dagisi — dushanba to''lovlarida, R05)',
+  zz.as('U_DIR', $q$select (s->>'count') || ' ' || (s->>'sum') from (select public.director_daily('2026-11-16')->'since' s) x$q$), '^5 2200000$');
+select zz.chk('R04 kassa kuni bo''yicha: 13 — 3 ta 1 000 000 (Click — yakunlangan juma 19:30), 15 — 1 ta (yakshanba 23:59 da boshlangani dushanbada yakunlandi)',
   zz.as('U_DIR', $q$select string_agg((b->>'day') || ':' || (b->>'count') || ':' || (b->>'sum'), ',' order by b->>'day') from jsonb_array_elements(public.director_daily('2026-11-16')->'since'->'byDay') b$q$),
-  '^2026-11-13:3:1000000,2026-11-14:1:400000,2026-11-15:2:813000$');
-select zz.chk('R05 bloklar kesishmaydi: bugungi to''lovlar va bugun orqa sana bilan — o''zgarmagan (2 ta 1 670 000 | 1 ta 25 000)',
+  '^2026-11-13:3:1000000,2026-11-14:1:400000,2026-11-15:1:800000$');
+select zz.chk('R05 bloklar kesishmaydi: dushanba to''lovlari 3 ta 1 683 000 (yakshanba 23:59 prepare / 00:05 complete Click shu yerda — F3.1), bugun orqa sana bilan — 1 ta 25 000',
   zz.as('U_DIR', $q$select (d->'payments'->>'count') || ' ' || (d->'payments'->>'sum') || ' | ' || (d->'late'->>'count') || ' ' || (d->'late'->>'sum') from (select public.director_daily('2026-11-16') d) x$q$),
-  '^2 1670000 \| 1 25000$');
+  '^3 1683000 \| 1 25000$');
 select zz.chk('R06 bir marta qo''yiladi: hisobotdan oldin complete (18:30), biriktirilgan (tushum 18:40 dan), import (o''z vaqti 12:00) — ''since''ga tushmaydi',
   (select string_agg(p.id || '=' || to_char((to_jsonb(p) ->> 'receivedAt')::timestamptz at time zone 'Asia/Tashkent', 'DD HH24:MI'), ',' order by p.id)
      from public.payments p where p.id in ('click_r2', 'u_r3', 'p_imp_r6', 'click_r7')), '^click_r2=13 18:30,click_r7=16 00:05,p_imp_r6=13 12:00,u_r3=13 18:40$');

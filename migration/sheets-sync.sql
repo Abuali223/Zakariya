@@ -320,16 +320,20 @@ create or replace function app.sheets_tab_payments(p_keys text[], p_students tex
 language sql stable security definer set search_path = app, public, pg_temp as $$
   with s as (select * from app.sheets_stu(to_char(app.fin_today(), 'YYYY-MM-DD'))),
   p as (
-    select p.*, app.pay_day(p."createdAt", p.raw) as pd from public.payments p
+    select p.*, app.pay_rday(p."createdAt", p."receivedAt", p.raw) as pd from public.payments p
      where (p_keys is null and p_students is null) or p.id = any(p_keys) or p."studentId" = any(p_students))
   select jsonb_build_object(
     'header', jsonb_build_array('Kalit (ID)', 'Sana (kassa kuni)', 'Kiritilgan vaqt', 'O''quvchi ID', 'F.I.Sh.', 'Sinf', 'Summa', 'Usul',
-                                'Holati', 'Tushumga kiradimi', 'Hisob-faktura oyi', 'To''lovchi', 'Fiskal chek'),
+                                'Holati', 'Tushumga kiradimi', 'Provayder qaytargan kun', 'Hisob-faktura oyi', 'To''lovchi', 'Fiskal chek'),
     'money', jsonb_build_array(6),
     'rows', coalesce(jsonb_agg(jsonb_build_array(
         p.id, to_char(p.pd, 'YYYY-MM-DD'), app.sheets_ts(p."createdAt"), nullif(p."studentId", ''), s.name, s.cls,
         app.sheets_num(p.amount), app.sheets_method(p.provider), app.sheets_pay_status(p.status),
-        case when app.counts_as_receipt(p.id, p.status, p.provider, p.amount) then 'Ha' else 'Yo''q' end,
+        -- F3.1: tushum — kassa hisobotidagi kabi (app.pay_was_receipt): provayder qaytargan to'lov tushgan kunida «Ha», qaytarilgan kuni —
+        --   keyingi ustunda (o'sha kuni ayiriladi; «Oylik hisobot»dagi «Kassaga tushgan (jami)» bilan solishtirish uchun)
+        case when app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt") then 'Ha' else 'Yo''q' end,
+        case when coalesce(p.status, '') = 'reversed' and app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
+             then to_char(p."reversedAt" at time zone 'Asia/Tashkent', 'YYYY-MM-DD') end,
         i.month, nullif(p."payerName", ''), nullif(to_jsonb(p) ->> 'fiscalNo', ''))
       order by p."createdAt" nulls first, p.id), '[]'::jsonb))
   from p
@@ -396,11 +400,10 @@ begin
            sum(app.sheets_inv_paid(i.status, i.amount, i."paidAmount")) as paid,
            sum(app.sheets_inv_debt(i.status, i.amount, i."paidAmount")) as debt
       from public.invoices i where i.month ~ '^\d{4}-\d{2}$' group by 1),
+  -- tushum — kassa hisoboti bilan bir xil ta'rif (app.fin_receipts, F3.1: yakunlangan kun, provayder qaytargani — qaytarilgan oyda manfiy)
   rc as (
-    select to_char(app.pay_day(p."createdAt", p.raw), 'YYYY-MM') as m, coalesce(nullif(p.provider, ''), 'boshqa') as pv,
-           coalesce(sum(app.sheets_num(p.amount)), 0) as s
-      from public.payments p
-     where p."createdAt" is not null and app.counts_as_receipt(p.id, p.status, p.provider, p.amount)
+    select to_char(r.day, 'YYYY-MM') as m, r.provider as pv, coalesce(sum(app.sheets_num(r.amount)), 0) as s
+      from app.fin_receipts(date '2000-01-01', app.fin_today() + 400) r
      group by 1, 2),
   ex as (select coalesce(nullif(e.month, ''), left(e.date, 7)) as m, coalesce(sum(app.sheets_num(e.amount)), 0) as s from public.expenses e group by 1),
   rf as (

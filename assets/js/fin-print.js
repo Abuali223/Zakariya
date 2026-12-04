@@ -1014,6 +1014,8 @@ const R = {
     byArt: 'Statiya bo‘yicha', code: 'Kod', artName: 'Statiya', acct: 'Hisobvaraq', inn: 'Kirim', out: 'Chiqim', transfer: 'ichki o‘tkazma',
     tr: 'Ichki o‘tkazmalar (daromad ham, xarajat ham emas)', trIn: 'Bankdan naqd olindi', trOut: 'Bankka topshirildi',
     ch: 'Tushumlar kanallar bo‘yicha (ma’lumot uchun — naqd bo‘lmaganlari kassa kitobiga kirmaydi)', channel: 'Kanal', cnt: 'Soni',
+    rev: (n, v) => `shu kuni provayder qaytargan: ${n} ta, −${v}`,
+    revNote: 'Summa — sof: shu kuni tushgan pul minus shu kuni provayder qaytargani; qaytarilgan to‘lov tushgan kunining hisobotidan olib tashlanmaydi.',
     prov: { cash: 'naqd', click: 'Click', uzum: 'Uzum', payme: 'Payme', transfer: 'o‘tkazma', bank: 'bank', terminal: 'terminal', boshqa: 'boshqa', fix: 'tuzatish', offset: 'o‘zaro hisob' },
     p1: (a, b) => `Naqd o‘quv to‘lovi: to‘lovlar jadvalida ${a} — kassa kirim orderlarida ${b}`, p1ok: 'mos', p1bad: 'FARQ BOR — tekshiring',
     pend: 'Kutilayotganlar (hisobot olingan paytda)', waiting: 'Tasdiq kutayotgan so‘rovlar', toPay: 'Tasdiqlangan, pul hali berilmagan / qabul qilinmagan',
@@ -1036,6 +1038,8 @@ const R = {
     byArt: 'По статьям', code: 'Код', artName: 'Статья', acct: 'Счёт', inn: 'Приход', out: 'Расход', transfer: 'внутреннее перемещение',
     tr: 'Внутренние перемещения (не доход и не расход)', trIn: 'Получено наличных из банка', trOut: 'Сдано в банк',
     ch: 'Поступления по каналам (справочно — безналичные в кассовую книгу не входят)', channel: 'Канал', cnt: 'Кол-во',
+    rev: (n, v) => `возвращено провайдером в этот день: ${n} шт., −${v}`,
+    revNote: 'Сумма — нетто: поступления за день минус возвраты провайдера за этот день; возвращённый платёж не исключается из отчёта за день его поступления.',
     prov: { cash: 'наличные', click: 'Click', uzum: 'Uzum', payme: 'Payme', transfer: 'перевод', bank: 'банк', terminal: 'терминал', boshqa: 'прочее', fix: 'корректировка', offset: 'взаимозачёт' },
     p1: (a, b) => `Наличная оплата за обучение: в таблице платежей ${a} — в приходных ордерах ${b}`, p1ok: 'совпадает', p1bad: 'ЕСТЬ РАСХОЖДЕНИЕ — проверьте',
     pend: 'Ожидают (на момент отчёта)', waiting: 'Заявки, ожидающие утверждения', toPay: 'Утверждено, деньги ещё не выданы / не приняты',
@@ -1144,13 +1148,15 @@ export function reportHtml(book, ctx, W) {
       ${kv(`${esc(r.trIn)} (${esc(String(num(tr.inCount)))} ${esc(r.pcs)})`, m(tr.inAmount))}
       ${kv(`${esc(r.trOut)} (${esc(String(num(tr.outCount)))} ${esc(r.pcs)})`, m(tr.outAmount))}</tbody></table>` : '';
 
-  // 8) kanallar (ma'lumot) + naqd o'quv to'lovi mosligi
+  // 8) kanallar (ma'lumot) + naqd o'quv to'lovi mosligi. F3.1: summa — sof (tushgan − shu kuni provayder qaytargan), «Soni» — tushganlar;
+  //   qaytarish kanal nomi yonida izoh bilan (rev — soni, revAmount — manfiy summa)
   const ch = book.channels || [];
+  const anyRev = ch.some(x => num(x.rev) > 0);
   const tuitionDocs = all.filter(x => x.op === 'in_tuition' && x.status === 'posted').reduce((s, x) => s + num(x.amount), 0);
   const cashCh = ch.filter(x => x.provider === 'cash').reduce((s, x) => s + num(x.amount), 0);
   const chSec = (ch.length || tuitionDocs) && !ctx.isTest ? `${ch.length ? `<table><thead><tr><th>${esc(r.channel)}</th><th style="width:20mm">${esc(r.cnt)}</th><th style="width:29mm">${esc(r.amount)}</th></tr></thead><tbody>
-      ${ch.map(x => `<tr><td>${esc(r.prov[x.provider] || x.provider)}</td><td class="c">${esc(String(num(x.count)))}</td><td class="r">${m(x.amount)}</td></tr>`).join('')}
-      <tr><td class="b">${esc(r.total)}</td><td class="c b">${esc(String(ch.reduce((s, x) => s + num(x.count), 0)))}</td><td class="r b">${m(ch.reduce((s, x) => s + num(x.amount), 0))}</td></tr></tbody></table>` : ''}
+      ${ch.map(x => `<tr><td>${esc(r.prov[x.provider] || x.provider)}${num(x.rev) > 0 ? ` <span class="sm">(${esc(r.rev(num(x.rev), money(W, Math.abs(num(x.revAmount)))))})</span>` : ''}</td><td class="c">${esc(String(num(x.count)))}</td><td class="r">${m(x.amount)}</td></tr>`).join('')}
+      <tr><td class="b">${esc(r.total)}</td><td class="c b">${esc(String(ch.reduce((s, x) => s + num(x.count), 0)))}</td><td class="r b">${m(ch.reduce((s, x) => s + num(x.amount), 0))}</td></tr></tbody></table>${anyRev ? `<p class="sm">${esc(r.revNote)}</p>` : ''}` : ''}
       <p${Math.abs(cashCh - tuitionDocs) >= 0.005 ? ' class="warn"' : ''}>${esc(r.p1(money(W, cashCh), money(W, tuitionDocs)))}: ${esc(Math.abs(cashCh - tuitionDocs) < 0.005 ? r.p1ok : r.p1bad)}.</p>` : '';
 
   // 8b) onlayn kassa (NKM) Z-hisoboti (F1.26): Z raqamlari ↔ tizim (fiskal chekli KO-1, terminal); ochiq kunda — faqat kiritilgani

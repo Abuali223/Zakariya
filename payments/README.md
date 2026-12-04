@@ -77,6 +77,15 @@ yechim — telefonni o'quvchi kartasiga yozish. Sinov: `node payments/attr.test.
 > Server jadvallarni o'qishda sahifalaydi (`server/sb-admin.js`: id tartibida 1000 tadan) — PostgREST `max-rows` (1000) chegarasi
 > katta maktabda 1000-dan keyingi o'quvchilarni jim kesib, ularning to'lovlari telefon bo'yicha topilmay qolardi.
 
+### 4.2 To'lov kuni (yakunlangan vaqt) va provayder qaytarishi — baza yozadi (F3.1, reliz 28)
+Server bu yerda hech narsa yubormaydi: to'lov qatori **tushumga aylangan payt** (Click complete — `applied` / `unmatched`, Uzum confirm —
+`confirmed`) `payments."receivedAt"` ga, ilgari tushgan to'lov **provayder qaytargan** (`reversed`, Uzum reverse) yoki qaytarib berilgan
+(`refunded`) payt — `"reversedAt"` ga baza triggeri yozadi (bir marta; server yoki sahifa yuborgan qiymat e'tiborsiz). Hisobotlarda kassa
+kuni — yakunlangan kun (23:59:50 da prepare, 00:00:10 da complete — ertasi kun), provayder qaytargan to'lov tushgan kunida qoladi va
+qaytarilgan kunida o'sha kanalda minus bilan ayiriladi (`app.fin_receipts`: «To'lovlar → Hisobot», kassa kunlik hisoboti, Telegram, RP-09,
+Google Sheets). Yangilanishdan oldin qaytarilgan to'lovlar (`reversedAt` bo'sh) — avvalgidek hisobga kirmaydi. Sinov:
+`migration/test-fin-dates.sql`, `migration/test-fin-parity.cjs`.
+
 ## 5. Saytda to'lov havolasi (config/payments)
 Kabinet «Click» tugmasini `config/payments` hujjatidagi ochiq IDlardan tuzadi.
 Admin panel orqali yoki qo'lda Firestore'da quyidagini yozing:

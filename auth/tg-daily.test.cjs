@@ -82,6 +82,22 @@ function world(o) {
     const tl = composeDaily(Object.assign({}, DAILY, { since: { from: '2026-11-01T00:00:00Z', count: 9, sum: 9000, byDay: long } }), null);
     ok('7 kundan ko‘p — faqat jami (ro‘yxatsiz)', /🌙 Oldingi hisobotdan keyin \(01\.11\.2026 05:00 dan\) tushgan: 9 ta · 9 000 so‘m\n/.test(tl), tl);
   }
+  // F3.1: provayder qaytargan to'lovlar — qaytarilgan kunida ayiriladi (summa sof): bugungi va oldingi hisobotdan keyingilar alohida
+  {
+    ok('qaytarish yo‘q — qator yo‘q', !/Provayder qaytargan|provayder qaytargan/.test(txt)
+      && !/qaytargan/.test(composeDaily(Object.assign({}, DAILY, { payments: Object.assign({}, DAILY.payments, { reversed: { count: 0, sum: 0 } }) }), null)), txt);
+    const tr = composeDaily(Object.assign({}, DAILY, { payments: { count: 2, sum: 30000, byProvider: { click: 180000, uzum: -150000 }, reversed: { count: 1, sum: 150000 } } }), null);
+    ok('bugun qaytarilgan: sof summa, usul bo‘yicha manfiy, alohida qator (soni, summa)',
+      /💰 To‘lovlar: 2 ta · 30 000 so‘m \(Click 180 000 · Uzum -150 000\)\n   ↩ Provayder qaytargan: 1 ta · 150 000 so‘m \(yuqoridagi summadan ayirilgan\)\n/.test(tr), tr);
+    const SR = { from: '2026-11-13T14:00:05+00:00', count: 1, sum: -120000, reversed: { count: 1, sum: 200000 },
+      byDay: [{ day: '2026-11-13', count: 1, sum: 80000 }, { day: '2026-11-14', count: 0, sum: -200000 }] };
+    const ts2 = composeDaily(Object.assign({}, DAILY, { since: SR }), null);
+    ok('oldingi hisobotdan keyin: tushgan va qaytarilgan (sof, kunlar bo‘yicha)',
+      /🌙 Oldingi hisobotdan keyin \(13\.11\.2026 19:00 dan\) tushgan: 1 ta · -120 000 so‘m \(13\.11 — 80 000 · 14\.11 — -200 000\); provayder qaytargan: 1 ta · 200 000 so‘m \(ayirilgan\)\n/.test(ts2), ts2);
+    const ts3 = composeDaily(Object.assign({}, DAILY, { since: { from: '2026-11-13T14:00:05+00:00', count: 0, sum: -200000, reversed: { count: 1, sum: 200000 }, byDay: [{ day: '2026-11-14', count: 0, sum: -200000 }] } }), null);
+    ok('faqat qaytarish bo‘lsa ham qator chiqadi (0 ta tushgan)', /🌙 .* tushgan: 0 ta · -200 000 so‘m \(14\.11 — -200 000\); provayder qaytargan: 1 ta · 200 000 so‘m \(ayirilgan\)/.test(ts3), ts3);
+    ok('eski server javobi (reversed maydonisiz) — avvalgidek', !/qaytargan/.test(composeDaily(Object.assign({}, DAILY, { since: { from: '2026-11-13T14:00:05+00:00', count: 2, sum: 5000, byDay: [] } }), null)));
+  }
   // A6-07: biriktirilmaganlar — BARCHASI, summa va eng eskisi bilan; A6-03: ketgan / muzlatilganlarning eski qarzi alohida yorliq bilan
   {
     const tu = composeDaily(Object.assign({}, DAILY, { unmatched: 2, unmatchedSum: 750000, unmatchedSince: '2026-11-10',

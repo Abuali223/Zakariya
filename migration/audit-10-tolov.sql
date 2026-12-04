@@ -71,9 +71,10 @@ begin
     raise exception 'To''lov yozuvini faqat to''lov funksiyalari o''zgartiradi' using errcode = '42501', hint = 'pay:direct';
   end if;
   -- Pul / tushumga ta'sir qiluvchi barcha ustunlar (summa, kanal, o'quvchi, faktura, biriktirish, provayder kalitlari, kiritilgan vaqt,
-  --   kassa havolasi …) — o'zgarmaydi; ro'yxatdan tashqari yangi ustun ham avtomatik shu qoidaga tushadi.
+  --   kassa havolasi …) — o'zgarmaydi; ro'yxatdan tashqari yangi ustun ham avtomatik shu qoidaga tushadi. Kassa kuni — F3.1 ta'rifi
+  --   (app.pay_rday: yakunlangan payt + qo'lda to'lov «Sana»si; "receivedAt" shu yergacha o'zgarmagan — aks holda yuqoridagi shart rad etadi).
   if (to_jsonb(new) - v_free) is distinct from (to_jsonb(old) - v_free)
-     or app.pay_day(new."createdAt", new.raw) is distinct from app.pay_day(old."createdAt", old.raw) then
+     or app.pay_rday(new."createdAt", new."receivedAt", new.raw) is distinct from app.pay_rday(old."createdAt", old."receivedAt", old.raw) then
     raise exception 'To''lov summasi, kanali, o''quvchisi, kuni va boshqa pul maydonlari to''g''ridan-to''g''ri o''zgartirilmaydi (noto''g''ri to''lov — «↩ Qaytarish» yoki fakturani qayta hisoblash orqali)'
       using errcode = '42501', hint = 'pay:direct';
   end if;

@@ -106,22 +106,16 @@ grant execute on function public.finance_other_income() to authenticated, servic
 alter table public.payments add column if not exists "receivedAt" timestamptz;
 create index if not exists payments_received_idx on public.payments ((coalesce("receivedAt", "createdAt")));
 -- SECURITY DEFINER: REST (Direktor) yozuvida ham app.fin_now() chaqiriladi (u mijoz rollariga yopiq — fin-prereq.sql).
+--   Qiymatlar — fin-prereq.sql dagi app.pay_recv_calc / app.pay_rev_calc (o'sha qoida trg_fin_zlock da kassa kunini hisoblashda ham):
+--   "receivedAt" — tushum holatida yaratilgan bo'lsa kiritilgan payt, tushum bo'lmagan holatdan tushumga o'tganda — shu UPDATE'ning
+--   haqiqiy soati (sinov bazasida — sinov soati); bir marta qo'yilgan — o'zgarmaydi.
+--   F3.1 "reversedAt" — ilgari tushgan to'lov provayder qaytargan ('reversed') yoki qaytarib berilgan ('refunded') holatga o'tgan payt;
+--   bir marta. Eski qatorlarda bo'sh (hisobotlar ularni avvalgidek ko'radi — fin-prereq.sql: app.pay_was_receipt).
 create or replace function app.pay_received_at() returns trigger
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 begin
-  if tg_op = 'INSERT' then
-    -- Tushum holatida yaratilgan — kiritilgan payt (trg_fin_server_ts qo'ygan "createdAt"); aks holda bo'sh. Upsert taklifidagi qator
-    --   (mavjud id) — keyingi UPDATE bosqichida quyidagi qoida bilan qayta hisoblanadi.
-    new."receivedAt" := case when app.counts_as_receipt(new.id, new.status, new.provider, new.amount)
-                             then coalesce(new."createdAt", app.fin_now()) end;
-  else
-    -- Bir marta qo'yilgan — o'zgarmaydi; endi tushumga aylandi (avval emas edi) — shu UPDATE'ning haqiqiy soati (sinov bazasida — sinov
-    --   soati); qolgan hollarda — avvalgisi.
-    new."receivedAt" := coalesce(old."receivedAt",
-      case when app.counts_as_receipt(new.id, new.status, new.provider, new.amount)
-                and not app.counts_as_receipt(old.id, old.status, old.provider, old.amount)
-           then case when app.fin_clock_allowed() then app.fin_now() else clock_timestamp() end end);
-  end if;
+  new."receivedAt" := app.pay_recv_calc(new, old);   -- INSERT da old — NULL
+  new."reversedAt" := app.pay_rev_calc(new, old);
   return new;
 end $$;
 revoke all on function app.pay_received_at() from public, anon, authenticated;

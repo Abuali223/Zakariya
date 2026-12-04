@@ -17,7 +17,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-matrix.sql ALOHIDA ishga tush
 --                qo'llash, grant va avansni ko'chirish — pul emas, kirmaydi. Biriktirilgan — IN-01, biriktirilmagan (aniqlanmagan) —
 --                OP-16. Egasiga qaytarilgan to'lov (holati «refunded») ham tushum (OP-16): pul kirgan va qaytgan — qaytarish OP-16
 --                chiqimida (kassadan — KO-2, kassagacha — qaytarishlar jurnali); yagona tushum ta'rifi uni sanamaydi, lekin pul
---                oqimida ikkala harakat ham bor (aks holda qaytarish juftsiz qolib, sof natija kam chiqardi);
+--                oqimida ikkala harakat ham bor (aks holda qaytarish juftsiz qolib, sof natija kam chiqardi). F3.1: kun — yakunlangan
+--                payt bo'yicha (app.pay_rday); provayder qaytargan to'lov (holati «reversed», "reversedAt" bor) — tushgan oyida tushum
+--                bo'lib qoladi, qaytarilgan oyida o'sha usulda manfiy IN-01 (qaytarish hujjati yo'q — pulni provayder qaytaradi);
 --     xarajatlar — «Buxgalteriya» reyestri: bank, karta, kassagacha naqd, eski yozuv (usuli yo'q — «boshqa») va hisobdor orqali
 --                (avans hisoboti, «Д-» dalolatnoma — pul oldin OP-06 bilan kassadan chiqqan: bu ustun — sarflangan pulning statiyasi,
 --                pul jamiga qo'shilmaydi); statiya — yozuvdagi, yo'q bo'lsa eski toifadan (fin_category_map — «taxminiy» belgisi);
@@ -93,14 +95,30 @@ begin
              when 'bank' then 'bank' when 'transfer' then 'bank' when 'offset' then 'offset' else 'other' end,
            to_char(pd.d, 'YYYY-MM'), p.amount, false, p.id, lower(coalesce(p.provider, ''))
       from public.payments p
-      cross join lateral (select app.pay_day(p."createdAt", p.raw) as d) pd
-     where p."createdAt" >= (v_from::timestamp at time zone 'Asia/Tashkent')
-       and p."createdAt" < ((v_to + 32)::timestamp at time zone 'Asia/Tashkent')
-       and (app.counts_as_receipt(p.id, p.status, p.provider, p.amount)
+      cross join lateral (select app.pay_rday(p."createdAt", p."receivedAt", p.raw) as d) pd
+     where coalesce(p."receivedAt", p."createdAt") >= (v_from::timestamp at time zone 'Asia/Tashkent')
+       and coalesce(p."receivedAt", p."createdAt") < ((v_to + 32)::timestamp at time zone 'Asia/Tashkent')
+       and (app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
             or (p.status = 'refunded' and app.counts_as_receipt(p.id, 'applied', p.provider, p.amount)))
        and coalesce(p.provider, '') not in ('credit', 'grant', 'reattr')
        and not exists (select 1 from public.cash_docs c where c.id = p."cashDocId" and c.form in ('KO1', 'KO2'))
        and pd.d between v_from and v_to
+    union all
+    -- F3.1: provayder qaytarishi (qaytarish hujjati yo'q — pulni provayder qaytaradi) — qaytarilgan oyda, o'sha usulda, manfiy; tushum
+    --   qatori o'z oyida qoladi (yuqorida, app.pay_was_receipt). Statiya — tushum qatoridagidek (holati 'reversed' — IN-01).
+    select 'payments', 'in', 'IN-01',
+           case lower(coalesce(p.provider, ''))
+             when 'cash' then 'cash' when 'naqd' then 'cash' when 'terminal' then 'card' when 'card' then 'card'
+             when 'click' then 'online' when 'uzum' then 'online' when 'payme' then 'online'
+             when 'bank' then 'bank' when 'transfer' then 'bank' when 'offset' then 'offset' else 'other' end,
+           to_char(p."reversedAt" at time zone 'Asia/Tashkent', 'YYYY-MM'), -p.amount, false, p.id, lower(coalesce(p.provider, ''))
+      from public.payments p
+     where p."reversedAt" >= (v_from::timestamp at time zone 'Asia/Tashkent')
+       and p."reversedAt" < ((v_to + 1)::timestamp at time zone 'Asia/Tashkent')
+       and coalesce(p.status, '') = 'reversed'
+       and app.counts_as_receipt(p.id, 'applied', p.provider, p.amount)
+       and coalesce(p.provider, '') not in ('credit', 'grant', 'reattr')
+       and not exists (select 1 from public.cash_docs c where c.id = p."cashDocId" and c.form in ('KO1', 'KO2'))
     union all
     -- «Buxgalteriya» reyestri (kassa orderidan ko'chirilganidan tashqari; maosh hisoblash qatori — pastda)
     select 'expenses', 'out', coalesce(nullif(e."articleId", ''), cm."articleId", ''),

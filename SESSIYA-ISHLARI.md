@@ -4107,6 +4107,56 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   bir marta biriktirilgan telefondan keyingi to'lovlar (ism mos bo'lsa) o'zi biriktiriladi, doimiy yechim — ota-ona telefonini kartaga
   yozish. Mavjud biriktirilmagan to'lovlar avtomatik qayta ko'rilmaydi (qo'lda biriktiriladi). Deploy: `bash ~/iqror-repo/deploy.sh`.
 
+## 107) Deploy tekshiruvi; F3.1 — yakunlangan sana va sanali qaytarish (reliz 28) — 2026-12-04
+
+- **Egasi (2026-12-04):** «Deploy qildim, endi tekshirib ko'r. Reja bo'yicha ishlashga qaytamiz».
+- **Deploy tekshiruvi (faqat o'qish):** saytdagi `admin.html` repo bilan bayt-bayt bir xil (`/sb` almashtirilgandan keyin), `sb/name-match.js`
+  va `sw.js` — bir xil (`sw.js` — avval tarmoq: sahifa yangilanganda yangi kod), to'lov serveri `/pay/health` — ok. Tekshirib bo'lmadi:
+  to'lov serveri kodining versiyasi (versiya so'rovi yo'q) va jonli «Sabab» qiymatlari (kirish ma'lumotlari so'ralmadi).
+- **F3.1 — muammo:** onlayn to'lov ikki bosqichda: qator prepare / create da yaratiladi, pul complete / confirm da tushadi. Kassa kuni
+  yaratilgan vaqtdan olinardi — 23:59:50 da boshlanib 00:00:10 da yakunlangan Click oldingi kunga yozilardi (Click / Uzum kabineti va bank —
+  yakunlangan kun); kunlik hisobot, KO-4 kanallari, Telegram, RP-09 va Sheets shu kun bo'yicha farq qilardi. Provayder (Uzum) to'lovni
+  qaytarsa, to'lov holati 'reversed' bo'lib, u TUSHGAN kunidan orqaga «yo'qolardi»: o'tgan kun / oy hisoboti o'zgarardi, yopilgan davrda —
+  hatto qulfni chetlab (holat o'zgarishi server yozuvi), qaytarish esa hech qaysi kunda ko'rinmasdi.
+- **Baza (`fin-prereq.sql`, `audit-11-moliya.sql`):** `payments."receivedAt"` (birinchi marta tushumga aylangan payt; ustun endi zanjir
+  boshida) va yangi `"reversedAt"` (ilgari tushgan to'lov 'reversed' yoki 'refunded' bo'lgan payt) — faqat trigger (`trg_pay_received` →
+  `app.pay_recv_calc` / `app.pay_rev_calc`), bir marta, haqiqiy soat (sinov bazasida — sinov soati); server, sahifa yoki REST yuborgan qiymat
+  e'tiborsiz / rad. Server o'zgarmaydi (vaqt — Click complete / Uzum confirm / reverse yozuvi kelgan payt). Eski qatorlar keyin yozilsa ham
+  sanasi qo'yilmaydi (kuni ko'chmaydi). `app.pay_rday` — kassa kuni (yakunlangan payt + qo'lda to'lov «Sana»si), `app.pay_was_receipt` —
+  tushgan edimi; `app.fin_receipts` — tushum o'z kunida, provayder qaytarishi qaytarilgan kunida o'sha kanalda MANFIY qator (oyna —
+  `coalesce("receivedAt", "createdAt")` indeksi va `"reversedAt"` qisman indeksi). Eski qaytarilganlar (`reversedAt` bo'sh) va 'refunded'
+  (biriktirilmagan to'lovni kassadan qaytarish — qaytarish hujjati o'zi chiqim) — avvalgidek; 'canceled' — qaytarish emas.
+- **Bir ta'rif hamma joyda:** kassa kun varag'i kanallari (`count` — tushganlar, `amount` — sof, `rev` / `revAmount`), terminal Z, oy oxiri
+  ro'yxati, davr surati va qulfi (`trg_fin_zlock` — yangi qatorning kuni `pay_recv_calc` bilan), kassadan qaytarish so'rovi (yopilgan kun —
+  tushgan kun), RP-09 (qaytarilgan oyda minus), Telegram `director_daily` ('payments' — sof summa, soni tushganlar, `reversed`; 'since' —
+  oraliqda qaytarilganlar ham; uch blok tushgan vaqt bo'yicha kesishmaydi), Sheets («Oylik hisobot» — `fin_receipts` oylari, «To'lovlar» —
+  tushum `pay_was_receipt` va yangi «Provayder qaytargan kun» ustuni), `payments_acc` (buxgalter) — ikki yangi ustun, REST himoyasi
+  (`pay_direct_guard`: Direktor qo'lda «Sana» bilan kassa kunini ko'chira olmaydi) va naqd himoya (`kassa_pay_guard`) — `pay_rday`.
+- **Sahifa:** `admin.html` — `payDay` (yakunlangan payt), `isProvRev` / `wasCashPay`, `cashByMethod` (qaytarish qatori, `rev`), «To'lovlar»
+  yuklovchisi uchta so'rov (yaratilgan, yakunlangan, qaytarilgan payt — id bo'yicha birlashtiriladi), «Hisobot» kartasi: usul qatorida
+  «· qaytarilgan N ta, −X» (izoh bilan), «Jami tushgan» yonida «provayder qaytargani ayirilgan», «Soni» — tushganlar. `fin-print.js` —
+  kunlik hisobot (RP-02) kanallarida «shu kuni provayder qaytargan» va «Summa — sof» eslatmasi (uz / ru). `auth/tg-daily.cjs` — «↩ Provayder
+  qaytargan» qatori va 'since'da qaytarilganlar. Modul relizi 28 (`fin-version.sql`, `fin-kassa.js`, kassa-checks barmoq izlari).
+- **Sinovlar:** yangi `migration/test-fin-dates.sql` — dev 41 / jonli 31 (ikkala zanjirda; vaqt ustunlari — oddiy yozuv va server upsert
+  yo'li, hisobotlar, Telegram, Sheets, RP-09, kanallar, davr qulfi, qaytarish so'rovi, himoyalar); `test-fin-parity.cjs` — 615 qator (tushum, tushgan edi, kassa kuni) va 4 davr
+  (`fin_receipts` ↔ `cashByMethod`: qatorlar, qaytarish belgisi, soni va summasi; qatorlar ROLLBACK qilinadigan tranzaksiyada); yangilangan:
+  `test-audit-11-moliya` (R03–R05 — yarim tundan o'tgan to'lov endi yakunlangan kunida), `test-fin-rights` (V2 / V3), `test-sheets-sync`
+  (D12), `test-kassa-checks` (reliz 28); `fin-print.test.mjs` +1, `tg-daily.test.cjs` +5. Mutatsiya: 66 dan 65 (JS 20/20, SQL 45/46; qolgan
+  bittasi — naqd himoyada kun ta'rifi, amalda ekvivalent: naqd qator REST orqali tushumga o'tmaydi). Brauzer — yangi `f31`
+  (`e2e-f31.cjs`, 16), `k13` +1 (buxgalter kassa hisoboti xatosiz). Regressiya ishga tushiruvchisi: \if bilan ikkala zanjirga mo'ljallangan
+  SQL to'plamlar endi jonli zanjirda ham o'tkaziladi; moslik sinovi (`test-fin-parity.cjs`) qo'shildi.
+- **Natija:** to'liq regressiya — dev zanjir va qayta zanjir: 40 SQL to'plam (2716 tekshiruv; yangi `test-fin-dates` — 40), jonli zanjir va
+  qayta zanjir: 19 to'plam (936; `test-fin-dates` — 30; `test-audit-11-moliya`, `test-inv-parts`, `test-sheets-sync` endi jonli zanjirda
+  ham), JS↔SQL moslik ikkala zanjirda 615/615 qator va 4/4 davr, `test-auth-rls` alohida bazada har to'rt holatda 24/24 qiymat + 3
+  kutilgan rad, poyga 78/78 va 9/9, barcha node va server sinovlari — hammasi yashil; keyin qo'shilgan server upsert tekshiruvi bilan
+  `test-fin-dates` — dev 41 / jonli 31 (birinchi va qayta zanjirdan keyin). Brauzer to'plami — 40 o'tish, 952 tekshiruv: hammasi o'tdi,
+  barcha dev qatorlarda `direct=0` (`f31` 16/16, `k13` 40/40, versiya tekshiruvi `k6` — reliz 28).
+- **Egasi uchun:** deploydan keyin Click / Uzum to'lovi yakunlangan (pul tushgan) kuni hisoblanadi; Uzum keyin qaytarsa — to'lov tushgan
+  kunida qoladi, qaytarilgan kuni minus bilan ko'rinadi («To'lovlar → Hisobot», bosh sahifa va «Moliya», Telegram, Sheets; kassa moduli
+  ishga tushgach — kassirning kunlik hisoboti va RP-09 da ham). Oldin qaytarilgan to'lovlar o'zgarmaydi; o'tgan kunlarda yarim tundan
+  o'tib yakunlangan Click to'lovi bo'lsa (kam uchraydi) — u o'z yakunlangan kuniga o'tadi (Click kabineti bilan bir xil). Baza va sahifa
+  birga yangilanadi: `bash ~/iqror-repo/deploy.sh`.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

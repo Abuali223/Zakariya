@@ -111,8 +111,15 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          fin:locked), public.fin_exp_class_sign (buxgalter imzosi; keyin o'zgarsa — eskirgan), jurnal public.fin_exp_class va imzolar
 --          public.fin_exp_class_sign (faqat qo'shiladi — trg_fin_class_guard); RP-09: shu oylarda «taxminiy» — tasdiqlanmagan yozuv,
 --          oylar holati — fin_matrix.classify (app.fin_class_stats).
+--     28 — 3-bosqich F3.1: yakunlangan sana va sanali qaytarish — payments."receivedAt" / "reversedAt" (fin-prereq.sql; qiymat — faqat
+--          trigger: app.pay_recv_calc / app.pay_rev_calc, audit-11-moliya.sql trg_pay_received), kassa kuni — app.pay_rday (onlayn to'lov
+--          yakunlangan paytida), app.pay_was_receipt; app.fin_receipts — provayder qaytargan to'lov qaytarilgan kunida manfiy qator;
+--          kassa_day_book.channels — rev / revAmount; trg_fin_zlock, kassa_day_z (terminal), kassa_checks (biriktirilmagan),
+--          kassa_refund_request, fin_matrix (RP-09) va fin_period surati — yakunlangan kun bo'yicha; director_daily — 'payments' sof
+--          summa va 'reversed', 'since' da qaytarilganlar; sheets: «To'lovlar» — «Provayder qaytargan kun», oylik — fin_receipts;
+--          payments_acc (fin-rights.sql) — "receivedAt" / "reversedAt"; app.pay_direct_guard va app.kassa_pay_guard — kassa kuni pay_rday.
 --   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi.
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 27 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 28 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

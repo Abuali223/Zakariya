@@ -341,6 +341,27 @@ test('RP-02: ochiq kun — «QORALAMA», sanash yo‘q; sinov kassasi — «SINO
   assert.ok(t.includes('Kassa limiti: 2 000 000=00 — KUN OXIRIDAGI QOLDIQ LIMITDAN OSHGAN — ortiqchasi bankka topshiriladi.'), t);
   assert.ok(t.includes('to‘lovlar jadvalida 600 000=00 — kassa kirim orderlarida 1 000 000=00: FARQ BOR — tekshiring.'), t);
   assert.ok(!t.includes('Kutilayotganlar') && t.includes('9. Kassa limiti'), t);
+  assert.ok(!t.includes('provayder qaytargan') && !t.includes('Summa — sof'), 'qaytarish yo‘q — izoh ham yo‘q');
+});
+
+test('RP-02 (F3.1): kanalda provayder qaytargani — sof summa, «Soni» — tushganlar, izoh (uz / ru); faqat qaytarish bo‘lgan kanal', () => {
+  const chs = [{ provider: 'cash', count: 2, amount: 1000000, rev: 0, revAmount: 0 },
+               { provider: 'uzum', count: 3, amount: 700000, rev: 1, revAmount: -200000 },
+               { provider: 'click', count: 0, amount: -150000, rev: 2, revAmount: -150000 }];
+  let t = text(reportHtml(mkDay({ channels: chs }), ctx({ rules }), W));
+  for (const must of ['8. Tushumlar kanallar bo‘yicha', 'naqd 2 1 000 000=00', 'Uzum (shu kuni provayder qaytargan: 1 ta, −200 000=00) 3 700 000=00',
+    'Click (shu kuni provayder qaytargan: 2 ta, −150 000=00) 0 -150 000=00', 'Jami 5 1 550 000=00',
+    'Summa — sof: shu kuni tushgan pul minus shu kuni provayder qaytargani; qaytarilgan to‘lov tushgan kunining hisobotidan olib tashlanmaydi.',
+    'to‘lovlar jadvalida 1 000 000=00 — kassa kirim orderlarida 1 000 000=00: mos.'])
+    assert.ok(t.includes(must), 'yo‘q: ' + must + '\n' + t);
+  assert.ok(!t.includes('naqd (shu kuni'), 'qaytarishsiz kanalda izoh yo‘q');
+  t = text(reportHtml(mkDay({ channels: chs }), ctx({ rules, lang: 'ru' }), W));
+  for (const must of ['Uzum (возвращено провайдером в этот день: 1 шт., −200 000=00) 3 700 000=00', 'Итого 5 1 550 000=00',
+    'Сумма — нетто: поступления за день минус возвраты провайдера за этот день; возвращённый платёж не исключается из отчёта за день его поступления.'])
+    assert.ok(t.includes(must), 'yo‘q: ' + must + '\n' + t);
+  // eski server javobi (rev maydonisiz) — avvalgidek, izohsiz
+  t = text(reportHtml(mkDay({ channels: [{ provider: 'uzum', count: 1, amount: 500000 }] }), ctx({ rules }), W));
+  assert.ok(t.includes('Uzum 1 500 000=00') && !t.includes('provayder qaytargan') && !t.includes('Summa — sof'), t);
 });
 
 test('RP-02: rus tilida; HTML xavfsizligi', () => {

@@ -12,6 +12,12 @@ do $iqror_guard$ begin raise exception 'iqror: fin-prereq.sql ALOHIDA ishga tush
 --          app.counts_as_receipt(...)  — pul TUSHGANmi (holat, avans ko'chirmasi 'reattr', bo'lingan to'lov bolalari ':s:');
 --          app.pay_day(createdAt, raw) — kassa KUNI (qo'lda to'lovda kassir tanlagan «Sana», kiritilgan kundan 31 kungacha orqaga);
 --          app.fin_receipts(from, to)  — shu kunlarda tushgan to'lovlar ro'yxati. director_daily (telegram.sql) shundan foydalanadi.
+--   F3.1   (3-bosqich, 2026-12-04) YAKUNLANGAN SANA va SANALI QAYTARISH: payments."receivedAt" (pul tushgan payt — Click complete /
+--          Uzum confirm; qo'lda to'lovda — kiritilgan payt) va "reversedAt" (provayder qaytargan / qaytarib berilgan payt) — BIR MARTA,
+--          faqat trigger qo'yadi (app.pay_recv_calc / app.pay_rev_calc; audit-11-moliya.sql: trg_pay_received);
+--          app.pay_rday(createdAt, receivedAt, raw) — kassa kuni yakunlangan payt bo'yicha (yarim tundan o'tgan onlayn to'lov — tushgan
+--          kunida); app.pay_was_receipt(...) — provayder qaytargan to'lov tushgan kunida qoladi, fin_receipts qaytarilgan kunida manfiy
+--          qator beradi (yopilgan kun orqaga o'zgarmaydi). admin.html payDay / wasCashPay / cashByMethod bilan AYNAN bir xil.
 --   F0.13  Indekslar: payments(createdAt / status / studentId), staff_advances(month), expenses(date).
 --   F0.14  SERVER VAQTI: payments / expenses / salary_payments / staff_advances / refunds da "createdAt" (expenses'da
 --          "updatedAt" ham) mijoz (brauzer) soatidan emas — serverdan; UPDATE da "createdAt" o'zgarmaydi. Tizim (server,
@@ -35,6 +41,10 @@ do $iqror_guard$ begin raise exception 'iqror: fin-prereq.sql ALOHIDA ishga tush
 
 -- ---------- Ustunlar ----------
 alter table public.payments        add column if not exists "statusAt" timestamptz;
+-- F3.1: tushgan va qaytarilgan payt (yuqoridagi izoh). Ustunlar shu yerda — zanjirning keyingi fayllaridagi SQL funksiyalar (fin_receipts,
+--   kassa hisobotlari, RP-09) ularni yaratilish paytida tekshiradi; audit-11-moliya.sql ham "receivedAt"ni (if not exists) qo'shadi.
+alter table public.payments        add column if not exists "receivedAt" timestamptz;
+alter table public.payments        add column if not exists "reversedAt" timestamptz;
 alter table public.refunds         add column if not exists "byUid" text;
 alter table public.salary_payments add column if not exists "byUid" text;
 
@@ -44,6 +54,9 @@ create index if not exists payments_status_idx  on public.payments (status);
 create index if not exists payments_student_idx on public.payments ("studentId");
 create index if not exists staff_advances_month_idx on public.staff_advances (month);
 create index if not exists expenses_date_idx on public.expenses (date);
+-- F3.1: kassa kuni oynasi — coalesce("receivedAt", "createdAt") (audit-11-moliya.sql ham shu nom bilan); qaytarilgan kun
+create index if not exists payments_received_idx on public.payments ((coalesce("receivedAt", "createdAt")));
+create index if not exists payments_reversed_idx on public.payments ("reversedAt") where "reversedAt" is not null;
 
 -- ---------- F0.12 yagona «tushgan pul» ta'rifi ----------
 -- admin.html: CASH_PAY_ST + isCashPay(p). Pul tushgan holatlar; 'reattr' (avansni o'quvchilar orasida ko'chirish) va bo'lingan
@@ -73,18 +86,49 @@ begin
   end if;
   return c;
 end $$;
--- Shu kunlarda (Toshkent, kassa kuni bo'yicha) TUSHGAN to'lovlar. pay_day ≤ kiritilgan kun ≤ pay_day + 31 bo'lgani uchun
---   createdAt oralig'i [from, to + 32) — indeksdan foydalanadi. Ichki yordamchi (mijozga ochiq emas).
+-- F3.1: to'lovning KASSA KUNI — yakunlangan (pul tushgan) payt bo'yicha; admin.html payDay bilan AYNAN bir xil (test-fin-parity.cjs).
+--   Onlayn (Click / Uzum) to'lov ikki bosqichda: qator prepare / create da yaratiladi ("createdAt"), pul complete / confirm da tushadi
+--   ("receivedAt") — yarim tundan o'tgan to'lov (23:59:50 prepare, 00:00:10 complete) endi tushgan kuniga yoziladi (avval — prepare
+--   kuni; Click / Uzum kabineti ham yakunlangan sana bo'yicha ko'rsatadi, PR-10). Qo'lda to'lov tushum holatida yaratiladi — "receivedAt"
+--   kiritilgan payt bilan bir xil, kassir tanlagan «Sana» qoidasi (pay_day) o'zgarmaydi. Eski qatorlarda (ustun bo'sh) — "createdAt".
+create or replace function app.pay_rday(p_created timestamptz, p_received timestamptz, p_raw jsonb)
+returns date language sql stable set search_path = public, app, pg_temp as $$
+  select app.pay_day(coalesce(p_received, p_created), p_raw)
+$$;
+-- F3.1 «sanali qaytarish»: provayder qaytargan ('reversed') to'lov — "reversedAt" qo'yilgan bo'lsa (F3.1 dan keyin qaytarilgan) — tushgan
+--   kunida tushum bo'lib QOLADI (yopilgan kun / oy orqaga o'zgarmaydi), qaytarilgan kunida esa app.fin_receipts manfiy qator beradi.
+--   Eski qaytarilgan qatorlar ("reversedAt" bo'sh) — avvalgidek hisobga kirmaydi. 'refunded' (biriktirilmagan to'lov qaytarib berildi) —
+--   o'zgarishsiz: pulni qaytarish hujjati (naqd KO-2 / bank) o'zi chiqim, to'lov qatori tushumdan chiqadi (aks holda ikki marta ayirilardi).
+--   admin.html wasCashPay bilan bir xil.
+create or replace function app.pay_was_receipt(p_id text, p_status text, p_provider text, p_amount numeric, p_reversed timestamptz)
+returns boolean language sql immutable set search_path = public, app, pg_temp as $$
+  select app.counts_as_receipt(p_id, p_status, p_provider, p_amount)
+      or (p_reversed is not null and coalesce(p_status, '') = 'reversed'
+          and app.counts_as_receipt(p_id, 'applied', p_provider, p_amount))
+$$;
+-- Shu kunlarda (Toshkent, kassa kuni bo'yicha) TUSHGAN to'lovlar va (F3.1) provayder QAYTARGAN to'lovlar (manfiy summa, qaytarilgan kun).
+--   pay_rday ≤ yakunlangan kun ≤ pay_rday + 31 bo'lgani uchun coalesce("receivedAt", "createdAt") oralig'i [from, to + 32) — indeksdan
+--   foydalanadi (payments_received_idx). Tushum qatorida summa > 0, qaytarish qatorida < 0 — iste'molchilar sonini «amount > 0» bilan
+--   sanaydi, summa — sof (tushgan − qaytarilgan). Ichki yordamchi (mijozga ochiq emas).
 create or replace function app.fin_receipts(p_from date, p_to date)
 returns table(id text, "studentId" text, provider text, amount numeric, status text, day date, "createdDay" date)
 language sql stable security definer set search_path = public, app, pg_temp as $$
   select p.id, p."studentId", coalesce(nullif(p.provider, ''), 'boshqa'), p.amount, p.status,
-         app.pay_day(p."createdAt", p.raw), (p."createdAt" at time zone 'Asia/Tashkent')::date
+         app.pay_rday(p."createdAt", p."receivedAt", p.raw), (p."createdAt" at time zone 'Asia/Tashkent')::date
     from public.payments p
-   where p."createdAt" >= (p_from::timestamp at time zone 'Asia/Tashkent')
-     and p."createdAt" <  ((p_to + 32)::timestamp at time zone 'Asia/Tashkent')
-     and app.counts_as_receipt(p.id, p.status, p.provider, p.amount)
-     and app.pay_day(p."createdAt", p.raw) between p_from and p_to
+   where coalesce(p."receivedAt", p."createdAt") >= (p_from::timestamp at time zone 'Asia/Tashkent')
+     and coalesce(p."receivedAt", p."createdAt") <  ((p_to + 32)::timestamp at time zone 'Asia/Tashkent')
+     and app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
+     and app.pay_rday(p."createdAt", p."receivedAt", p.raw) between p_from and p_to
+  union all
+  -- provayder qaytarishi: qaytarilgan kuni, o'sha kanalda, manfiy (qaytarish hujjati yo'q — pulni provayder qaytaradi)
+  select p.id, p."studentId", coalesce(nullif(p.provider, ''), 'boshqa'), -p.amount, p.status,
+         (p."reversedAt" at time zone 'Asia/Tashkent')::date, (p."createdAt" at time zone 'Asia/Tashkent')::date
+    from public.payments p
+   where p."reversedAt" >= (p_from::timestamp at time zone 'Asia/Tashkent')
+     and p."reversedAt" <  ((p_to + 1)::timestamp at time zone 'Asia/Tashkent')
+     and coalesce(p.status, '') = 'reversed'
+     and app.counts_as_receipt(p.id, 'applied', p.provider, p.amount)
 $$;
 revoke all on function app.fin_receipts(date, date) from public, anon, authenticated;
 
@@ -120,6 +164,39 @@ revoke all on function app.fin_clock_allowed() from public, anon, authenticated;
 revoke all on function app.fin_clock_guard() from public, anon, authenticated;
 revoke all on function app.fin_now() from public, anon, authenticated;
 revoke all on function app.fin_today() from public, anon, authenticated;
+
+-- ---------- F3.1 "receivedAt" / "reversedAt" qiymati (faqat triggerlar chaqiradi) ----------
+-- BIR MARTA qo'yiladi va keyin o'zgarmaydi; server, pul funksiyalari yoki REST yuborgan qiymat e'tiborsiz (REST — app.pay_direct_guard rad
+--   etadi: pul ustunlari qoidasi). o — eski qator (INSERT da NULL). Vaqt — o'sha UPDATE ishlagan haqiqiy soat (clock_timestamp(); sinov
+--   bazasida — sinov soati app.fin_now()), tranzaksiya boshi (now()) emas — audit-11-moliya.sql izohi. Ikki yerda chaqiriladi:
+--   trg_pay_received (BEFORE triggerlarning oxirgisi — qiymatni yozadi) va trg_fin_zlock (undan oldin — yangi qatorning kassa kunini
+--   hisoblash uchun, fin-period.sql).
+create or replace function app.pay_recv_calc(n public.payments, o public.payments) returns timestamptz
+language plpgsql volatile security definer set search_path = public, app, pg_temp as $$
+begin
+  if o.id is null then
+    -- tushum holatida yaratilgan — kiritilgan payt (trg_fin_server_ts qo'ygan "createdAt"); aks holda bo'sh. Upsert taklifidagi qator
+    --   (mavjud id) — keyingi UPDATE bosqichida quyidagi qoida bilan qayta hisoblanadi.
+    return case when app.counts_as_receipt(n.id, n.status, n.provider, n.amount) then coalesce(n."createdAt", app.fin_now()) end;
+  end if;
+  return coalesce(o."receivedAt",
+    case when app.counts_as_receipt(n.id, n.status, n.provider, n.amount)
+              and not app.counts_as_receipt(o.id, o.status, o.provider, o.amount)
+         then case when app.fin_clock_allowed() then app.fin_now() else clock_timestamp() end end);
+end $$;
+-- Qaytarilgan payt: ILGARI TUSHGAN to'lov ("receivedAt" bor yoki eski holati tushum) provayder qaytargan ('reversed') yoki qaytarib berilgan
+--   ('refunded') holatga o'tganda. Bekor ('canceled') — qaytarish emas (tushmagan yoki kassa hujjati bekor qilingan — «bo'lmagan» yozuv).
+create or replace function app.pay_rev_calc(n public.payments, o public.payments) returns timestamptz
+language plpgsql volatile security definer set search_path = public, app, pg_temp as $$
+begin
+  if o.id is null then return null; end if;
+  return coalesce(o."reversedAt",
+    case when coalesce(n.status, '') in ('reversed', 'refunded') and coalesce(n.status, '') <> coalesce(o.status, '')
+              and (o."receivedAt" is not null or app.counts_as_receipt(o.id, o.status, o.provider, o.amount))
+         then case when app.fin_clock_allowed() then app.fin_now() else clock_timestamp() end end);
+end $$;
+revoke all on function app.pay_recv_calc(public.payments, public.payments) from public, anon, authenticated;
+revoke all on function app.pay_rev_calc(public.payments, public.payments) from public, anon, authenticated;
 
 -- ---------- F0.14 server vaqti + RF-06 «kim» ----------
 create or replace function app.fin_server_ts() returns trigger

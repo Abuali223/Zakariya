@@ -173,11 +173,12 @@ select zz.chk('R9 o''qituvchi buxgalter jadvallarini ko''rmaydi', zz.cnt('U_TCH'
 select zz.chk('V1 buxgalter to''lovlarni payments_acc orqali ko''radi (3), xom payments — 0',
   zz.cnt('U_ACC', 'payments_acc') || '/' || zz.cnt('U_ACC', 'payments'), '^3/0$');
 select zz.chk('V2 payments_acc ustunlari (to''lovchi matni — ism, «sinf», merchant_trans_id; telefon — yo''q; raw — tozalangan)', zz.cols('payments_acc'),
-  '^id,studentId,invoiceId,provider,amount,status,click_trans_id,merchant_prepare_id,merchant_confirm_id,transId,matched,createdAt,statusAt,cashDocId,fiscalNo,raw$');
--- "receivedAt" (audit-11-moliya.sql, A6-01 2-raund) — faqat Direktorning Telegram kunlik hisoboti oynasi uchun (director_daily 'since');
---   buxgalter hisoblari "createdAt" / kassa kuni bo'yicha — ko'rinishga qo'shilmaydi (ustun payments_acc dan KEYIN, zanjir oxirida qo'shiladi).
+  '^id,studentId,invoiceId,provider,amount,status,click_trans_id,merchant_prepare_id,merchant_confirm_id,transId,matched,createdAt,statusAt,cashDocId,fiscalNo,receivedAt,reversedAt,raw$');
+-- "receivedAt" / "reversedAt" (F3.1, fin-prereq.sql) — kassa kuni yakunlangan payt bo'yicha, provayder qaytarishi qaytarilgan kunida:
+--   buxgalterning kassa hisoboti (sahifa — cashByMethod) app.fin_receipts bilan bir xil bo'lishi uchun ko'rinishda (avval "receivedAt"
+--   faqat Telegram hisoboti oynasi uchun edi va istisnoda turardi).
 select zz.chk('V3 payments: yangi ustun ko''rinishda yoki istisnoda bo''lishi shart (sinflanmagan ustun yo''q)',
-  zz.unclassified('payments', 'payments_acc', array['payerName','payerPhone','payerClass','merchant_trans_id','receivedAt']), '^$');
+  zz.unclassified('payments', 'payments_acc', array['payerName','payerPhone','payerClass','merchant_trans_id']), '^$');
 select zz.chk('V4 payments_acc.raw — faqat ruxsat etilgan kalitlar (to''lov kuni, qo''lda, qaytarish belgilari)',
   zz.as('U_ACC', $q$select string_agg(distinct k, ',' order by k) from public.payments_acc, jsonb_object_keys(raw) k$q$),
   '^date,manual,method,needsManualReverse,reverseNote$');

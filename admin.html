@@ -957,22 +957,33 @@ const PROV_LBL = { click:'Click', uzum:'Uzum', cash:'Naqd', bank:'Bank', termina
 const CASH_PAY_ST = new Set(['applied','paid','confirmed','unmatched','split']);
 function tkDay(v){ try{ const d=(v&&v.toDate)?v.toDate():new Date(v); if(isNaN(d)) return String(v||'').slice(0,10); return new Date(d.getTime()+5*3600e3).toISOString().slice(0,10); }catch(e){ return String(v||'').slice(0,10); } }
 function isCashPay(p){ return CASH_PAY_ST.has(String(p&&p.status||'')) && String(p.provider||'')!=='reattr' && String(p._id||p.id||'').indexOf(':s:')<0 && (Number(p.amount)||0)>0; }
-// pays — payments qatorlari; [fromDay..toDay] Toshkent sanasi (ichiga oladi). Qaytadi: {byPm:{provider:summa}, total, list}
+// pays — payments qatorlari; [fromDay..toDay] Toshkent sanasi (ichiga oladi). Qaytadi: {byPm:{provider:summa}, total, list, rev}
 // To'lov KUNI (kassa): qo'lda kiritilgan to'lovda kassir tanlagan «Sana» (chekdagi sana bilan bir xil), lekin faqat
-//   kiritilgan kundan 31 kun ichida ORQAGA (kelajak/bema'ni sana -> kiritilgan kun). Onlayn (Click/Uzum) — yaratilgan vaqt.
-//   Bazadagi app.pay_day (migration/fin-prereq.sql) bilan AYNAN bir xil (test-fin-parity.cjs): sana satr va haqiqiy kalendar
-//   sanasi bo'lishi shart (2026-02-30 kabi — kiritilgan kun).
-function payDay(p){ const c=tkDay(p&&p.createdAt); const r=(p&&p.raw&&p.raw.manual&&typeof p.raw.date==='string')?p.raw.date:'';
+//   kiritilgan kundan 31 kun ichida ORQAGA (kelajak/bema'ni sana -> kiritilgan kun). Onlayn (Click/Uzum) — F3.1: YAKUNLANGAN
+//   payt (receivedAt — pul tushgan: Click complete / Uzum confirm; eski qatorlarda — yaratilgan vaqt): 23:59:50 da boshlanib
+//   00:00:10 da yakunlangan to'lov — tushgan kuni. Bazadagi app.pay_rday (migration/fin-prereq.sql) bilan AYNAN bir xil
+//   (test-fin-parity.cjs): sana satr va haqiqiy kalendar sanasi bo'lishi shart (2026-02-30 kabi — kiritilgan kun).
+function payDay(p){ const c=tkDay(p&&(p.receivedAt||p.createdAt)); const r=(p&&p.raw&&p.raw.manual&&typeof p.raw.date==='string')?p.raw.date:'';
   if(!/^\d{4}-\d{2}-\d{2}$/.test(r) || !/^\d{4}-\d{2}-\d{2}$/.test(c)) return c;
   { const t=Date.parse(r+'T00:00:00Z'); if(isNaN(t) || new Date(t).toISOString().slice(0,10)!==r) return c; }
   const lo=new Date(Date.parse(c+'T00:00:00Z')-31*864e5).toISOString().slice(0,10); return (r<=c && r>=lo) ? r : c; }
+// F3.1 «sanali qaytarish»: provayder qaytargan ('reversed') to'lov — reversedAt bo'lsa (F3.1 dan keyin qaytarilgan) — tushgan kunida
+//   tushum bo'lib QOLADI (o'tgan kun / oy orqaga o'zgarmaydi), qaytarilgan kunida esa manfiy qator (cashByMethod). Eski qaytarilganlar
+//   (reversedAt yo'q) va 'refunded' (qaytarish hujjati o'zi chiqim) — avvalgidek hisobga kirmaydi. Bazadagi app.pay_was_receipt bilan bir xil.
+function isProvRev(p){ return !!(p && p.reversedAt) && String(p.status||'')==='reversed' && isCashPay(Object.assign({}, p, { status:'applied' })); }
+function wasCashPay(p){ return isCashPay(p) || isProvRev(p); }
 function cashByMethod(pays, fromDay, toDay, method){
-  const byPm={}; let total=0; const list=[];
-  (pays||[]).forEach(p=>{ if(!isCashPay(p)) return; const d=payDay(p); if(fromDay && d<fromDay) return; if(toDay && d>toDay) return;
-    const k=String(p.provider||''); if(method && k!==method) return; const a=Number(p.amount)||0;
-    byPm[k]=(byPm[k]||0)+a; total+=a; list.push(Object.assign({ day:d }, p)); });
+  const byPm={}; let total=0; const list=[]; const rev={ count:0, sum:0 };
+  const add=(p, d, a, isRev)=>{ if(fromDay && d<fromDay) return; if(toDay && d>toDay) return;
+    const k=String(p.provider||''); if(method && k!==method) return;
+    byPm[k]=(byPm[k]||0)+a; total+=a; if(isRev){ rev.count++; rev.sum+=a; }
+    list.push(Object.assign({ day:d }, p, isRev ? { amount:a, rev:true } : {})); };
+  (pays||[]).forEach(p=>{
+    if(wasCashPay(p)) add(p, payDay(p), Number(p.amount)||0, false);
+    // provayder qaytarishi — qaytarilgan kuni (Toshkent), o'sha kanalda, manfiy (app.fin_receipts bilan bir xil)
+    if(isProvRev(p)) add(p, tkDay(p.reversedAt), -(Number(p.amount)||0), true); });
   list.sort((a,b)=>String(a.day).localeCompare(String(b.day)));
-  return { byPm, total, list };
+  return { byPm, total, list, rev };
 }
 const monthBounds=M=>{ const [y,m]=String(M).split('-').map(Number); const last=new Date(y,m,0).getDate(); return [`${M}-01`, `${M}-${String(last).padStart(2,'0')}`]; };
 // Lavozim/rol ro'yxati — «Foydalanuvchilar» bo'limidagi rollar bilan BIR XIL (datalist: tanla yoki yoz).
@@ -13255,7 +13266,13 @@ async function renderPayments(){
       // Qo'lda kiritilgan to'lov «Sana»si kiritilgan kundan 31 kungacha OLDIN bo'lishi mumkin (payDay) — keyinroq kiritilganlar
       //   ham topilsin deb yuqori chegara 31 kun kengaytiriladi; kun bo'yicha aniq filtr cashByMethod ichida.
       const hiW=new Date(Date.parse(hi)+31*864e5).toISOString();
-      const ps=await getDocs(query(collection(db,'payments'), where('createdAt','>=',lo), where('createdAt','<=',hiW))); cashPays=ps.docs.map(d=>({_id:d.id,...d.data()}));
+      // F3.1: kun — yakunlangan payt (receivedAt) bo'yicha: oyna boshidan oldin yaratilib (prepare) oyna ichida yakunlangan to'lov va
+      //   oyna ichida qaytarilgan (reversedAt), lekin ancha oldin tushgan to'lov ham kerak — uchta so'rov, id bo'yicha birlashtiriladi.
+      const [ps, pr, pv]=await Promise.all([
+        getDocs(query(collection(db,'payments'), where('createdAt','>=',lo), where('createdAt','<=',hiW))),
+        getDocs(query(collection(db,'payments'), where('receivedAt','>=',lo), where('receivedAt','<=',hiW))),
+        getDocs(query(collection(db,'payments'), where('reversedAt','>=',lo), where('reversedAt','<=',hi))) ]);
+      { const byId=new Map(); [ps, pr, pv].forEach(sn=>sn.docs.forEach(d=>byId.set(d.id, {_id:d.id,...d.data()}))); cashPays=[...byId.values()]; }
       try{ const rs=await getDocs(query(collection(db,'refunds'), where('createdAt','>=',lo), where('createdAt','<=',hi)));
         // Faktura VA o'quvchi avansi qaytarishlari (A6-06, cashRefundSums): avans ham naqd qaytariladi, «Jami tushgan» esa avansga
         //   o'tgan pulni ham o'z ichiga oladi. Biriktirilmagan to'lov qaytarilganda to'lov qatori 'refunded' bo'ladi va «Jami tushgan»ga
@@ -13281,11 +13298,13 @@ async function renderPayments(){
       manualRev=ps.docs.map(d=>({_id:d.id,...d.data()})).filter(p=>p.raw && p.raw.needsManualReverse && !p.raw.manualReverseDone); }catch(e){}
     const provLbl=PROV_LBL;
     // Usul bo'yicha — KASSA asosida (haqiqiy to'lovlar, Toshkent sanasi).
-    const groups={}; cash.list.forEach(p=>{ const lbl=provLbl[p.provider]||p.provider||'Boshqa'; (groups[lbl]=groups[lbl]||{n:0,sum:0}); groups[lbl].n++; groups[lbl].sum+=Number(p.amount)||0; });
+    // F3.1: son — shu davrda tushgan to'lovlar, summa — sof (provayder qaytargani — qaytarilgan kunida manfiy, izohda)
+    const groups={}; cash.list.forEach(p=>{ const lbl=provLbl[p.provider]||p.provider||'Boshqa'; const g=(groups[lbl]=groups[lbl]||{n:0,sum:0,rn:0,rs:0});
+      if(p.rev){ g.rn++; g.rs+=Number(p.amount)||0; } else g.n++; g.sum+=Number(p.amount)||0; });
     const cashLbl=`${cashFrom===mB0&&cashTo===mB1?'shu oy':`${cashFrom}–${cashTo}`}${_fm?' · '+(provLbl[_fm]||_fm):''}${anyFilter?' · butun maktab (sinf/til/qidiruv filtri kassaga qo‘llanmaydi)':''}`;
     const repRows=(cashErr?`<tr><td colspan="3" class="small" style="color:#B42318">To‘lov yozuvlari o‘qilmadi (${esc(cashErr)}) — kassa hisoboti ko‘rsatilmadi.</td></tr>`:'')
-      +Object.keys(groups).sort().map(l=>`<tr><td data-label="Usul">${esc(l)}</td><td data-label="Soni">${groups[l].n} ta</td><td data-label="Summa"><b>${fmtSom(groups[l].sum)}</b></td></tr>`).join('')
-      +`<tr><td data-label="Usul"><b>Jami tushgan (${esc(cashLbl)})</b></td><td data-label="Soni">${cash.list.length} ta</td><td data-label="Summa"><b>${fmtSom(cash.total)}</b></td></tr>`
+      +Object.keys(groups).sort().map(l=>`<tr><td data-label="Usul">${esc(l)}${groups[l].rn?` <span class="small muted pm-rev" title="Provayder shu davrda qaytargan to‘lovlar — qaytarilgan kunida ayiriladi; tushgan kunining hisoboti o‘zgarmaydi">· qaytarilgan ${groups[l].rn} ta, −${fmtSom(-groups[l].rs)}</span>`:''}</td><td data-label="Soni">${groups[l].n} ta</td><td data-label="Summa"><b>${fmtSom(groups[l].sum)}</b></td></tr>`).join('')
+      +`<tr><td data-label="Usul"><b>Jami tushgan (${esc(cashLbl)})</b>${cash.rev.count?` <span class="small muted">· provayder qaytargani ayirilgan: −${fmtSom(-cash.rev.sum)}</span>`:''}</td><td data-label="Soni">${cash.list.length-cash.rev.count} ta</td><td data-label="Summa"><b>${fmtSom(cash.total)}</b></td></tr>`
       +(cashRef>0?`<tr><td data-label="Usul" class="muted">Qaytarilgan (shu davrda)${cashRefCr>0?` <span class="small">· shu jumladan avans qaytarish ${fmtSom(cashRefCr)}</span>`:''}</td><td></td><td data-label="Summa" class="muted">−${fmtSom(cashRef)}</td></tr>`:'')
       +`<tr id="pm-debt-row" style="cursor:pointer" title="Bosing — faqat qarzdorlar ro‘yxatiga o‘tish"><td data-label="Usul" class="muted"><b>${invOverdue(month, tkDay(new Date()))?'Qarzdorlik ▸':'To‘lanmagan ▸'}</b> <span class="small">(${esc(month)} fakturalari${invOverdue(month, tkDay(new Date()))?'':` · muddat ${esc(payDueShort(month))} gacha — hali qarz emas`})</span></td><td data-label="Soni" class="muted">${repSet.filter(r=>debtOf(r)>0).length} ta</td><td data-label="Summa" class="muted">${fmtSom(debtTotal)}</td></tr>`;
     const filterLbl = anyFilter ? ' · filtr' : '';

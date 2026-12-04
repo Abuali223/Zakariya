@@ -414,13 +414,14 @@ begin
      and ((c."dayId" = v_d.id and not c.late)
           or (c.late and (c."capturedAt" is null or (c."capturedAt" at time zone 'Asia/Tashkent')::date <= v_d.day)
               and app.kassa_z_day(c.desk, c."businessDay", true, c."capturedAt") = v_d.day));
-  -- terminal to'lovlari (app.fin_receipts bilan bir xil: kassa kuni = pay_day; avval arzon filtr — usul va kiritilgan vaqt oralig'i)
+  -- terminal to'lovlari (app.fin_receipts bilan bir xil: kassa kuni = pay_rday — F3.1, yakunlangan payt; avval arzon filtr — usul va
+  --   tushgan vaqt oralig'i)
   select coalesce(sum(p.amount), 0), count(*) into v_card, v_ncard from public.payments p
    where p.provider = 'terminal'
-     and p."createdAt" >= (v_d.day::timestamp at time zone 'Asia/Tashkent')
-     and p."createdAt" <  ((v_d.day + 32)::timestamp at time zone 'Asia/Tashkent')
-     and app.counts_as_receipt(p.id, p.status, p.provider, p.amount)
-     and app.pay_day(p."createdAt", p.raw) = v_d.day;
+     and coalesce(p."receivedAt", p."createdAt") >= (v_d.day::timestamp at time zone 'Asia/Tashkent')
+     and coalesce(p."receivedAt", p."createdAt") <  ((v_d.day + 32)::timestamp at time zone 'Asia/Tashkent')
+     and app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
+     and app.pay_rday(p."createdAt", p."receivedAt", p.raw) = v_d.day;
   select * into v_e from public.cash_day_events e where e."dayId" = v_d.id and e.kind = 'zreport' order by e.at desc, e.id desc limit 1;
   v_rec := v_e.id is not null;
   v_miss := v_rec and coalesce((v_e.data ->> 'missing')::boolean, false);
@@ -1742,9 +1743,14 @@ begin
     'events', coalesce((select jsonb_agg(to_jsonb(e) order by e.at) from public.cash_day_events e where e."dayId" = v_id), '[]'::jsonb))
     || app.kassa_day_blocks(v_id)
     || jsonb_build_object(
+    -- F3.1: kanal summasi — sof (shu kuni tushgan − shu kuni provayder qaytargan); count — tushgan to'lovlar soni, rev / revAmount —
+    --   qaytarilganlar soni va summasi (manfiy). Avval qaytarilgan to'lov tushgan kunidan orqaga «yo'qolardi».
     'channels', case when v_test then '[]'::jsonb else
-                  coalesce((select jsonb_agg(jsonb_build_object('provider', z.provider, 'count', z.n, 'amount', z.s) order by z.s desc, z.provider)
-                              from (select r.provider, count(*) as n, sum(r.amount) as s from app.fin_receipts(p_day, p_day) r group by r.provider) z), '[]'::jsonb) end,
+                  coalesce((select jsonb_agg(jsonb_build_object('provider', z.provider, 'count', z.n, 'amount', z.s, 'rev', z.rn, 'revAmount', z.rs)
+                                             order by z.s desc, z.provider)
+                              from (select r.provider, count(*) filter (where r.amount > 0) as n, sum(r.amount) as s,
+                                           count(*) filter (where r.amount < 0) as rn, coalesce(sum(r.amount) filter (where r.amount < 0), 0) as rs
+                                      from app.fin_receipts(p_day, p_day) r group by r.provider) z), '[]'::jsonb) end,
     'pending', (select jsonb_build_object(
                   'waiting', count(*) filter (where c.status = 'draft'), 'waitingSum', coalesce(sum(c.amount) filter (where c.status = 'draft'), 0),
                   'toPay', count(*) filter (where c.status = 'approved'), 'toPaySum', coalesce(sum(c.amount) filter (where c.status = 'approved'), 0))
@@ -2317,7 +2323,8 @@ begin
   if not v_test then
     -- biriktirilmagan tushumlar (kuni shu oyda)
     select count(*), coalesce(sum(p.amount), 0) into v_n, v_s from public.payments p
-     where coalesce(p.status, '') = 'unmatched' and coalesce(p.amount, 0) > 0 and app.pay_day(p."createdAt", p.raw) between v_from and v_to;
+     where coalesce(p.status, '') = 'unmatched' and coalesce(p.amount, 0) > 0
+       and app.pay_rday(p."createdAt", p."receivedAt", p.raw) between v_from and v_to;
     v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'unmatched', 'n', v_n, 'sum', v_s, 'level', case when v_n = 0 then 'ok' else 'warn' end));
   end if;
   -- tasdiqlangan, hali berilmagan qaytarishlar

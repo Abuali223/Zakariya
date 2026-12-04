@@ -81,6 +81,8 @@ const PHONE = '009876543';   // to'qima telefon (+998 00 … — mavjud bo'lmaga
     const btns = await a.pg.evaluate(() => ['#pm-gen', '#pm-recalc', '#pm-clear', '#pm-audit', '[data-pay]', '[data-receipt]', '[data-assign]', '[data-cancel]', '[data-refund]', '[data-del]', '[data-refund-pay]', '[data-mrrev]', '#pm-orphan-del'].filter(s => document.querySelector(s)));
     ok('«To‘lovlar»: yozish tugmalari yo‘q (to‘lov, chek, biriktirish, bekor, qaytarish, o‘chirish, faktura yaratish)', btns.length === 0, btns);
     ok('«To‘lovlar»: biriktirilmagan to‘lov kartochkasi bor (sana, provayder, summa); to‘lovchi matni (ism, «sinf»), telefon ustuni va raqami yo‘q', /Biriktirilmagan to‘lovlar/.test(v) && /770\s000/.test(v) && /Click/.test(v) && !v.includes('Z9Q4KX') && !/Sinov To‘lovchi|Sinov To'lovchi/.test(v) && !/telefon/i.test(await a.pg.$eval('#pm-body', e => e.innerText)) && !v.includes(PHONE), v.slice(0, 800));
+    // F3.1: kassa hisoboti yakunlangan / qaytarilgan payt ("receivedAt" / "reversedAt") bo'yicha ham so'raydi — payments_acc da ustunlar bor
+    ok('«To‘lovlar»: kassa hisoboti xatosiz (payments_acc — yakunlangan va qaytarilgan payt ustunlari bilan)', /Jami tushgan/.test(v) && !/To‘lov yozuvlari o‘qilmadi/.test(v), v.slice(0, 600));
     ok('«To‘lovlar»: qidiruvda telefon taklif qilinmaydi', !/telefon/i.test(await a.pg.$eval('#pm-search', e => e.placeholder)), await a.pg.$eval('#pm-search', e => e.placeholder));
     const hist = await a.pg.$('[data-hist]');
     if (hist) {

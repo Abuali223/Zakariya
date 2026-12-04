@@ -64,7 +64,7 @@ begin
            order by k.sid), '[]'::jsonb)
     into v_students from keys k;
   select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'provider', coalesce(p.provider, ''), 'amount', coalesce(p.amount, 0),
-                                               'day', app.pay_day(p."createdAt", p.raw)) order by p."createdAt", p.id), '[]'::jsonb)
+                                               'day', app.pay_rday(p."createdAt", p."receivedAt", p.raw)) order by p."createdAt", p.id), '[]'::jsonb)
     into v_unm from public.payments p where coalesce(p.status, '') = 'unmatched' and coalesce(p.amount, 0) > 0;
   select coalesce(jsonb_agg(jsonb_build_object('desk', k.id, 'isTest', k."isTest", 'startDay', k."startDay", 'openingAmount', k."openingAmount",
            'lastDay', (select max(d.day) from public.cash_days d where d.desk = k.id),
@@ -159,16 +159,18 @@ revoke all on function app.fin_lock_receipt(date) from public, anon, authenticat
 --   Mijozning setDoc'i — upsert (INSERT … ON CONFLICT DO UPDATE): mavjud qator uchun taklif qilingan INSERT qatori tekshirilmaydi
 --   (createdAt unda — hozirgi payt, raw esa eski: oddiy belgi qo'yish ham «yopilgan davr» bo'lib rad etilardi); o'zgarishni BEFORE
 --   UPDATE tarmog'i tekshiradi, oddiy INSERT esa noyoblik xatosi bilan to'xtaydi.
+--   F3.1: kassa kuni — yakunlangan payt bo'yicha (app.pay_rday). Yangi qatorning "receivedAt"i shu triggerdan KEYIN qo'yiladi
+--   (trg_pay_received — oxirgi BEFORE trigger), shuning uchun u o'sha qoida bilan shu yerda hisoblanadi (app.pay_recv_calc).
 create or replace function app.fin_lock_payments() returns trigger
 language plpgsql security definer set search_path = public, app, pg_temp as $$
-declare v_new date := app.pay_day(coalesce(new."createdAt", app.fin_now()), new.raw); v_old date; v_was boolean;
+declare v_new date := app.pay_rday(coalesce(new."createdAt", app.fin_now()), app.pay_recv_calc(new, old), new.raw); v_old date; v_was boolean;
 begin
   if tg_op = 'INSERT' then
     if not exists (select 1 from public.payments p where p.id = new.id) then
       perform app.fin_lock_check(v_new, 'To‘lov');
     end if;
   else
-    v_old := app.pay_day(old."createdAt", old.raw);
+    v_old := app.pay_rday(old."createdAt", old."receivedAt", old.raw);
     if v_new is distinct from v_old or new.amount is distinct from old.amount or new.provider is distinct from old.provider
        or (new.status is distinct from old.status and 'canceled' in (coalesce(new.status, ''), coalesce(old.status, ''))) then
       perform app.fin_lock_check(v_old, 'To‘lov');

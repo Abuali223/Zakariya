@@ -381,6 +381,16 @@ sahifa «Qarzdorlik» kartasi (o‘quvchi bo‘yicha muddati o‘tgan oylar soni
 qo‘lda va avtomatik SMS eslatma (faqat muddati o‘tgan oylar — «Eslatma» 1–10-sanalarda joriy oy fakturasini qarz deb yubormaydi),
 haftalik «To‘lov yig‘ilishi» kartasi va ota-ona kabineti («To‘lov muddati: 10.MM.YYYY», muddati o‘tganda — «Muddati o‘tgan»).
 
+**Onlayn to‘lov kuni va provayder qaytarishi (F3.1; yangilanishdan keyin).** Click / Uzum to‘lovi **yakunlangan (pul tushgan) kuni**
+hisobga olinadi — boshlangan kuni emas: 23:59 da boshlanib 00:00 dan keyin tugagan to‘lov ertasi kunga yoziladi (Click / Uzum kabineti
+ham shunday ko‘rsatadi; qo‘lda to‘lovda — avvalgidek kassir tanlagan «Sana»). Provayder (Uzum) to‘lovni keyin qaytarsa, to‘lov **tushgan
+kunida qoladi** — o‘tgan kun va yopilgan oy hisoboti o‘zgarmaydi — qaytarilgan kuni esa o‘sha usulda **minus** bilan ayiriladi:
+«To‘lovlar» → «Hisobot» usul qatorida «· qaytarilgan N ta, −X», «Jami tushgan» yonida «provayder qaytargani ayirilgan», «Soni» — faqat
+tushgan to‘lovlar; kassirning kunlik hisobotida kanal yonida «shu kuni provayder qaytargan», Telegram hisobotida «↩ Provayder qaytargan»
+qatori; RP-09 va Google Sheets «Oylik hisobot» — qaytarilgan oyda minus, Sheets «To‘lovlar» varag‘ida — «Provayder qaytargan kun».
+Yangilanishdan oldin qaytarilgan to‘lovlar avvalgidek hisobga kirmaydi (orqaga o‘zgartirilmaydi). Biriktirilmagan to‘lovni kassadan
+qaytarish («Qaytarilgan») va bekor qilish bu qoidaga kirmaydi — avvalgidek.
+
 **Kassa orqali o‘tgan to‘lov** (naqd o‘quv to‘lovi, o‘zaro hisob) summasi, o‘quvchisi, sanasi yoki usuli «To‘lovlar»dan
 o‘zgartirilmaydi va bekor qilinmaydi — xato bo‘lsa shu kuni hujjat «Kassa»da bekor qilinadi, keyin esa Direktor «Qaytarish»
 qiladi (1-bo‘lim, «Xato qildim»). Yopilgan davrdagi to‘lovning sanasi, summasi, usuli o‘zgartirilmaydi va u bekor qilinmaydi;

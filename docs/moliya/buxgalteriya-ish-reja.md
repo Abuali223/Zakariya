@@ -403,13 +403,13 @@ bosh kitob.
 | PR-07 | Naqd o‘quv haqi (`in_tuition`) | 5010 | 4010 (boshlangan davr) + 6310 (ortiqcha, kelgusi oy) | NEW · 1a / 4 |
 | PR-08 | Avans fakturaga qo‘llandi | 6310 | 4010 | AUTO; KO-1 va o‘zaro hisob dalolatnomasidagi naqdsiz qator (summaga kirmaydi) · 1a / 4 |
 | PR-09 | POS to‘lovi | 5710[pos] | 4010 / 6310 | AUTO · 4 |
-| PR-10 | Click / Uzum (yakunlangan sana) | 5710[CH] | 4010 / 6310 | AUTO (F3.1) · 4 |
+| PR-10 | Click / Uzum (yakunlangan sana) | 5710[CH] | 4010 / 6310 | AUTO (✅ F3.1 — sana `receivedAt`, kassa kuni `app.pay_rday`) · 4 |
 | PR-11 | Ota-onadan bank o‘tkazmasi | 5110 | 4010 / 6310 | BANK · 3 / 4 |
 | PR-12 | Ekvayer hisob-kitobi | 5110 (sof) + 9430[EX-41] | 5710 (yalpi) | BANK · 3 / 4 |
 | PR-13 | Aniqlanmagan tushum (naqd ham), biriktirish | 5010/5110/5710; 6390 | 6390; 4010/6310 | AUTO / `in_other` · 1a / 4 |
 | PR-14 | Ish beruvchi to‘lagan o‘quv haqi | 5110 | 4010/6310 [P = tashkilot] | BANK · 3 / 4 |
 | PR-15 | Naqd qaytarish (`out_refund`, to‘lov sanasi) | 4010 / 6310 | 5010 | NEW · 1a / 4 |
-| PR-16 | O‘tkazma / karta / provayder qaytarishi | 4010 / 6310 | 5110 / 5710 | AUTO · 3 / 4 |
+| PR-16 | O‘tkazma / karta / provayder qaytarishi | 4010 / 6310 | 5110 / 5710 | AUTO (provayder qaytarishi — qaytarilgan sana bilan, ✅ F3.1 `reversedAt`) · 3 / 4 |
 | PR-17 | Talab qilinmagan avans (muddat o‘tgan) | 6310 | 9390 | MAN · 4 |
 | PR-18 | Undirib bo‘lmaydigan o‘quv haqi (+007; moddiy naf belgisi) | 9430 / 4910 | 4010 | MAN · 4 |
 | PR-19 | Avansni o‘quvchilar o‘rtasida ko‘chirish | 6310[S1] | 6310[S2] | AUTO · 4 |
@@ -670,7 +670,7 @@ pastda hujjat ID, vaqt, foydalanuvchi; to‘lovchi hujjati termal printerda chiq
 |---|---|---|---|
 | Qo‘lda naqd to‘lov (admin.html:11784-11910) | payments + `apply_payment` + KO-1 bitta tranzaksiyada | ha | F0.15, F1.4 |
 | Qo‘lda bank / terminal / Uzum | o‘sha atomar RPC, KO yo‘q | yo‘q | F0.15 |
-| Click / Uzum webhook’lari | 1a da tegilmaydi; yakunlangan vaqt — 3-bosqich | yo‘q | F3.1 |
+| Click / Uzum webhook’lari | 1a da tegilmaydi; ✅ F3.1 (reliz 28): yakunlangan vaqt va provayder qaytargan vaqt — baza triggeri (server o‘zgarmaydi) | yo‘q | F3.1 |
 | Qaytarish (admin.html:11913-11967) | tasdiq → naqd bo‘lsa KO-2 | naqd | F1.6 |
 | Maosh va avans (admin.html:8847-9084, 9423-9479) | naqd → KO-2; karta → yo‘q; o‘zaro hisob → `nc_offset` | naqd | F1.5 |
 | Maosh hisoblash qatori (admin.html:9350-9420) | naqd emas; `kind = 'accrual'`; bosh kitob | yo‘q | F1.15, F2.4, F4.7 |
@@ -1047,7 +1047,7 @@ SQL va REST, oy qulfi + service_role webhook’lar. Chiqish: EX-49 ≤ 2 %, yanv
 ### 3-bosqich — Bank, yo‘ldagi pul, onlayn kanallar (1–27-mart)
 | ID | H | kun | Vazifa | Bog‘liq | Qabul |
 |---|---|---|---|---|---|
-| F3.1 | M | 2 | To‘lov serveri yakunlangan vaqtni yozadi; sanali qaytarishlar (migratsiya serverdan oldin) | F0.14 | Yarim tundan o‘tgan to‘lov to‘g‘ri kunda |
+| F3.1 | M | 2 | ✅ (reliz 28) To‘lov serveri yakunlangan vaqtni yozadi; sanali qaytarishlar (migratsiya serverdan oldin). Bajarildi: vaqtni **baza triggeri** yozadi (server o‘zgarmaydi — Click complete / Uzum confirm yozuvi kelgan payt): `payments."receivedAt"` (birinchi marta tushumga aylangan payt) va `"reversedAt"` (ilgari tushgan to‘lov provayder qaytargan yoki qaytarib berilgan payt), bir marta, mijoz / server yuborgan qiymat e’tiborsiz; kassa kuni — `app.pay_rday` (yakunlangan payt + qo‘lda to‘lov «Sana»si), `app.pay_was_receipt`; `app.fin_receipts` — provayder qaytargan to‘lov tushgan kunida qoladi, qaytarilgan kunida o‘sha kanalda manfiy qator (yopilgan kun / oy orqaga o‘zgarmaydi; eski qaytarilganlar va «refunded» — avvalgidek). Hammasi bir ta’rifda: «To‘lovlar → Hisobot» (`cashByMethod`, buxgalterda ham — `payments_acc` ga ikki ustun), kassa kun varag‘i kanallari (rev / revAmount, RP-02 izohi), Telegram (`payments.reversed`, ‘since’da qaytarilganlar), RP-09, oy oxiri ro‘yxati, davr surati va qulfi, kassadan qaytarish so‘rovi, Sheets (oylik va «To‘lovlar» — «Provayder qaytargan kun»), REST / naqd himoya triggerlari. Sinov: SQL `test-fin-dates.sql` 41 (dev) / 31 (jonli), JS↔SQL moslik 615 qator + 4 davr, mutatsiya 65/66 (1 — amalda ekvivalent), brauzer `f31` (16) | F0.14 | Yarim tundan o‘tgan to‘lov to‘g‘ri kunda |
 | F3.2 | L | 4 | Bank jadvallari; 2027-01-01 dan import, xeshli takrorsizlik, qoldiq tekshiruvi, qo‘lda yozuvlar bilan solishtirish | FD-36 | Qayta import hech narsa qo‘shmaydi |
 | F3.3 | L | 5 | Moslashtirish va tasniflash (35 namuna) + qo‘lda moslashtirish ekrani | F3.2; FD-13, 33, 34 | Har satr moslashgan yoki izohlangan; ≥ 80 % avtomatik |
 | F3.4 | M | 2,5 | 5710 kanal bo‘yicha, komissiya (EX-41), ochiq qoldiqlar | F3.3 | 5710 har oy yopiladi |

@@ -12,14 +12,15 @@ Jadvalni kim ko'rishini **Direktor hal qiladi** (Google'dagi «Ulashish» / «Sh
 |---|---|---|
 | **O'quvchilar** | Barcha o'quvchilar (arxivdagilar ham): ID, F.I.Sh., sinf, yo'nalish, til, holati (faol / sinov / muzlatilgan / chiqadi / chiqqan yoki bitirgan — arxiv), o'qishni boshlagan va chiqqan sana, tug'ilgan sana, ota-onasi va telefonlari, vasiy, manzil, shartnoma summasi, aka-uka chegirmasi, joriy qarz, qarzli oylar soni, avans (ortiqcha to'lov) | Har o'zgarishda to'liq |
 | **Oylik to'lovlar** | Har bir hisob-faktura: oy, o'quvchi, sinf, asl summa, chegirma, hisoblangan, to'langan, qarz, holati, to'liq to'langan vaqti | O'zgargan qator o'z joyida; yangisi oxiriga |
-| **To'lovlar** | Har bir to'lov: kassa kuni, kiritilgan vaqt, o'quvchi, summa, usul (Click, Uzum, naqd …), holati, tushumga kiradimi, qaysi oy uchun, to'lovchi (to'lov izohidagi maxfiy kod «[kod]» bo'lib yashirilgan), fiskal chek | O'zgargan qator o'z joyida; yangisi oxiriga |
+| **To'lovlar** | Har bir to'lov: kassa kuni (onlayn to'lovda — yakunlangan kun), kiritilgan vaqt, o'quvchi, summa, usul (Click, Uzum, naqd …), holati, tushumga kiradimi, provayder qaytargan kun (shu kuni ayiriladi), qaysi oy uchun, to'lovchi (to'lov izohidagi maxfiy kod «[kod]» bo'lib yashirilgan), fiskal chek | O'zgargan qator o'z joyida; yangisi oxiriga |
 | **Qarzdorlik** | Shu oygacha qarzi bor har o'quvchi: qarzli oylar, oylar soni, jami qarz, eng eski qarz oyi, avans, ota-ona telefonlari (katta qarzdan kichigiga) | Har o'zgarishda to'liq |
 | **Oylik hisobot** | Har oy: o'quvchilar soni, hisoblangan, chegirma, to'langan, qarz, yig'im foizi, jami kirim, xarajat, foyda, qaytarilgan, kassaga tushgan pul jami va usullar bo'yicha | Har o'zgarishda to'liq |
 | **Xarajatlar** | Har bir xarajat: sana, oy, toifa, summa, to'lov usuli, izoh | Har o'zgarishda to'liq |
 | **Qaytarishlar** | Har bir qaytarish: sana, oy, o'quvchi, summa, qayerdan (hisob-faktura / avans), usul, sabab | Har o'zgarishda to'liq |
 
 Raqamlar **admin paneldagi bilan bir xil** hisoblanadi: to'langan / qarz — «To'lovlar» va «Moliya» bo'limlaridagi qoida (bekor
-qilingan yoki qaytarilgan hisob-faktura — 0), kassaga tushgan pul — kassa kuni bo'yicha, oy kirimi va xarajat — «Buxgalteriya»
+qilingan yoki qaytarilgan hisob-faktura — 0), kassaga tushgan pul — kassa kuni bo'yicha (onlayn to'lov — yakunlangan kuni; provayder
+qaytargan to'lov — tushgan kunida qoladi, qaytarilgan kunida ayiriladi), oy kirimi va xarajat — «Buxgalteriya»
 hisobotidagidek, yig'im foizi — «Moliya»dagidek, arxiv — «Arxiv» bo'limidagi qoida.
 
 **Jadvalga YOZILMAYDI:** JSHSHIR, metrika, salomatlik ma'lumotlari, o'quvchining ketish sababi (faqat «bitirgan» belgisi),

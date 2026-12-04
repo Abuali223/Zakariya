@@ -202,7 +202,7 @@ select zz.chk('D11 Oylik to''lovlar — kalitli tanlov: qator kaliti; o''quvchi 
   '^inv2 / inv8,inv4,inv3 / \[\] / inv5,inv2 / inv2,inv3,inv6$');
 
 select zz.chk('D12 To''lovlar — sarlavha', zz.hdr('payments', $j$["Kalit (ID)", "Sana (kassa kuni)", "Kiritilgan vaqt", "O'quvchi ID", "F.I.Sh.", "Sinf",
-  "Summa", "Usul", "Holati", "Tushumga kiradimi", "Hisob-faktura oyi", "To'lovchi", "Fiskal chek"]$j$), '^ok$');
+  "Summa", "Usul", "Holati", "Tushumga kiradimi", "Provayder qaytargan kun", "Hisob-faktura oyi", "To'lovchi", "Fiskal chek"]$j$), '^ok$');
 select zz.chk('D13 To''lovlar — qo''lda to''lovning kassa kuni (raw.date) va kiritilgan vaqti, usul, holat, tushum, oy, to''lovchi',
   zz.cells('payments', 'P2', array['Sana (kassa kuni)', 'Kiritilgan vaqt', 'O''quvchi ID', 'F.I.Sh.', 'Sinf', 'Summa', 'Usul', 'Holati', 'Tushumga kiradimi',
     'Hisob-faktura oyi', 'To''lovchi', 'Fiskal chek']),

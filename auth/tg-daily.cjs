@@ -112,13 +112,20 @@ function composeDaily(d, checks) {
   const hm = tkHm(d.asOf);
   const L = [`📊 IQROR Academy — kunlik hisobot (${day}${hm ? `, ${hm} holatiga` : ''})`, ''];
   L.push(`💰 To‘lovlar: ${Number(p.count) || 0} ta · ${fmtNum(p.sum)} so‘m${prov ? ` (${prov})` : ''}`);
+  // F3.1: shu kuni provayder qaytargan to'lovlar (Uzum reverse) — qaytarilgan kunida ayiriladi (summa — sof); tushgan kunining hisoboti
+  //   o'zgarmaydi. Avval qaytarilgan to'lov tushgan kunidan orqaga «yo'qolardi» va hech qaysi hisobotda ko'rinmasdi.
+  const rv = p.reversed && typeof p.reversed === 'object' && Number(p.reversed.count) > 0 ? p.reversed : null;
+  if (rv) L.push(`   ↩ Provayder qaytargan: ${Number(rv.count)} ta · ${fmtNum(rv.sum)} so‘m (yuqoridagi summadan ayirilgan)`);
   // Oldingi hisobotdan keyin tushgan to'lovlar (A6-01): kechqurun (hisobot yuborilgandan keyin) va hisobot yuborilmagan kunlarda
   //   (shanba, yakshanba, bayram, yetkazilmagan kun) — kassa kuni bo'yicha. Avval ular hech qaysi hisobotda chiqmasdi.
+  //   F3.1: shu oraliqda provayder qaytargani — ayirilgan (summa sof), soni va summasi alohida.
   const sc = d.since;
-  if (sc && typeof sc === 'object' && Number(sc.count) > 0) {
+  const scRv = sc && typeof sc === 'object' && sc.reversed && typeof sc.reversed === 'object' && Number(sc.reversed.count) > 0 ? sc.reversed : null;
+  if (sc && typeof sc === 'object' && (Number(sc.count) > 0 || scRv)) {
     const bd = Array.isArray(sc.byDay) ? sc.byDay : [];
     const byDay = bd.length && bd.length <= 7 ? ` (${bd.map(x => `${dm(x.day)} — ${fmtNum(x.sum)}`).join(' · ')})` : '';
-    L.push(`   🌙 Oldingi hisobotdan keyin${tkDmyHm(sc.from) ? ` (${tkDmyHm(sc.from)} dan)` : ''} tushgan: ${Number(sc.count)} ta · ${fmtNum(sc.sum)} so‘m${byDay}`);
+    L.push(`   🌙 Oldingi hisobotdan keyin${tkDmyHm(sc.from) ? ` (${tkDmyHm(sc.from)} dan)` : ''} tushgan: ${Number(sc.count) || 0} ta · ${fmtNum(sc.sum)} so‘m${byDay}`
+      + (scRv ? `; provayder qaytargan: ${Number(scRv.count)} ta · ${fmtNum(scRv.sum)} so‘m (ayirilgan)` : ''));
   }
   // To'lovlar kassa kuni bo'yicha (admin «To‘lovlar → Hisobot» bilan bir xil): bugun kiritilib, oldingi kun sanasi bilan
   //   yozilganlari o'sha kunga tushadi — direktor ularni ko'rishi uchun alohida qator.

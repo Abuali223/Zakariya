@@ -468,9 +468,12 @@ end $$;
 --   ikki bosqichli Click / Uzum to'lovi (prepare / create — tushum emas, complete / confirm — tushum) hisobot paytidan OLDIN boshlanib,
 --   KEYIN tugasa ham keyingi hisobotda chiqadi (A6-01, 2-raund; avval "createdAt" bo'yicha tanlanib, hech qaysi hisobotga tushmasdi);
 --   ma'lum qoldiq (tushumga aylantirgan tranzaksiya hisobot snapshot'idan keyin commit qilsa) — audit-11-moliya.sql sarlavhasida.
---   Yuqori chegara — "createdAt" < bugun boshi: uch blok kiritilgan vaqt bo'yicha kesishmaydi ('since' — bugundan oldin kiritilgan,
---   'payments' va 'late' — bugun); 23:59 da prepare, yarim tundan keyin complete bo'lgan to'lov ertasi kungi 'since'da (o'sha kunning
---   'payments' / 'late'ida yo'q). Oldingi hisobot yo'q (birinchi hisobot) — 'since' null; 31 kundan eski — oxirgi 31 kun.
+--   F3.1: kassa kuni ham yakunlangan payt bo'yicha (app.pay_rday ≤ tushgan kun) — uch blok tushgan vaqt bo'yicha kesishmaydi: 'since' —
+--   bugundan oldin tushgan, 'late' — bugun tushgan, kuni oldingi kun (qo'lda to'lov «Sana»si), 'payments' — kassa kuni bugun (demak bugun
+--   tushgan); 23:59 da prepare, yarim tundan keyin complete bo'lgan to'lov — ertasi kunning 'payments'ida (avval — ertasi kungi 'since'da,
+--   oldingi kun sanasi bilan). Provayder qaytarishi (F3.1, "reversedAt") — qaytarilgan kunida manfiy: 'payments' (summa sof, soni —
+--   tushganlar, 'reversed' — qaytarilganlar) va 'since' (oraliqda qaytarilganlari). Oldingi hisobot yo'q (birinchi hisobot) — 'since' null;
+--   31 kundan eski — oxirgi 31 kun.
 --   'unmatched' (A6-07) — BARCHA biriktirilmagan to'lovlar soni («To'lovlar» → «⚠️ Biriktirilmagan to'lovlar» ro'yxati bilan bir xil),
 --   'unmatchedSum' — summasi, 'unmatchedSince' — eng eskisining kassa kuni. Avval faqat bugungi kassa kunidagilar sanalardi: kechagi
 --   biriktirilmagan to'lov ertasi kuni hisobotdan yo'qolardi (Direktor «ish yo'q» deb o'ylardi).
@@ -486,31 +489,44 @@ begin
    where l.type = 'daily' and l.status = 'sent' and l."createdAt" < v_from;
   if v_since is not null then
     v_since := greatest(v_since, v_from - interval '31 days');
-    with x as (select p.amount, app.pay_day(p."createdAt", p.raw) as day from public.payments p
-                where coalesce(p."receivedAt", p."createdAt") >= v_since and p."createdAt" < v_from
-                  and app.counts_as_receipt(p.id, p.status, p.provider, p.amount))
-    select jsonb_build_object('from', v_since, 'count', (select count(*) from x), 'sum', (select coalesce(sum(x.amount), 0) from x),
+    -- F3.1: «tushgan» — yakunlangan payt bo'yicha (oyna ham, kun ham); keyin provayder qaytargan to'lov ham o'shanda tushgan.
+    --   Shu oraliqda provayder qaytargan to'lovlar — qaytarilgan kunida manfiy (app.fin_receipts dagi kabi): summa — sof, soni — tushganlar,
+    --   'reversed' — qaytarilganlar soni va summasi (avval kechqurun qaytarilgan to'lov hech qaysi hisobotda chiqmasdi)
+    with x as (select p.amount, app.pay_rday(p."createdAt", p."receivedAt", p.raw) as day from public.payments p
+                where coalesce(p."receivedAt", p."createdAt") >= v_since and coalesce(p."receivedAt", p."createdAt") < v_from
+                  and app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
+               union all
+               select -p.amount, (p."reversedAt" at time zone 'Asia/Tashkent')::date from public.payments p
+                where p."reversedAt" >= v_since and p."reversedAt" < v_from and coalesce(p.status, '') = 'reversed'
+                  and app.counts_as_receipt(p.id, 'applied', p.provider, p.amount))
+    select jsonb_build_object('from', v_since, 'count', (select count(*) from x where x.amount > 0), 'sum', (select coalesce(sum(x.amount), 0) from x),
+             'reversed', (select jsonb_build_object('count', count(*), 'sum', coalesce(-sum(x.amount), 0)) from x where x.amount < 0),
              'byDay', coalesce((select jsonb_agg(jsonb_build_object('day', to_char(z.day, 'YYYY-MM-DD'), 'count', z.n, 'sum', z.s) order by z.day)
-                                  from (select x.day, count(*) as n, sum(x.amount) as s from x group by x.day) z), '[]'::jsonb))
+                                  from (select x.day, count(*) filter (where x.amount > 0) as n, sum(x.amount) as s from x group by x.day) z), '[]'::jsonb))
       into v_sj;
   end if;
   -- To'lovlar — admin ilovasidagi kassa hisoboti bilan AYNAN bir xil ta'rif (fin-prereq.sql: app.fin_receipts —
-  --   admin.html isCashPay/payDay): bo'lingan to'lov bolalari (':s:') va avans ko'chirmasi ('reattr') hisoblanmaydi, kun —
-  --   kassa kuni (qo'lda to'lovda kassir tanlagan «Sana»). 'late' — bugun kiritilgan, lekin oldingi kun(lar) uchun yozilgan.
+  --   admin.html isCashPay/payDay/cashByMethod): bo'lingan to'lov bolalari (':s:') va avans ko'chirmasi ('reattr') hisoblanmaydi, kun —
+  --   kassa kuni (qo'lda to'lovda kassir tanlagan «Sana»; onlayn to'lovda — yakunlangan payt, F3.1). 'late' — bugun kiritilgan (tushgan),
+  --   lekin oldingi kun(lar) uchun yozilgan. F3.1: summa — sof; shu kuni provayder qaytargan to'lovlar — 'reversed' (son va summa).
   select jsonb_build_object(
     'day', to_char(d, 'YYYY-MM-DD'),
     'asOf', v_asof,
-    'payments', (select jsonb_build_object('count', count(*), 'sum', coalesce(sum(r.amount), 0),
+    'payments', (select jsonb_build_object('count', count(*) filter (where r.amount > 0), 'sum', coalesce(sum(r.amount), 0),
                    'byProvider', coalesce((select jsonb_object_agg(z.pv, z.s) from (select r2.provider as pv, sum(r2.amount) as s
-                       from app.fin_receipts(d, d) r2 group by 1) z), '{}'::jsonb))
+                       from app.fin_receipts(d, d) r2 group by 1) z), '{}'::jsonb),
+                   'reversed', jsonb_build_object('count', count(*) filter (where r.amount < 0),
+                                                  'sum', coalesce(-sum(r.amount) filter (where r.amount < 0), 0)))
                    from app.fin_receipts(d, d) r),
     'late', (select jsonb_build_object('count', count(*), 'sum', coalesce(sum(p.amount), 0))
-               from public.payments p where p."createdAt" >= v_from and p."createdAt" < v_to
-                and app.counts_as_receipt(p.id, p.status, p.provider, p.amount) and app.pay_day(p."createdAt", p.raw) < d),
+               from public.payments p
+              where coalesce(p."receivedAt", p."createdAt") >= v_from and coalesce(p."receivedAt", p."createdAt") < v_to
+                and app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
+                and app.pay_rday(p."createdAt", p."receivedAt", p.raw) < d),
     'since', v_sj,
     'unmatched', (select count(*) from public.payments p where p.status = 'unmatched'),
     'unmatchedSum', (select coalesce(sum(p.amount), 0) from public.payments p where p.status = 'unmatched'),
-    'unmatchedSince', (select to_char(min(app.pay_day(p."createdAt", p.raw)), 'YYYY-MM-DD') from public.payments p where p.status = 'unmatched'),
+    'unmatchedSince', (select to_char(min(app.pay_rday(p."createdAt", p."receivedAt", p.raw)), 'YYYY-MM-DD') from public.payments p where p.status = 'unmatched'),
     'debt', app.kpi_debt_aging(least(v_to, now())),
     'attendance', app.kpi_attendance(d, d) - 'byClass',
     'pending', jsonb_build_object(

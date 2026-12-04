@@ -101,10 +101,12 @@ create view public.invoices_acc with (security_barrier = true) as
 
 -- 2b) To'lovlar: payerName / payerClass / merchant_trans_id (to'lovchi yozgan matn — maxfiy kod yoki telefon bo'lishi mumkin),
 --     payerPhone (D7) — yo'q; raw o'rniga faqat sahifa hisobi uchun kerakli kalitlar (to'lov kuni, qo'lda kiritilgani,
---     provayder qaytarish belgilari).
+--     provayder qaytarish belgilari). F3.1: "receivedAt" (yakunlangan payt — kassa kuni) va "reversedAt" (provayder qaytargan payt) —
+--     sahifadagi kassa hisoboti (cashByMethod) bazadagi app.fin_receipts bilan bir xil bo'lishi uchun (ustunlar fin-prereq.sql da).
 create view public.payments_acc with (security_barrier = true) as
   select p.id, p."studentId", p."invoiceId", p.provider, p.amount, p.status, p.click_trans_id, p.merchant_prepare_id,
          p.merchant_confirm_id, p."transId", p.matched, p."createdAt", p."statusAt", p."cashDocId", p."fiscalNo",
+         p."receivedAt", p."reversedAt",
          jsonb_strip_nulls(jsonb_build_object(
            'manual', p.raw -> 'manual', 'method', p.raw -> 'method', 'date', p.raw -> 'date',
            'needsManualReverse', p.raw -> 'needsManualReverse', 'manualReverseDone', p.raw -> 'manualReverseDone',

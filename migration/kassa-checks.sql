@@ -27,7 +27,7 @@ set default_transaction_read_only = on;
 \pset null ''
 \set bad 0
 \set err 0
-\set want_ver 27
+\set want_ver 28
 \set ver 0
 -- har band bo'yicha muammo qatorlari soni (c1 … c24) — sinov (test-kassa-checks.sql) shularni o'qiydi
 \set c1 0 \set c2 0 \set c3 0 \set c4 0 \set c5 0 \set c6 0 \set c7 0 \set c8 0 \set c9 0 \set c10 0 \set c11 0
@@ -383,7 +383,7 @@ select :bad + :ROW_COUNT as bad, :err + (:'ERROR' = 'true')::int as err, :ROW_CO
 
 -- <barmoq-izlari> Shu reliz toza zanjiridan olingan himoya mantig'i izlari (23-band). Qo'lda tahrirlanmaydi — qayta yozish:
 --   bash migration/kassa-fingerprints.sh   (lokal PostgreSQL'da vaqtinchalik bazaga --dev zanjirni quradi va shu blokni almashtiradi)
-\set fp_rel 27
+\set fp_rel 28
 \set fp_pg 16
 select $fp$
 constraint|cash_counts.cash_counts_counted_check|4771070363f33300
@@ -554,7 +554,7 @@ func|app.fin_lock_check(p_day date, p_what text)|af22cffb251779f2
 func|app.fin_lock_credit()|eaebccae37cd41b9
 func|app.fin_lock_hit(p_day date)|d7476176cd02b586
 func|app.fin_lock_invoices()|b67b32e96ab052c7
-func|app.fin_lock_payments()|3cda528e964aa7a3
+func|app.fin_lock_payments()|060431a1a7a0040a
 func|app.fin_lock_payroll()|144e0cda2abfd125
 func|app.fin_lock_ready(p_through date)|d4ec95210b437e52
 func|app.fin_lock_receipt(p_day date)|5218ffb28599649f
@@ -562,9 +562,9 @@ func|app.fin_lock_refunds()|0e6b9a922873511e
 func|app.fin_lock_rows()|b7e1d1bb89a9df7a
 func|app.fin_now()|af9b775fb20c9237
 func|app.fin_pos_article(p_type text, p_position text)|00e2fbd7e33b404a
-func|app.fin_receipts(p_from date, p_to date)|4b69a8405a905766
+func|app.fin_receipts(p_from date, p_to date)|ad977795848e9fee
 func|app.fin_server_ts()|a9cddfc6cf65d785
-func|app.fin_snapshot_data(p_as_of date)|f759e168eedeb6bb
+func|app.fin_snapshot_data(p_as_of date)|7f3123728c03f696
 func|app.fin_text_day(p text)|6443cb4dbb6a384e
 func|app.fin_today()|096719722f3d421d
 func|app.kassa_acc_due(p_party text, p_desk text)|37d06484046ef54f
@@ -642,7 +642,7 @@ func|app.kassa_operator()|76132a0c877c1c02
 func|app.kassa_org_due(p_doc cash_docs)|a81036df4022afea
 func|app.kassa_party(p_type text, p_id text, p_name text, OUT o_id text, OUT o_name text)|6c8ff2c8c20098fe
 func|app.kassa_party_label(p_type text, p_id text)|420c44cb60b52498
-func|app.kassa_pay_guard()|7f5ab202bfa2af1f
+func|app.kassa_pay_guard()|5a7ae598a61f8171
 func|app.kassa_payee_code(p_ref text)|97456c6b2da91ec2
 func|app.kassa_pending_merge(p_day_id text, p_refs jsonb, p_room numeric)|0560d6301e488391
 func|app.kassa_pending_open(p_refs jsonb)|a2d58abefb915025
@@ -665,12 +665,12 @@ func|app.kassa_tuition_info(p_pay_id text)|bc91bdae2f75c015
 func|app.kassa_tuition_post(p_pay_id text, p_amount numeric, p_payer_name text, p_captured timestamp with time zone, p_extra jsonb, p_before jsonb, p_apply_dup boolean)|cbf90f62bccf8959
 func|app.kassa_user_cards(p_uid text)|2fecd501adbfa623
 func|app.kassa_user_label(p_name text, p_ref_type text, p_ref_id text, p_uid text)|1619d01296fbe3b6
-func|app.kassa_version()|a60ec12bfca08ee4
+func|app.kassa_version()|fc64ed5ce572b759
 func|app.kassa_vtok()|83ce0606e28b4575
 func|app.kassa_week_kpi(p_desk text, p_from date, p_to date)|23dc58b8b45d39cc
 func|app.kassa_z_day(p_desk text, p_day date, p_late boolean, p_captured timestamp with time zone)|e388c6c761abaa22
 func|app.kassa_z_put(p_day_id text, p_z jsonb, p_uid text, p_after boolean)|50bfdd09bc7cec0c
-func|app.kassa_z_state(p_day_id text)|32862bf228476605
+func|app.kassa_z_state(p_day_id text)|c6a1ed0c7fad0b40
 func|app.tuition_reverse_core(p_doc_id text, p_uid text, p_reason text)|8bdb0c0823730bcb
 func|public.fin_counterparty_confirm(p_id text, p_kind text, p_name text)|9752777eede3c416
 func|public.fin_counterparty_save(p_id text, p_kind text, p_name text, p_stir text, p_note text, p_active boolean)|7e11fc555253e573
@@ -684,7 +684,7 @@ func|public.fin_exp_save(p jsonb)|baa364cbdb1cc55e
 func|public.fin_exp_void(p_id text, p_reason text)|7c5a141a797457d1
 func|public.fin_guard_report(p_days integer)|b4bd5fbc807e12c9
 func|public.fin_marketing_spend()|ccb31e572750a129
-func|public.fin_matrix(p_kind text, p_year integer)|06efd19b95713641
+func|public.fin_matrix(p_kind text, p_year integer)|5207033c7b151a0f
 func|public.fin_org_set(p jsonb)|ec999124a5b3aa9d
 func|public.fin_pay_cancel(p_id text)|2154810ad2d1cf97
 func|public.fin_pay_rev_done(p_id text)|c76323079bcfd3a9
@@ -699,7 +699,7 @@ func|public.kassa_adv_report(p jsonb)|e8b2f9920c998685
 func|public.kassa_adv_report_void(p_id text, p_reason text)|2801a2653f41edfd
 func|public.kassa_book_cover(p_desk text, p_year integer)|ea8a9f86a771a89e
 func|public.kassa_checks(p_desk text)|a8f2f0faf8e85e58
-func|public.kassa_day_book(p_desk text, p_day date)|e659308b98324e16
+func|public.kassa_day_book(p_desk text, p_day date)|539678e6ca89d5df
 func|public.kassa_day_close(p jsonb)|323d573b4c907266
 func|public.kassa_day_reopen(p_desk text, p_day date, p_reason text)|552711197fee976c
 func|public.kassa_day_verify(p_desk text, p_day date, p_papers boolean, p_note text)|36daabc5e8fb3afc
@@ -724,7 +724,7 @@ func|public.kassa_journal(p_desk text, p_from date, p_to date)|d67fb5f5d01b22c1
 func|public.kassa_journal_export(p_desk text, p_from date, p_to date)|c2fe36b38ee75f88
 func|public.kassa_kpi(p_desk text, p_weeks integer)|dad4c51aa918bc20
 func|public.kassa_matrix(p_desk text, p_month text)|973e1ce48052cd3a
-func|public.kassa_month_check(p_desk text, p_month text)|2b56a0168ea1772c
+func|public.kassa_month_check(p_desk text, p_month text)|6ea46e54abd78fce
 func|public.kassa_month_pack(p_desk text, p_month text)|b43386e85764648a
 func|public.kassa_offset(p jsonb)|990c6a8093b5b02d
 func|public.kassa_offset_void(p_id text, p_reason text)|9897bfc090c5c6c8
@@ -736,7 +736,7 @@ func|public.kassa_people()|4f633283d004d704
 func|public.kassa_print_mark(p_kind text, p_id text, p_reissue boolean)|f7960e3209b1c2c7
 func|public.kassa_receipt(p jsonb)|8716d44b4cd0738a
 func|public.kassa_refs()|dc942708c9b16a35
-func|public.kassa_refund_request(p jsonb)|29d7af41cfe45849
+func|public.kassa_refund_request(p jsonb)|4ab2163ce58bd150
 func|public.kassa_salary_pay(p jsonb)|8890bd4d4e196092
 func|public.kassa_shortage_decide(p_doc_id text, p_decision text, p_note text, p_party text)|bcc0d451b2182306
 func|public.kassa_staff_open(p_desk text, p_party text, p_month text)|bdb9a20e3f767c70
