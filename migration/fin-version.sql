@@ -203,7 +203,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --   46 — F5.1: moliyaviy hisobot qoralamasi (fin-gl-forms.sql): 1-shakl (balans) va 2-shakl (moliyaviy natijalar) bosh kitobdan —
 --          hisobvaraq → satr xaritasi, jami satrlar, tekshiruvlar 400 = 780 (boshi / oxiri) va 270 = MC-11 (hamma oy qulflangan bo'lsa),
 --          0000 qoldig'i, xaritasiz hisob. 3/4-shakl — FD-45 dan keyin. RPC: fin_gl_forms. Ekran — «Bosh kitob» → «Hisobot shakllari».
+--   47 — F5.2: BHMS 9 pul oqimi — 4-shakl statiyalar bo'yicha (fin-gl-cf.sql): pul hisoblari 50xx–57xx qatorlari statiya CF belgisi
+--          (O / I / F / Tax, ikki variantli — qarshi hisob bo'yicha) bilan satrlarga; ichki o'tkazmalar oqimga kirmaydi, kurs farqi — 221.
+--          Tekshiruv 230 + 220 + 221 = 240 (bosh kitobdagi pul), xaritasiz pul qatorlari, sof 0 bo'lmagan ichki yozuvlar. RPC: fin_gl_cf.
+--          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 46 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 47 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

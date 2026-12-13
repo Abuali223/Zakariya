@@ -4544,6 +4544,28 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Ochiq:** satr xaritasi — buxgalter tasdig'i (qoralama). 3/4-shakl — FD-45. Keyingi band — F5.2 (BHMS 9 pul oqimi statiyalar bo'yicha; qabul:
   230 + 220 + 221 = 240).
 
+## 126) F5.2 — BHMS 9 pul oqimi (4-shakl) statiyalar bo'yicha (reliz 47) — 2026-12-13
+
+- **Egasi (2026-12-13):** F5.2 ni tanladi («Boshla»).
+- **Qaror:** rasmiy 4-shakl satr kodlari lex.uz dagi BHMS 9 matnlarida yo'q — satrlar reja katalogidagi CF belgilaridan (O·010, O·020, O·030, O·040,
+  I·060/070, I·090, F·110, F·120/130, F·150, Tax·200, «ichki»); qabul mezoni o'qilishi: 230 — davr boshidagi pul, 220 — sof oqim, 221 — kurs
+  farqining pulga ta'siri (yangi BHMS 9, 22-band), 240 — davr oxiridagi pul. Satr nomlari va kodlari qoralama — buxgalter tasdiqlaydi.
+- **Baza:** yangi `migration/fin-gl-cf.sql` (zanjirda `--dev`, fin-gl-forms.sql dan keyin). `app.fin_gl_is_cash(acc)` — 50xx–57xx;
+  `app.fin_gl_cf_code(cfLine, qarshi hisoblar)` — satr (ikki variantli: 04xx/0830 → 070, 4720 → 090, 66xx → 120, 9540/9620 → 221; bo'sh — null);
+  `app.fin_gl_f4_def()` / `app.fin_gl_f4_fill(vals)` — satrlar va jami formulalari; `app.fin_gl_cf_calc(from, to)` — pul qatorlari (Dt − Kt),
+  statiya qatorda bo'lmasa yozuvning birinchi statiyali qatoridan; boshlang'ich qoldiq yozuvi va uning stornosi oqimga kirmaydi (230 da).
+  RPC `fin_gl_cf({period})` (fin_gl_reader): davr fin_gl_forms kabi (yil boshidan yig'ma, bo'sh — o'tgan oy, notStarted); natija form4 {value, prev},
+  byArticle, checks: cash (230 + 220 + 221 = 240 vs bosh kitob), unmapped, internal {net, entries}, openMonths; status error / draft / ok.
+- **Ekran:** «📒 Bosh kitob» → «Pul oqimi» (reliz ≥ 47): holat xulosasi, «Tuzatish kerak», 4-shakl jadvali, statiyalar bo'yicha jadval; XLSX ikki varaq
+  («4-shakl Pul oqimi», «Statiyalar bo'yicha»), fayl `bosh-kitob-pul-oqimi-<oy>.xlsx`. «Hisobot shakllari» izohida 4-shakl shu varaqqa yo'naltirildi.
+- **Sinovlar:** `test-fin-gl-cf.sql` 14/14 (huquq; kiritma, bo'sh holat, notStarted; satr kodi funksiyasi; 18 yozuv — operatsion, investitsiya,
+  moliyaviy, soliq satrlari, 221, 230 + 220 + 221 = 240, 1-shakl 320 bilan moslik, statiyalar jadvali; CF belgisi bo'sh statiya va sof 0 bo'lmagan
+  ichki yozuv — «xato»; qulf — «ok»; 2028 — o'tgan yil ustuni). Moslashtirildi: test-fin-rights (public ro'yxatlari), test-kassa-checks (reliz 47).
+  `fin-gl.test.mjs` 34 (2 yangi). kassa-checks: reliz 47, public 126, app 279, barmoq izlari (862 obyekt).
+- **Natija:** dev zanjir: barcha SQL to'plamlari yashil; prod zanjir xatosiz; JS 485, payments yashil.
+- **Ochiq:** satr kodlari va nomlari — buxgalter tasdig'i (qoralama); foyda solig'i (190) uchun alohida statiya yo'q — Tax·200 ga tushadi.
+  Keyingi band — F5.3 (hisoblash asosidagi matritsa; qabul: 2-shakl 270).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

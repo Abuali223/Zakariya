@@ -2,7 +2,8 @@
 //   Oy oralig'i, tahlil matni (ism faqat names bo'lsa — FD-28), manba yorlig'i, XLSX varaqlari (OSV, kartochka, jurnal, tahlil),
 //   fayl nomi («-ismsiz»), oy yopish qadamlari va MC-1 matnlari, xulosa; maosh (F4.7): xodim matni, holat, soliq formasi, XLSX;
 //   qo'lda yozuv (F4.8): tahlil matni, summa, shablon qatorlari, yozuv va qayta tasnif formasi, xulosa; solishtiruv (F4.10): kalit matni,
-//   xulosa, XLSX; maqsadli reyestr (F4.11): forma, moslik matni, xulosa, XLSX; hisobot shakllari (F5.1): muammolar, xulosa, ikki varaqli XLSX.
+//   xulosa, XLSX; maqsadli reyestr (F4.11): forma, moslik matni, xulosa, XLSX; hisobot shakllari (F5.1): muammolar, xulosa, ikki varaqli XLSX;
+//   pul oqimi (F5.2): muammolar, xulosa, 4-shakl va statiyalar varag'i.
 //   Ma'lumotlar to'qima.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +11,7 @@ import { monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journa
   parseAn, anStr, parseAmt, tplLines, manualPayload, reclassPayload, manualSummary, mcCounts, newReqId,
   subconto, regroup, packCheck, onecSheet, packJournalSheet, packCardsSheet, packAnalysisSheet, packCover, packSheets, packFileName,
   reconKey, reconSummary, reconSheet, RECON_SEC, targetPayload, targetCheckText, targetSummary, targetSheet,
-  formsProblems, formsSummary, formsSheets, formsFileName } from './fin-gl.js';
+  formsProblems, formsSummary, formsSheets, formsFileName, cfProblems, cfSummary, cfSheets, cfFileName } from './fin-gl.js';
 
 const OSV = { from: '2027-01-01', to: '2027-01-31', account: null, by: null, masked: true, balanced: true,
   rows: [{ account: '4010', name: 'Xaridorlar', key: '', oDt: 0, oKt: 0, tDt: 1500000, tKt: 1100000, cDt: 400000, cKt: 0 },
@@ -404,4 +405,46 @@ test('formsSheets: ikki varaq, sarlavha qatori, o‘tgan yil bo‘sh, fayl nomi'
   assert.deepEqual(b.rows[6], ['Sof tushum', '010', '', 1400000]);
   assert.deepEqual(b.rows[7], ['Sof foyda (zarar)', '270', 900000, -50000]);
   assert.equal(formsFileName(FS()), 'bosh-kitob-hisobot-shakllari-2027-01.xlsx');
+});
+
+const CF = (over = {}) => ({ period: '2027-01', from: '2027-01-01', to: '2027-01-31', yearStart: '2027-01-01', glStart: '2027-01-01', prevFrom: null, prevTo: null,
+  status: 'ok',
+  checks: { cash: { ok: true, f230: 1100000, f220: 1665000, f221: 40000, f240: 2805000, ledgerEnd: 2805000, diff: 0 }, unmapped: [],
+            internal: { net: 0, entries: [] }, openMonths: [] },
+  form4: [{ code: 'O', name: 'Operatsion faoliyat', kind: 'head' }, { code: '010', name: 'Sotishdan tushgan pul', kind: 'item', value: 1750000, prev: null },
+          { code: '240', name: 'Davr oxiridagi pul', kind: 'total', value: 2805000, prev: null }],
+  byArticle: [{ code: '010', articleId: 'IN-01', name: 'Ta’lim xizmati', cfLine: 'O·010', amount: 1500000, count: 1 },
+              { code: 'ichki', articleId: 'OP-02', name: 'Bankka topshirish', cfLine: 'ichki', amount: 0, count: 2 }], ...over });
+test('cfProblems / cfSummary: ok, qoralama, xato, boshlanmagan', () => {
+  assert.deepEqual(cfProblems(CF()), []);
+  assert.deepEqual(cfSummary(CF()), { text: '2027-01 — pul oqimi mos: 230 + 220 + 221 = 240 (2 805 000)', tone: 'ok' });
+  const d = CF({ status: 'draft' }); d.checks.openMonths = ['2027-01'];
+  assert.deepEqual(cfSummary(d), { text: '2027-01 — qoralama: 230 + 220 + 221 = 240 (2 805 000), yopilmagan oylar: 2027-01', tone: 'warn' });
+  const e = CF({ status: 'error' });
+  e.checks.cash = { ok: false, f240: 2805000, ledgerEnd: 2793000, diff: 12000 };
+  e.checks.unmapped = [{ articleId: 'EX-44', name: 'Eskirish', cfLine: '', amount: -5000, count: 1 }, { articleId: null, amount: -14000, count: 2 }];
+  e.checks.internal = { net: 7000, entries: [{ no: 19, year: 2027, day: '2027-01-17', net: 7000 }] };
+  assert.deepEqual(cfProblems(e), ['230 + 220 + 221 = 2 805 000, bosh kitobda pul 2 793 000 (farq 12 000)',
+    '«EX-44» Eskirish statiyasida pul oqimi satri yo‘q (−5 000, 1 qator)', 'Statiyasiz pul qatori (−14 000, 2 qator)',
+    'Ichki o‘tkazma № 19/2027 (17.01.2027) sof nol emas: 7 000']);
+  assert.equal(cfSummary(e).tone, 'bad');
+  assert.match(cfSummary(e).text, /^2027-01 — xato: 230 \+ 220 \+ 221/);
+  assert.deepEqual(cfSummary({ notStarted: true, glStart: '2027-01-01' }), { text: 'Bosh kitob 01.01.2027 dan boshlanadi — hisobot hali yo‘q', tone: 'muted' });
+  assert.equal(cfSummary(null).text, '');
+});
+test('cfSheets: 4-shakl va statiyalar varag‘i, xaritasiz qatorlar oxirida, fayl nomi', () => {
+  const e = CF({ prevFrom: '2026-01-01', prevTo: '2026-01-31' }); e.checks.unmapped = [{ articleId: 'EX-44', name: 'Eskirish', cfLine: '', amount: -5000, count: 1 }];
+  const [a, b] = cfSheets(e, { org: 'Sinov' });
+  assert.equal(a.name, '4-shakl Pul oqimi');
+  assert.ok(b.name.length <= 31);
+  assert.deepEqual(a.rows[1], ['4-shakl. Pul oqimlari to‘g‘risida hisobot (qoralama)']);
+  assert.deepEqual(a.rows[2], ['Davr: 01.01.2027 — 31.01.2027 · o‘tgan yil: 01.01.2026 — 31.01.2026']);
+  assert.deepEqual(a.rows[6], ['Operatsion faoliyat', '', '', '']);
+  assert.deepEqual(a.rows[7], ['Sotishdan tushgan pul', '010', '', 1750000]);
+  assert.match(a.rows.at(-1)[0], /^Qoralama/);
+  assert.deepEqual(b.rows[4], ['Satr', 'Statiya', 'Nomi', 'CF belgisi', 'Summa', 'Qatorlar']);
+  assert.deepEqual(b.rows[5], ['010', 'IN-01', 'Ta’lim xizmati', 'O·010', 1500000, 1]);
+  assert.deepEqual(b.rows[6], ['ichki', 'OP-02', 'Bankka topshirish', 'ichki', 0, 2]);
+  assert.deepEqual(b.rows[7], ['—', 'EX-44', 'Eskirish', '', -5000, 1]);
+  assert.equal(cfFileName(CF()), 'bosh-kitob-pul-oqimi-2027-01.xlsx');
 });

@@ -165,6 +165,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-gl-target.sql
 -- F5.1: moliyaviy hisobot qoralamasi — 1-shakl (balans) va 2-shakl (moliyaviy natijalar), RP-17
 --dev \ir fin-gl-forms.sql
+-- F5.2: BHMS 9 pul oqimi (4-shakl) statiyalar bo'yicha — 230 + 220 + 221 = 240
+--dev \ir fin-gl-cf.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql
