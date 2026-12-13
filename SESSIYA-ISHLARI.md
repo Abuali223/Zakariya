@@ -4675,6 +4675,23 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   kassa-checks toza, Node 506/506, payments «hammasi o'tdi»; barmoq izlari — 979 obyekt.
 - **Deploy:** `bash ~/iqror-repo/deploy.sh`.
 
+## 133) F6.3 — maosh soliqlari moduli va INPS reyestri (reliz 54) — 2026-12-13
+
+- **Qarorlar (standart, FD-38, CL-21):** stavkalar va ozod xodimlar — F4.7 dagi Direktor sozlamasi (`fin_org.extra.payTax`); modul
+  stavka kiritilgan bo'lsa bosh kitobga avtomatik yozilmagan oylarda ham hisoblaydi (buxgalter hisobotini tekshirish uchun). Yaxlitlash
+  F4.7 bilan bir xil. Uch tomonlama solishtiruv: tizim hisobi ↔ bosh kitob soliq yozuvi (avtomatik oylarda) ↔ topshirilgan hisobot
+  (buxgalter, MM yoki Direktor JShDS / INPS / ijtimoiy soliq jamini va topshirilgan sanani kiritadi). Muddat — keyingi oyning 15-sanasi;
+  to'lov — 6410 va 6520 debeti, o'sha yozuvda pul hisobvarag'i (50xx/51xx) krediti bilan, oy oxiridan muddatgacha. INPS reyestri —
+  xodim bo'yicha (CSV); ismlar faqat Direktorga (FD-28). JShShIR tizimda saqlanmaydi — reyestr soliq kabinetida to'ldiriladi.
+  Hisobot belgisini o'chirish — faqat Direktor.
+- **Baza:** yangi `migration/fin-paytax.sql` (`--dev`, fin-ko4sign.sql dan keyin): `fin_ptax_reports` (faqat RPC,
+  `trg_fin_ptax_guard`), `fin_ptax_state({month})`, `fin_ptax_report_save`.
+- **Ekran:** «Buxgalteriya» → «🧮 Maosh soliqlari» (reliz ≥ 54; Direktor, MM, buxgalter): oy, xulosa va muammolar, hisob / bosh kitob /
+  hisobot jadvali, to'lov qatorlari, hisobot kiritish, INPS reyestri va CSV.
+- **Sinov:** `migration/test-fin-paytax.sql` 21/21; `assets/js/fin-ptax.test.mjs` 3/3; dev zanjirda 65 SQL fayl xatosiz, prod
+  kassa-checks toza, Node 509/509, payments «hammasi o'tdi»; barmoq izlari — 995 obyekt.
+- **Deploy:** `bash ~/iqror-repo/deploy.sh`.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

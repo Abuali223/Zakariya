@@ -207,6 +207,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --        Click / Uzum / Payme — kanal usuli va chek raqamlari; fin_fiscal_cfg, fin_fiscal_marks, fin_fiscal_state, _cfg_save, _mark.
 --   53 — F6.2: KO-4 imzolari (fin-ko4sign.sql): kassir va buxgalter — qog'oz belgisi (asl nusxa sharti) yoki ERI PKCS#7 (matn bog'lanishi,
 --        sertifikat muddati); usul qog'oz / ERI (3 kun sinov); fin_ko4_cfg, fin_ko4_signs, fin_ko4_state, _sign, _cfg_save.
+--   54 — F6.3: maosh soliqlari moduli (fin-paytax.sql): xodim bo'yicha JShDS / INPS / ijtimoiy soliq, bosh kitob va topshirilgan hisobot
+--        bilan solishtiruv, 15-sana muddati va to'lov, INPS reyestri; fin_ptax_reports, fin_ptax_state, fin_ptax_report_save.
 --   51 — F5.6: muvofiqlik taqvimi va eslatmalar (fin-compliance.sql): CL-21, CL-13, CL-15, CL-25 va §4.12 davriy ishlari, muddat va holat
 --        (bajarildi / taalluqli emas — sabab bilan), oy yopish — bosh kitob qulfidan; fin_cal_marks, fin_cal_state, fin_cal_mark.
 --   50 — F5.5: nazorat hisobotlari (fin-gl-control.sql, RP-21): butunlik (aylanma Dt = Kt, 1-shakl, 4-shakl, hisoblash matritsasi = 270,
@@ -225,5 +227,5 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 53 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 54 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;
