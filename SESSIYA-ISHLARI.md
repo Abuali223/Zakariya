@@ -4257,6 +4257,22 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Ochiq:** haqiqiy Click va Uzum kabinet eksportining ustun nomlari (bir marta yuklab ko'rish kerak; topilmasa ustunlar qo'lda
   tanlanadi). Keyingi band — F3.7 (rejada «ixtiyoriy»: barcha kanallar uchun `payment_allocations`), undan keyin F4.1 (bosh kitob).
 
+## 113) F3.7 — barcha kanallar uchun to'lov taqsimoti, `payment_allocations` (reliz 34) — 2026-12-13
+
+- **Egasi (2026-12-13):** F3.7 ni tanladi («F3.7 ni boshla»).
+- **Baza:** yangi `migration/fin-alloc.sql` (zanjirda `--dev`, fin-recon.sql dan keyin): `payment_allocations` ga `channel`, `mode`
+  ustunlari; ichki `app.fin_alloc_snap` (to'lovdan oldingi holat; yozilmaydigan holatda NULL) va `app.fin_alloc_write` (taqsimotni
+  hisoblab, kassa bayrog'i ostida qo'shadi). `audit-7.sql` (apply_payment) va `audit-5.sql` (apply_to_invoice) — L1 qulfidan keyin surat,
+  oxirida yozish; ikkalasi ham `to_regprocedure` bilan — kassasiz (prod) bazada o'zgarish yo'q.
+- **Qoidalar:** kassa_tuition_alloc bilan bir xil (eski avans avval; aniq faktura avval puldan; kelgusi oy va ortiqcha — 6310; nazorat mos
+  kelmasa — bitta qator 4010, fallback). Yozilmaydi: summa 0, kalitsiz, reattr, offset, kassa yo'lidagi naqd, kassa funksiyasi ichida,
+  shu to'lovga taqsimot bor bo'lsa. paymentId — payments qatori id si (kalit, `_cr` siz kalit yoki `click_` + kalit).
+- **Sinovlar:** `test-fin-alloc.sql` 15/15 (Click aniq / ortig'i bilan / takroriy, Uzum confirm va qaytarish, Click erkin avans bilan,
+  terminal faktura → `_cr`, import qilingan o'quvchi id si, qo'lda bank to'lovi, fallback, himoya). kassa-checks: reliz 34, app funksiyalar
+  183, barmoq izlari (633 obyekt); `test-kassa-checks` naqshi.
+- **Natija:** dev zanjir: barcha SQL to'plamlari (45) yashil; prod zanjir xatosiz va test-audit-10-tolov prod bazada yashil; JS 430 yashil.
+- **Ochiq:** ekran yo'q (taqsimot bosh kitob — F4 — uchun); F3.7 dan oldingi naqdsiz to'lovlarga taqsimot tiklanmaydi. Keyingi band — F4.1.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

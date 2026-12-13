@@ -41,6 +41,7 @@ declare
   v_claims jsonb;
   inv record;
   v_live boolean;
+  v_snap jsonb;
 begin
   -- Ruxsat: faqat to'lov oluvchilar (kassir/moliya/direktor) yoki server (service_role).
   v_claims := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
@@ -101,6 +102,10 @@ begin
   -- Shu o'quvchi bo'yicha BARCHA to'lovlarni seriyalash (advisory lock kanonik kalit bilan
   -- -> _id va studentId bilan kelgan to'lovlar ham bir xil qulfга tushadi).
   perform pg_advisory_xact_lock(hashtext('iqror_pay:' || coalesce(v_sid, '')));
+  -- Moliya rejasi F3.7 (kassa moduli o'rnatilgan bazada — fin-alloc.sql): to'lovdan OLDINGI holat — taqsimot (payment_allocations) uchun.
+  if to_regprocedure('app.fin_alloc_snap(text,numeric,text,text)') is not null then
+    execute 'select app.fin_alloc_snap($1, $2, $3, $4)' into v_snap using v_sid, p_amount, v_provider, p_pay_id;
+  end if;
 
   -- Joriy avans.
   select coalesce(credit, 0) into v_credit from public.student_credit where id = v_sid for update;
@@ -142,6 +147,11 @@ begin
     insert into public.credit_ledger(id, "studentId", "studentName", delta, "balanceAfter", reason, provider, "at")
       values (gen_random_uuid()::text, v_sid, coalesce(v_name, ''), v_delta, v_available,
               case when v_delta > 0 then 'overpay' else 'applied' end, v_provider, now());
+  end if;
+
+  -- F3.7: taqsimot izi (Click / Uzum / bank va b.; naqd kassa yo'li o'zi yozadi).
+  if v_snap is not null then
+    execute 'select app.fin_alloc_write($1, $2, $3, $4, null)' using p_pay_id, p_amount, v_provider, v_snap;
   end if;
 
   return jsonb_build_object('ok', true, 'credit', v_available, 'sid', v_sid);

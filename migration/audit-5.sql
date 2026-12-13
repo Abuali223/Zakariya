@@ -30,6 +30,7 @@ declare
   v_provider text;
   v_name text;
   v_live boolean;
+  v_snap jsonb;
 begin
   -- Ruxsat: to'lov oluvchilar (kassir/moliya/direktor) yoki server (service_role) — apply_payment bilan bir xil.
   v_claims := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
@@ -73,6 +74,11 @@ begin
   if not found then return jsonb_build_object('ok', false, 'error', 'notfound'); end if;
   -- 2) Shu o'quvchi bo'yicha boshqa to'lovlar bilan seriyalash (apply_payment bilan bir xil advisory lock).
   perform pg_advisory_xact_lock(hashtext('iqror_pay:' || coalesce(v_sid, '')));
+  -- Moliya rejasi F3.7 (kassa moduli o'rnatilgan bazada — fin-alloc.sql): to'lovdan OLDINGI holat — taqsimot (payment_allocations) uchun.
+  --   Posbon hali olinmagan: notfound / terminal / dup qaytsa — taqsimot yozilmaydi (surat shunchaki tashlanadi).
+  if to_regprocedure('app.fin_alloc_snap(text,numeric,text,text)') is not null then
+    execute 'select app.fin_alloc_snap($1, $2, $3, $4)' into v_snap using v_sid, p_amount, v_provider, p_pay_id;
+  end if;
   select id, "studentId", coalesce(amount,0) as amount,
          case when status = 'paid' then greatest(coalesce("paidAmount",0), coalesce(amount,0)) else coalesce("paidAmount",0) end as paid, status
     into v_inv from public.invoices where id = p_invoice for update;
@@ -114,6 +120,11 @@ begin
     --   to'lagan oilaga keyingi «Hisob-fakturalar yaratish»gacha (bir oygacha) boshqa oy qarzi SMS / «Qarzdorlar» / kabinetda
     --   ko'rinib turardi, pul esa avansda. Holati shubhali o'quvchida avans turadi (app.credit_sweep, audit-10-tolov.sql).
     perform app.credit_sweep(v_sid);
+  end if;
+
+  -- F3.7: taqsimot izi (aniq faktura avval puldan; ortiqchasi avansga yoki boshqa ochiq fakturalarga).
+  if v_snap is not null then
+    execute 'select app.fin_alloc_write($1, $2, $3, $4, $5)' using p_pay_id, p_amount, v_provider, v_snap, p_invoice;
   end if;
 
   return jsonb_build_object('ok', true, 'status', case when v_full then 'paid' else 'partial' end,

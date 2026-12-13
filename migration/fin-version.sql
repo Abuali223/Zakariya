@@ -145,7 +145,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          kabinetda yo'q, summa, kun, holat farqlari); public.fin_rc_import, fin_rc_state, fin_rc_day, fin_rc_note, fin_rp11; oyna
 --          assets/js/fin-recon.js. Faqat solishtiradi — to'lov yoki hujjat yaratmaydi.
 --   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi.
+--   34 — F3.7 (ixtiyoriy): barcha kanallar uchun to'lov taqsimoti (fin-alloc.sql): apply_payment (audit-7.sql) va apply_to_invoice
+--          (audit-5.sql) kassa moduli o'rnatilgan bazada to'lovdan oldingi holatni oladi (app.fin_alloc_snap) va qo'llangandan keyin
+--          payment_allocations ga yozadi (app.fin_alloc_write; yangi ustunlar channel, mode). Click / Uzum webhooklari, bank / terminal
+--          va boshqa naqdsiz to'lovlar; naqd KO-1 va o'zaro hisob avvalgidek o'z yo'lida. Ekran o'zgarmaydi.
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 33 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 34 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

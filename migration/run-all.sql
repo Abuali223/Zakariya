@@ -140,6 +140,8 @@ set local iqror.migrating = '1';
 -- F3.5: korporativ karta (5530 / 4230) — karta qatori xarajat emas, sarf chek bilan yopiladi
 --dev \ir fin-card.sql
 --dev \ir fin-recon.sql
+-- F3.7 (ixtiyoriy): barcha kanallar uchun to'lov taqsimoti (apply_payment / apply_to_invoice yordamchilari)
+--dev \ir fin-alloc.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql
