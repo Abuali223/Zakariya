@@ -202,6 +202,8 @@ end $$;
 --   advDays / advBlock (extra; F2.6b, FD-14): avans hisoboti muddati — maktab ish kunlarida (1–30; kalit yo'q — 3) va muddati o'tgan
 --   yopilmagan avansi bor xodimga yangi «Hisobdorga avans»ni bloklash (true — so'rov ham, pul berish ham rad; kalit yo'q — false,
 --   faqat ogohlantirish). Qo'llanishi — kassa-docs.sql: app.kassa_adv_days, app.kassa_adv_block.
+--   cardDays (extra; F3.5, FD-14): korporativ karta sarfi hisoboti muddati — maktab ish kunlarida (1–30; kalit yo'q — 10).
+--   Qo'llanishi — fin-card.sql: app.fin_card_days.
 --   directGuard (extra; F2.9, «Huquqlar II»): pul jadvallariga to'g'ridan-to'g'ri yozuv QULFI (true — detektor yozuvni rad etadi;
 --   false / kalit yo'q — faqat jurnalga yozadi). Yoqish — «7 kun 0 yozuv» sharti bilan (fin-guard.sql: app.fin_guard_check);
 --   o'chirish (orqaga qaytarish) — doim. guardSince (extra) — detektor o'rnatilgan kun, faqat fin-guard.sql qo'yadi.
@@ -238,6 +240,10 @@ begin
     elsif k = 'advDays' then
       if jsonb_typeof(p -> k) is distinct from 'number' or (p ->> k) !~ '^[0-9]{1,2}$' or (p ->> k)::int not between 1 and 30 then
         raise exception 'fin_org_set: advDays — avans hisoboti muddati, ish kunlarida (1–30)' using errcode = '22023';
+      end if;
+    elsif k = 'cardDays' then
+      if jsonb_typeof(p -> k) is distinct from 'number' or (p ->> k) !~ '^[0-9]{1,2}$' or (p ->> k)::int not between 1 and 30 then
+        raise exception 'fin_org_set: cardDays — korporativ karta sarfi hisoboti muddati, ish kunlarida (1–30)' using errcode = '22023';
       end if;
     elsif k = 'advBlock' then
       if jsonb_typeof(p -> k) is distinct from 'boolean' then raise exception 'fin_org_set: advBlock — true yoki false' using errcode = '22023'; end if;
@@ -276,6 +282,7 @@ begin
                     || case when p ? 'depositDays' then jsonb_build_object('depositDays', (select coalesce(jsonb_agg((x #>> '{}')::int order by (x #>> '{}')::int), '[]'::jsonb)
                                                                                              from jsonb_array_elements(p -> 'depositDays') x)) else '{}'::jsonb end
                     || case when p ? 'advDays' then jsonb_build_object('advDays', (p ->> 'advDays')::int) else '{}'::jsonb end
+                    || case when p ? 'cardDays' then jsonb_build_object('cardDays', (p ->> 'cardDays')::int) else '{}'::jsonb end
                     || case when p ? 'advBlock' then jsonb_build_object('advBlock', (p ->> 'advBlock')::boolean) else '{}'::jsonb end
                     || case when p ? 'directGuard' then jsonb_build_object('directGuard', (p ->> 'directGuard')::boolean) else '{}'::jsonb end,
     "updatedAt"   = now(), "updatedBy" = app.uid()

@@ -134,8 +134,13 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          oylik yopish public.fin_ch_closes (surat; qayta ochish — Direktor, sabab bilan); trg_fin_ch_line_guard (yopilgan oyning bank
 --          qatori o'zgarmaydi); public.fin_ch_state, fin_ch_lines, fin_ch_detail, fin_ch_settle, fin_ch_auto, fin_ch_close, fin_ch_reopen,
 --          fin_ch_cfg_save; oyna assets/js/fin-transit.js. Faqat hisob-kitob va yopish — bosh kitob yozuvi (provodka) F4 da.
+--     32 — 3-bosqich F3.5 (fin-card.sql + fin-bank.sql): korporativ karta (5530 / 4230) — public.fin_bank_accounts ga kind ('bank' /
+--          'card') va holder (karta egasi — xodim); karta qatori xarajat emas: chiqim — OP-06 (hisobot kutilmoqda), OP-04, EX-40, kirim —
+--          OP-04, OP-06 (app.fin_card_art_ok; trg_fin_card_line_guard bazada ham ushlaydi); sarf karta cheki (xarajat, usul 'card') bilan
+--          1:1 yopiladi (app.fin_card_manual, app.fin_acc_manual); hisobot qilinmagan sarf FIFO (app.fin_card_open), muddat — ish
+--          kunlarida (fin_org.extra.cardDays, standart 10); public.fin_card_state, fin_card_detail; oyna assets/js/fin-card.js.
 --   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi.
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 31 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 32 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

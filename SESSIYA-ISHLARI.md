@@ -4217,6 +4217,25 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Natija:** dev zanjir: barcha SQL to'plamlari yashil; prod zanjir xatosiz; barcha JS sinovlari (417) yashil.
 - **Ochiq:** Payme va QR stavkalari; haqiqiy ko'chirmada tavsiya aniqligi. Keyingi band — F3.5 (korporativ karta 5530 / 4230).
 
+## 111) F3.5 — korporativ karta (5530 / 4230) (reliz 32) — 2026-12-13
+
+- **Egasi (2026-12-13):** F3.5 ni boshlashga rozi bo'ldi («Boshla»).
+- **Baza:** `fin_bank_accounts` ga `kind` ('bank' / 'card') va `holder` ('staff:…' / 'teachers:…'; karta bo'lsa majburiy) — `fin-bank.sql`;
+  `fin_org_set` ga `cardDays` (1–30, standart 10) — `fin-core.sql`. Yangi `migration/fin-card.sql` (zanjirda `--dev`): `fin_card_days`,
+  `fin_card_line_guard` (trigger `trg_fin_card_line_guard`), `fin_card_open` (FIFO), RPC `fin_card_state`, `fin_card_detail`.
+  `fin-bank.sql` da: `fin_card_manual`, `fin_acc_manual` (hisob turiga qarab bank yoki karta yozuvlari), `fin_card_art_ok`;
+  avtomatik tasnif, qo'lda belgilash va hisob saqlash karta qoidalarini tekshiradi; holatda `holderName` va xodimlar ro'yxati (`people`).
+- **Qarorlar (reja standartlari):** karta sarfi OP-06 (hisobot kutilmoqda), to'ldirish OP-04, komissiya EX-40; chek bilan 1:1 teng summa;
+  muddat ish kunlarida (`app.school_days`); eski sahifa (turi yo'q) hisobni saqlasa — tur va ega o'zgarmaydi. Kassa RP-07 / E4 ga karta
+  4230 qoldig'i qo'shilmaydi (alohida ekran).
+- **Sahifa:** `fin-card.js` (yangi), `fin-bank.js` — hisob turi va karta egasi, kartada statiya tanlovi cheklangan va qoida yo'q,
+  «💳 Korporativ karta» tugmasi (`o.card`, reliz 32+), `admin.html` — shu belgi.
+- **Sinovlar:** `test-fin-card.sql` 21/21, `fin-card.test.mjs` 5/5, `fin-bank.test.mjs` +2; yopiq ro'yxatlar — `test-fin-rights` (L4, L4b),
+  `test-kassa-checks` (reliz 32); kassa-checks sonlari va barmoq izlari (592 obyekt). jsdom oyna sinovi (server javoblari bilan): kartalar,
+  tafsilot, chek bog'lash va bekor qilish, muddat, hisob shakli (tur, ega, qulf), karta qatorini belgilash.
+- **Natija:** dev zanjir: barcha SQL to'plamlari (43) yashil; prod zanjir xatosiz; barcha JS sinovlari (424) yashil.
+- **Ochiq:** haqiqiy karta ko'chirmasi formati. Keyingi band — F3.6 (RP-11; Click / Uzum kabinet bilan kunlik solishtirish).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

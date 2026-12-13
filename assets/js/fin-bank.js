@@ -11,10 +11,14 @@
 //   Fayl faqat brauzerda o'qiladi; serverga tayyor qatorlar va fayl xeshi (SHA-256) boradi — fayl o'zi saqlanmaydi.
 //   Faqat mavjud komponentlar (.modal-*, .btn, .chip, .tablewrap) — yangi CSS yo'q.
 //   F3.4: «🚚 Yo'ldagi pul (5710)» tugmasi (o.transit — server relizi 31+) assets/js/fin-transit.js ni ochadi.
-//   Kirish:  openBank(ctx, o) — o: { today, transit }
+//   F3.5: hisob turi — bank hisobi yoki korporativ karta (5530 / 4230, karta egasi — xodim); karta qatoriga faqat OP-06 / OP-04 / EX-40
+//   (kirimda OP-04 / OP-06) beriladi va undan qoida qilinmaydi; «💳 Korporativ karta» tugmasi (o.card — server relizi 32+)
+//   assets/js/fin-card.js ni ochadi.
+//   Kirish:  openBank(ctx, o) — o: { today, transit, card }
 //            Sof funksiyalar (fin-bank.test.mjs): decodeBytes, splitCsv, parseNum, parseDay, normHead, detectHeader, findBalances,
 //            findAccount, buildLines, checkBalance, bankPayload, fmtAcc, BANK_FIELDS; F3.3: artFits, noteMissing, lineStats, filterLines,
-//            confirmable, canMakeRule, normText, splitWords, ruleCond, rulePayload, linePayload, SRC_LABEL, STATE_LABEL.
+//            confirmable, canMakeRule, normText, splitWords, ruleCond, rulePayload, linePayload, SRC_LABEL, STATE_LABEL;
+//            F3.5: CARD_ARTS, cardArtOk, accountPayload, KIND_LABEL.
 // =====================================================================
 
 let C = null;
@@ -276,6 +280,21 @@ export function linePayload(l, f) {
   return p;
 }
 
+// ---------------------------------------------------------------- F3.5: korporativ karta (sof funksiyalar)
+export const KIND_LABEL = { bank: 'Bank hisobi', card: 'Korporativ karta' };
+// Karta qatoriga ruxsat etilgan statiyalar (serverdagi app.fin_card_art_ok bilan bir xil): karta sarfi xarajat emas — hisobot kutilmoqda (OP-06).
+export const CARD_ARTS = { out: ['OP-06', 'OP-04', 'EX-40'], in: ['OP-04', 'OP-06'] };
+export const cardArtOk = (art, dir) => (CARD_ARTS[dir] || []).includes(art);
+// Server so'rovi: fin_bank_account_save(p). f: { id, rev, name, account, mfo, bankName, startDate, openingBalance, kind, holder, active }.
+export function accountPayload(f) {
+  const kind = f.kind === 'card' ? 'card' : 'bank';
+  const p = { name: String(f.name || '').trim(), account: digits(f.account), mfo: digits(f.mfo), bankName: String(f.bankName || '').trim(),
+    startDate: isDay(f.startDate) ? f.startDate : '2027-01-01', openingBalance: f.openingBalance == null ? null : f.openingBalance };
+  if (f.withKind) { p.kind = kind; p.holder = kind === 'card' ? (f.holder || null) : null; }
+  if (f.id) { p.id = f.id; p.rev = num(f.rev); p.active = f.active !== false; }
+  return p;
+}
+
 // ---------------------------------------------------------------- oyna
 export async function openBank(ctx, o) {
   C = ctx; O = o || {};
@@ -289,7 +308,7 @@ const accById = id => ((ST && ST.accounts) || []).find(a => a.id === id);
 
 function drawHome() {
   const A = ST.accounts || [], I = ST.imports || [];
-  const rows = A.map(a => `<tr><td data-label="Hisob"><b>${esc(a.name)}</b>${a.active ? '' : ' ' + chip('nofaol', '#667085', '#F2F4F7')}<div class="small muted">${esc(fmtAcc(a.account))} · MFO ${esc(a.mfo)}${a.bankName ? ' · ' + esc(a.bankName) : ''}</div></td>
+  const rows = A.map(a => `<tr><td data-label="Hisob"><b>${esc(a.name)}</b>${a.kind === 'card' ? ' ' + chip('💳 karta', '#175CD3', '#EFF8FF') : ''}${a.active ? '' : ' ' + chip('nofaol', '#667085', '#F2F4F7')}<div class="small muted">${esc(fmtAcc(a.account))} · MFO ${esc(a.mfo)}${a.bankName ? ' · ' + esc(a.bankName) : ''}</div>${a.kind === 'card' ? `<div class="small muted">Karta egasi: ${esc(a.holderName || a.holder || '')}</div>` : ''}</td>
       <td data-label="Qatorlar">${esc(String(num(a.lineCount)))}${a.lastDay ? `<div class="small muted">oxirgi: ${esc(dmy(a.lastDay))}</div>` : ''}${num(a.open) + num(a.auto) ? `<div class="small" style="color:#B54708">${num(a.open) ? esc(String(a.open)) + ' ochiq' : ''}${num(a.open) && num(a.auto) ? ' · ' : ''}${num(a.auto) ? esc(String(a.auto)) + ' tavsiya' : ''}</div>` : ''}${a.autoRate != null ? `<div class="small muted">avtomatik: ${esc(String(a.autoRate))} %</div>` : ''}</td>
       <td data-label="Qoldiq" style="text-align:right;white-space:nowrap">${a.balance == null ? '<span class="small muted">boshlang‘ich qoldiq kiritilmagan</span>' : esc(som(a.balance))}</td>
       <td data-label="" style="white-space:nowrap;text-align:right">${a.active ? `<button class="btn gold" data-up="${esc(a.id)}">⬆ Yuklash</button> ` : ''}<button class="btn ghost2" data-ln="${esc(a.id)}">Qatorlar va tasnif</button>${ST.canEditAccounts ? ` <button class="btn ghost2" data-ed="${esc(a.id)}">Tahrirlash</button>` : ''}</td></tr>`).join('');
@@ -305,7 +324,7 @@ function drawHome() {
       <div class="small muted">Bank-mijoz tizimidan olingan ko‘chirma fayli (CSV yoki Excel) yuklanadi: avval tekshiriladi (takror qatorlar, qoldiq, qo‘lda kiritilgan yozuvlar), keyin tasdiqlansa yoziladi. Bir fayl qayta yuklansa hech narsa qo‘shilmaydi. Ko‘chirma 2027-01-01 dan boshlab yuritiladi.</div>
       ${A.length ? `<div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Hisob</th><th>Qatorlar</th><th style="text-align:right">Hisoblangan qoldiq</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
         : `<div class="empty" style="margin-top:10px">Bank hisob raqami hali kiritilmagan.${ST.canEditAccounts ? '' : ' Uni buxgalter yoki Direktor kiritadi.'}</div>`}
-      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${ST.canEditAccounts ? '<button class="btn ghost2" id="bk-add">＋ Hisob raqami qo‘shish</button>' : ''}${'canEditRules' in ST ? '<button class="btn ghost2" id="bk-rules">⚙ Tasniflash qoidalari</button>' : ''}${O.transit ? '<button class="btn ghost2" id="bk-transit">🚚 Yo‘ldagi pul (5710)</button>' : ''}</div>
+      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${ST.canEditAccounts ? '<button class="btn ghost2" id="bk-add">＋ Hisob raqami qo‘shish</button>' : ''}${'canEditRules' in ST ? '<button class="btn ghost2" id="bk-rules">⚙ Tasniflash qoidalari</button>' : ''}${O.transit ? '<button class="btn ghost2" id="bk-transit">🚚 Yo‘ldagi pul (5710)</button>' : ''}${O.card ? '<button class="btn ghost2" id="bk-card">💳 Korporativ karta</button>' : ''}</div>
       ${imps ? `<div class="small" style="font-weight:700;margin-top:14px">Oxirgi yuklashlar</div><div class="tablewrap" style="margin-top:6px;max-height:300px;overflow:auto"><table><thead><tr><th>Yuklandi</th><th>Hisob / fayl</th><th>Davr</th><th>Qatorlar</th><th>Tekshiruv</th></tr></thead><tbody>${imps}</tbody></table></div>` : ''}
     </div>
     <div class="modal-f"><button type="button" class="btn ghost" id="bk-close">Yopish</button></div>`;
@@ -314,6 +333,8 @@ function drawHome() {
   const rl = $('#bk-rules'); if (rl) rl.onclick = openRules;
   const tr = $('#bk-transit'); if (tr) tr.onclick = () => import('./fin-transit.js').then(m => m.openTransit(C, { today: O.today, back: () => openBank(C, O) }))
     .catch(e => C.toast('Yuklanmadi: ' + errText(e), true));
+  const cd = $('#bk-card'); if (cd) cd.onclick = () => import('./fin-card.js').then(m => m.openCard(C, { today: O.today, back: () => openBank(C, O) }))
+    .catch(e => C.toast('Yuklanmadi: ' + errText(e), true));
   $('#modal').querySelectorAll('[data-ed]').forEach(b => b.onclick = () => openAccount(accById(b.dataset.ed)));
   $('#modal').querySelectorAll('[data-up]').forEach(b => b.onclick = () => openUpload(accById(b.dataset.up)));
   $('#modal').querySelectorAll('[data-ln]').forEach(b => b.onclick = () => openLines(accById(b.dataset.ln)));
@@ -321,9 +342,14 @@ function drawHome() {
 
 // ---------------------------------------------------------------- hisob raqami
 function openAccount(a) {
-  const isNew = !a, locked = !!a && num(a.lineCount) > 0;
-  $('#modal').innerHTML = `<div class="modal-h"><h3>${isNew ? 'Yangi bank hisobi' : 'Bank hisobi'}</h3><button class="x" id="m-x">×</button></div>
+  const isNew = !a, locked = !!a && num(a.lineCount) > 0, withKind = !!O.card, kind0 = (a && a.kind) || 'bank';
+  const people = ((ST && ST.people) || []).slice();
+  if (a && a.holder && !people.some(x => x.id === a.holder)) people.unshift({ id: a.holder, name: (a.holderName || a.holder) + ' (ketgan)' });
+  $('#modal').innerHTML = `<div class="modal-h"><h3>${isNew ? 'Yangi hisob' : (a.kind === 'card' ? 'Korporativ karta' : 'Bank hisobi')}</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b">
+      ${withKind ? lbl('Turi', `<select id="ba-kind" style="${FLD}"${locked ? ' disabled' : ''}>${opt('bank', KIND_LABEL.bank, kind0)}${opt('card', KIND_LABEL.card + ' (5530 / 4230)', kind0)}</select>`) : ''}
+      ${withKind ? `<div id="ba-holder-w"${kind0 === 'card' ? '' : ' hidden'}>${lbl('Karta egasi <span class="muted" style="font-weight:500">— kartadan sarflagan xodim; sarf cheki bilan hisobot beradi</span>', `<select id="ba-holder" style="${FLD}"${locked ? ' disabled' : ''}>${opt('', '— tanlang —', (a && a.holder) || '')}${people.map(x => opt(x.id, x.name, (a && a.holder) || '')).join('')}</select>`)}
+        <div class="small muted" style="margin-top:6px">Karta sarfi xarajat bo‘lmaydi: u «hisobot kutilmoqda» (4230) bo‘lib turadi va xodim sarf chekini topshirganda yopiladi.</div></div>` : ''}
       ${lbl('Nomi <span class="muted" style="font-weight:500">— masalan: «Asosiy hisob»</span>', `<input id="ba-name" type="text" maxlength="100" value="${esc(a ? a.name : '')}" style="${FLD}">`)}
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 10px">
         ${lbl('Hisob raqami <span class="muted" style="font-weight:500">— 20 raqam, faqat so‘m</span>', `<input id="ba-acc" type="text" inputmode="numeric" maxlength="26" value="${esc(a ? fmtAcc(a.account) : '')}" style="${FLD}"${locked ? ' disabled' : ''}>`)}
@@ -334,20 +360,22 @@ function openAccount(a) {
         ${lbl('Ko‘chirma qaysi kundan', `<input id="ba-start" type="date" min="2027-01-01" value="${esc(a ? a.startDate : '2027-01-01')}" style="${FLD}"${locked ? ' disabled' : ''}>`)}
         ${lbl('Shu kun boshidagi qoldiq <span class="muted" style="font-weight:500">— ixtiyoriy</span>', `<input id="ba-open" type="text" inputmode="decimal" value="${a && a.openingBalance != null ? esc(String(a.openingBalance)) : ''}" placeholder="masalan: 12 500 000,00" style="${FLD}">`)}
       </div>
-      <div class="small muted" style="margin-top:6px">Boshlang‘ich qoldiq kiritilsa, har yangi ko‘chirmaning kirish qoldig‘i oldingi qatorlar bilan solishtiriladi (yetishmayotgan ko‘chirma bo‘lsa — ogohlantiradi).${locked ? ' Ko‘chirma yuklangani uchun hisob raqami va boshlanish sanasi o‘zgarmaydi.' : ''}</div>
+      <div class="small muted" style="margin-top:6px">Boshlang‘ich qoldiq kiritilsa, har yangi ko‘chirmaning kirish qoldig‘i oldingi qatorlar bilan solishtiriladi (yetishmayotgan ko‘chirma bo‘lsa — ogohlantiradi).${locked ? (withKind ? ' Ko‘chirma yuklangani uchun hisob raqami, boshlanish sanasi, turi va karta egasi o‘zgarmaydi.' : ' Ko‘chirma yuklangani uchun hisob raqami va boshlanish sanasi o‘zgarmaydi.') : ''}</div>
       ${isNew ? '' : `<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="ba-act" style="${CHK}"${a.active ? ' checked' : ''}><span><b>Faol</b> — nofaol hisobga ko‘chirma yuklanmaydi</span></label>`}
     </div>
     <div class="modal-f"><button type="button" class="btn ghost" id="ba-back">← Orqaga</button><button type="button" class="btn gold" id="ba-save">Saqlash</button></div>`;
   $('#m-x').onclick = C.closeModal; $('#ba-back').onclick = drawHome;
+  const kd = $('#ba-kind'); if (kd) kd.onchange = () => { $('#ba-holder-w').hidden = kd.value !== 'card'; };
   let busy = false;
   $('#ba-save').onclick = async () => {
     if (busy) return;
     const ob = $('#ba-open').value.trim(), on = ob === '' ? null : parseNum(ob);
     if (ob !== '' && on == null) { C.toast('Boshlang‘ich qoldiqni son bilan yozing', true); return; }
-    const p = { name: $('#ba-name').value.trim(), account: digits($('#ba-acc').value), mfo: digits($('#ba-mfo').value), bankName: $('#ba-bank').value.trim(),
-      startDate: $('#ba-start').value || '2027-01-01', openingBalance: on };
-    if (!isNew) { p.id = a.id; p.rev = num(a.rev); p.active = $('#ba-act').checked; }
+    const p = accountPayload({ id: a && a.id, rev: a && a.rev, name: $('#ba-name').value, account: $('#ba-acc').value, mfo: $('#ba-mfo').value,
+      bankName: $('#ba-bank').value, startDate: $('#ba-start').value, openingBalance: on, active: isNew ? true : $('#ba-act').checked,
+      withKind, kind: kd ? kd.value : 'bank', holder: $('#ba-holder') ? $('#ba-holder').value : null });
     if (!/^\d{20}$/.test(p.account)) { C.toast('Hisob raqami — 20 ta raqam', true); return; }
+    if (p.kind === 'card' && !p.holder) { C.toast('Karta egasini tanlang', true); return; }
     busy = true; const b = $('#ba-save'); b.disabled = true;
     try { await C.rpc('fin_bank_account_save', { p }); C.toast('Saqlandi ✓'); await reload(); drawHome(); }
     catch (e) {
@@ -480,8 +508,8 @@ const STATE_CHIP = { open: ['ochiq', '#B42318', '#FEF3F2'], auto: ['tavsiya', '#
 const stChip = st => { const c = STATE_CHIP[st] || STATE_CHIP.open; return chip(c[0], c[1], c[2]); };
 const DIR_LABEL = { in: 'kirim', out: 'chiqim', any: 'kirim va chiqim' };
 async function loadMeta() { try { return await C.rpc('fin_bank_rules', {}); } catch (_) { return null; } }
-const artOpts = (meta, dir, sel) => {
-  const A = ((meta && meta.articles) || []).filter(a => artFits(a.kind, dir));
+const artOpts = (meta, dir, sel, card) => {
+  const A = ((meta && meta.articles) || []).filter(a => card ? cardArtOk(a.id, dir) : artFits(a.kind, dir));
   if (sel && !A.some(a => a.id === sel)) A.unshift({ id: sel, kind: '', nameUz: sel });
   return opt('', '— tanlang —', sel || '') + A.map(a => opt(a.id, a.id + ' — ' + a.nameUz, sel)).join('');
 };
@@ -562,19 +590,19 @@ function openLines(acc, keep) {
 
 // Bitta qatorni qo'lda belgilash: statiya, kontragent, qo'lda kiritilgan yozuv, izoh; ixtiyoriy — shu tomon uchun qoida.
 function openLineEdit(V, l) {
-  const meta = V.meta || {};
+  const meta = V.meta || {}, card = V.acc.kind === 'card';
   const back = () => openLines(V.acc, { from: V.from, to: V.to, filter: V.filter, meta: V.meta });
   $('#modal').innerHTML = `<div class="modal-h"><h3>Qatorni belgilash</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b">
       <div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px"><b>${esc(dmy(l.day))}</b> · ${l.dir === 'in' ? 'kirim' : 'chiqim'} <b>${esc(som(l.amount))}</b>${l.docNo ? ' · № ' + esc(l.docNo) : ''}<br>
         ${esc(l.partyName || '')}${l.partyStir ? ' · STIR ' + esc(l.partyStir) : ''}${l.partyAccount ? ' · ' + esc(fmtAcc(l.partyAccount)) : ''}<br><span class="muted">${esc(l.purpose || '')}</span>
         ${l.state !== 'open' ? `<div style="margin-top:6px">${stChip(l.state)} ${l.classSrc ? esc(SRC_LABEL[l.classSrc] || '') : ''}${l.decidedByName ? ' · ' + esc(l.decidedByName) + ' ' + esc(tkd(l.decidedAt)) : ''}</div>` : ''}</div>
-      ${lbl('Statiya <span class="muted" style="font-weight:500">— ' + (l.dir === 'in' ? 'kirim: IN yoki OP' : 'chiqim: EX yoki OP') + '</span>', `<select id="be-art" style="${FLD}">${artOpts(meta, l.dir, l.articleId)}</select>`)}
+      ${lbl('Statiya <span class="muted" style="font-weight:500">— ' + (card ? (l.dir === 'in' ? 'karta kirimi: OP-04 to‘ldirish yoki OP-06 qaytarilgan sarf' : 'karta chiqimi: OP-06 sarf (hisobot kutilmoqda), OP-04 qaytarish yoki EX-40 bank komissiyasi') : l.dir === 'in' ? 'kirim: IN yoki OP' : 'chiqim: EX yoki OP') + '</span>', `<select id="be-art" style="${FLD}">${artOpts(meta, l.dir, l.articleId, card)}</select>`)}
       ${lbl('Kontragent', `<select id="be-cp" style="${FLD}">${cpOpts(meta, l.counterpartyId, l.counterpartyName)}</select>`)}
       <div class="small" style="font-weight:700;margin-top:10px">Qo‘lda kiritilgan yozuv <span class="muted" style="font-weight:500">— shu summa va yo‘nalish, ±30 kun</span></div>
       <div id="be-cand" style="margin-top:6px"><div class="loading">Yuklanmoqda…</div></div>
       ${lbl('Izoh <span class="muted" style="font-weight:500" id="be-nh"></span>', `<input id="be-note" type="text" maxlength="500" value="${esc(l.note || '')}" style="${FLD}">`)}
-      ${meta.canEdit && canMakeRule(l) ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="be-rule" style="${CHK}"><span><b>Qoida qilish</b> — keyingi safar shu tomonning ${l.dir === 'in' ? 'kirimlari' : 'chiqimlari'} ham shu statiyaga tavsiya qilinadi</span></label>` : ''}
+      ${meta.canEdit && canMakeRule(l) && !card ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="be-rule" style="${CHK}"><span><b>Qoida qilish</b> — keyingi safar shu tomonning ${l.dir === 'in' ? 'kirimlari' : 'chiqimlari'} ham shu statiyaga tavsiya qilinadi</span></label>` : ''}
     </div>
     <div class="modal-f"><button type="button" class="btn ghost" id="be-back">← Orqaga</button>${l.state !== 'open' ? '<button type="button" class="btn ghost2" id="be-reset">Qarorni bekor qilish</button>' : ''}<button type="button" class="btn gold" id="be-save">Saqlash</button></div>`;
   $('#m-x').onclick = C.closeModal; $('#be-back').onclick = back;
@@ -591,6 +619,7 @@ function openLineEdit(V, l) {
       !!c.usedBy, cur === c.src + ':' + c.id)).join('') + (cands.length ? '' : '<div class="small muted" style="margin-top:4px">Mos yozuv topilmadi.</div>');
     $('#be-cand').querySelectorAll('input[name="be-link"]').forEach(r => r.onchange = () => {
       const c = cands.find(x => x.src + ':' + x.id === r.value);
+      if (card) { if (c) { $('#be-art').value = 'OP-06'; nh(); } return; }
       if (c && c.articleId && !$('#be-art').value) { const s = $('#be-art'); if ([...s.options].some(o => o.value === c.articleId)) { s.value = c.articleId; nh(); } }
     });
   })();
@@ -608,6 +637,7 @@ function openLineEdit(V, l) {
     const sel = $('#be-cand').querySelector('input[name="be-link"]:checked');
     const f = { articleId: $('#be-art').value, counterpartyId: $('#be-cp').value, link: sel ? sel.value : (l.linkSrc ? l.linkSrc + ':' + l.linkId : ''),
       note: $('#be-note').value, makeRule: !!($('#be-rule') && $('#be-rule').checked) };
+    if (card && f.link) f.articleId = 'OP-06';
     if (!f.articleId && !f.link) { C.toast('Statiyani yoki qo‘lda kiritilgan yozuvni tanlang', true); return; }
     if (needNote() && f.note.trim().length < 5) { C.toast('Bu statiya uchun izoh yozing (kamida 5 belgi)', true); return; }
     if (f.makeRule && !f.articleId) { C.toast('Qoida uchun statiyani tanlang', true); return; }

@@ -137,6 +137,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-bank.sql
 -- F3.4: yo'ldagi pul (5710) kanal bo'yicha, komissiya, ochiq qoldiqlar va oylik yopish
 --dev \ir fin-transit.sql
+-- F3.5: korporativ karta (5530 / 4230) — karta qatori xarajat emas, sarf chek bilan yopiladi
+--dev \ir fin-card.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

@@ -62,6 +62,16 @@ create table if not exists public.fin_bank_accounts (
   "updatedBy"        text,
   constraint fin_bank_accounts_account_uq unique (account)
 );
+-- F3.5 (FD-35, PR-39): hisob turi — bank (hisob-kitob hisobi, 5110) yoki korporativ karta (alohida karta hisobi, 5530). Kartaning
+--   egasi (holder) — hisobdor xodim ('staff:<id>' / 'teachers:<id>'): kartadan sarf — unga avans (Dt 4230 Kt 5530), xarajat esa
+--   chek bilan («Buxgalteriya» xarajat hujjati, usul — korporativ karta: Dt EX Kt 4230). Qoidalar — fin-card.sql.
+alter table public.fin_bank_accounts add column if not exists kind text not null default 'bank' check (kind in ('bank', 'card'));
+alter table public.fin_bank_accounts add column if not exists holder text check (holder is null or holder ~ '^(staff|teachers):.+$');
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'fin_bank_accounts_holder_chk') then
+    alter table public.fin_bank_accounts add constraint fin_bank_accounts_holder_chk check ((kind = 'card') = (holder is not null));
+  end if;
+end $$;
 
 create table if not exists public.fin_bank_imports (
   id               text primary key,
@@ -179,7 +189,7 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
-select app.chlog_attach('fin_bank_accounts', 'account,mfo,bankName,name,startDate,openingBalance,active');
+select app.chlog_attach('fin_bank_accounts', 'account,mfo,bankName,name,startDate,openingBalance,active,kind,holder');
 select app.chlog_attach('fin_bank_rules', 'name,dir,words,partyStir,partyAccount,counterpartyId,articleId,setCounterpartyId,priority,active');
 
 -- ---------- Yordamchilar ----------
@@ -215,6 +225,40 @@ language sql stable security definer set search_path = public, app, pg_temp as $
 $$;
 revoke all on function app.fin_bank_manual(date, date) from public, anon, authenticated;
 
+-- F3.5: korporativ karta hisobi uchun qo'lda kiritilgan yozuvlar — karta cheklari: «Buxgalteriya» xarajat hujjati, usuli korporativ
+--   karta (o'tkazilgan). Karta qatoriga biriktirilsa — sarf hisobot qilingan (avans hisoboti o'rnida), qator statiyasi OP-06 qoladi.
+create or replace function app.fin_card_manual(p_from date, p_to date)
+returns table(src text, id text, dir text, day date, amount numeric, "docNo" text, label text)
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select 'exp', d.id, 'out', d.date, d.amount, d."docNo",
+         'Karta cheki' || case when d."docNo" <> '' then ' №' || d."docNo" else '' end || case when d."partyName" <> '' then ' — ' || d."partyName" else '' end
+    from public.fin_exp_docs d
+   where d.origin = 'form' and d.method = 'card' and d.status = 'posted' and d.date between p_from and p_to
+$$;
+revoke all on function app.fin_card_manual(date, date) from public, anon, authenticated;
+
+-- Hisob turiga qarab qo'lda kiritilgan yozuvlar: bank hisobi — app.fin_bank_manual, korporativ karta — app.fin_card_manual.
+create or replace function app.fin_acc_manual(p_acc text, p_from date, p_to date)
+returns table(src text, id text, dir text, day date, amount numeric, "docNo" text, label text)
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select m.* from app.fin_bank_manual(p_from, p_to) m
+   where coalesce((select a.kind from public.fin_bank_accounts a where a.id = p_acc), 'bank') <> 'card'
+  union all
+  select m.* from app.fin_card_manual(p_from, p_to) m
+   where (select a.kind from public.fin_bank_accounts a where a.id = p_acc) = 'card'
+$$;
+revoke all on function app.fin_acc_manual(text, date, date) from public, anon, authenticated;
+
+-- F3.5: korporativ karta qatoriga tanlanadigan statiya («Karta xarajat emas»): chiqim — OP-06 (hisobdor sarfi, Dt 4230 Kt 5530),
+--   OP-04 (kartadan o'z hisobiga qaytarish), EX-40 (bank xizmati / karta komissiyasi — haqiqiy xarajat); kirim — OP-04 (kartani
+--   to'ldirish, Dt 5530 Kt 5110), OP-06 (sotuvchi qaytargan pul — hisobdor qoldig'i kamayadi). Boshqa EX / IN — yo'q.
+create or replace function app.fin_card_art_ok(p_art text, p_dir text) returns boolean
+language sql immutable set search_path = public, app, pg_temp as $$
+  select case p_dir when 'out' then coalesce(p_art, '') in ('OP-06', 'OP-04', 'EX-40')
+                    when 'in' then coalesce(p_art, '') in ('OP-04', 'OP-06') else false end
+$$;
+revoke all on function app.fin_card_art_ok(text, text) from public, anon, authenticated;
+
 -- ---------- F3.3: tasniflash yordamchilari ----------
 -- Matnni solishtirish uchun: kichik harf, tutuq belgilari bitta ('), bo'shliqlar bitta.
 create or replace function app.fin_bank_norm(p text) returns text
@@ -239,11 +283,13 @@ $$;
 revoke all on function app.fin_bank_art_fits(text, text) from public, anon, authenticated;
 
 -- Qo'lda kiritilgan yozuvdan statiya: KO-1 bankdan naqd — OP-01, KO-2 bankka topshirish — OP-02, bank to'lovi — IN-01,
---   xarajat hujjati — hujjatdagi statiya (bir nechta turli statiya bo'lsa — null: tasnif hujjat bo'yicha).
+--   xarajat hujjati — hujjatdagi statiya (bir nechta turli statiya bo'lsa — null: tasnif hujjat bo'yicha); F3.5: karta cheki
+--   (usuli korporativ karta) — OP-06: karta qatori xarajat emas, chek — hisobdor sarfining hisoboti.
 create or replace function app.fin_bank_link_article(p_src text, p_id text) returns text
 language sql stable security definer set search_path = public, app, pg_temp as $$
   select case p_src when 'ko1' then 'OP-01' when 'ko2' then 'OP-02' when 'pay' then 'IN-01'
-                    when 'exp' then (select case when count(distinct e.v ->> 'articleId') = 1 then min(e.v ->> 'articleId') end
+                    when 'exp' then (select case when min(d.method) = 'card' then 'OP-06'
+                                                 when count(distinct e.v ->> 'articleId') = 1 then min(e.v ->> 'articleId') end
                                        from public.fin_exp_docs d, jsonb_array_elements(d.lines) e(v) where d.id = p_id) end
 $$;
 revoke all on function app.fin_bank_link_article(text, text) from public, anon, authenticated;
@@ -287,9 +333,12 @@ revoke all on function app.fin_bank_suggest(text, text, text, text, text, text, 
 -- Tasdiqlanmagan qatorlarni qayta tasniflash (hisob bo'yicha; ixtiyoriy — bitta yuklash yoki bitta qator): avval qo'lda kiritilgan
 --   yozuvlarga moslash (yo'nalish va summa teng, ±3 kun; yuklashdagi taklif, keyin hujjat №, keyin sana yaqini; birma-bir; boshqa
 --   qator band qilgan yozuv — yo'q), keyin qoidalar va oldingi qarorlar. Tasdiqlangan (done) qatorlarga tegilmaydi.
+--   F3.5: korporativ karta hisobida yozuvlar — karta cheklari (app.fin_card_manual), tavsiya — faqat karta statiyasi
+--   (app.fin_card_art_ok), mos kelmasa chiqim — OP-06 (hisobdor sarfi), kirim — OP-04 (to'ldirish).
 create or replace function app.fin_bank_autorun(p_acc text, p_import text default null, p_line text default null) returns void
 language plpgsql volatile security definer set search_path = public, app, pg_temp as $$
 declare r record; s record; v_from date; v_to date;
+  v_card boolean := coalesce((select a.kind = 'card' from public.fin_bank_accounts a where a.id = p_acc), false);
 begin
   update public.fin_bank_lines l
      set state = 'open', "articleId" = null, "linkSrc" = null, "linkId" = null, "classSrc" = null, "ruleId" = null, rev = l.rev + 1
@@ -307,7 +356,7 @@ begin
   truncate pg_temp.fin_bank_cand;
   insert into pg_temp.fin_bank_cand
     select m.src, m.id, m.dir, m.day, m.amount, m."docNo", false
-      from app.fin_bank_manual(v_from, least(v_to, app.fin_today())) m
+      from app.fin_acc_manual(p_acc, v_from, least(v_to, app.fin_today())) m
      where not exists (select 1 from public.fin_bank_lines l where l."linkSrc" = m.src and l."linkId" = m.id);
 
   for r in
@@ -336,7 +385,12 @@ begin
      order by l.day, l.id
   loop
     select * into s from app.fin_bank_suggest(r.dir, r.purpose, r."partyName", r."partyStir", r."partyAccount", r."counterpartyId", r.id);
-    if s."articleId" is not null then
+    -- F3.5: korporativ kartada faqat karta statiyalari; boshqa tavsiya (masalan, do'kon nomidan EX) — o'rniga chiqim OP-06, kirim OP-04
+    if v_card and not app.fin_card_art_ok(s."articleId", r.dir) then
+      update public.fin_bank_lines l
+         set "articleId" = case when r.dir = 'out' then 'OP-06' else 'OP-04' end, "ruleId" = null, "classSrc" = 'rule', state = 'auto'
+       where l.id = r.id;
+    elsif s."articleId" is not null then
       update public.fin_bank_lines l
          set "articleId" = s."articleId", "ruleId" = s."ruleId", "classSrc" = s.src, state = 'auto',
              "counterpartyId" = coalesce(l."counterpartyId", s."counterpartyId")
@@ -353,7 +407,7 @@ language sql stable security definer set search_path = public, app, pg_temp as $
            'counterpartyName', c.name, 'articleName', a."nameUz", 'articleKind', a.kind,
            'needsNote', coalesce(a."needsNote", false) or l."articleId" = 'OP-16',
            'ruleName', r.name,
-           'linkLabel', (select m.label from app.fin_bank_manual(l.day - 30, l.day + 30) m where m.src = l."linkSrc" and m.id = l."linkId"))
+           'linkLabel', (select m.label from app.fin_acc_manual(l."accountId", l.day - 30, l.day + 30) m where m.src = l."linkSrc" and m.id = l."linkId"))
     from public.fin_bank_lines l
     left join public.fin_counterparties c on c.id = l."counterpartyId"
     left join public.fin_articles a on a.id = l."articleId"
@@ -412,11 +466,34 @@ declare
   v_start  date; v_open numeric; v_active boolean; v_rev int;
   v_cur    public.fin_bank_accounts%rowtype;
   v_has    boolean;
+  v_kind   text; v_holder text;
 begin
   if not (app.is_admin() or app.is_accountant()) then
     raise exception 'Ruxsat yo''q: bank hisob raqamini buxgalter yoki Direktor kiritadi' using errcode = '42501', hint = 'fin:bank_rights';
   end if;
   if jsonb_typeof(p) is distinct from 'object' then raise exception 'So''rov noto''g''ri' using errcode = '22023', hint = 'fin:bank_bad'; end if;
+  -- F3.5: tur (bank / card) va karta egasi. Tahrirda «kind» berilmasa (eski sahifa) — avvalgi tur va egasi qoladi.
+  if v_id is not null and not (p ? 'kind') then
+    select a.kind, a.holder into v_kind, v_holder from public.fin_bank_accounts a where a.id = v_id;
+  else
+    v_kind := coalesce(nullif(btrim(coalesce(p ->> 'kind', '')), ''), 'bank');
+    v_holder := nullif(btrim(coalesce(p ->> 'holder', '')), '');
+  end if;
+  if v_kind is not null and v_kind not in ('bank', 'card') then
+    raise exception 'Hisob turi noto''g''ri (bank hisobi yoki korporativ karta)' using errcode = '22023', hint = 'fin:bank_kind';
+  end if;
+  if v_kind = 'card' then
+    if v_holder is null then
+      raise exception 'Korporativ karta egasini — hisobdor xodimni tanlang' using errcode = '22023', hint = 'fin:card_holder';
+    end if;
+    begin
+      perform app.kassa_party('employee', v_holder, null);
+    exception when others then
+      raise exception 'Karta egasi topilmadi (xodimlar yoki o''qituvchilar ro''yxatidan tanlang)' using errcode = '22023', hint = 'fin:card_holder';
+    end;
+  else
+    v_holder := null;
+  end if;
   if v_acc !~ '^[0-9]{20}$' then
     raise exception 'Hisob raqami — 20 ta raqam (hozir: %)', length(v_acc) using errcode = '22023', hint = 'fin:bank_account';
   end if;
@@ -450,14 +527,17 @@ begin
     select * into v_cur from public.fin_bank_accounts a where a.account = v_acc;
     if found then
       if v_cur.mfo = v_mfo and v_cur.name = v_name and v_cur."bankName" = v_bank and v_cur."startDate" = v_start
-         and v_cur."openingBalance" is not distinct from v_open then
+         and v_cur."openingBalance" is not distinct from v_open and v_cur.kind = v_kind and v_cur.holder is not distinct from v_holder then
         return to_jsonb(v_cur) || jsonb_build_object('ok', true, 'dup', true);   -- javob yo'qolib qayta yuborilgan
       end if;
       raise exception 'Bu hisob raqami allaqachon kiritilgan' using errcode = '23505', hint = 'fin:bank_acc_dup';
     end if;
+    if v_kind = 'card' and app.kassa_emp_left(v_holder) then
+      raise exception 'Ishdan ketgan xodimga korporativ karta biriktirilmaydi' using errcode = '22023', hint = 'fin:card_holder_left';
+    end if;
     v_id := 'ba_' || replace(gen_random_uuid()::text, '-', '');
-    insert into public.fin_bank_accounts (id, account, mfo, "bankName", name, "startDate", "openingBalance", active, "createdBy")
-      values (v_id, v_acc, v_mfo, v_bank, v_name, v_start, v_open, coalesce(v_active, true), app.uid());
+    insert into public.fin_bank_accounts (id, account, mfo, "bankName", name, "startDate", "openingBalance", active, kind, holder, "createdBy")
+      values (v_id, v_acc, v_mfo, v_bank, v_name, v_start, v_open, coalesce(v_active, true), v_kind, v_holder, app.uid());
     return (select to_jsonb(a) from public.fin_bank_accounts a where a.id = v_id) || jsonb_build_object('ok', true, 'dup', false);
   end if;
 
@@ -466,21 +546,25 @@ begin
   v_rev := case when jsonb_typeof(p -> 'rev') = 'number' then (p ->> 'rev')::int end;
   if v_rev is distinct from v_cur.rev then
     if v_cur.account = v_acc and v_cur.mfo = v_mfo and v_cur.name = v_name and v_cur."bankName" = v_bank and v_cur."startDate" = v_start
-       and v_cur."openingBalance" is not distinct from v_open and v_cur.active = coalesce(v_active, v_cur.active) then
+       and v_cur."openingBalance" is not distinct from v_open and v_cur.active = coalesce(v_active, v_cur.active)
+       and v_cur.kind = v_kind and v_cur.holder is not distinct from v_holder then
       return to_jsonb(v_cur) || jsonb_build_object('ok', true, 'dup', true);
     end if;
     raise exception 'Hisobni shu orada boshqa birov o''zgartirdi — oynani yangilab qayta urinib ko''ring' using errcode = '40001', hint = 'fin:bank_acc_changed';
   end if;
   select exists (select 1 from public.fin_bank_lines l where l."accountId" = v_id) into v_has;
-  if v_has and (v_cur.account <> v_acc or v_cur."startDate" <> v_start) then
-    raise exception 'Ko''chirma yuklangan hisobning raqami va boshlanish sanasi o''zgarmaydi' using errcode = '22023', hint = 'fin:bank_acc_locked';
+  if v_has and (v_cur.account <> v_acc or v_cur."startDate" <> v_start or v_cur.kind <> v_kind or v_cur.holder is distinct from v_holder) then
+    raise exception 'Ko''chirma yuklangan hisobning raqami, boshlanish sanasi, turi va karta egasi o''zgarmaydi' using errcode = '22023', hint = 'fin:bank_acc_locked';
+  end if;
+  if v_kind = 'card' and v_cur.holder is distinct from v_holder and app.kassa_emp_left(v_holder) then
+    raise exception 'Ishdan ketgan xodimga korporativ karta biriktirilmaydi' using errcode = '22023', hint = 'fin:card_holder_left';
   end if;
   if v_cur.account <> v_acc and exists (select 1 from public.fin_bank_accounts a where a.account = v_acc and a.id <> v_id) then
     raise exception 'Bu hisob raqami allaqachon kiritilgan' using errcode = '23505', hint = 'fin:bank_acc_dup';
   end if;
   update public.fin_bank_accounts
      set account = v_acc, mfo = v_mfo, "bankName" = v_bank, name = v_name, "startDate" = v_start, "openingBalance" = v_open,
-         active = coalesce(v_active, active), rev = rev + 1, "updatedAt" = now(), "updatedBy" = app.uid()
+         active = coalesce(v_active, active), kind = v_kind, holder = v_holder, rev = rev + 1, "updatedAt" = now(), "updatedBy" = app.uid()
    where id = v_id;
   return (select to_jsonb(a) from public.fin_bank_accounts a where a.id = v_id) || jsonb_build_object('ok', true, 'dup', false);
 end $$;
@@ -624,8 +708,8 @@ begin
     truncate pg_temp.fin_bank_man;
     insert into pg_temp.fin_bank_man
       select m.src, m.id, m.dir, m.day, m.amount, m."docNo", m.label, false
-        from app.fin_bank_manual((select min(day) - 3 from pg_temp.fin_bank_in where st = 'new'),
-                                 least((select max(day) + 3 from pg_temp.fin_bank_in where st = 'new'), v_today)) m
+        from app.fin_acc_manual(v_acc.id, (select min(day) - 3 from pg_temp.fin_bank_in where st = 'new'),
+                                least((select max(day) + 3 from pg_temp.fin_bank_in where st = 'new'), v_today)) m
        where not exists (select 1 from public.fin_bank_lines l
                           where (l."manualRef" ->> 'src' = m.src and l."manualRef" ->> 'id' = m.id) or (l."linkSrc" = m.src and l."linkId" = m.id));
     for r in
@@ -716,6 +800,7 @@ begin
     'today', app.fin_today(),
     'accounts', coalesce((
       select jsonb_agg(to_jsonb(a) || jsonb_build_object(
+               'holderName', case when a.holder is not null then app.kassa_party_label('employee', a.holder) end,
                'lineCount', s.cnt, 'firstDay', s.first_day, 'lastDay', s.last_day,
                'open', s.n_open, 'auto', s.n_auto, 'done', s.n_done,
                'autoRate', case when s.n_done > 0 then round(100.0 * s.n_done_auto / s.n_done) end,
@@ -729,6 +814,12 @@ begin
                                   count(*) filter (where l.state = 'done' and l."classSrc" <> 'manual') as n_done_auto
                              from public.fin_bank_lines l where l."accountId" = a.id) s on true), '[]'::jsonb),
     'canEditRules', app.is_admin() or app.is_accountant(),
+    -- F3.5: karta egasini tanlash uchun xodimlar (hisob kirituvchiga; ketganlar — yo'q)
+    'people', case when app.is_admin() or app.is_accountant() then coalesce((
+      select jsonb_agg(jsonb_build_object('id', x.ref, 'name', x.name) order by x.name, x.ref)
+        from (select 'teachers:' || t.id as ref, t.name from public.teachers t
+              union all select 'staff:' || s.id, s.name from public.staff s) x
+       where coalesce(btrim(x.name), '') <> '' and not app.kassa_emp_left(x.ref)), '[]'::jsonb) else '[]'::jsonb end,
     'imports', coalesce((
       select jsonb_agg(to_jsonb(x) order by x."createdAt" desc)
         from (select i.* from public.fin_bank_imports i order by i."createdAt" desc, i.id limit 50) x), '[]'::jsonb));
@@ -754,7 +845,7 @@ begin
       left join public.fin_counterparties c on c.id = l."counterpartyId"
       left join public.fin_articles a on a.id = l."articleId"
       left join public.fin_bank_rules r on r.id = l."ruleId"
-      left join app.fin_bank_manual(p_from - 30, p_to + 30) m on m.src = l."linkSrc" and m.id = l."linkId"
+      left join app.fin_acc_manual(p_account, p_from - 30, p_to + 30) m on m.src = l."linkSrc" and m.id = l."linkId"
      where l."accountId" = p_account and l.day between p_from and p_to), '[]'::jsonb);
 end $$;
 revoke all on function public.fin_bank_lines(text, date, date) from public, anon;
@@ -810,7 +901,7 @@ begin
   end if;
 
   if v_src is not null then
-    select m.* into v_m from app.fin_bank_manual(v_l.day - 30, v_l.day + 30) m where m.src = v_src and m.id = v_lid;
+    select m.* into v_m from app.fin_acc_manual(v_l."accountId", v_l.day - 30, v_l.day + 30) m where m.src = v_src and m.id = v_lid;
     if not found then
       raise exception 'Yozuv topilmadi (yoki sanasi qatordan 30 kundan uzoq)' using errcode = '22023', hint = 'fin:bank_link_missing';
     end if;
@@ -836,6 +927,19 @@ begin
     end if;
     if (v_art."needsNote" or v_aid = 'OP-16') and length(v_note) < 5 then
       raise exception '«%» uchun izoh yozing (kamida 5 belgi)', v_art."nameUz" using errcode = '22023', hint = 'fin:bank_note_req';
+    end if;
+  end if;
+  -- F3.5: korporativ karta qatori xarajat emas — faqat karta statiyalari; chek biriktirilsa statiya OP-06 (trg_fin_card_line_guard ham)
+  if exists (select 1 from public.fin_bank_accounts a where a.id = v_l."accountId" and a.kind = 'card') then
+    if v_src is not null and v_aid is distinct from 'OP-06' then
+      raise exception 'Karta cheki faqat sarf qatoriga (OP-06 — hisobdor sarfi) biriktiriladi' using errcode = '22023', hint = 'fin:card_link';
+    end if;
+    if not app.fin_card_art_ok(v_aid, v_l.dir) then
+      raise exception 'Korporativ karta qatori xarajat emas: chiqim — OP-06 (hisobdor sarfi), OP-04 yoki EX-40 (bank xizmati); kirim — OP-04 yoki OP-06. Xarajat statiyasi chekda yoziladi («Buxgalteriya» — korporativ karta)'
+        using errcode = '22023', hint = 'fin:card_article';
+    end if;
+    if coalesce((p ->> 'makeRule')::boolean, false) then
+      raise exception 'Karta qatorlari uchun qoida kerak emas — tizim ularni o''zi tasniflaydi' using errcode = '22023', hint = 'fin:card_rule';
     end if;
   end if;
 
@@ -942,7 +1046,7 @@ begin
                                         'usedBy', case when o.id is not null then jsonb_build_object('id', o.id, 'day', o.day) end,
                                         'current', m.src = v_l."linkSrc" and m.id = v_l."linkId")
                      order by abs(m.day - v_l.day), m.day, m.src, m.id)
-      from app.fin_bank_manual(v_l.day - 30, least(v_l.day + 30, app.fin_today())) m
+      from app.fin_acc_manual(v_l."accountId", v_l.day - 30, least(v_l.day + 30, app.fin_today())) m
       left join public.fin_bank_lines o on o."linkSrc" = m.src and o."linkId" = m.id and o.id <> v_l.id
      where m.dir = v_l.dir and m.amount = v_l.amount), '[]'::jsonb);
 end $$;

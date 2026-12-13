@@ -186,3 +186,23 @@ test('qoida va qator so‘rovlari', () => {
     { id: 'bl_1', rev: 3, articleId: null, counterpartyId: 'cp1', note: '', linkSrc: 'exp', linkId: 'x_1', makeRule: true });
   assert.equal('linkSrc' in linePayload(l, { link: 'boshqa:1' }), false);
 });
+
+test('F3.5: karta qatori statiyalari (serverdagi app.fin_card_art_ok bilan bir xil)', async () => {
+  const { cardArtOk, CARD_ARTS } = await import('./fin-bank.js');
+  assert.deepEqual(CARD_ARTS, { out: ['OP-06', 'OP-04', 'EX-40'], in: ['OP-04', 'OP-06'] });
+  for (const a of ['OP-06', 'OP-04', 'EX-40']) assert.equal(cardArtOk(a, 'out'), true, a);
+  for (const a of ['EX-01', 'EX-41', 'OP-01', 'IN-01', '', null]) assert.equal(cardArtOk(a, 'out'), false, String(a));
+  assert.equal(cardArtOk('EX-40', 'in'), false); assert.equal(cardArtOk('OP-06', 'in'), true); assert.equal(cardArtOk('OP-04', 'any'), false);
+});
+
+test('F3.5: hisob so\'rovi — turi va karta egasi faqat yangi serverda', async () => {
+  const { accountPayload } = await import('./fin-bank.js');
+  const base = { name: ' Karta ', account: '22618 000 0 00000000 011', mfo: '0 0 0 1 4', bankName: 'Bank', startDate: '2027-01-01', openingBalance: 0 };
+  assert.deepEqual(accountPayload({ ...base, withKind: true, kind: 'card', holder: 'staff:st1' }),
+    { name: 'Karta', account: '22618000000000000011', mfo: '00014', bankName: 'Bank', startDate: '2027-01-01', openingBalance: 0, kind: 'card', holder: 'staff:st1' });
+  assert.deepEqual(accountPayload({ ...base, withKind: true, kind: 'bank', holder: 'staff:st1' }).holder, null);
+  assert.equal('kind' in accountPayload({ ...base, kind: 'card' }), false);
+  const e = accountPayload({ ...base, id: 'ba_1', rev: '4', active: false, startDate: '' });
+  assert.deepEqual([e.id, e.rev, e.active, e.startDate, e.openingBalance], ['ba_1', 4, false, '2027-01-01', 0]);
+  assert.equal(accountPayload({ ...base, openingBalance: null }).openingBalance, null);
+});
