@@ -183,6 +183,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-paytax.sql
 -- F6.4: ish beruvchi to'lovlari — oy bo'yicha tashkilotlar, dalolatnoma, ESF maydonlari va jurnali (so'rov, berildi, bekor)
 --dev \ir fin-esf.sql
+-- F6.5: B rejimga o'tish ro'yxati — 3 toza yopilish, KO-4 imzolari, buxgalterning yozma roziligi; rejimni Direktor o'tkazadi
+--dev \ir fin-regime.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

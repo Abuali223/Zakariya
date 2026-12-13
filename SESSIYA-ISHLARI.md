@@ -4710,6 +4710,23 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   kassa-checks toza, Node 512/512, payments «hammasi o'tdi»; barmoq izlari — 1021 obyekt.
 - **Deploy:** `bash ~/iqror-repo/deploy.sh`.
 
+## 135) F6.5 — B rejimga o'tish ro'yxati (reliz 56) — 2026-12-13
+
+- **Qarorlar (standart, FD-43, FD-03):** «toza yopilish» — bosh kitob oyi qulflangan va qulfdan keyin hech qachon qayta ochilmagan
+  (gl_periods o'zgarishlar jurnalida status locked → open yo'q). Oylar ketma-ket qulflanadi, shuning uchun oxirgi qulflangan oydan orqaga
+  toza oylar sanaladi; kamida 3 ta. «ERI yoki imzolangan nusxalar» (FD-03) — shu 3 oydagi har yopilgan kassa kuni varag'i joriy KO-4
+  usuli bo'yicha to'liq imzolangan (F6.2; sinov kassalari kirmaydi). Yozma rozilik — qog'oz hujjat maktabda, tizimda sana, raqam / nom va
+  kim imzolagani (Direktor yoki buxgalter kiritadi; olib tashlash — Direktor, sabab bilan). B ga — faqat Direktor va uchala band
+  bajarilganda; A ga qaytish — Direktor, sabab bilan. B rejimda band buzilsa rejim avtomatik o'zgarmaydi, ekran «shart endi
+  bajarilmayapti» deydi. Rejim belgisi faqat qayd — hisobot va eksportlar ikkala rejimda bir xil.
+- **Baza:** yangi `migration/fin-regime.sql` (`--dev`, fin-esf.sql dan keyin): `fin_regime` (bitta qator, faqat RPC,
+  `trg_fin_regime_guard`, o'zgarishlar jurnalida), `fin_regime_state()`, `fin_regime_save(p)`.
+- **Ekran:** «Buxgalteriya» → «🔀 Ish rejimi (A / B)» (reliz ≥ 56; Direktor, MM, buxgalter ko'radi): ro'yxat, imzolanmagan kunlar,
+  rozilik formasi, tarix, «B rejimga o'tkazish» / «A ga qaytish» (Direktor).
+- **Sinov:** `migration/test-fin-regime.sql` 13/13; `assets/js/fin-regime.test.mjs` 3/3; dev zanjirda 67 SQL fayl xatosiz, prod
+  kassa-checks toza, Node 515/515, payments «hammasi o'tdi»; barmoq izlari — 1038 obyekt.
+- **Deploy:** `bash ~/iqror-repo/deploy.sh`.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

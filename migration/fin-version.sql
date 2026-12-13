@@ -211,6 +211,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --        bilan solishtiruv, 15-sana muddati va to'lov, INPS reyestri; fin_ptax_reports, fin_ptax_state, fin_ptax_report_save.
 --   55 — F6.4: ish beruvchi to'lovlari (fin-esf.sql): oy bo'yicha tashkilotlar, dalolatnoma, ESF maydonlari va jurnali (so'rov, berildi,
 --        bekor); fin_esf, fin_esf_state, _fields, _save, _cfg_save.
+--   56 — F6.5: B rejimga o'tish ro'yxati (fin-regime.sql): 3 toza yopilish, shu oylardagi KO-4 imzolari, buxgalterning yozma roziligi;
+--        rejimni Direktor o'tkazadi; fin_regime, fin_regime_state, fin_regime_save.
 --   51 — F5.6: muvofiqlik taqvimi va eslatmalar (fin-compliance.sql): CL-21, CL-13, CL-15, CL-25 va §4.12 davriy ishlari, muddat va holat
 --        (bajarildi / taalluqli emas — sabab bilan), oy yopish — bosh kitob qulfidan; fin_cal_marks, fin_cal_state, fin_cal_mark.
 --   50 — F5.5: nazorat hisobotlari (fin-gl-control.sql, RP-21): butunlik (aylanma Dt = Kt, 1-shakl, 4-shakl, hisoblash matritsasi = 270,
@@ -229,5 +231,5 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 55 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 56 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;
