@@ -148,6 +148,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-gl-docs.sql
 -- F4.3: sverka-provodkachi (fakturalar, kanal to'lovlari, avans, bank, xarajat hujjatlari) + tungi sverka
 --dev \ir fin-gl-sync.sql
+-- F4.4: bosh kitobning boshlang'ich qoldig'i (31.12.2026 holatiga) — surat, solishtiruv, Direktor tasdig'i
+--dev \ir fin-gl-opening.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

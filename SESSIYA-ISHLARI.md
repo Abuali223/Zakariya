@@ -4342,6 +4342,28 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Ochiq:** maosh hisoblanishi (PR-24) — F4.7; sverka ekrani va muammolar ro'yxati ko'rinishi — F4.6; boshlang'ich qoldiq — F4.4.
   Keyingi band — F4.4.
 
+## 117) F4.4 — bosh kitobning boshlang'ich qoldig'i 31.12.2026 holatiga (reliz 38) — 2026-12-13
+
+- **Egasi (2026-12-13):** F4.4 ni tanladi («Boshla»).
+- **Baza:** yangi `migration/fin-gl-opening.sql` (zanjirda `--dev`, fin-gl-sync.sql dan keyin). Jadvallar `gl_openings` (gop_N; draft /
+  approved / void; bitta jonli qoralama bir boshlanish sanasiga), `gl_opening_lines` (origin system / adjust / accountant); faqat RPC orqali
+  yoziladi (`iqror.gl_open_rpc`), tasdiqlangani faqat void ga o'tadi, void o'zgarmaydi. RLS: o'qish — Direktor / 2-ro'yxat.
+- **Hisob:** `app.fin_gl_open_calc` — 31.12 suratidan (asOf = boshlanish − 1, Direktor olgan, qulflangan) tizim qatorlari: 5010 kassa
+  kuni ochilishidan [K, OP-23], 5110 / 5530 bank hisobi startDate dagi qoldiq [B], 4010 faktura qarzi [S, INV, M], 6310 avans + kelgusi oyga
+  to'langan [S], 6390 aniqlanmagan [PAY], 6710 maosh qarzi [E, M]. Tuzatishlar: surat olinguncha yanvarda kelgan kanal / bank to'lovlari
+  taqsimot bo'yicha qaytariladi (F4.3 yanvar sverkasi ularni yanvarda o'tkazadi — ikki marta tushmasin), pulsiz avans qo'llash, yanvarda bekor
+  qilingan dekabr fakturasi, yanvarda to'langan dekabr maoshi; taqsimlanmagan to'lov / yanvar kassa hujjati / kutilayotgan qaytarish —
+  ogohlantirish (qo'lda). Muammolar ro'yxatda (xato tasdiqni to'xtatadi).
+- **RPC:** `fin_gl_opening_state`, `fin_gl_opening_build` (Direktor, buxgalter; qoralamani yangilaydi, buxgalter qatorlari saqlanadi),
+  `fin_gl_opening_set` (buxgalter qatorlari, nazorat jamlari, izoh; rev), `fin_gl_opening_approve` (faqat Direktor; tayyorlik, barmoq izi —
+  qayta hisob farq qilsa «stale»; har hisob — bitta opening yozuv 0000 ga qarshi; 0000 = 0 tekshiriladi), `fin_gl_opening_void` (storno).
+- **Cheklov:** yanvarda to'langan dekabr maoshi yanvarda Dt 6710 sifatida o'tkaziladi deb hisoblanadi (F4.7 maosh provodkasi bilan mos).
+- **Sinovlar:** `test-fin-gl-opening.sql` 42/42 (to'liq misol: 7 475 000 Dt = Kt, 10 yozuv; nazorat farqi; eskirgan surat; rev; huquqlar;
+  void; F4.3 yanvar sverkasi ustiga tushishi — o'quvchi bo'yicha 4010 / 6310). kassa-checks: reliz 38, jadvallar 42, public 106, app 227,
+  triggerlar 52, RLS 41, barmoq izlari (771 obyekt); test-fin-rights L2 / L4 / L4b; test-sales-role urug'i.
+- **Natija:** dev zanjir: barcha SQL to'plamlari (49) yashil; prod zanjir xatosiz; JS 451, payments yashil.
+- **Ochiq:** ekran — F4.6; maosh provodkasi — F4.7. Keyingi band — F4.5 (oy yopish yordamchisi MC-1…MC-13, qulf).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

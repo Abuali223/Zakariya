@@ -162,7 +162,12 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          cheki va orderisiz naqd xarajatdan bosh kitobga deterministik provodka; o'zgarsa — storno + yangi versiya (qulflangan davr —
 --          joriy davrda); muammolar ro'yxati (gl_sync_problems), ishga tushirishlar (gl_sync_runs). RPC: fin_gl_sync_run (Direktor,
 --          buxgalter; dryRun), fin_gl_sync_state. Tungi sverka — backup.sh (app.fin_gl_sync_night); deployda bir marta. Ekran yo'q (F4.6).
+--   38 — F4.4: bosh kitobning boshlang'ich qoldig'i (fin-gl-opening.sql): 31.12 suratidan tizim qismi (5010 kassa, 5110 / 5530 bank, 4010 qarz,
+--          6310 avans va oldindan to'lov, 6390 aniqlanmagan tushum, 6710 ish haqi) + surat kechikkani uchun yanvar harakatlari tuzatishi;
+--          buxgalter qoldiqlari va nazorat jamlari; Direktor tasdig'i — har hisobvaraq bitta «opening» yozuv, 0000 = 0 sun'iy
+--          tenglashtirishsiz; bekor qilish — storno. Jadvallar: gl_openings, gl_opening_lines. RPC: fin_gl_opening_state, _build, _set
+--          (buxgalter, Direktor), _approve, _void (Direktor). Ekran yo'q (F4.6).
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 37 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 38 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;
