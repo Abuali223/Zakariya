@@ -118,8 +118,13 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          kassa_refund_request, fin_matrix (RP-09) va fin_period surati — yakunlangan kun bo'yicha; director_daily — 'payments' sof
 --          summa va 'reversed', 'since' da qaytarilganlar; sheets: «To'lovlar» — «Provayder qaytargan kun», oylik — fin_receipts;
 --          payments_acc (fin-rights.sql) — "receivedAt" / "reversedAt"; app.pay_direct_guard va app.kassa_pay_guard — kassa kuni pay_rday.
+--     29 — 3-bosqich F3.2 (fin-bank.sql): bank ko'chirmasini yuklash — hisob raqamlari public.fin_bank_accounts (public.fin_bank_account_save:
+--          Direktor / buxgalter), yuklashlar public.fin_bank_imports va qatorlar public.fin_bank_lines (faqat funksiya orqali); public.fin_bank_import
+--          (dryRun — oldindan ko'rish; takror qator kaliti app.fin_bank_key, qoldiq va oldingi ko'chirma bilan uzluksizlik tekshiruvi,
+--          qo'lda kiritilgan yozuvlarga moslash — app.fin_bank_manual: bank xarajat hujjati, KO-1/KO-2 bank, bank orqali to'lov),
+--          public.fin_bank_state, public.fin_bank_lines; oyna assets/js/fin-bank.js (CSV / Excel, 1251 kodlash).
 --   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi.
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 28 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 29 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

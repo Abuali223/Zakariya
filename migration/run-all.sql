@@ -134,6 +134,7 @@ set local iqror.migrating = '1';
 -- F2.3: noyabr–yanvar eski xarajatlariga statiya — buxgalter tasnifi va imzosi (RP-09 shu yordamchilarni ishlatadi — fin-matrix.sql dan oldin)
 --dev \ir fin-class.sql
 --dev \ir fin-matrix.sql
+--dev \ir fin-bank.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

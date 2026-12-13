@@ -4157,6 +4157,24 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   o'tib yakunlangan Click to'lovi bo'lsa (kam uchraydi) — u o'z yakunlangan kuniga o'tadi (Click kabineti bilan bir xil). Baza va sahifa
   birga yangilanadi: `bash ~/iqror-repo/deploy.sh`.
 
+## 108) F3.2 — bank ko'chirmasini yuklash (reliz 29) — 2026-12-13
+
+- **Egasi (2026-12-13):** «Reja bo'yicha keyingi band — F3.2, bank ko'chirmasini yuklash. Tekshirib chiq, keyin shu reja bo'yicha ishlaymiz».
+- **Baza (`migration/fin-bank.sql`, zanjirda `--dev`):** `fin_bank_accounts`, `fin_bank_imports`, `fin_bank_lines` (o'qish — Direktor va
+  2-ro'yxat, yozish — faqat funksiya orqali); `fin_bank_account_save`, `fin_bank_import` (`dryRun` — oldindan ko'rish; `ignoreBalance` +
+  `note` — qoldiq mos kelmasa sabab bilan), `fin_bank_state`, `fin_bank_lines`; ichki `app.fin_bank_key` (takror kaliti) va
+  `app.fin_bank_manual` (solishtiriladigan qo'lda yozuvlar: bank xarajat hujjati, KO-1 / KO-2 bank, bank orqali to'lov). Hisob o'zgarishlari
+  jurnalda (`chlog_attach`). Modul relizi 29 (`fin-version.sql`, `fin-kassa.js`, kassa-checks sonlari va barmoq izlari).
+- **Sahifa:** `assets/js/fin-bank.js` — «Buxgalteriya» → «🏦 Bank ko'chirmasi» (`admin.html`: `bankReg()`, reliz ≥ 29): hisoblar, yuklashlar
+  tarixi, fayl → ustunlar → «Tekshirish» → holatlar jadvali → «Yuklash (N ta yangi qator)», qatorlar ko'rinishi.
+- **Sinovlar:** yangi `test-fin-bank.sql` 28/28, `fin-bank.test.mjs` 15/15; yopiq ro'yxatlar yangilandi — `test-fin-rights` (L2, L4, L4b:
+  buxgalterga ochiq yangi jadval va funksiyalar), `test-sales-role` (G01 urug'i), `test-kassa-checks` (reliz 29). jsdom'da oyna sinovi
+  (rpc → lokal baza, 1251 kodli namuna CSV): hisob, tekshiruv, yuklash, qayta yuklash — «Yangi qator yo'q», qatorlar. Brauzer to'plami
+  (PostgREST) bu muhitda ishga tushirilmadi.
+- **Natija:** dev zanjir: 41 SQL to'plam (test-auth-rls'dan tashqari) — hammasi yashil; zanjir qayta ishga tushirilganda xatosiz; barcha JS
+  sinovlari yashil.
+- **Ochiq:** FD-36 / F0.8 — bankning haqiqiy (yoki to'qima) eksport namunasi kerak: ustun nomlarini tekshirish uchun. Keyingi band — F3.3.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
