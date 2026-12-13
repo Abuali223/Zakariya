@@ -1079,7 +1079,7 @@ model, sverka o‘zgarmasligi, boshlang‘ich qoldiq. Chiqish: uchta toza yopili
 ### 5-bosqich — Hisobotlar (3-may – 5-iyun) va 6-bosqich — muvofiqlik (iyundan yoki FD-29 bo‘yicha oldin)
 | ID | H | kun | Vazifa | Bog‘liq | Qabul |
 |---|---|---|---|---|---|
-| F5.1 | M | 2,5 | 1/2-shakl qoralamasi (FD-45 bo‘yicha 3/4 ham) | F4.5 | 400 = 780; 270 = MC-11 |
+| F5.1 | M | 2,5 | ✅ (reliz 46) `fin-gl-forms.sql`: 1/2-shakl qoralamasi. Bajarildi: 1-shakl (buxgalteriya balansi — davr boshi va oxiri) va 2-shakl (moliyaviy natijalar — yil boshidan yig‘ma, o‘tgan yilning shu davri bilan) bosh kitobdan; hisobvaraq → satr xaritasi kod guruhlari bo‘yicha (buxgalter hisob siyosatida tasdiqlaydi), jami satrlar formula bo‘yicha; 9xxx yopilmagan natija 450 ga — balans oy yopilmasa ham teng; 2-shakl oy yopishning natija yozuvlarisiz (MC-8 … MC-11), MC-7 tannarx kiradi. Tekshiruvlar: 400 = 780 (boshi va oxiri), 270 = MC-11 (hamma oy qulflangan bo‘lsa; aks holda «qoralama» va ochiq oylar), 0000 qoldig‘i, xaritasiz hisob, manfiy satrlar. RPC `fin_gl_forms({period})` (o‘qish huquqi). Ekran — «Bosh kitob» → «Hisobot shakllari» (ikki jadval, XLSX ikki varaq). 3/4-shakl — FD-45 (korxona o‘lchami) qaroridan keyin; 4-shakl pul oqimi — F5.2 | F4.5 | 400 = 780; 270 = MC-11 |
 | F5.2 | M | 2 | BHMS 9 pul oqimi statiyalar bo‘yicha | F4.3 | 230 + 220 + 221 = 240 |
 | F5.3 | S | 0,5 | Hisoblash asosidagi matritsa | F4.5 | = 2-shakl 270 |
 | F5.4 | S | 1 | Ota-ona ma’lumotnomasi (QR), ish beruvchi dalolatnomalari | F1.4 | Raqam o‘zgarmaydi; jurnal |

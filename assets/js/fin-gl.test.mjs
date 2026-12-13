@@ -2,13 +2,15 @@
 //   Oy oralig'i, tahlil matni (ism faqat names bo'lsa — FD-28), manba yorlig'i, XLSX varaqlari (OSV, kartochka, jurnal, tahlil),
 //   fayl nomi («-ismsiz»), oy yopish qadamlari va MC-1 matnlari, xulosa; maosh (F4.7): xodim matni, holat, soliq formasi, XLSX;
 //   qo'lda yozuv (F4.8): tahlil matni, summa, shablon qatorlari, yozuv va qayta tasnif formasi, xulosa; solishtiruv (F4.10): kalit matni,
-//   xulosa, XLSX; maqsadli reyestr (F4.11): forma, moslik matni, xulosa, XLSX. Ma'lumotlar to'qima.
+//   xulosa, XLSX; maqsadli reyestr (F4.11): forma, moslik matni, xulosa, XLSX; hisobot shakllari (F5.1): muammolar, xulosa, ikki varaqli XLSX.
+//   Ma'lumotlar to'qima.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journalSheet, analysisSheet, fileName, stepLabel, mc1Label, closeSummary, som, payWho, paySummary, taxPayload, payrollSheet, runLabel,
   parseAn, anStr, parseAmt, tplLines, manualPayload, reclassPayload, manualSummary, mcCounts, newReqId,
   subconto, regroup, packCheck, onecSheet, packJournalSheet, packCardsSheet, packAnalysisSheet, packCover, packSheets, packFileName,
-  reconKey, reconSummary, reconSheet, RECON_SEC, targetPayload, targetCheckText, targetSummary, targetSheet } from './fin-gl.js';
+  reconKey, reconSummary, reconSheet, RECON_SEC, targetPayload, targetCheckText, targetSummary, targetSheet,
+  formsProblems, formsSummary, formsSheets, formsFileName } from './fin-gl.js';
 
 const OSV = { from: '2027-01-01', to: '2027-01-31', account: null, by: null, masked: true, balanced: true,
   rows: [{ account: '4010', name: 'Xaridorlar', key: '', oDt: 0, oKt: 0, tDt: 1500000, tKt: 1100000, cDt: 400000, cKt: 0 },
@@ -360,4 +362,46 @@ test('targetSheet: holat, yig‘ma, reyestr qatorlari (bekor — sana va sabab),
   assert.deepEqual(sh.rows[9], ['20.01.2027', '3/2027', 'Sinov jihozlar', 'S-1', 300000, 'yozilgan', 'Sinov Buxgalter']);
   assert.equal(sh.rows[10][5], 'bekor (05.02.2027: Sinov xato)');
   assert.deepEqual(sh.rows.at(-1), ['19.01.2027', '2/2027', 'PR-63 · Sinov', '', 1000000, 'qo‘lda', '']);
+});
+
+const FS = (over = {}) => ({ period: '2027-01', from: '2027-01-01', to: '2027-01-31', yearStart: '2027-01-01', glStart: '2027-01-01', prevFrom: null, prevTo: null,
+  status: 'ok',
+  checks: { balance: { ok: true, aktiv: 5400000, passiv: 5400000, diff: 0, aktivStart: 4000000, passivStart: 4000000, diffStart: 0 },
+            result: { applicable: true, ok: true, f270: 900000, mc11: 900000, diff: 0, openMonths: [] }, tech0000: { ok: true, end: 0, start: 0 }, unmapped: [], negative: [] },
+  form1: [{ code: 'A', name: 'AKTIV', kind: 'head' }, { code: '010', name: 'Asosiy vositalar', kind: 'item', total: false, start: 5000000, end: 5000000 },
+          { code: '400', name: 'Balans aktivi bo‘yicha jami', kind: 'total', total: true, start: 4000000, end: 5400000 }],
+  form2: [{ code: '010', name: 'Sof tushum', kind: 'inc', total: false, value: 1400000, prev: null },
+          { code: '270', name: 'Sof foyda (zarar)', kind: 'res', total: true, value: -50000, prev: 900000 }], ...over });
+test('formsProblems / formsSummary: ok, qoralama, xato, boshlanmagan', () => {
+  assert.deepEqual(formsProblems(FS()), []);
+  assert.deepEqual(formsSummary(FS()), { text: '2027-01 — balans mos (400 = 780), sof natija = MC-11 (900 000)', tone: 'ok' });
+  const d = FS({ status: 'draft' }); d.checks.result = { applicable: false, ok: false, f270: 900000, mc11: 0, openMonths: ['2027-01'] };
+  assert.deepEqual(formsSummary(d), { text: '2027-01 — qoralama: balans mos (400 = 780), yopilmagan oylar: 2027-01', tone: 'warn' });
+  const e = FS({ status: 'error' });
+  e.checks.balance = { ok: false, aktiv: 5700100, passiv: 5700000, diff: 100, diffStart: 100 };
+  e.checks.tech0000 = { ok: false, end: -100 };
+  e.checks.unmapped = [{ account: '9910', amount: -10 }];
+  e.checks.result = { applicable: true, ok: false, f270: 850000, mc11: 900000 };
+  assert.deepEqual(formsProblems(e), ['Balans teng emas: aktiv 5 700 100, passiv 5 700 000 (farq 100; yil boshida 100)',
+    '0000 texnik hisobida qoldiq: −100 — boshlang‘ich qoldiq yozuvini tekshiring', '9910 hisobi shakl satriga tushmaydi (−10)',
+    'Sof foyda (270) 850 000 ≠ oy yopish natijasi MC-11 900 000 — oy yopishni qayta bajaring']);
+  assert.equal(formsSummary(e).tone, 'bad');
+  assert.match(formsSummary(e).text, /^2027-01 — xato: Balans teng emas/);
+  assert.deepEqual(formsSummary({ notStarted: true, glStart: '2027-01-01' }), { text: 'Bosh kitob 01.01.2027 dan boshlanadi — hisobot hali yo‘q', tone: 'muted' });
+  assert.equal(formsSummary(null).text, '');
+});
+test('formsSheets: ikki varaq, sarlavha qatori, o‘tgan yil bo‘sh, fayl nomi', () => {
+  const [a, b] = formsSheets(FS({ prevFrom: '2026-01-01', prevTo: '2026-01-31' }), { org: 'Sinov' });
+  assert.equal(a.name, '1-shakl Balans');
+  assert.equal(b.name, '2-shakl Moliyaviy natijalar');
+  assert.ok(b.name.length <= 31);
+  assert.deepEqual(a.rows[1], ['1-shakl. Buxgalteriya balansi (qoralama)']);
+  assert.deepEqual(a.rows[5], ['Ko‘rsatkich', 'Satr kodi', 'Hisobot davri boshiga', 'Hisobot davri oxiriga']);
+  assert.deepEqual(a.rows[6], ['AKTIV', '', '', '']);
+  assert.deepEqual(a.rows[8], ['Balans aktivi bo‘yicha jami', '400', 4000000, 5400000]);
+  assert.match(a.rows.at(-1)[0], /^Qoralama/);
+  assert.deepEqual(b.rows[2], ['Davr: 01.01.2027 — 31.01.2027 · o‘tgan yil: 01.01.2026 — 31.01.2026']);
+  assert.deepEqual(b.rows[6], ['Sof tushum', '010', '', 1400000]);
+  assert.deepEqual(b.rows[7], ['Sof foyda (zarar)', '270', 900000, -50000]);
+  assert.equal(formsFileName(FS()), 'bosh-kitob-hisobot-shakllari-2027-01.xlsx');
 });

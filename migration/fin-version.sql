@@ -200,7 +200,10 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          maqsad, asos hujjat; summa ≤ 8840 qoldig'i; bekor qilish — storno / teskari yozuv. Qo'lda jurnal / qayta tasnifda 8840 debeti yo'q,
 --          pr63c olib tashlandi. Reyestr 8840 bilan mos bo'lmasa MC-12 tasdiqlanmaydi, oy qulflanmaydi («target»).
 --          RPC: fin_gl_target_state, fin_gl_target_post, fin_gl_target_void. Ekran — «Bosh kitob» → «Maqsadli reyestr».
+--   46 — F5.1: moliyaviy hisobot qoralamasi (fin-gl-forms.sql): 1-shakl (balans) va 2-shakl (moliyaviy natijalar) bosh kitobdan —
+--          hisobvaraq → satr xaritasi, jami satrlar, tekshiruvlar 400 = 780 (boshi / oxiri) va 270 = MC-11 (hamma oy qulflangan bo'lsa),
+--          0000 qoldig'i, xaritasiz hisob. 3/4-shakl — FD-45 dan keyin. RPC: fin_gl_forms. Ekran — «Bosh kitob» → «Hisobot shakllari».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 45 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 46 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

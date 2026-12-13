@@ -163,6 +163,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-gl-recon.sql
 -- F4.11: maqsadli foydalanish reyestri — 8840 (MC-12, FD-40)
 --dev \ir fin-gl-target.sql
+-- F5.1: moliyaviy hisobot qoralamasi — 1-shakl (balans) va 2-shakl (moliyaviy natijalar), RP-17
+--dev \ir fin-gl-forms.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

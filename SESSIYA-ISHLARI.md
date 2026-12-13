@@ -4520,6 +4520,30 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Natija:** dev zanjir: barcha SQL to'plamlari yashil; prod zanjir xatosiz; JS 481, payments yashil.
 - **Ochiq:** 4-bosqich bandlari tugadi. Keyingi band — F5.1 (1/2-shakl qoralamasi, FD-45 bo'yicha 3/4 ham; qabul: 400 = 780; 270 = MC-11).
 
+## 125) F5.1 — 1/2-shakl qoralamasi: balans va moliyaviy natijalar (reliz 46) — 2026-12-13
+
+- **Egasi (2026-12-13):** F5.1 ni tanladi («Boshla»).
+- **Qaror:** FD-45 (korxona o'lchami — buxgalter, 27-mart) hali qabul qilinmagan, shuning uchun 1- va 2-shakl quriladi; 3/4-shakl FD-45 dan keyin,
+  4-shakl (pul oqimi, statiyalarning cfLine ustuni) — F5.2.
+- **Baza:** yangi `migration/fin-gl-forms.sql` (zanjirda `--dev`, fin-gl-target.sql dan keyin). `app.fin_gl_f1_line(acc)` / `app.fin_gl_f2_line(acc)` —
+  hisobvaraq kodi → satr (kod guruhlari; 0000, balansdan tashqari va 99xx — null); `app.fin_gl_form_def(1|2)` — satrlar (kod, nom, tur, formula)
+  hisoblash tartibida; `app.fin_gl_form_fill` — jami satrlar formula bo'yicha; `app.fin_gl_f1_vals` (aktiv Dt − Kt, 011 / 021 va passiv Kt − Dt;
+  davr boshi = yil boshidan oldingi yozuvlar + boshlang'ich qoldiq va uning stornosi); `app.fin_gl_f2_vals` (daromad Kt − Dt, xarajat Dt − Kt;
+  gl_close mc08/09/10/11/11y va ularning stornolari chiqariladi, MC-7 kiradi).
+  RPC `fin_gl_forms({period})` (fin_gl_reader): bo'sh — o'tgan oy (glStart oyidan oldin emas; bosh kitob boshlanmagan bo'lsa notStarted);
+  xatolar fin:bad_input, gl_period, gl_future; natija form1 {start, end}, form2 {value, prev}, checks: balance (400 = 780 boshi / oxiri),
+  result (270 = davr MC-11 yozuvlari 8710 krediti, faqat hamma oy qulflangan bo'lsa), tech0000, unmapped (99xx va yopish yozuvisiz 9910),
+  negative (item satrlar < 0, 440 dan tashqari); status error / draft / ok.
+- **Ekran:** «📒 Bosh kitob» → «Hisobot shakllari» (reliz ≥ 46): oy (bo'sh — o'tgan oy), holat xulosasi, «Tuzatish kerak» ro'yxati, 1-shakl va 2-shakl
+  jadvallari (zarar belgisi), XLSX ikki varaq («1-shakl Balans», «2-shakl Moliyaviy natijalar»), fayl `bosh-kitob-hisobot-shakllari-<oy>.xlsx`.
+- **Sinovlar:** `test-fin-gl-forms.sql` 17/17 (huquq; kiritma va bo'sh holat; notStarted; boshlang'ich qoldiq + yanvar yozuvlari — satrlar,
+  400 = 780 boshi / oxiri, 2-shakl; 0000, 9910, manfiy satr; oy yopish — MC-7 kiradi, 270 = MC-11, qulf — «ok», kechikkan yozuv — «xato»;
+  2028 — o'tgan yil ustuni, yil boshidagi qoldiq). Moslashtirildi: test-fin-rights (public ro'yxatlari), test-kassa-checks (reliz 46).
+  `fin-gl.test.mjs` 32 (2 yangi). kassa-checks: reliz 46, public 125, app 274, barmoq izlari (856 obyekt).
+- **Natija:** dev zanjir: barcha SQL to'plamlari yashil; prod zanjir xatosiz; JS 483, payments yashil.
+- **Ochiq:** satr xaritasi — buxgalter tasdig'i (qoralama). 3/4-shakl — FD-45. Keyingi band — F5.2 (BHMS 9 pul oqimi statiyalar bo'yicha; qabul:
+  230 + 220 + 221 = 240).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
