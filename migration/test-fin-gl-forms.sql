@@ -204,19 +204,28 @@ select null from (values (zz.man('2027-01-01', '[{"account":"4890","debit":100},
 select zz.chk('E1 0000 da qoldiq — balans teng emas, holat «xato»',
   zz.fc(zz.f()),
   '^error \| false 5700100 5700000 \(4000100 4000000\) \| false false 1200000 0 \["2027-01"\] \| false -100 \| \[\] \| \[\]$');
+-- natijalar savepoint orqaga qaytarilganda yo'qolmasin
+select coalesce(jsonb_agg(to_jsonb(r) order by n), '[]'::jsonb) as zzkeep from zz.res r \gset
 rollback to savepoint e1;
+truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
 savepoint e2;
 select null from (values (zz.man('2027-01-17', '[{"account":"4890","debit":10},{"account":"9910","credit":10,"articleId":"IN-01"}]'))) v(x);
 select zz.chk('E2 yopish yozuvisiz 9910 harakati — xaritasiz ro''yxatda, holat «xato» (balans teng)',
   zz.fc(zz.f()),
   '^error \| true 5700010 5700010 .* \| \[\{"amount": -10, "account": "9910"\}\] \| \[\]$');
+-- natijalar savepoint orqaga qaytarilganda yo'qolmasin
+select coalesce(jsonb_agg(to_jsonb(r) order by n), '[]'::jsonb) as zzkeep from zz.res r \gset
 rollback to savepoint e2;
+truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
 savepoint e3;
 select null from (values (zz.man('2027-01-17', '[{"account":"6010","debit":300000,"analytics":{"C":"c1"}},{"account":"5110","credit":300000,"articleId":"EX-03","analytics":{"B":"ba1"}}]'))) v(x);
 select zz.chk('E3 manfiy satr ma''lumot uchun (6010 debet qoldig''i), holatga ta''sir qilmaydi',
   zz.fc(zz.f()) || ' || ' || zz.f1(zz.f(), '610'),
   '^draft \| true .* \| \[\] \| \[\{"code": "610", "value": -100000\}\] \|\| 610=0/-100000$');
+-- natijalar savepoint orqaga qaytarilganda yo'qolmasin
+select coalesce(jsonb_agg(to_jsonb(r) order by n), '[]'::jsonb) as zzkeep from zz.res r \gset
 rollback to savepoint e3;
+truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
 
 -- ---------- (D) oy yopish ----------
 select zz.clock('2027-02-03 10:00+05');
@@ -240,7 +249,10 @@ select null from zz.raw($x$update public.gl_periods set status = 'locked', "lock
 select zz.chk('D6 kechikkan xarajat qayta yopishsiz — 270 = 850 000, MC-11 = 900 000: holat «xato», balans baribir teng',
   (select (f ->> 'status') || ' ' || (f #>> '{checks,result,diff}') || ' ' || (f #>> '{checks,balance,ok}') from zz.f() f),
   '^error -50000(\.00)? true$');
+-- natijalar savepoint orqaga qaytarilganda yo'qolmasin
+select coalesce(jsonb_agg(to_jsonb(r) order by n), '[]'::jsonb) as zzkeep from zz.res r \gset
 rollback to savepoint d6;
+truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
 
 -- ---------- (F) keyingi yil ----------
 select zz.clock('2028-02-10 10:00+05');

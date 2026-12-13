@@ -226,13 +226,19 @@ select null from (values (zz.man('2027-01-17', '[{"account":"9430","debit":5000,
 select zz.chk('E1 CF belgisi bo''sh statiya (EX-44) bilan pul chiqimi — xaritasiz, 240 bosh kitobdan farq qiladi, holat «xato»',
   zz.cc(zz.c()),
   '^error \| false 1100000 1665000 40000 2805000 2800000 5000 \| EX-44=-5000 \| 0 0 \| \["2027-01"\]$');
+-- natijalar savepoint orqaga qaytarilganda yo'qolmasin
+select coalesce(jsonb_agg(to_jsonb(r) order by n), '[]'::jsonb) as zzkeep from zz.res r \gset
 rollback to savepoint e1;
+truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
 savepoint e2;
 select null from (values (zz.man('2027-01-17', '[{"account":"5110","debit":7000,"articleId":"OP-04"},{"account":"4890","credit":7000}]'))) v(x);
 select zz.chk('E2 sof 0 bo''lmagan «ichki» yozuv — ro''yxatda, farq −7 000, holat «xato»',
   zz.cc(zz.c()) || ' || ' || (select (e ->> 'day') || ' ' || (e ->> 'net') from jsonb_array_elements(zz.c() #> '{checks,internal,entries}') e),
   '^error \| false 1100000 1665000 40000 2805000 2812000 -7000 \| - \| 7000 1 \| \["2027-01"\] \|\| 2027-01-17 7000(\.00)?$');
+-- natijalar savepoint orqaga qaytarilganda yo'qolmasin
+select coalesce(jsonb_agg(to_jsonb(r) order by n), '[]'::jsonb) as zzkeep from zz.res r \gset
 rollback to savepoint e2;
+truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
 
 -- ---------- (D) qulf ----------
 select null from zz.raw($x$insert into public.gl_periods (id, status, "lockedAt", "lockedByName", note, "updatedAt") values ('2027-01', 'locked', now(), '', '', now())

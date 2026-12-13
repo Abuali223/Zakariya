@@ -204,6 +204,11 @@ begin
     'level', case when v_n = 0 then 'ok' else 'error' end));
   -- F4.10: hisob solishtiruvlari (5010 = KO-4, 5710, 4230, 4010 − 6310) — farq bo'lsa oy qulflanmaydi (fin-gl-recon.sql)
   v_items := v_items || jsonb_build_array(app.fin_gl_recon_mc1(p_m));
+  -- F5.5: nazorat hisobotlari (fin-gl-control.sql, zanjirda keyinroq) — butunlik xatosi bo'lsa oy qulflanmaydi (yopishga to'sqinlik qilmaydi)
+  if to_regprocedure('app.fin_gl_ctl_mc1(text)') is not null then
+    execute 'select app.fin_gl_ctl_mc1($1)' into v_x using p_m;
+    v_items := v_items || jsonb_build_array(v_x);
+  end if;
   -- pul jadvallari oy oxirigacha qulflangan (F1.16) — faqat qulf uchun
   select o."lockedThrough" into v_lock from public.fin_org o where o.id = 'main';
   v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'daylock', 'gate', 'lock', 'lockedThrough', v_lock,
@@ -433,6 +438,9 @@ begin
   end if;
   if exists (select 1 from jsonb_array_elements(v_mc1) i where i ->> 'level' = 'error' and i ->> 'gate' = 'lock' and i ->> 'code' = 'recon') then
     v_reasons := v_reasons || 'recon'::text;
+  end if;
+  if exists (select 1 from jsonb_array_elements(v_mc1) i where i ->> 'level' = 'error' and i ->> 'gate' = 'lock' and i ->> 'code' = 'control') then
+    v_reasons := v_reasons || 'control'::text;   -- F5.5: nazorat hisobotlari (butunlik)
   end if;
   -- F4.11: maqsadli foydalanish reyestri 8840 bilan mos (fin-gl-target.sql)
   if not (app.fin_gl_target_check(v_to) ->> 'ok')::boolean then

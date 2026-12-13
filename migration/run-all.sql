@@ -171,6 +171,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-gl-accrual.sql
 -- F5.4: ota-ona ma'lumotnomasi (QR) va ish beruvchi dalolatnomalari — raqam o'zgarmaydi, jurnal (RP-20, FD-34)
 --dev \ir fin-cert.sql
+-- F5.5: nazorat hisobotlari (RP-21) — butunlik, qoldiqlar, ko'rib chiqish; MC-1 «control» bandi (MC-13 dan oldin)
+--dev \ir fin-gl-control.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

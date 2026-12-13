@@ -4604,6 +4604,26 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   payments «hammasi o'tdi». Barmoq izlari: reliz 49, 898 obyekt; jadval 45, siyosat 44, himoya triggeri 55; public 132, app 291.
 - **Deploy:** `bash ~/iqror-repo/deploy.sh`.
 
+## 129) F5.5 — nazorat hisobotlari (reliz 50) — 2026-12-13
+
+- **Egasi (2026-12-13):** «Boshla, rejadagi barcha ishlarni hayosiz bajar» — ketma-ket davom.
+- **Qarorlar (standart):** butunlik xatosi (tb, forms, cf, accrual) — MC-1 «control» bandi xato va `app.fin_gl_close_ready` sababi «control»
+  (oy qulflanmaydi; yopishni ishga tushirishga to'sqinlik qilmaydi); ogohlantirishlar MC-1 da «ok» darajada (soni — warns), to'liq ro'yxati
+  «Nazorat» varag'ida; kech kiritish chegarasi — oy tugaganidan 5 kun; 4230 eskirish chegarasi — 30 kun; ismlar faqat Direktorga (FD-28).
+  9xxx qoldig'i: oy yopilmagan — ma'lumot, yopish ishga tushgan — ogohlantirish, qulflangan — xato (qulf sharti avvaldan bor).
+- **Baza:** yangi `migration/fin-gl-control.sql` (`--dev`, fin-cert.sql dan keyin): `app.fin_gl_ctl_calc`, `app.fin_gl_ctl_mc1`,
+  `public.fin_gl_control({period})` (bo'sh — o'tgan oy; boshlanmagan bo'lsa notStarted). `fin-gl-close.sql`: MC-1 ga «control» bandi
+  (`to_regprocedure` bilan — fayl zanjirda keyinroq), qulf sababi «control».
+- **Ekran:** «Bosh kitob» → «Nazorat» (reliz ≥ 50): uch guruh (butunlik, qoldiqlar, ko'rib chiqish), daraja belgilari, kech va storno
+  ro'yxati, XLSX («-ismsiz» Direktor bo'lmasa). Oy yopish MC-1 ro'yxatida «control» matni.
+- **Test tuzatishi:** test-fin-gl-forms va test-fin-gl-cf da savepoint ichidagi tekshiruvlar orqaga qaytarishda natijalar jadvali bilan
+  birga yo'qolar edi (17/17 va 14/14 ko'rinardi). Endi natijalar `\gset` orqali saqlanib qayta yoziladi: 21/21 va 16/16 — yashirin
+  tekshiruvlar ham o'tdi.
+- **Sinovlar:** `test-fin-gl-control.sql` 17/17 (huquq, davr, toza oy, ogohlantirishlar, 4230 va ismlar, kech yozuv, MC-1 «control» va qulf
+  sababi). Node: fin-gl.test.mjs +3 (497/497). To'liq SQL 61 fayl fails=0, dev va prod zanjirlari toza, payments «hammasi o'tdi».
+  Barmoq izlari: reliz 50, 901 obyekt; public 133, app 293.
+- **Deploy:** `bash ~/iqror-repo/deploy.sh`.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

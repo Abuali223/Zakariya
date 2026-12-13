@@ -3,7 +3,7 @@
 //   fayl nomi («-ismsiz»), oy yopish qadamlari va MC-1 matnlari, xulosa; maosh (F4.7): xodim matni, holat, soliq formasi, XLSX;
 //   qo'lda yozuv (F4.8): tahlil matni, summa, shablon qatorlari, yozuv va qayta tasnif formasi, xulosa; solishtiruv (F4.10): kalit matni,
 //   xulosa, XLSX; maqsadli reyestr (F4.11): forma, moslik matni, xulosa, XLSX; hisobot shakllari (F5.1): muammolar, xulosa, ikki varaqli XLSX;
-//   pul oqimi (F5.2): muammolar, xulosa, 4-shakl va statiyalar varag'i.
+//   pul oqimi (F5.2): muammolar, xulosa, 4-shakl va statiyalar varag'i; nazorat (F5.5): band izohi, xulosa, XLSX, fayl nomi.
 //   Ma'lumotlar to'qima.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +12,8 @@ import { monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journa
   subconto, regroup, packCheck, onecSheet, packJournalSheet, packCardsSheet, packAnalysisSheet, packCover, packSheets, packFileName,
   reconKey, reconSummary, reconSheet, RECON_SEC, targetPayload, targetCheckText, targetSummary, targetSheet,
   formsProblems, formsSummary, formsSheets, formsFileName, cfProblems, cfSummary, cfSheets, cfFileName,
-  accrualProblems, accrualSummary, accrualSheet, accrualFileName, monLabel } from './fin-gl.js';
+  accrualProblems, accrualSummary, accrualSheet, accrualFileName, monLabel,
+  ctlTitle, ctlDetail, controlSummary, controlSheet, controlFileName } from './fin-gl.js';
 
 const OSV = { from: '2027-01-01', to: '2027-01-31', account: null, by: null, masked: true, balanced: true,
   rows: [{ account: '4010', name: 'Xaridorlar', key: '', oDt: 0, oKt: 0, tDt: 1500000, tKt: 1100000, cDt: 400000, cKt: 0 },
@@ -483,4 +484,52 @@ test('accrualSheet / accrualFileName: ustunlar oylar, jami va 270 qatorlari', ()
   assert.deepEqual(f.slice(4), res.slice(4));
   assert.equal(sh.cols.length, 7);
   assert.equal(accrualFileName(AC()), 'bosh-kitob-hisoblash-matritsasi-2027-02.xlsx');
+});
+
+const CT = () => ({ period: '2027-02', from: '2027-02-01', to: '2027-02-28', status: 'open', errors: 0, warns: 2, level: 'warn', masked: true, names: null, items: [
+  { code: 'tb', group: 'integrity', level: 'ok', n: 0, month: 0, total: 0 },
+  { code: 'nine', group: 'integrity', level: 'info', n: 1, rows: [{ account: '9030', balance: -1500000 }] },
+  { code: 'abnormal', group: 'balances', level: 'warn', n: 1, rows: [{ account: '6410', kind: 'P', balance: 30000 }] },
+  { code: 'adv4230', group: 'balances', level: 'warn', n: 1, sum: 60000, rows: [{ key: 'staff:s1', balance: 60000, lastDay: '2027-01-02', days: 57 }] },
+  { code: 'late', group: 'review', level: 'ok', n: 0, sum: 0, rows: [], after: '2027-03-05' },
+  { code: 'manual', group: 'review', level: 'info', n: 2, sum: 130000, rows: [{ no: 3, day: '2027-02-05', amount: 100000, basis: 'Sinov', by: 'Sinov Buxgalter' }, { no: 4, day: '2027-02-06', amount: 30000, basis: 'Sinov 2', by: 'Sinov Buxgalter' }] },
+  { code: 'big', group: 'review', level: 'info', n: 2, rows: [{ no: 3, day: '2027-02-05', amount: 100000, basis: 'Sinov', kind: 'manual' }, { no: 4, day: '2027-02-06', amount: 30000, basis: 'Sinov 2', kind: 'manual' }] }] });
+
+test('ctlTitle / ctlDetail: band nomi va qisqa izohi; ism faqat names bo‘lsa (FD-28)', () => {
+  const S = CT(), it = c => S.items.find(i => i.code === c);
+  assert.equal(ctlTitle('tb'), 'Aylanma: Dt = Kt (oy va boshidan)');
+  assert.equal(ctlTitle('xyz'), 'xyz');
+  assert.equal(ctlDetail(it('tb')), 'teng');
+  assert.equal(ctlDetail({ code: 'tb', n: 2, month: 10, total: 10 }), 'oy farqi 10, boshidan 10');
+  assert.equal(ctlDetail(it('nine')), '9030: −1 500 000 — oy hali yopilmagan');
+  assert.equal(ctlDetail(it('abnormal')), '6410: 30 000');
+  assert.equal(ctlDetail(it('adv4230')), '1 ta, 60 000: staff:s1 — 60 000 (57 kun)');
+  assert.equal(ctlDetail(it('adv4230'), { E: { 'staff:s1': 'Sinov Hisobdor' } }), '1 ta, 60 000: Sinov Hisobdor — 60 000 (57 kun)');
+  assert.equal(ctlDetail(it('manual')), '2 ta, 130 000');
+  assert.equal(ctlDetail(it('late')), 'yo‘q');
+  assert.equal(ctlDetail({ code: 'forms', n: 1, diff: 100, tech0000: 0, unmapped: [] }), 'aktiv − passiv 100');
+});
+
+test('controlSummary: xato — oy qulflanmaydi; ogohlantirish — to‘sqinlik qilmaydi; toza; boshlanmagan', () => {
+  assert.equal(controlSummary(CT()).tone, 'warn');
+  assert.match(controlSummary(CT()).text, /^2027-02 — xato yo‘q, 2 ta ogohlantirish/);
+  assert.equal(controlSummary({ ...CT(), errors: 1 }).tone, 'bad');
+  assert.match(controlSummary({ ...CT(), errors: 1 }).text, /oy qulflanmaydi$/);
+  assert.equal(controlSummary({ ...CT(), warns: 0 }).tone, 'ok');
+  assert.equal(controlSummary({ notStarted: true, glStart: '2027-01-01' }).tone, 'muted');
+});
+
+test('controlSheet / controlFileName: bandlar jadvali, tafsilot bo‘limlari, «-ismsiz»', () => {
+  const sh = controlSheet(CT(), { org: 'Sinov' });
+  assert.equal(sh.name, 'Nazorat');
+  assert.deepEqual(sh.rows[5], ['Guruh', 'Tekshiruv', 'Daraja', 'Soni', 'Izoh']);
+  assert.deepEqual(sh.rows[6], ['Butunlik (xato bo‘lsa oy qulflanmaydi)', 'Aylanma: Dt = Kt (oy va boshidan)', 'ok', 0, 'teng']);
+  const h = sh.rows.findIndex(r => r[0] === '4230 — harakatsiz hisobdor qoldiqlari');
+  assert.deepEqual(sh.rows[h + 2], ['staff:s1', 60000, '02.01.2027', 57]);
+  assert.ok(sh.rows.some(r => r[0] === 'Qo‘lda yozuvlar'));
+  assert.ok(!sh.rows.some(r => r[0] === 'Kech kiritilgan yozuvlar'));
+  const d = controlSheet({ ...CT(), masked: false, names: { E: { 'staff:s1': 'Sinov Hisobdor' } } });
+  assert.equal(d.rows[d.rows.findIndex(r => r[0] === '4230 — harakatsiz hisobdor qoldiqlari') + 2][0], 'Sinov Hisobdor');
+  assert.equal(controlFileName(CT()), 'bosh-kitob-nazorat-2027-02-ismsiz.xlsx');
+  assert.equal(controlFileName({ ...CT(), masked: false }), 'bosh-kitob-nazorat-2027-02.xlsx');
 });
