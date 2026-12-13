@@ -21,7 +21,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-sync.sql ALOHIDA ishga tus
 --   tushirishlarda bu farq o'zgarish hisoblanmaydi (qulflangan sanaga baribir yozib bo'lmaydi). Kelajakdagi sana — hali kerak emas.
 --   Har manba alohida (xato — muammolar ro'yxatida, qolganlari yoziladi).
 --
--- Manbalar (§4.6; kassa hujjatlari — F4.2 o'zi yozadi; maosh PR-24 — F4.7):
+-- Manbalar (§4.6; kassa hujjatlari — F4.2 o'zi yozadi; maosh PR-24…27 — F4.7, fin-gl-payroll.sql: payroll / accr, payroll / tax):
 --   invoice / accr   PR-01…06: birinchi hisoblangan kun (billedFrom, bo'lmasa oyning 1-kuni): Dt 4010 Kt 9030 yalpi (IN-01);
 --                    chegirmalar (F2.7 discountParts) — Dt 9050 (IN-05, T = tur) Kt 4010; bemor kuni (sick) — Dt 9030 Kt 4010 (FD-32:
 --                    9030 storno); 'other' — 9050 + muammo (buxgalter tasnifi). Kelgusi oy fakturasiga oldindan to'langan pul (taqsimot
@@ -517,6 +517,11 @@ begin
     perform app.fin_gl_prob('exp_legacy', 'warn', 'expense', r.id, r.dd, r.amount,
       'Hujjatsiz «Buxgalteriya» yozuvi — bosh kitobga yozilmaydi (xarajat hujjati orqali kiriting)');
   end loop;
+
+  -- ===== Maosh: PR-24 hisoblash, PR-25…27 soliqlar (F4.7, fin-gl-payroll.sql) =====
+  if to_regprocedure('app.fin_gl_payroll_want(date,date)') is not null then
+    perform app.fin_gl_payroll_want(v_start, v_today);
+  end if;
 end $$;
 revoke all on function app.fin_gl_sync_want() from public, anon, authenticated;
 
@@ -535,7 +540,7 @@ begin
              e."sourceVer" as ver, e.day,
              not exists (select 1 from public.gl_entries x where x."reversalOf" = e.id) as active
         from public.gl_entries e
-       where e.kind = 'auto' and e."sourceType" in ('invoice', 'payment', 'credit', 'bank_line', 'exp_doc') and e."sourceKind" not like '%\_x'
+       where e.kind = 'auto' and e."sourceType" in ('invoice', 'payment', 'credit', 'bank_line', 'exp_doc', 'payroll') and e."sourceKind" not like '%\_x'
        order by e."sourceType", e."sourceId", e."sourceKind", e."sourceVer" desc
     )
     select coalesce(w.stype, c.stype) as stype, coalesce(w.sid, c.sid) as sid, coalesce(w.skind, c.skind) as skind,
@@ -674,7 +679,7 @@ begin
                             from (select p.*, case p.level when 'error' then 0 when 'warn' then 1 else 2 end as ord from public.gl_sync_problems p
                                    where p."resolvedAt" is null order by ord, p.day nulls last, p.key limit 200) x), '[]'::jsonb),
     'entries', coalesce((select jsonb_object_agg(s.t, s.n) from (select e."sourceType" as t, count(*) as n from public.gl_entries e
-                           where e."sourceType" in ('invoice', 'payment', 'credit', 'bank_line', 'exp_doc') group by 1) s), '{}'::jsonb));
+                           where e."sourceType" in ('invoice', 'payment', 'credit', 'bank_line', 'exp_doc', 'payroll') group by 1) s), '{}'::jsonb));
 end $$;
 revoke all on function public.fin_gl_sync_state() from public, anon;
 grant execute on function public.fin_gl_sync_state() to authenticated;

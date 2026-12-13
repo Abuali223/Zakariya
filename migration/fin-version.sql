@@ -178,7 +178,13 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          yozuvlar jurnali (fin_gl_journal), hisob tahlili (fin_gl_analysis — muxbirlar bo'yicha). O'qish — Direktor, Moliya menejeri,
 --          buxgalter; FD-28: ism faqat Direktorga (names), boshqalarga ID, avtomatik yozuvlar asosi ismsiz. Ekran — «Buxgalteriya» →
 --          «📒 Bosh kitob» (assets/js/fin-gl.js): OSV → kartochka → yozuv, jurnal, tahlil, oy yopish (F4.5 qadamlari, tasdiq, qulf), XLSX.
+--   41 — F4.7: maosh bosh kitobda (fin-gl-payroll.sql; PR-24…27): tasdiqlangan oy vedomosti sverkada (F4.3) oy oxiri sanasi bilan
+--          hisoblanadi — Dt xarajat hisobvarag'i (lavozimdan statiya, fin_pos_article; aniqlanmasa EX-03 + ogohlantirish) / Kt 6710,
+--          xodim tahlili (E — kassa tomoni kaliti) va oy (M). Soliqlar alohida yozuv (JShDS 6710→6410, INPS 6410→6520, ijtimoiy soliq
+--          EX-06 → 6520) — faqat Direktor sozlaganda (fin_gl_payroll_tax_set; FD-44 dan keyin; ozod xodimlar). Vedomost qayta ochilsa — storno,
+--          qayta tasdiq — yangi versiya; qulflangan oy soliq yozuvi o'zgarmaydi. MC-1: tasdiqlanmagan vedomost (yoki vedomostsiz maosh / avans)
+--          — xato. RPC: fin_gl_payroll_state (o'qish huquqi; ismlar — Direktorga), fin_gl_payroll_tax_set. Ekran — «Bosh kitob» → «Maosh».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 40 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 41 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

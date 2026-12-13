@@ -1,14 +1,15 @@
 // =====================================================================
-// fin-gl.js — «Bosh kitob» oynasi: OSV, kartochka, jurnal, hisob tahlili va oy yopish (moliya ish rejasi 4-bosqich, F4.6; RP-13…16).
+// fin-gl.js — «Bosh kitob» oynasi: OSV, kartochka, jurnal, hisob tahlili, oy yopish va maosh (moliya ish rejasi 4-bosqich, F4.6–F4.7; RP-13…16).
 //   admin.html («Buxgalteriya» → «📒 Bosh kitob») kerak bo'lganda import() bilan yuklaydi.
 //   Server: migration/fin-gl-report.sql — fin_gl_osv, fin_gl_card, fin_gl_journal, fin_gl_analysis (Direktor, Moliya menejeri,
-//   buxgalter); fin-gl.sql — fin_gl_entry_get, fin_gl_period_lock; fin-gl-close.sql — fin_gl_close_state / _confirm / _run (F4.5).
+//   buxgalter); fin-gl.sql — fin_gl_entry_get, fin_gl_period_lock; fin-gl-close.sql — fin_gl_close_state / _confirm / _run (F4.5);
+//   fin-gl-payroll.sql — fin_gl_payroll_state / _tax_set (F4.7, «Maosh» varag'i: server relizi ≥ 41 — o.payroll), fin-gl-sync.sql — fin_gl_sync_run.
 //   Qabul zanjiri: OSV qatori → kartochka → qator → yozuv (hujjat: manba turi va ID).
 //   FD-28: ism faqat Direktorga — server names beradi; boshqalarga ID (masked) va XLSX fayl nomi «-ismsiz».
 //   Faqat mavjud komponentlar (.modal-*, .btn, .chip, .tablewrap) — yangi CSS yo'q. XLSX — window.XLSX (sahifada yuklangan).
-//   Kirish:  openGL(ctx, o) — o: { today, isDir }
+//   Kirish:  openGL(ctx, o) — o: { today, isDir, payroll }
 //            Sof funksiyalar (fin-gl.test.mjs): monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journalSheet,
-//            analysisSheet, fileName, stepLabel, mc1Label, closeSummary.
+//            analysisSheet, fileName, stepLabel, mc1Label, closeSummary, payWho, paySummary, taxPayload, payrollSheet.
 // =====================================================================
 
 let C = null;
@@ -32,8 +33,9 @@ export const KEY_LBL = { S: 'O‘quvchi', E: 'Xodim', C: 'Kontragent', F: 'Ta’
   INV: 'Faktura', PAY: 'To‘lov', M: 'Oy', P: 'Tomon', T: 'Tur', FA: 'Asosiy vosita', A: 'Material', DEP: 'Bo‘lim', TX: 'Soliq turi' };
 const KIND_LBL = { auto: 'avto', manual: 'qo‘lda', opening: 'boshl. qoldiq', close: 'oy yopish', storno: 'storno', reverse: 'teskari' };
 const SRC_LBL = { cash_doc: 'Kassa hujjati', cash_fix: 'Qayta tasnif (kassa)', invoice: 'Faktura', payment: 'To‘lov', credit: 'Avans (kredit)',
-  bank_line: 'Bank ko‘chirmasi qatori', exp_doc: 'Xarajat hujjati', gl_close: 'Oy yopish', gl_opening: 'Boshlang‘ich qoldiq' };
-const TABS = [['osv', 'OSV'], ['card', 'Kartochka'], ['journal', 'Jurnal'], ['analysis', 'Hisob tahlili'], ['close', 'Oy yopish']];
+  bank_line: 'Bank ko‘chirmasi qatori', exp_doc: 'Xarajat hujjati', gl_close: 'Oy yopish', gl_opening: 'Boshlang‘ich qoldiq', payroll: 'Ish haqi vedomosti' };
+const TABS = [['osv', 'OSV'], ['card', 'Kartochka'], ['journal', 'Jurnal'], ['analysis', 'Hisob tahlili'], ['close', 'Oy yopish'], ['payroll', 'Maosh']];
+const tabs = () => TABS.filter(([k]) => k !== 'payroll' || O.payroll);
 
 // ---------------------------------------------------------------- sof funksiyalar
 export function monthRange(ym) {
@@ -107,7 +109,8 @@ const STEP_LBL = { 'MC-1': 'To‘liqlik tekshiruvi', 'MC-2': 'Ish haqi avanslari
   'MC-5': 'Maosh soliqlari (qo‘lda)', 'MC-6': 'Taqdimot uchun qayta tasnif', 'MC-7': 'Xizmat tannarxi', 'MC-8': 'Chegirmalar daromaddan',
   'MC-9': 'Daromadlar → 9910', 'MC-10': 'Xarajatlar → 9910', 'MC-11': 'Natija → taqsimlanmagan foyda', 'MC-12': '8840 va maqsadli reyestr (qo‘lda)', 'MC-13': 'Oy qulfi (Direktor)' };
 const MC1_LBL = { sync: 'Bosh kitobga yozilmagan hodisalar (sverka)', syncProblems: 'Sverka xatolari', docs: 'Kassa hujjatlari bosh kitobga yozilmagan',
-  gaps: 'Kassa hujjatlari raqamida bo‘shliq', ch5710: '5710: kanal oyi yopilmagan', bank: 'Bank qatorlari tasdiqlanmagan', daylock: 'Pul jadvallari oy oxirigacha qulflanmagan' };
+  gaps: 'Kassa hujjatlari raqamida bo‘shliq', ch5710: '5710: kanal oyi yopilmagan', bank: 'Bank qatorlari tasdiqlanmagan', daylock: 'Pul jadvallari oy oxirigacha qulflanmagan',
+  payroll: 'Oy maosh vedomosti tasdiqlanmagan (yoki maosh / avans berilgan, vedomost yo‘q)' };
 // MC-1 topilmasi matni: «Kassa (main): ochiq kun — 2»
 export function mc1Label(i) {
   if (!i) return '';
@@ -124,14 +127,62 @@ export function closeSummary(S) {
   return { text: `${S.period} — ${n ? n + ' ta qadam to‘sib turibdi' : 'qadamlar tugallanmagan'}`, tone: n ? 'bad' : 'warn' };
 }
 
+// maosh: xodim matni — «teachers:t1 (Ism)»; kartasiz qator — vedomost ID
+export function payWho(x, names) {
+  if (!x) return '';
+  if (!x.e) return `${x.pid || '—'} (kartasiz)`;
+  const n = names && names[x.e]; return x.e + (n ? ` (${n})` : '');
+}
+const RUN_LBL = { draft: 'qoralama', submitted: 'tasdiqqa yuborilgan', approved: 'tasdiqlangan', returned: 'qaytarilgan' };
+export const runLabel = s => RUN_LBL[s] || (s ? String(s) : 'vedomost yo‘q');
+export function paySummary(S) {
+  if (!S) return { text: '', tone: 'muted' };
+  const m = S.month || '';
+  if (!S.inGl) return { text: `${m} — bosh kitob boshlanishidan oldin`, tone: 'muted' };
+  if (!S.run) return { text: `${m} — vedomost yo‘q`, tone: S.ended ? 'warn' : 'muted' };
+  if (S.run.status !== 'approved') return { text: `${m} — vedomost ${runLabel(S.run.status)}: bosh kitobga yozilmaydi`, tone: S.ended ? 'bad' : 'warn' };
+  if (!S.ended) return { text: `${m} — oy tugagach yoziladi`, tone: 'muted' };
+  const sy = S.synced || {};
+  if (sy.accr === false || sy.tax === false) return { text: `${m} — bosh kitob vedomostdan farq qiladi (sverkani ishga tushiring)`, tone: 'warn' };
+  return { text: `${m} — bosh kitobda${S.locked ? ', oy qulflangan' : ''}`, tone: 'ok' };
+}
+// soliq formasi → server parametri; xato — { err }
+export function taxPayload(f) {
+  const t = v => String(v == null ? '' : v).trim();
+  const from = t(f && f.from), to = t(f && f.to), re = /^\d{4}-(0[1-9]|1[0-2])$/;
+  if ((from && !re.test(from)) || (to && !re.test(to))) return { err: 'Oy YYYY-MM ko‘rinishida bo‘lsin' };
+  if (to && (!from || to < from)) return { err: '«Gacha» oyi «dan» oyidan oldin bo‘lmasin' };
+  const p = { from: from || null, to: to || null, noPit: [...new Set((f && f.noPit) || [])].sort(), noSocial: [...new Set((f && f.noSocial) || [])].sort() };
+  for (const k of ['pit', 'inps', 'social']) {
+    const raw = t(f && f[k]).replace(',', '.');
+    if (raw === '') { if (from) return { err: 'Soliqlar yoqilganda barcha stavkalar kerak' }; p[k] = null; continue; }
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0 || n > 100 || Math.round(n * 100) !== n * 100) return { err: 'Stavka 0 dan 100 gacha, ko‘pi bilan 2 xona' };
+    p[k] = n;
+  }
+  if (p.inps != null && p.pit != null && p.inps > p.pit) return { err: 'INPS JShDS ichida — JShDS stavkasidan katta bo‘lmaydi' };
+  return { p };
+}
+export function payrollSheet(R, o = {}) {
+  const rows = [[o.org || 'Iqro Academy'], [`Ish haqi — bosh kitob: ${R.month || ''} (oy oxiri ${dmy(R.day)})`], [`Vedomost: ${runLabel(R.run && R.run.status)}`],
+    [R.masked ? 'Ismsiz nusxa (FD-28): xodim — ID bilan' : 'To‘liq nusxa (Direktor)'], [],
+    ['Xodim', 'Statiya', 'Hisobvaraq', 'Hisoblangan', 'JShDS', 'shu jumladan INPS', 'Ijtimoiy soliq', 'Belgi']];
+  for (const x of R.people || []) rows.push([payWho(x, R.names), x.art || '', x.account || '', r2(x.amount), r2(x.pit), r2(x.inps), r2(x.social),
+    [x.guess ? 'lavozim aniqlanmadi' : '', x.noPit ? 'JShDS dan ozod' : '', x.noSocial ? 'ijt. soliqdan ozod' : ''].filter(Boolean).join('; ')]);
+  const T = R.totals || {};
+  rows.push(['Jami', '', '', r2(T.amount), r2(T.pit), r2(T.inps), r2(T.social), '']);
+  return { name: 'Maosh', rows, cols: [34, 10, 10, 16, 14, 14, 14, 30].map(w => ({ wch: w })) };
+}
+
 // ---------------------------------------------------------------- oyna
 export async function openGL(ctx, o) {
   C = ctx; O = o || {};
+  if (SEL.tab === 'payroll' && !O.payroll) SEL.tab = 'osv';
   const today = String(O.today || '').slice(0, 10);
   if (!SEL.from) { const r = monthRange(today.slice(0, 7)) || { from: '', to: '' }; SEL.from = r.from; SEL.to = r.to; }
   $('#modal').innerHTML = `<div class="modal-h"><h3>📒 Bosh kitob — OSV, kartochka, jurnal</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b">
-      <div style="display:flex;gap:6px;flex-wrap:wrap" id="gl-tabs">${TABS.map(([k, t]) => `<button type="button" class="btn ${k === SEL.tab ? 'gold' : 'ghost2'}" data-tab="${k}">${t}</button>`).join('')}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap" id="gl-tabs">${tabs().map(([k, t]) => `<button type="button" class="btn ${k === SEL.tab ? 'gold' : 'ghost2'}" data-tab="${k}">${t}</button>`).join('')}</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 10px" id="gl-flt"></div>
       <div style="margin-top:8px"><button type="button" class="btn ghost2" id="gl-load">Ko‘rsatish</button></div>
       <div id="gl-body" style="margin-top:10px"></div>
@@ -158,7 +209,7 @@ function filters(today) {
     Object.keys(KIND_LBL).map(k => opt(k, KIND_LBL[k], SEL.kind)).join('')}</select>`) + lbl('Yozuv № yoki hujjat ID', `<input id="gl-q" value="${esc(SEL.q)}" style="${FLD}">`);
   else if (t === 'analysis') F.innerHTML = per + acc(true);
   else F.innerHTML = lbl('Oy', `<input type="month" id="gl-month" value="${esc(SEL.month || '')}" style="${FLD}">`)
-    + `<div class="small muted" style="align-self:end;padding-bottom:10px">Bo‘sh — oxirgi tugagan oy</div>`;
+    + `<div class="small muted" style="align-self:end;padding-bottom:10px">${t === 'payroll' ? 'Bo‘sh — oxirgi tasdiqlangan tugagan oy' : 'Bo‘sh — oxirgi tugagan oy'}</div>`;
   void today;
 }
 function readFilters() {
@@ -174,6 +225,7 @@ async function call(limit) {
   if (SEL.tab === 'card') return C.rpc('fin_gl_card', { p: { ...p, account: SEL.account, key: SEL.key || null, value: SEL.key ? SEL.value : null, limit } });
   if (SEL.tab === 'journal') return C.rpc('fin_gl_journal', { p: { ...p, account: SEL.account || null, kind: SEL.kind || null, q: SEL.q || null, limit } });
   if (SEL.tab === 'analysis') return C.rpc('fin_gl_analysis', { p: { ...p, account: SEL.account } });
+  if (SEL.tab === 'payroll') return C.rpc('fin_gl_payroll_state', { p: SEL.month ? { month: SEL.month } : {} });
   return C.rpc('fin_gl_close_state', { p_period: SEL.month || null });
 }
 async function load() {
@@ -191,9 +243,9 @@ async function exportX() {
   if (!X || !X.utils || !X.writeFile) { C.toast('Excel kutubxonasi hali yuklanmadi — sahifani yangilab qayta urining', true); return; }
   try {
     const D = ['card', 'journal'].includes(SEL.tab) && R.truncated ? await call(5000) : R;   // eksport — 5000 qatorgacha
-    const sh = { osv: osvSheet, card: cardSheet, journal: journalSheet, analysis: analysisSheet }[SEL.tab](D, { org: O.org || '' });
+    const sh = { osv: osvSheet, card: cardSheet, journal: journalSheet, analysis: analysisSheet, payroll: payrollSheet }[SEL.tab](D, { org: O.org || '' });
     const wb = X.utils.book_new(), ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols; X.utils.book_append_sheet(wb, ws, sh.name);
-    X.writeFile(wb, fileName(SEL.tab, D)); C.toast('Saqlandi: ' + sh.name + (D.masked ? ' (ismsiz)' : ''));
+    X.writeFile(wb, SEL.tab === 'payroll' ? `bosh-kitob-maosh-${D.month || ''}${D.masked ? '-ismsiz' : ''}.xlsx` : fileName(SEL.tab, D)); C.toast('Saqlandi: ' + sh.name + (D.masked ? ' (ismsiz)' : ''));
   } catch (e) { C.toast('Excel fayl tuzilmadi: ' + errText(e), true); }
 }
 const goCard = (acc, key, value) => { Object.assign(SEL, { tab: 'card', account: acc, key: key || '', value: value || '' }); openGL(C, O); };
@@ -238,7 +290,8 @@ function draw() {
       <h4 style="margin:12px 0 6px">Dt aylanma (muxbir Kt hisobvaraqlar)</h4><div class="tablewrap"><table><tbody>${rows(R.debit, 'Dt')}</tbody></table></div>
       <h4 style="margin:12px 0 6px">Kt aylanma (muxbir Dt hisobvaraqlar)</h4><div class="tablewrap"><table><tbody>${rows(R.credit, 'Kt')}</tbody></table></div>
       <div class="small muted" style="margin-top:6px">Ko‘p qatorli yozuvda summa qarama-qarshi tomon qatorlari ulushida taqsimlanadi.</div>`;
-  } else drawClose();
+  } else if (t === 'payroll') drawPayroll();
+  else drawClose();
 }
 
 async function showEntry(id) {
@@ -286,4 +339,53 @@ function drawClose() {
     let note = '';
     if (ok && step === 'mc01' && mc1.some(i => i.level === 'warn')) { note = (window.prompt('MC-1: ogohlantirishlar bor — izoh yozing (kamida 5 belgi)') || '').trim(); if (note.length < 5) return; }
     try { await C.rpc('fin_gl_close_confirm', { p: { period: S.period, step, ok, note, rev: S.rev } }); load(); } catch (e) { C.toast(errText(e), true); } };
+}
+
+const TONE = { ok: ['#027A48', '#ECFDF3'], warn: ['#B54708', '#FEF3E2'], bad: ['#B42318', '#FDECEC'], muted: ['#344054', '#F2F4F7'] };
+function drawPayroll() {
+  const S = R, B = $('#gl-body'), sm = paySummary(S), tn = TONE[sm.tone], T = S.totals || {}, X = S.tax || {}, E = S.entries || {};
+  const ent = (k, t) => E[k] ? `${t}: yozuv № ${esc(E[k].no)}/${esc(E[k].year)} (v${esc(E[k].ver)}, ${esc(som(E[k].amount))})`
+    + (S.synced && S.synced[k] === false ? ' ' + chip('farq bor', '#B54708', '#FEF3E2') : '') : `${t}: yozuv yo‘q`;
+  const taxTxt = X.on ? `Soliqlar avtomatik: ${esc(X.from)}${X.to ? ' — ' + esc(X.to) : ' dan'} · JShDS ${esc(X.pit)}%, shu jumladan INPS ${esc(X.inps)}%, ijtimoiy soliq ${esc(X.social)}%`
+    : 'Soliqlar avtomatik yozilmaydi (Direktor sozlamaguncha; oy yopishda MC-5 — qo‘lda)';
+  const probs = S.problems || [];
+  B.innerHTML = `<div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px">${chip(sm.text, tn[0], tn[1])}
+      <div style="margin-top:4px">Vedomost: <b>${esc(runLabel(S.run && S.run.status))}</b> · xodimlar: ${num(T.n)} · hisoblangan: <b>${esc(som(T.amount))}</b>
+        · JShDS ${esc(som(T.pit))} (INPS ${esc(som(T.inps))}) · ijtimoiy soliq ${esc(som(T.social))}</div>
+      <div>${ent('accr', 'Hisoblash')} · ${ent('tax', 'Soliqlar')}</div><div class="small muted">${taxTxt}</div>${maskNote()}</div>
+    ${probs.length ? `<div class="small" style="margin-top:8px"><b>Ogohlantirishlar</b><ul style="margin:4px 0 0 18px">${probs.map(p => `<li>${p.level === 'error' ? '⛔' : '⚠️'} ${esc(p.sourceId || '')}: ${esc(p.message || p.kind)}</li>`).join('')}</ul></div>` : ''}
+    ${(S.byArticle || []).length ? `<div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Statiya</th><th>Hisobvaraq</th><th style="text-align:right">Xodim</th><th style="text-align:right">Hisoblangan</th><th style="text-align:right">Ijtimoiy soliq</th></tr></thead><tbody>
+      ${S.byArticle.map(a => `<tr><td data-label="Statiya"><b>${esc(a.art)}</b> ${esc(a.name || '')}</td><td data-label="Hisobvaraq">${esc(a.account || '—')}</td><td style="text-align:right">${num(a.n)}</td>${td(a.amount)}${td(a.social)}</tr>`).join('')}</tbody></table></div>` : ''}
+    ${(S.people || []).length ? `<div class="tablewrap" style="max-height:380px;overflow:auto;margin-top:8px"><table><thead><tr><th>Xodim</th><th>Statiya</th><th style="text-align:right">Hisoblangan</th><th style="text-align:right">JShDS</th><th style="text-align:right">Ijt. soliq</th></tr></thead><tbody>
+      ${S.people.map(x => `<tr><td data-label="Xodim">${esc(payWho(x, S.names))}${x.guess ? ' ' + chip('lavozim?', '#B54708', '#FEF3E2', 'Lavozimdan statiya aniqlanmadi — EX-03 deb yozildi') : ''}${x.noPit ? ' ' + chip('JShDS ozod', '#344054', '#F2F4F7') : ''}${x.noSocial ? ' ' + chip('ijt. ozod', '#344054', '#F2F4F7') : ''}</td>
+        <td data-label="Statiya">${esc(x.art || '')}</td>${td(x.amount)}${td(x.pit)}${td(x.social)}</tr>`).join('')}</tbody></table></div>` : '<div class="empty" style="margin-top:8px">Bu oy uchun vedomost qatori yo‘q.</div>'}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${S.canSync ? '<button type="button" class="btn ghost2" id="gl-psync">Sverkani ishga tushirish</button>' : ''}
+      ${S.canSet ? '<button type="button" class="btn ghost2" id="gl-ptax">Soliq sozlamasi</button>' : ''}</div><div id="gl-ptaxf"></div>`;
+  if ($('#gl-psync')) $('#gl-psync').onclick = async () => { try { const x = await C.rpc('fin_gl_sync_run', { p: {} });
+      C.toast(`Sverka: yangi ${num(x.posted)}, storno ${num(x.reversed)}, o‘zgarmagan ${num(x.unchanged)}${num(x.failed) ? ', xato ' + num(x.failed) : ''}`); load(); }
+    catch (e) { C.toast(errText(e), true); } };
+  if ($('#gl-ptax')) $('#gl-ptax').onclick = () => taxForm(S);
+}
+function taxForm(S) {
+  const X = S.tax || {}, ppl = (S.people || []).filter(x => x.e), np = new Set(X.noPit || []), ns = new Set(X.noSocial || []);
+  const v = x => x == null ? '' : esc(x);
+  $('#gl-ptaxf').innerHTML = `<div class="card" style="padding:12px 14px;margin-top:8px"><b>Maosh soliqlari (faqat Direktor)</b>
+    <div class="small muted">«dan» oyi bo‘sh — soliqlar bosh kitobga avtomatik yozilmaydi. Stavkalarni buxgalter bilan kelishib kiriting (FD-44). Qulflangan oyning yozuvi o‘zgarmaydi.</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 10px">
+      ${lbl('dan (oy)', `<input type="month" id="tx-from" value="${v(X.from)}" style="${FLD}">`)}${lbl('gacha (ixtiyoriy)', `<input type="month" id="tx-to" value="${v(X.to)}" style="${FLD}">`)}
+      ${lbl('JShDS, %', `<input id="tx-pit" inputmode="decimal" value="${v(X.pit)}" style="${FLD}">`)}${lbl('shu jumladan INPS, %', `<input id="tx-inps" inputmode="decimal" value="${v(X.inps)}" style="${FLD}">`)}
+      ${lbl('Ijtimoiy soliq, %', `<input id="tx-soc" inputmode="decimal" value="${v(X.social)}" style="${FLD}">`)}</div>
+    ${ppl.length ? `<div class="tablewrap" style="max-height:240px;overflow:auto;margin-top:8px"><table><thead><tr><th>Xodim (shu oy vedomostidan)</th><th>JShDS dan ozod</th><th>Ijt. soliqdan ozod</th></tr></thead><tbody>
+      ${ppl.map(x => `<tr><td data-label="Xodim">${esc(payWho(x, S.names))}</td><td><input type="checkbox" data-np="${esc(x.e)}"${np.has(x.e) ? ' checked' : ''}></td><td><input type="checkbox" data-ns="${esc(x.e)}"${ns.has(x.e) ? ' checked' : ''}></td></tr>`).join('')}</tbody></table></div>` : ''}
+    <div style="margin-top:8px"><button type="button" class="btn gold" id="tx-save">Saqlash</button></div></div>`;
+  $('#tx-save').onclick = async () => {
+    const box = a => [...C.$('#gl-ptaxf').querySelectorAll(`[data-${a}]`)];
+    // shu oyda ko'rinmaydigan avvalgi ozod xodimlar saqlanadi
+    const keep = (set, a) => [...set].filter(e => !ppl.some(x => x.e === e)).concat(box(a).filter(c => c.checked).map(c => c.dataset[a]));
+    const r = taxPayload({ from: $('#tx-from').value, to: $('#tx-to').value, pit: $('#tx-pit').value, inps: $('#tx-inps').value, social: $('#tx-soc').value,
+      noPit: keep(np, 'np'), noSocial: keep(ns, 'ns') });
+    if (r.err) { C.toast(r.err, true); return; }
+    try { await C.rpc('fin_gl_payroll_tax_set', { p: r.p }); C.toast('Saqlandi — keyingi sverkada bosh kitob yangilanadi'); load(); }
+    catch (e) { C.toast(errText(e), true); }
+  };
 }

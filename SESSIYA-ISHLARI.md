@@ -4412,6 +4412,31 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Ochiq:** boshlang'ich qoldiq (F4.4) va sverka (F4.3) holati / tasdig'i uchun alohida ekran hali yo'q (RPC tayyor); kassa hujjati
   ismsiz asosi sinovda faqat sxema bo'yicha tekshirildi (faktura yozuvi bilan). Keyingi band — F4.7 (maosh: PR-24, qo'lda jurnal yozuvi).
 
+## 120) F4.7 — maosh bosh kitobda: hisoblash (PR-24), soliqlar (PR-25…27), oy yopish tekshiruvi; «Maosh» varag'i (reliz 41) — 2026-12-13
+
+- **Egasi (2026-12-13):** F4.7 ni tanladi («Boshla»).
+- **Baza:** yangi `migration/fin-gl-payroll.sql` (zanjirda `--dev`, fin-gl-report.sql dan keyin), yangi jadval yo'q; sozlama —
+  `fin_org.extra.payTax`. Sverka (fin-gl-sync.sql) manbasi `payroll`: tasdiqlangan vedomost (`payroll_runs.status = 'approved'`) oy
+  tugagach oy oxiri sanasi bilan «accr» yozuvi — har xodim: Dt lavozim hisobvarag'i [statiya, E, M] / Kt 6710 [E, M]. Summa =
+  max(0, nominal − ushlanma) + o'rinbosarlik (RP-09 formulasi). Lavozimdan statiya `app.fin_pos_article`; aniqlanmasa EX-03 va
+  `payroll_pos` ogohlantirishi; kartasiz qator (refId yo'q) — tahlilsiz, `payroll_no_card`. «tax» yozuvi alohida: JShDS 6710→6410
+  [TX JShDS], INPS 6410→6520 [TX INPS] (JShDS ichida), ijtimoiy soliq Dt xarajat (EX-06) → 6520 [TX Ijtimoiy soliq]. Vedomost qayta
+  ochilsa — storno; qayta tasdiq — yangi versiya; qulflangan oyda soliq yozuvi muzlaydi (sozlama o'zgarsa ham).
+- **Soliqlar sukut bo'yicha o'chiq** (FD-38: FD-44 dan keyin avtomatik): Direktor `fin_gl_payroll_tax_set` bilan «dan» (va ixtiyoriy
+  «gacha») oyi, JShDS / INPS / ijtimoiy soliq stavkalari va ozod xodimlar ro'yxatini kiritadi; «dan» bo'sh — o'chadi.
+- **Oy yopish:** MC-1 da yangi band `payroll` — tugagan oyda vedomost tasdiqlanmagan yoki vedomostsiz maosh / avans bor — xato;
+  sverka ogohlantirishlari MC-1 tasdig'ida izoh talab qiladi. MC-2 (4210 → 6710) endi maosh hisoblangan 6710 bilan yopiladi.
+- **Ekran:** «📒 Bosh kitob» → «Maosh» (reliz ≥ 41): oy, vedomost holati, jamlar, statiyalar, xodimlar (ism — Direktorga), yozuvlar va
+  sinxron belgisi, ogohlantirishlar, «Sverkani ishga tushirish» (Direktor, buxgalter), soliq sozlamasi (Direktor), XLSX.
+- **Sinovlar:** `test-fin-gl-payroll.sql` 26/26 (oy tugamagan; hisoblash, lavozim / kartasiz ogohlantirish, qayta ishga tushirish 0;
+  soliq huquqi va tekshiruvlari, ozod xodim, stavka o'zgarsa storno + v2; holat RPC ismlari; qayta ochish / qayta tasdiq; sintetik yanvar
+  yopilishi — 4210 = 0, qulf, qulflangan oy soliq yozuvi o'zgarmaydi; tasdiqlanmagan fevral); `fin-gl.test.mjs` 13. kassa-checks: reliz 41,
+  public 115, app 254, barmoq izlari (815 obyekt); test-fin-rights L4 / L4b (`fin_gl_payroll_state`).
+- **Natija:** dev zanjir: barcha SQL to'plamlari yashil; prod zanjir xatosiz; JS 464, payments yashil.
+- **Ochiq:** kartadan bitta bank qatori bilan berilgan avans / maosh xodim tahlilisiz (4210 / 6710 xodim bo'yicha bo'linmaydi — qo'lda,
+  F4.8); soliq to'lovi (6410 / 6520 → bank) — bank qatori statiyasi orqali; INPS reyestri — F6.3. Keyingi band — F4.8 (qo'lda jurnal,
+  storno, qayta tasnif).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

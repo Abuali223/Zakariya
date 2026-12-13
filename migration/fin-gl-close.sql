@@ -14,9 +14,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-close.sql ALOHIDA ishga tu
 --           sverka xatolari yo'q), kassa hujjatlari yozilgan (fin_gl_doc_gaps), har haqiqiy kassa bo'yicha oy oxiri ro'yxati
 --           (kassa_month_check: ochiq kun, bog'lanmagan yozuvlar — xato; tekshirilmagan kun, oylik sanash (INV-16), 5910 qarorlari, muddati
 --           o'tgan avans hisobotlari, vedomost — ogohlantirish), raqam bo'shlig'i yo'q, 5710 har kanal bo'yicha oy yopilgan (F3.4: T+3
---           yoki izoh), bank qatorlari tasdiqlangan, pul jadvallari oy oxirigacha qulflangan (F1.16; faqat qulf uchun shart). Manfiy kassa
+--           yoki izoh), bank qatorlari tasdiqlangan, oy vedomosti tasdiqlangan (F4.7, «payroll»: oyda maosh, avans yoki vedomost bo'lsa), pul jadvallari oy oxirigacha qulflangan (F1.16; faqat qulf uchun shart). Manfiy kassa
 --           — bazadagi cheklov (cash_days.closing ≥ 0), rahbar / ta'sischiga berilgan pul — KO-2 da tomon bo'yicha darhol tasniflanadi.
---     MC-2  Dt 6710 Kt 4210 — xodim bo'yicha ish haqi avansi hisoblangan ish haqiga (kichigi; PR-24 F4.7 da).
+--     MC-2  Dt 6710 Kt 4210 — xodim bo'yicha ish haqi avansi hisoblangan ish haqiga (kichigi; hisoblash PR-24 — F4.7, fin-gl-payroll.sql).
 --     MC-3  eskirish, MC-4 kelgusi davr xarajatlari, MC-5 maosh soliqlari, MC-12 8840 va maqsadli foydalanish reyestri — buxgalter qo'lda
 --           jurnalda yozadi (F4.7 / F4.8 / F4.11) va bu yerda tasdiqlaydi; ekranda tegishli hisoblar aylanmasi / qoldig'i.
 --     MC-6  taqdimot uchun qayta tasnif (oy oxiri): 4010 kredit qoldig'i (o'quvchi bo'yicha) → 6310; 6410 / 6520 debet (soliq turi bo'yicha)
@@ -123,7 +123,7 @@ begin
     select distinct on (e."sourceType", e."sourceId", e."sourceKind") e.id, e."sourceType" as stype, e."sourceId" as sid, e."sourceKind" as skind,
            e.day, not exists (select 1 from public.gl_entries x where x."reversalOf" = e.id) as active
       from public.gl_entries e
-     where e.kind = 'auto' and e."sourceType" in ('invoice', 'payment', 'credit', 'bank_line', 'exp_doc') and e."sourceKind" not like '%\_x'
+     where e.kind = 'auto' and e."sourceType" in ('invoice', 'payment', 'credit', 'bank_line', 'exp_doc', 'payroll') and e."sourceKind" not like '%\_x'
      order by e."sourceType", e."sourceId", e."sourceKind", e."sourceVer" desc
   ), j as (
     select coalesce(w.stype, c.stype) as stype, coalesce(w.sid, c.sid) as sid, coalesce(w.skind, c.skind) as skind,
@@ -154,7 +154,7 @@ create or replace function app.fin_gl_close_mc1(p_m text) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
   v_from date := app.fin_gl_close_month(p_m); v_to date; v_start date := app.fin_gl_start();
-  v_items jsonb := '[]'::jsonb; v_x jsonb; v_n int; v_s numeric; v_list jsonb; d record; i jsonb; v_lock date;
+  v_items jsonb := '[]'::jsonb; v_x jsonb; v_n int; v_s numeric; v_list jsonb; d record; i jsonb; v_lock date; v_pst text;
 begin
   v_to := (v_from + interval '1 month' - interval '1 day')::date;
   -- manbalar: sverka shu oy uchun hech narsa o'zgartirmasin
@@ -169,6 +169,14 @@ begin
    where c.status in ('posted', 'void') and c.op is distinct from 'nc_opening' and c."businessDay" between v_start and v_to
      and not exists (select 1 from public.gl_entries e where e."sourceType" = 'cash_doc' and e."sourceId" = c.id and e."sourceKind" = 'post');
   v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'docs', 'gate', 'run', 'n', v_n, 'level', case when v_n = 0 then 'ok' else 'error' end));
+  -- maosh (F4.7): oyda vedomost, maosh yoki avans bo'lsa — vedomost HR tomonidan tasdiqlangan (PR-24 shundan yoziladi)
+  select pr.status into v_pst from public.payroll_runs pr where pr.id = p_m;
+  v_n := case when v_pst = 'approved' then 0
+              when v_pst is not null or exists (select 1 from public.salary_payments s where s.month = p_m)
+                   or exists (select 1 from public.staff_advances a where coalesce(nullif(a.month, ''), left(coalesce(a.date, ''), 7)) = p_m) then 1
+              else 0 end;
+  v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'payroll', 'gate', 'run', 'n', v_n, 'status', v_pst,
+    'level', case when v_n = 0 then 'ok' else 'error' end));
   -- har haqiqiy kassa: oy oxiri ro'yxati (surat, qulf, limit, qaytarishlar — bu yerda emas) va raqam bo'shlig'i
   for d in select k.id from public.cash_desks k where not k."isTest" order by k.id loop
     for i in select x from jsonb_array_elements(public.kassa_month_check(d.id, p_m) -> 'items') x loop

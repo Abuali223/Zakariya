@@ -154,6 +154,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-gl-close.sql
 -- F4.6: bosh kitob hisobotlari — jurnal, OSV, kartochka, hisob tahlili (RP-13…16; ismlar faqat Direktorga — FD-28)
 --dev \ir fin-gl-report.sql
+-- F4.7: maosh — PR-24 hisoblash (tasdiqlangan vedomost, xodim bo'yicha, oy oxiri) va soliqlar PR-25…27 (sozlama bilan; standart — o'chiq)
+--dev \ir fin-gl-payroll.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

@@ -1,9 +1,9 @@
-// fin-gl.js («Bosh kitob», F4.6) sinovi (faqat sof qism):  node --test assets/js/fin-gl.test.mjs
+// fin-gl.js («Bosh kitob», F4.6–F4.7) sinovi (faqat sof qism):  node --test assets/js/fin-gl.test.mjs
 //   Oy oralig'i, tahlil matni (ism faqat names bo'lsa — FD-28), manba yorlig'i, XLSX varaqlari (OSV, kartochka, jurnal, tahlil),
-//   fayl nomi («-ismsiz»), oy yopish qadamlari va MC-1 matnlari, xulosa. Ma'lumotlar to'qima.
+//   fayl nomi («-ismsiz»), oy yopish qadamlari va MC-1 matnlari, xulosa; maosh (F4.7): xodim matni, holat, soliq formasi, XLSX. Ma'lumotlar to'qima.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journalSheet, analysisSheet, fileName, stepLabel, mc1Label, closeSummary, som } from './fin-gl.js';
+import { monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journalSheet, analysisSheet, fileName, stepLabel, mc1Label, closeSummary, som, payWho, paySummary, taxPayload, payrollSheet, runLabel } from './fin-gl.js';
 
 const OSV = { from: '2027-01-01', to: '2027-01-31', account: null, by: null, masked: true, balanced: true,
   rows: [{ account: '4010', name: 'Xaridorlar', key: '', oDt: 0, oKt: 0, tDt: 1500000, tKt: 1100000, cDt: 400000, cKt: 0 },
@@ -106,4 +106,45 @@ test('oy yopish: qadam va MC-1 matni, xulosa', () => {
   assert.deepEqual(closeSummary({ period: '2027-01', ended: true, ready: false, steps: [{ status: 'blocked' }, { status: 'todo' }] }),
     { text: '2027-01 — 1 ta qadam to‘sib turibdi', tone: 'bad' });
   assert.equal(som(-1234567.5), '−1 234 567,50');
+});
+
+test('maosh: xodim matni (ism faqat names bo‘lsa), vedomost holati', () => {
+  assert.equal(payWho({ e: 'teachers:t1', pid: 'T001' }, null), 'teachers:t1');
+  assert.equal(payWho({ e: 'teachers:t1', pid: 'T001' }, { 'teachers:t1': 'Sinov Ustoz' }), 'teachers:t1 (Sinov Ustoz)');
+  assert.equal(payWho({ e: null, pid: 'S009' }), 'S009 (kartasiz)');
+  assert.equal(runLabel('returned'), 'qaytarilgan');
+  assert.equal(runLabel(undefined), 'vedomost yo‘q');
+  assert.equal(paySummary({ month: '2026-12', inGl: false }).tone, 'muted');
+  assert.deepEqual(paySummary({ month: '2027-01', inGl: true, ended: true, run: null }), { text: '2027-01 — vedomost yo‘q', tone: 'warn' });
+  assert.equal(paySummary({ month: '2027-01', inGl: true, ended: true, run: { status: 'returned' } }).tone, 'bad');
+  assert.equal(paySummary({ month: '2027-02', inGl: true, ended: false, run: { status: 'approved' } }).tone, 'muted');
+  assert.equal(paySummary({ month: '2027-01', inGl: true, ended: true, run: { status: 'approved' }, synced: { accr: true, tax: false } }).tone, 'warn');
+  assert.deepEqual(paySummary({ month: '2027-01', inGl: true, ended: true, locked: true, run: { status: 'approved' }, synced: { accr: true, tax: null } }),
+    { text: '2027-01 — bosh kitobda, oy qulflangan', tone: 'ok' });
+});
+
+test('maosh: soliq formasi — tekshiruv va parametr', () => {
+  assert.deepEqual(taxPayload({ from: '2027-01', pit: '12', inps: '0,1', social: '12', noPit: ['teachers:t2', 'teachers:t2'] }),
+    { p: { from: '2027-01', to: null, noPit: ['teachers:t2'], noSocial: [], pit: 12, inps: 0.1, social: 12 } });
+  assert.deepEqual(taxPayload({}), { p: { from: null, to: null, noPit: [], noSocial: [], pit: null, inps: null, social: null } });
+  assert.ok(taxPayload({ from: '2027-01', pit: '12', inps: '', social: '12' }).err);
+  assert.ok(taxPayload({ from: '2027-13', pit: 1, inps: 0, social: 1 }).err);
+  assert.ok(taxPayload({ from: '2027-03', to: '2027-02', pit: 1, inps: 0, social: 1 }).err);
+  assert.ok(taxPayload({ from: '2027-01', pit: '120', inps: 0, social: 1 }).err);
+  assert.ok(taxPayload({ from: '2027-01', pit: '1.234', inps: 0, social: 1 }).err);
+  assert.ok(taxPayload({ from: '2027-01', pit: '1', inps: '2', social: 1 }).err);
+});
+
+test('maosh: XLSX varag‘i (ismsiz — ID, kartasiz qator, jami)', () => {
+  const R = { month: '2027-01', day: '2027-01-31', run: { status: 'approved' }, masked: true, names: null,
+    people: [{ e: 'teachers:t1', pid: 'T001', art: 'EX-01', account: '2010', amount: 2950000, pit: 354000, inps: 2950, social: 354000 },
+             { e: null, pid: 'S009', art: 'EX-03', account: '9420', amount: 500000, pit: 0, inps: 0, social: 0, guess: true }],
+    totals: { n: 2, amount: 3450000, pit: 354000, inps: 2950, social: 354000 } };
+  const sh = payrollSheet(R, { org: 'Sinov maktab' });
+  assert.equal(sh.name, 'Maosh');
+  assert.deepEqual(sh.rows[0], ['Sinov maktab']);
+  assert.match(sh.rows[3][0], /Ismsiz/);
+  assert.deepEqual(sh.rows[6], ['teachers:t1', 'EX-01', '2010', 2950000, 354000, 2950, 354000, '']);
+  assert.deepEqual(sh.rows[7], ['S009 (kartasiz)', 'EX-03', '9420', 500000, 0, 0, 0, 'lavozim aniqlanmadi']);
+  assert.deepEqual(sh.rows.at(-1), ['Jami', '', '', 3450000, 354000, 2950, 354000, '']);
 });
