@@ -203,6 +203,10 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --   46 — F5.1: moliyaviy hisobot qoralamasi (fin-gl-forms.sql): 1-shakl (balans) va 2-shakl (moliyaviy natijalar) bosh kitobdan —
 --          hisobvaraq → satr xaritasi, jami satrlar, tekshiruvlar 400 = 780 (boshi / oxiri) va 270 = MC-11 (hamma oy qulflangan bo'lsa),
 --          0000 qoldig'i, xaritasiz hisob. 3/4-shakl — FD-45 dan keyin. RPC: fin_gl_forms. Ekran — «Bosh kitob» → «Hisobot shakllari».
+--   49 — F5.4: ota-ona ma'lumotnomasi (QR) va ish beruvchi dalolatnomasi (fin-cert.sql): jadval fin_certs (raqam «ОМ-YYYY/NNNN» /
+--          «ИД-YYYY/NNNN» o'zgarmaydi — bir xil ma'lumot bilan qayta chop etilsa o'sha raqam, nusxa soni oshadi; to'lovlar o'zgarsa yangi
+--          raqam, eskisi «almashtirilgan»), jurnal; RPC: fin_cert_preview, _issue, _list, _get, _revoke; QR — public.verify_cert
+--          (verify.html?c=). Ekran — «Buxgalteriya» → «Ma'lumotnomalar».
 --   48 — F5.3: hisoblash asosidagi matritsa (fin-gl-accrual.sql): 9xxx hisoblari statiya × oy, 2-shakl bilan bir xil filtr (oy
 --          yopishning natija yozuvlarisiz) — natija har oyda va yil boshidan = 2-shakl 270; public.fin_gl_accrual (RP-19).
 --   47 — F5.2: BHMS 9 pul oqimi — 4-shakl statiyalar bo'yicha (fin-gl-cf.sql): pul hisoblari 50xx–57xx qatorlari statiya CF belgisi
@@ -211,5 +215,5 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 48 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 49 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

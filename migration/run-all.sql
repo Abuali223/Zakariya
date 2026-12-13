@@ -169,6 +169,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-gl-cf.sql
 -- F5.3: hisoblash asosidagi matritsa — statiya × oy, = 2-shakl 270 (RP-19)
 --dev \ir fin-gl-accrual.sql
+-- F5.4: ota-ona ma'lumotnomasi (QR) va ish beruvchi dalolatnomalari — raqam o'zgarmaydi, jurnal (RP-20, FD-34)
+--dev \ir fin-cert.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

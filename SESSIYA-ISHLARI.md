@@ -4583,6 +4583,27 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   dev va prod zanjirlari toza, Node 487/487, payments «hammasi o'tdi». Barmoq izlari: reliz 48, 865 obyekt; public 127, app 281.
 - **Deploy:** `bash ~/iqror-repo/deploy.sh`.
 
+## 128) F5.4 — ota-ona ma'lumotnomasi (QR) va ish beruvchi dalolatnomasi (reliz 49) — 2026-12-13
+
+- **Egasi (2026-12-13):** «Boshla, rejadagi barcha ishlarni hayosiz bajar» — ketma-ket davom.
+- **Qarorlar (standart, egasi barcha qarorlarni ijrochiga topshirgan):** ma'lumotnomaga faqat oila to'lagani kiradi (tashkilot to'lagani — alohida
+  izoh, FD-34); qaytarish (posted out_refund) va provayder bekorlari ayiriladi; to'lovchi ismi — ixtiyoriy matn, hujjat ma'lumotiga kiradi; standart
+  davr — o'tgan kalendar yil (soliq imtiyozi uchun); huquq — Direktor, Moliya menejeri, buxgalter; QR sahifasida to'lovchi, to'lovlar ro'yxati va
+  o'quvchi ID ko'rsatilmaydi (qisqa ism va sinf); imzo qatorlari bo'sh — imzo qo'yuvchilar ro'yxati maktab ma'lumoti (G2/G5).
+- **Baza:** yangi `migration/fin-cert.sql` (`--dev`, fin-gl-accrual.sql dan keyin). Jadval `fin_certs` (RLS — fin_list2/Direktor o'qiydi, yozish faqat
+  RPC orqali — `iqror.fin_cert_rpc` bayrog'i va `trg_fin_cert_guard`; o'zgarmas maydonlar). Raqam «ОМ-YYYY/NNNN» (ota-ona), «ИД-YYYY/NNNN»
+  (dalolatnoma), yil — app.fin_today(). fp = md5(ma'lumot): bir xil — qayta chop (prints + 1, raqam va QR o'zgarmaydi); boshqacha — eski hujjat
+  `replaced` (replacedBy deferrable FK), yangi raqam. RPC: fin_cert_preview, fin_cert_issue, fin_cert_list, fin_cert_get ({print:true} — faqat
+  aktiv), fin_cert_revoke (sabab 5–300). `public.verify_cert(token)` — mehmonga ochiq (verify_patta kabi fn_re doirasidan tashqarida).
+- **Ekran:** «Buxgalteriya» → «📄 Ma'lumotnomalar» (glReg, reliz ≥ 49): «Yangi hujjat» (tur, o'quvchi yoki tashkilot, yil / oy / kunlar,
+  ko'rish → berish va chop etish) va «Jurnal» (yil, tur, holat, qidiruv; qayta chop etish, bekor qilish). A4 shakli uz-cyrl / uz-latn / ru
+  (fin_org.printLang), QR → `verify.html?c=<kalit>`; verify.html ga «cert» ko'rinishi qo'shildi.
+- **Sinovlar:** `test-fin-cert.sql` 19/19 (huquq, davr, ma'lumotnoma summasi — qaytarish va tashkilot to'lovi, qayta chop o'sha raqam, o'zgargan
+  ma'lumot — yangi raqam va almashtirish, dalolatnoma, jurnal, bekor qilish, QR tekshiruvi maxfiyligi). Node: fin-cert.test.mjs 7 ta (494/494).
+  test-fin-rights (L2 ro'yxatiga fin_certs), test-sales-role (G01 urug'i) yangilandi. To'liq SQL 60 fayl fails=0, dev va prod zanjirlari toza,
+  payments «hammasi o'tdi». Barmoq izlari: reliz 49, 898 obyekt; jadval 45, siyosat 44, himoya triggeri 55; public 132, app 291.
+- **Deploy:** `bash ~/iqror-repo/deploy.sh`.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

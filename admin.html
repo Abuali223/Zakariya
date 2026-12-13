@@ -10771,7 +10771,8 @@ async function renderAccounting(){
       <label>&nbsp;<button class="btn ghost2" id="ac-cp" style="width:100%" title="Kontragentlar: rekvizitlar (STIR, hisob raqami, MFO), shartnoma; ko‘chirma — barcha to‘lovlar">🏢 Kontragentlar</button></label>`:''}${bankReg()?`
       <label>&nbsp;<button class="btn ghost2" id="ac-bank" style="width:100%" title="Bank ko‘chirmasini yuklash (CSV yoki Excel): takror qatorlar, qoldiq va qo‘lda kiritilgan yozuvlar tekshiriladi">🏦 Bank ko‘chirmasi</button></label>`:''}${rp09Reg()?`
       <label>&nbsp;<button class="btn ghost2" id="ac-rp09" style="width:100%" title="RP-09: barcha to‘lov usullari bo‘yicha statiya matritsasi (o‘quv yoki kalendar yili) va maosh taqsimoti — Excel (XLSX)">📊 RP-09 matritsa</button></label>`:''}${glReg()?`
-      <label>&nbsp;<button class="btn ghost2" id="ac-gl" style="width:100%" title="Bosh kitob: aylanma-saldo vedomosti (OSV), hisobvaraq kartochkasi, yozuvlar jurnali, hisob tahlili, oy yopish — Excel (XLSX)">📒 Bosh kitob</button></label>`:''}${clsReg()?`
+      <label>&nbsp;<button class="btn ghost2" id="ac-gl" style="width:100%" title="Bosh kitob: aylanma-saldo vedomosti (OSV), hisobvaraq kartochkasi, yozuvlar jurnali, hisob tahlili, oy yopish — Excel (XLSX)">📒 Bosh kitob</button></label>`:''}${glReg()&&Number(KASSA.ver)>=49?`
+      <label>&nbsp;<button class="btn ghost2" id="ac-cert" style="width:100%" title="Ota-ona ma’lumotnomasi (QR bilan) va ish beruvchi dalolatnomasi; jurnal — qayta chop etish, bekor qilish">📄 Ma’lumotnomalar</button></label>`:''}${clsReg()?`
       <label>&nbsp;<button class="btn ghost2" id="ac-cls" style="width:100%" title="Noyabr–yanvar eski xarajatlariga aniq statiya (toifadan olingan taxminiy statiyani tasdiqlash yoki almashtirish) va buxgalter imzosi">🏷 Statiya tasnifi</button></label>`:''}${accRO()?'':`
       <label>&nbsp;<button class="btn gold" id="ac-add" style="width:100%">+ Xarajat qo‘shish</button></label>
       <label>&nbsp;<button class="btn ghost2" id="ac-payroll" style="width:100%" title="Barcha o‘qituvchilar maoshini shu oyga «Maosh» xarajati qilib yozadi">💼 Oylik maoshni yozish</button></label>
@@ -11105,6 +11106,7 @@ async function renderAccounting(){
     .catch(err=>toast('Xatolik: '+errMsg(err),true)));   // F3.2: bank ko'chirmasi (bankReg — kim ko'radi; server ham tekshiradi)
   if($('#ac-rp09')) $('#ac-rp09').addEventListener('click',()=>finMod('fin-matrix').then(m=>m.openMatrix(finCtx(), { today:tkDay(new Date()) }))
     .catch(err=>toast('Xatolik: '+errMsg(err),true)));   // F2.5: RP-09 (rp09Reg — kim ko'radi; server ham tekshiradi)
+  if($('#ac-cert')) $('#ac-cert').addEventListener('click',()=>finMod('fin-cert').then(m=>m.openCerts(finCtx(), { today:tkDay(new Date()) })).catch(err=>toast('Xatolik: '+errMsg(err),true)));   // F5.4: ota-ona ma'lumotnomasi (QR), ish beruvchi dalolatnomasi — glReg, reliz ≥ 49
   if($('#ac-gl')) $('#ac-gl').addEventListener('click',()=>finMod('fin-gl').then(m=>m.openGL(finCtx(), { today:tkDay(new Date()), payroll:Number(KASSA.ver)>=41,manual:Number(KASSA.ver)>=42,export:Number(KASSA.ver)>=43,recon:Number(KASSA.ver)>=44,target:Number(KASSA.ver)>=45,forms:Number(KASSA.ver)>=46,cf:Number(KASSA.ver)>=47,accrual:Number(KASSA.ver)>=48 }))
     .catch(err=>toast('Xatolik: '+errMsg(err),true)));   // F4.6: «Bosh kitob» (glReg; server ham tekshiradi, ismlar — faqat Direktorga); F4.7: «Maosh» varag'i — reliz ≥ 41
   if($('#ac-cls')) $('#ac-cls').addEventListener('click',()=>finMod('fin-class').then(m=>m.openClassify(finCtx(), { today:tkDay(new Date()), onDone:expDone }))
