@@ -167,6 +167,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-gl-forms.sql
 -- F5.2: BHMS 9 pul oqimi (4-shakl) statiyalar bo'yicha — 230 + 220 + 221 = 240
 --dev \ir fin-gl-cf.sql
+-- F5.3: hisoblash asosidagi matritsa — statiya × oy, = 2-shakl 270 (RP-19)
+--dev \ir fin-gl-accrual.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

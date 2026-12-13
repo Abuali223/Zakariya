@@ -11,7 +11,8 @@ import { monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journa
   parseAn, anStr, parseAmt, tplLines, manualPayload, reclassPayload, manualSummary, mcCounts, newReqId,
   subconto, regroup, packCheck, onecSheet, packJournalSheet, packCardsSheet, packAnalysisSheet, packCover, packSheets, packFileName,
   reconKey, reconSummary, reconSheet, RECON_SEC, targetPayload, targetCheckText, targetSummary, targetSheet,
-  formsProblems, formsSummary, formsSheets, formsFileName, cfProblems, cfSummary, cfSheets, cfFileName } from './fin-gl.js';
+  formsProblems, formsSummary, formsSheets, formsFileName, cfProblems, cfSummary, cfSheets, cfFileName,
+  accrualProblems, accrualSummary, accrualSheet, accrualFileName, monLabel } from './fin-gl.js';
 
 const OSV = { from: '2027-01-01', to: '2027-01-31', account: null, by: null, masked: true, balanced: true,
   rows: [{ account: '4010', name: 'Xaridorlar', key: '', oDt: 0, oKt: 0, tDt: 1500000, tKt: 1100000, cDt: 400000, cKt: 0 },
@@ -447,4 +448,39 @@ test('cfSheets: 4-shakl va statiyalar varag‘i, xaritasiz qatorlar oxirida, fay
   assert.deepEqual(b.rows[6], ['ichki', 'OP-02', 'Bankka topshirish', 'ichki', 0, 2]);
   assert.deepEqual(b.rows[7], ['—', 'EX-44', 'Eskirish', '', -5000, 1]);
   assert.equal(cfFileName(CF()), 'bosh-kitob-pul-oqimi-2027-01.xlsx');
+});
+
+const AC = () => ({ period: '2027-02', from: '2027-01-01', to: '2027-02-28', months: ['2027-01', '2027-02'], status: 'ok',
+  rows: [{ section: 'inc', articleId: 'IN-01', name: 'O‘qish to‘lovi', lines: ['010'], months: { '2027-01': 1500000, '2027-02': 0 }, total: 1500000 },
+    { section: 'exp', articleId: 'EX-01', name: 'Oziq-ovqat', lines: ['020'], months: { '2027-01': 300000, '2027-02': 0 }, total: 300000 }],
+  totals: { inc: { months: { '2027-01': 1500000, '2027-02': 0 }, total: 1500000 }, exp: { months: { '2027-01': 300000, '2027-02': 0 }, total: 300000 },
+    result: { months: { '2027-01': 1200000, '2027-02': 0 }, total: 1200000 } },
+  f270: { months: { '2027-01': 1200000, '2027-02': 0 }, total: 1200000 },
+  checks: { ok: true, matrix: 1200000, f270: 1200000, diff: 0, monthDiffs: [], noArticle: 0, openMonths: [] } });
+
+test('accrualProblems / accrualSummary: ok, qoralama, xato, boshlanmagan', () => {
+  assert.equal(monLabel('2027-02'), 'fev 2027');
+  assert.deepEqual(accrualProblems(AC()), []);
+  assert.deepEqual(accrualSummary(AC()), { text: '2027-02 — natija = 2-shakl 270 (1 200 000)', tone: 'ok' });
+  const d = { ...AC(), status: 'draft', checks: { ...AC().checks, openMonths: ['2027-02'] } };
+  assert.equal(accrualSummary(d).tone, 'warn');
+  assert.match(accrualSummary(d).text, /yopilmagan oylar: 2027-02$/);
+  const e = { ...AC(), status: 'error', checks: { ...AC().checks, ok: false, matrix: 1200000, f270: 1150000, diff: 50000,
+    monthDiffs: [{ month: '2027-01', matrix: 1200000, f270: 1150000, diff: 50000 }] } };
+  assert.equal(accrualProblems(e).length, 2);
+  assert.equal(accrualSummary(e).tone, 'bad');
+  assert.match(accrualProblems(e)[1], /^yan 2027: matritsa 1 200 000/);
+  assert.equal(accrualSummary({ notStarted: true, glStart: '2027-01-01' }).tone, 'muted');
+});
+
+test('accrualSheet / accrualFileName: ustunlar oylar, jami va 270 qatorlari', () => {
+  const sh = accrualSheet(AC(), { org: 'Sinov' });
+  assert.equal(sh.name, 'Hisoblash matritsasi');
+  assert.deepEqual(sh.rows[5], ['Bo‘lim', 'Statiya', 'Nomi', '2-shakl satri', 'yan 2027', 'fev 2027', 'Jami']);
+  assert.deepEqual(sh.rows[6], ['Daromad', 'IN-01', 'O‘qish to‘lovi', '010', 1500000, 0, 1500000]);
+  const res = sh.rows.find(r => r[0] === 'Natija (daromad − xarajat)'), f = sh.rows.find(r => r[0] === '2-shakl 270');
+  assert.deepEqual(res.slice(4), [1200000, 0, 1200000]);
+  assert.deepEqual(f.slice(4), res.slice(4));
+  assert.equal(sh.cols.length, 7);
+  assert.equal(accrualFileName(AC()), 'bosh-kitob-hisoblash-matritsasi-2027-02.xlsx');
 });

@@ -4566,6 +4566,23 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Ochiq:** satr kodlari va nomlari — buxgalter tasdig'i (qoralama); foyda solig'i (190) uchun alohida statiya yo'q — Tax·200 ga tushadi.
   Keyingi band — F5.3 (hisoblash asosidagi matritsa; qabul: 2-shakl 270).
 
+## 127) F5.3 — hisoblash asosidagi matritsa (reliz 48) — 2026-12-13
+
+- **Egasi (2026-12-13):** «Boshla, rejadagi barcha ishlarni hayosiz bajar» — F5.3 dan boshlab qolgan bandlar ketma-ket.
+- **Qaror (standart):** matritsa manbai — bosh kitobning 9xxx qatorlari, 2-shakl bilan aynan bir xil filtr (`gl_close` mc08–mc11 natija yozuvlarisiz),
+  shuning uchun natija = 2-shakl 270 qurilishidan kelib chiqadi; tekshiruv har oy va yil boshidan alohida. Statiyasiz qatorlar (oy yopishning MC yozuvlari)
+  «Statiyasiz» qatorida ko'rinadi. Kassa asosidagi matritsa (F2.5, `fin_matrix`) o'zgarmadi.
+- **Baza:** yangi `migration/fin-gl-accrual.sql` (zanjirda `--dev`, fin-gl-cf.sql dan keyin). `app.fin_gl_f2_income(line)` — daromad satrlari
+  (010, 090, 120–160, 230); `app.fin_gl_f2_270(from, to)` — 2-shakl 270. RPC `fin_gl_accrual({period})` (fin_gl_reader): davr fin_gl_forms kabi
+  (yil boshidan, bo'sh — o'tgan oy, notStarted); natija months, rows [{section, articleId, name, lines, months, total}], totals {inc, exp, result},
+  f270 {months, total}, checks {ok, matrix, f270, diff, monthDiffs, noArticle, openMonths}; status error / draft / ok.
+- **Ekran:** «📒 Bosh kitob» → «Hisoblash matritsasi» (reliz ≥ 48): xulosa, daromad va xarajat bo'limlari, jami, natija va 270 qatori; XLSX
+  `bosh-kitob-hisoblash-matritsasi-<oy>.xlsx`.
+- **Sinovlar:** `test-fin-gl-accrual.sql` 13/13 (huquq; kiritma, notStarted, bo'sh yil; yanvar–fevral ssenariysi: yopishdan oldin 1 200 000 / 350 000 = 270;
+  MC-7 dan keyin EX-01 300 000 xarajatda; qulflangan oy ok, ochiq oy qoralama; 12 oylik davr). Node: fin-gl.test.mjs 36 (+2). To'liq SQL 59 fayl fails=0,
+  dev va prod zanjirlari toza, Node 487/487, payments «hammasi o'tdi». Barmoq izlari: reliz 48, 865 obyekt; public 127, app 281.
+- **Deploy:** `bash ~/iqror-repo/deploy.sh`.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
