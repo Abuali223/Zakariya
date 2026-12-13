@@ -4640,6 +4640,23 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   payments «hammasi o'tdi»; barmoq izlari — 923 obyekt.
 - **Deploy:** `bash ~/iqror-repo/deploy.sh`.
 
+## 131) F6.1, 1-qism — fiskal qamrov (reliz 52) — 2026-12-13
+
+- **Nima uchun bo'lindi:** Click `submit_items` / Uzum orqali avtomatik fiskal chek yuborish maktab ma'lumotiga bog'liq (F0.5 / G1 ochiq):
+  to'lov tizimi chekni o'zi beradimi, IKPU va qadoq kodi (buxgalter, FD-29), Click merchant API kalitlari (faqat config.json). Shu
+  javobga bog'liq bo'lmagan qism — qamrov hisoboti — qilindi; avtomatik yuborish (2-qism) javobdan keyin.
+- **Qarorlar (standart):** terminal per-to'lov chek raqami talab qilinmaydi — FD-29 bo'yicha terminal shu NKM da, kunlik Z-hisobot bilan
+  solishtiriladi (F1.26); onlayn kanal usuli bo'sh bo'lsa hamma to'lov «ochiq»; «provider» usuli asos (≥ 5 belgi) bilan; usulni
+  Direktor yoki MM tanlaydi; chek raqamini buxgalter ham kiritadi; istisno — faqat Direktor (naqd istisnosi kabi); olib tashlash —
+  Direktor, MM; kanalda bitta chek raqami bitta to'lovga (FD-49 kabi).
+- **Baza:** yangi `migration/fin-fiscal.sql` (`--dev`, fin-compliance.sql dan keyin): `fin_fiscal_cfg`, `fin_fiscal_marks` (faqat RPC,
+  `trg_fin_fiscal_guard`), `fin_fiscal_state({month})`, `fin_fiscal_cfg_save`, `fin_fiscal_mark`.
+- **Ekran:** «Buxgalteriya» → «🧾 Fiskal qamrov» (reliz ≥ 52): oy, xulosa, naqd / terminal / onlayn qatorlari, kanal usuli, to'lovlar
+  ro'yxati («Chek №», «Istisno», «Olib tashlash»).
+- **Sinov:** `test-fin-fiscal.sql` 15/15, `fin-fiscal.test.mjs` 3/3; dev zanjirda 63 SQL fayl xatosiz, Node 503/503, payments
+  «hammasi o'tdi»; barmoq izlari — 948 obyekt.
+- **Deploy:** `bash ~/iqror-repo/deploy.sh`.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

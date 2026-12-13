@@ -175,6 +175,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-gl-control.sql
 -- F5.6: muvofiqlik taqvimi va eslatmalar (CL-* majburiyatlari, davr belgilari; Direktor, MM, buxgalter)
 --dev \ir fin-compliance.sql
+-- F6.1 (1-qism): fiskal qamrov — naqd KO-1, terminal Z-hisoboti, Click / Uzum / Payme usuli va chek raqamlari (Direktor, MM, buxgalter)
+--dev \ir fin-fiscal.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

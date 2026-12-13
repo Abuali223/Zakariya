@@ -203,6 +203,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --   46 — F5.1: moliyaviy hisobot qoralamasi (fin-gl-forms.sql): 1-shakl (balans) va 2-shakl (moliyaviy natijalar) bosh kitobdan —
 --          hisobvaraq → satr xaritasi, jami satrlar, tekshiruvlar 400 = 780 (boshi / oxiri) va 270 = MC-11 (hamma oy qulflangan bo'lsa),
 --          0000 qoldig'i, xaritasiz hisob. 3/4-shakl — FD-45 dan keyin. RPC: fin_gl_forms. Ekran — «Bosh kitob» → «Hisobot shakllari».
+--   52 — F6.1 (1-qism): fiskal qamrov (fin-fiscal.sql): naqd KO-1 (chek / istisno / talab qilinmaydi), terminal — NKM Z-hisoboti,
+--        Click / Uzum / Payme — kanal usuli va chek raqamlari; fin_fiscal_cfg, fin_fiscal_marks, fin_fiscal_state, _cfg_save, _mark.
 --   51 — F5.6: muvofiqlik taqvimi va eslatmalar (fin-compliance.sql): CL-21, CL-13, CL-15, CL-25 va §4.12 davriy ishlari, muddat va holat
 --        (bajarildi / taalluqli emas — sabab bilan), oy yopish — bosh kitob qulfidan; fin_cal_marks, fin_cal_state, fin_cal_mark.
 --   50 — F5.5: nazorat hisobotlari (fin-gl-control.sql, RP-21): butunlik (aylanma Dt = Kt, 1-shakl, 4-shakl, hisoblash matritsasi = 270,
@@ -221,5 +223,5 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 51 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 52 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;
