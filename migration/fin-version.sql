@@ -139,8 +139,13 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          OP-04, OP-06 (app.fin_card_art_ok; trg_fin_card_line_guard bazada ham ushlaydi); sarf karta cheki (xarajat, usul 'card') bilan
 --          1:1 yopiladi (app.fin_card_manual, app.fin_acc_manual); hisobot qilinmagan sarf FIFO (app.fin_card_open), muddat — ish
 --          kunlarida (fin_org.extra.cardDays, standart 10); public.fin_card_state, fin_card_detail; oyna assets/js/fin-card.js.
+--     33 — 3-bosqich F3.6 (fin-recon.sql): Click / Uzum kabineti bilan kunlik solishtirish va RP-11 «kanallar bo'yicha pul» — kabinet
+--          reyestri fayl sifatida yuklanadi (public.fin_rc_imports, fin_rc_rows: tranzaksiya ID, kun, summa, holat; to'lovchi ma'lumoti
+--          yo'q), kun izohi public.fin_rc_days; solishtirish har safar hisoblanadi (app.fin_rc_items, app.fin_rc_days: tizimda yo'q,
+--          kabinetda yo'q, summa, kun, holat farqlari); public.fin_rc_import, fin_rc_state, fin_rc_day, fin_rc_note, fin_rp11; oyna
+--          assets/js/fin-recon.js. Faqat solishtiradi — to'lov yoki hujjat yaratmaydi.
 --   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi.
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 32 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 33 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

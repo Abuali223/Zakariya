@@ -14,7 +14,8 @@
 //   F3.5: hisob turi — bank hisobi yoki korporativ karta (5530 / 4230, karta egasi — xodim); karta qatoriga faqat OP-06 / OP-04 / EX-40
 //   (kirimda OP-04 / OP-06) beriladi va undan qoida qilinmaydi; «💳 Korporativ karta» tugmasi (o.card — server relizi 32+)
 //   assets/js/fin-card.js ni ochadi.
-//   Kirish:  openBank(ctx, o) — o: { today, transit, card }
+//   F3.6: «🔁 Click / Uzum solishtirish» tugmasi (o.recon — server relizi 33+) assets/js/fin-recon.js ni ochadi; readFile eksport qilinadi.
+//   Kirish:  openBank(ctx, o) — o: { today, transit, card, recon }
 //            Sof funksiyalar (fin-bank.test.mjs): decodeBytes, splitCsv, parseNum, parseDay, normHead, detectHeader, findBalances,
 //            findAccount, buildLines, checkBalance, bankPayload, fmtAcc, BANK_FIELDS; F3.3: artFits, noteMissing, lineStats, filterLines,
 //            confirmable, canMakeRule, normText, splitWords, ruleCond, rulePayload, linePayload, SRC_LABEL, STATE_LABEL;
@@ -324,7 +325,7 @@ function drawHome() {
       <div class="small muted">Bank-mijoz tizimidan olingan ko‘chirma fayli (CSV yoki Excel) yuklanadi: avval tekshiriladi (takror qatorlar, qoldiq, qo‘lda kiritilgan yozuvlar), keyin tasdiqlansa yoziladi. Bir fayl qayta yuklansa hech narsa qo‘shilmaydi. Ko‘chirma 2027-01-01 dan boshlab yuritiladi.</div>
       ${A.length ? `<div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Hisob</th><th>Qatorlar</th><th style="text-align:right">Hisoblangan qoldiq</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
         : `<div class="empty" style="margin-top:10px">Bank hisob raqami hali kiritilmagan.${ST.canEditAccounts ? '' : ' Uni buxgalter yoki Direktor kiritadi.'}</div>`}
-      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${ST.canEditAccounts ? '<button class="btn ghost2" id="bk-add">＋ Hisob raqami qo‘shish</button>' : ''}${'canEditRules' in ST ? '<button class="btn ghost2" id="bk-rules">⚙ Tasniflash qoidalari</button>' : ''}${O.transit ? '<button class="btn ghost2" id="bk-transit">🚚 Yo‘ldagi pul (5710)</button>' : ''}${O.card ? '<button class="btn ghost2" id="bk-card">💳 Korporativ karta</button>' : ''}</div>
+      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${ST.canEditAccounts ? '<button class="btn ghost2" id="bk-add">＋ Hisob raqami qo‘shish</button>' : ''}${'canEditRules' in ST ? '<button class="btn ghost2" id="bk-rules">⚙ Tasniflash qoidalari</button>' : ''}${O.transit ? '<button class="btn ghost2" id="bk-transit">🚚 Yo‘ldagi pul (5710)</button>' : ''}${O.card ? '<button class="btn ghost2" id="bk-card">💳 Korporativ karta</button>' : ''}${O.recon ? '<button class="btn ghost2" id="bk-recon">🔁 Click / Uzum solishtirish</button>' : ''}</div>
       ${imps ? `<div class="small" style="font-weight:700;margin-top:14px">Oxirgi yuklashlar</div><div class="tablewrap" style="margin-top:6px;max-height:300px;overflow:auto"><table><thead><tr><th>Yuklandi</th><th>Hisob / fayl</th><th>Davr</th><th>Qatorlar</th><th>Tekshiruv</th></tr></thead><tbody>${imps}</tbody></table></div>` : ''}
     </div>
     <div class="modal-f"><button type="button" class="btn ghost" id="bk-close">Yopish</button></div>`;
@@ -334,6 +335,8 @@ function drawHome() {
   const tr = $('#bk-transit'); if (tr) tr.onclick = () => import('./fin-transit.js').then(m => m.openTransit(C, { today: O.today, back: () => openBank(C, O) }))
     .catch(e => C.toast('Yuklanmadi: ' + errText(e), true));
   const cd = $('#bk-card'); if (cd) cd.onclick = () => import('./fin-card.js').then(m => m.openCard(C, { today: O.today, back: () => openBank(C, O) }))
+    .catch(e => C.toast('Yuklanmadi: ' + errText(e), true));
+  const rc = $('#bk-recon'); if (rc) rc.onclick = () => import('./fin-recon.js').then(m => m.openRecon(C, { today: O.today, back: () => openBank(C, O) }))
     .catch(e => C.toast('Yuklanmadi: ' + errText(e), true));
   $('#modal').querySelectorAll('[data-ed]').forEach(b => b.onclick = () => openAccount(accById(b.dataset.ed)));
   $('#modal').querySelectorAll('[data-up]').forEach(b => b.onclick = () => openUpload(accById(b.dataset.up)));
@@ -387,7 +390,8 @@ function openAccount(a) {
 }
 
 // ---------------------------------------------------------------- yuklash
-async function readFile(file) {
+// Fayl → { rows, hash }: XLSX (window.XLSX, eng uzun varaq) yoki CSV; SHA-256 xesh (fin-recon.js ham ishlatadi).
+export async function readFile(file) {
   const buf = await file.arrayBuffer();
   let hash = '';
   try { const h = await crypto.subtle.digest('SHA-256', buf); hash = [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (_) { hash = ''; }

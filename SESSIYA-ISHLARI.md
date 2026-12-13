@@ -4236,6 +4236,27 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Natija:** dev zanjir: barcha SQL to'plamlari (43) yashil; prod zanjir xatosiz; barcha JS sinovlari (424) yashil.
 - **Ochiq:** haqiqiy karta ko'chirmasi formati. Keyingi band — F3.6 (RP-11; Click / Uzum kabinet bilan kunlik solishtirish).
 
+## 112) F3.6 — Click / Uzum kabineti bilan kunlik solishtirish, RP-11 (reliz 33) — 2026-12-13
+
+- **Egasi (2026-12-13):** F3.6 ni boshlashga rozi bo'ldi («Boshla»).
+- **Manba qarori:** reja API yoki fayl haqida aniq aytmagan; kalitlarsiz yo'l tanlandi — kabinetdan yuklab olingan reyestr fayli (bank
+  ko'chirmasi kabi). Kabinet API kalitlari kerak emas va kodga yozilmaydi (bo'lsa — faqat serverdagi config.json da).
+- **Baza:** yangi `migration/fin-recon.sql` (zanjirda `--dev`): jadvallar `fin_rc_imports`, `fin_rc_rows` (kanal + tranzaksiya ID takrorsiz;
+  to'lovchi ma'lumoti yo'q), `fin_rc_days` (kun izohi, o'zgarishlar jurnali); ichki `fin_rc_items` (solishtirish), `fin_rc_days`,
+  `fin_rc_covered`, `fin_rc_rights`, `fin_rc_channel`; RPC `fin_rc_import` (`dryRun`), `fin_rc_state`, `fin_rc_day`, `fin_rc_note`, `fin_rp11`.
+- **Qoidalar:** tizim tomoni — `app.fin_receipts` bilan bir xil (qaytarilgani qaytarilgan kuni manfiy); kabinet tomoni — muvaffaqiyatli
+  qatorlar kabinet kunida, tizimda qaytarilgan + kabinetda bekor qilingan juftlik tizim kabi; qo'lda kiritilgan Click / Uzum to'lovi —
+  o'sha kun va summadagi juftsiz kabinet qatori bilan (ma'lumot uchun); juftsiz bekor qilingan kabinet qatori e'tiborga olinmaydi.
+- **Sahifa:** `fin-recon.js` (yangi): kanal va oy bo'yicha kunlar, kun tafsiloti va izoh, fayl yuklash (ustunlar o'zbekcha / ruscha
+  aniqlanadi, xato bo'lsa qo'lda; bir raqamli to'lov va bekor qilish qatorlari birlashadi), RP-11. `fin-bank.js` — «🔁 Click / Uzum
+  solishtirish» tugmasi (`o.recon`, reliz 33+), `readFile` eksport; `admin.html` — shu belgi.
+- **Sinovlar:** `test-fin-recon.sql` 15/15, `fin-recon.test.mjs` 6/6; yopiq ro'yxatlar — `test-fin-rights` (L2, L4, L4b),
+  `test-kassa-checks` (reliz 33), `test-sales-role` G01 urug'i; kassa-checks sonlari va barmoq izlari (631 obyekt). jsdom oyna sinovi
+  (server javoblari bilan): kunlar, tafsilot, izoh, kanal va oy almashtirish, RP-11, CSV yuklash (oldindan ko'rish va yuklash).
+- **Natija:** dev zanjir: barcha SQL to'plamlari (44) yashil; prod zanjir xatosiz; barcha JS sinovlari (430) yashil.
+- **Ochiq:** haqiqiy Click va Uzum kabinet eksportining ustun nomlari (bir marta yuklab ko'rish kerak; topilmasa ustunlar qo'lda
+  tanlanadi). Keyingi band — F3.7 (rejada «ixtiyoriy»: barcha kanallar uchun `payment_allocations`), undan keyin F4.1 (bosh kitob).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

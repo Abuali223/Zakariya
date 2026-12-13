@@ -11097,7 +11097,7 @@ async function renderAccounting(){
   if($('#ac-add')) $('#ac-add').addEventListener('click',()=>expReg()?expOpen({}):openExpenseForm(null));   // buxgalterda (faqat ko'rish) bu tugmalar yo'q
   if($('#ac-cp')) $('#ac-cp').addEventListener('click',()=>finMod('fin-cp').then(m=>m.openCounterparties(finCtx(), { canEdit:true, today:tkDay(new Date()) }))
     .catch(err=>toast('Xatolik: '+errMsg(err),true)));   // F2.2: kontragentlar (cpReg — kim ko'radi; server ham tekshiradi)
-  if($('#ac-bank')) $('#ac-bank').addEventListener('click',()=>finMod('fin-bank').then(m=>m.openBank(finCtx(), { today:tkDay(new Date()), transit:Number(KASSA.ver)>=31, card:Number(KASSA.ver)>=32 }))
+  if($('#ac-bank')) $('#ac-bank').addEventListener('click',()=>finMod('fin-bank').then(m=>m.openBank(finCtx(), { today:tkDay(new Date()), transit:Number(KASSA.ver)>=31, card:Number(KASSA.ver)>=32, recon:Number(KASSA.ver)>=33 }))
     .catch(err=>toast('Xatolik: '+errMsg(err),true)));   // F3.2: bank ko'chirmasi (bankReg — kim ko'radi; server ham tekshiradi)
   if($('#ac-rp09')) $('#ac-rp09').addEventListener('click',()=>finMod('fin-matrix').then(m=>m.openMatrix(finCtx(), { today:tkDay(new Date()) }))
     .catch(err=>toast('Xatolik: '+errMsg(err),true)));   // F2.5: RP-09 (rp09Reg — kim ko'radi; server ham tekshiradi)
