@@ -173,7 +173,12 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          kechikkan yozuvda storno + yangi versiya; MC-3/4/5/12 — buxgalter tasdig'i. Oy qulfi (fin_gl_period_lock) endi faqat yopilgan
 --          oyni qulflaydi (9xxx = 0, tasdiqlar, pul jadvallari qulfi). Yopish yozuvi kun qulfi ostida ham yoziladi. Jadval: gl_month_closes.
 --          RPC: fin_gl_close_state, _confirm, _run (Direktor, buxgalter). Ekran yo'q (F4.6).
+--   40 — F4.6: bosh kitob hisobotlari (fin-gl-report.sql; RP-13…16): aylanma-saldo vedomosti (fin_gl_osv — hisobvaraq bo'yicha, tahlil yoki
+--          statiya kesimi, balans tengligi), hisobvaraq kartochkasi (fin_gl_card — ketma-ket qoldiq, muxbir hisobvaraqlar, manba hujjat),
+--          yozuvlar jurnali (fin_gl_journal), hisob tahlili (fin_gl_analysis — muxbirlar bo'yicha). O'qish — Direktor, Moliya menejeri,
+--          buxgalter; FD-28: ism faqat Direktorga (names), boshqalarga ID, avtomatik yozuvlar asosi ismsiz. Ekran — «Buxgalteriya» →
+--          «📒 Bosh kitob» (assets/js/fin-gl.js): OSV → kartochka → yozuv, jurnal, tahlil, oy yopish (F4.5 qadamlari, tasdiq, qulf), XLSX.
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 39 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 40 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

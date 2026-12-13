@@ -4388,6 +4388,30 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Ochiq:** ekran — F4.6; MC-3 / MC-4 / MC-5 / MC-12 hozircha buxgalter jurnalda yozib tasdiqlaydi (F4.7 / F4.8 / F4.11). Keyingi band —
   F4.6 (jurnal, OSV, kartochka, tahlillar; XLSX).
 
+## 119) F4.6 — bosh kitob hisobotlari: OSV, kartochka, jurnal, hisob tahlili; «📒 Bosh kitob» ekrani va XLSX (reliz 40) — 2026-12-13
+
+- **Egasi (2026-12-13):** F4.6 ni tanladi («Boshla»).
+- **Baza:** yangi `migration/fin-gl-report.sql` (zanjirda `--dev`, fin-gl-close.sql dan keyin), faqat o'qish, yangi jadval yo'q. RPC (bitta
+  jsonb parametr; Direktor, Moliya menejeri, buxgalter): `fin_gl_osv` (davr boshi / aylanma / oxiri Dt-Kt, jami, balans tengligi; kesim —
+  tahlil kaliti yoki statiya, bitta hisobvaraq ichida, yoyilgan saldo), `fin_gl_card` (davr boshi, qatorlar — ketma-ket qoldiq, muxbir
+  hisobvaraqlar, manba hujjat; tahlil / statiya filtri; sahifalash), `fin_gl_journal` (tur, hisobvaraq, yozuv № / manba ID bo'yicha
+  qidiruv; sahifalash), `fin_gl_analysis` (muxbirlar bo'yicha aylanma; ko'p qatorli yozuvda ulush bo'yicha, tiyin farqi oxirgi qatorga).
+  Davr ≤ 2 yil, limit ≤ 5000.
+- **FD-28:** ism faqat Direktorga (`names`: o'quvchi, xodim, kontragent). Moliya menejeri va buxgalterga — ID; «O» (boshqa shaxs) — «—»;
+  avtomatik yozuvlar asosi (faktura, to'lov, bank, xarajat, kassa — ism bo'lishi mumkin) o'rniga manba turi va ID «[ismsiz]», qator
+  izohlari chiqmaydi; kassa hujjati yuridik shaxs / tizim hujjati bo'lsa asos qoladi (`app.kassa_mask_party`); qo'lda, boshlang'ich
+  qoldiq va oy yopish yozuvlari o'zgarmaydi. Qidiruv asos matni bo'yicha emas.
+- **Ekran:** `assets/js/fin-gl.js` — «Buxgalteriya» → «📒 Bosh kitob» (`glReg`: kassa yoqilgan, reliz ≥ 40, Direktor / Moliya menejeri /
+  buxgalter). Bo'limlar: OSV (qatorni bosish → kartochka), Kartochka (qatorni bosish → yozuv: `fin_gl_entry_get`, manba hujjat), Jurnal,
+  Hisob tahlili, Oy yopish (F4.5: qadamlar, MC-1 topilmalari, tasdiqlash / bekor qilish, hisoblab ko'rish, yopish yozuvlari, Direktor —
+  qulf). Har bo'lim XLSX (summa — son; ismsiz nusxa — fayl nomida «-ismsiz»; kartochka / jurnal eksporti 5000 qatorgacha).
+- **Sinovlar:** `test-fin-gl-report.sql` 27/27 (huquqlar, OSV yanvar / fevral, balans, kesimlar, ismlar, kartochka qoldig'i va muxbirlar,
+  sahifalash, jurnal filtrlari, ismsiz rejim, tahlil va tiyin taqsimoti, storno, kiritma xatolari); `assets/js/fin-gl.test.mjs` 10.
+  kassa-checks: reliz 40, public 113, app 248 (jadval / trigger / RLS o'zgarmagan), barmoq izlari (807 obyekt); test-fin-rights L4 / L4b.
+- **Natija:** dev zanjir: barcha SQL to'plamlari (51) yashil; prod zanjir xatosiz; JS 461, payments yashil.
+- **Ochiq:** boshlang'ich qoldiq (F4.4) va sverka (F4.3) holati / tasdig'i uchun alohida ekran hali yo'q (RPC tayyor); kassa hujjati
+  ismsiz asosi sinovda faqat sxema bo'yicha tekshirildi (faktura yozuvi bilan). Keyingi band — F4.7 (maosh: PR-24, qo'lda jurnal yozuvi).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

@@ -152,6 +152,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-gl-opening.sql
 -- F4.5: oy yopish yordamchisi MC-1…MC-13 (to'liqlik, yopish yozuvlari, 9xxx = 0) va oy qulfi
 --dev \ir fin-gl-close.sql
+-- F4.6: bosh kitob hisobotlari — jurnal, OSV, kartochka, hisob tahlili (RP-13…16; ismlar faqat Direktorga — FD-28)
+--dev \ir fin-gl-report.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql
