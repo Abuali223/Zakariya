@@ -173,6 +173,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-cert.sql
 -- F5.5: nazorat hisobotlari (RP-21) — butunlik, qoldiqlar, ko'rib chiqish; MC-1 «control» bandi (MC-13 dan oldin)
 --dev \ir fin-gl-control.sql
+-- F5.6: muvofiqlik taqvimi va eslatmalar (CL-* majburiyatlari, davr belgilari; Direktor, MM, buxgalter)
+--dev \ir fin-compliance.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

@@ -4624,6 +4624,22 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   Barmoq izlari: reliz 50, 901 obyekt; public 133, app 293.
 - **Deploy:** `bash ~/iqror-repo/deploy.sh`.
 
+## 130) F5.6 — muvofiqlik taqvimi va eslatmalar (reliz 51) — 2026-12-13
+
+- **Qarorlar (standart):** katalog qat'iy — rejadagi CL-13, CL-15, CL-21, CL-25 va §4.12 davriy ishlari (8 ta), o'z bandini qo'shish yo'q;
+  ko'rish va belgilash — Direktor, MM, buxgalter (`app.fin_gl_reader`); «yaqin» — 7 kun; davrlar bosh kitob boshlangan oydan;
+  oy yopish — avtomatik (gl_periods qulfi), qo'lda belgilanmaydi; KO-4 tikish muddati — ichki (15-yanvar); «taalluqli emas» — sabab
+  kamida 5 belgi; uzoq kelajakdagi davr (oxiri bugundan 31 kundan keyin) belgilanmaydi. Eslatma faqat ilovada (tugmadagi son):
+  Telegram bot sozlanmagan, shuning uchun xabar yuborilmaydi.
+- **Baza:** yangi `migration/fin-compliance.sql` (`--dev`, fin-gl-control.sql dan keyin): jadval `fin_cal_marks` (band + davr — bitta
+  belgi; faqat RPC orqali, `trg_fin_cal_guard`), `public.fin_cal_state({brief?})`, `public.fin_cal_mark({code, period, status, note})`.
+  Muddatlar maktab ish kunlari (`app.school_days`, bayramlar hisobga olinadi) bo'yicha.
+- **Ekran:** «Buxgalteriya» → «📅 Muvofiqlik taqvimi» (reliz ≥ 51): filtr (ochiq / muddati o'tgan / hammasi), «Bajarildi» (izoh
+  ixtiyoriy), «Taalluqli emas» (sabab), «Qaytarish»; tugmada muddati o'tgan (qizil) yoki yaqin (sariq) ishlar soni.
+- **Sinov:** `migration/test-fin-compliance.sql` 17/17; `assets/js/fin-cal.test.mjs` 3/3; dev zanjirda 62 SQL fayl xatosiz, Node 500/500,
+  payments «hammasi o'tdi»; barmoq izlari — 923 obyekt.
+- **Deploy:** `bash ~/iqror-repo/deploy.sh`.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

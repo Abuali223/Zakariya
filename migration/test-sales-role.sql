@@ -234,6 +234,7 @@ declare r record; col record; v_cols text[]; v_vals text[]; v_sql text; v_n int;
     "gl_target_uses": {"id": "tu_zz000001", "reqId": "zz000001", "day": "2027-01-04", "amount": "1", "purpose": "Sinov maqsad", "entryId": "zz_gl_entries"},
     "fin_certs": {"id": "ct_zz000001", "kind": "parent", "year": "2027", "seq": "1", "no": "ОМ-2027/0001", "subject": "zz", "dateFrom": "2026-01-01", "dateTo": "2026-12-31",
                   "total": "1", "data": {}, "fp": "00000000000000000000000000000001", "token": "00000000000000000000000000000001"},
+    "fin_cal_marks": {"id": "cm_00000000000000000000000000000001", "code": "payroll_tax", "period": "2027-01", "status": "done"},
     "fin_exp_class": {"month": "2026-11", "newArticle": "EX-32"}, "fin_exp_class_sign": {"month": "2026-11"},
     "homework_marks": {"status": "done"}, "invoices": {"month": "2026-11"}, "nurse_visits": {"action": "rest"}, "payroll_runs": {"id": "2026-10", "status": "draft"},
     "staff_leaves": {"startDay": "2026-11-02", "endDay": "2026-11-03", "type": "ruhsat"}, "public_names_backup": {"name": "Sinov Zaxira"}
