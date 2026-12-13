@@ -4476,6 +4476,27 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Ochiq:** buxgalter bilan 1C ga sinov yuklashi (ustunlar va subkonto nomlari moslashtiriladi); boshlang'ich qoldiq yozuvlari faylda
   bor — 1C da alohida kiritiladi (izoh bilan). Keyingi band — F4.10 (solishtiruvlar: 5010 = KO-4; 4010 − 6310; 5710; 4230).
 
+## 123) F4.10 — hisob solishtiruvlari: 5010 = KO-4, 5710, 4230, 4010 − 6310; MC-1 «recon» (reliz 44) — 2026-12-13
+
+- **Egasi (2026-12-13):** F4.10 ni tanladi («Boshla»).
+- **Baza:** yangi `migration/fin-gl-recon.sql` (zanjirda `--dev`, fin-gl-export.sql dan keyin), yangi jadval yo'q.
+  `app.fin_gl_recon_calc(sana)` — vaqtinchalik `gl_recon` (bo'lim, kalit, bosh kitob, registr, sinov): 5010 [K] — oy oxirigacha oxirgi
+  kassa kuni (yopilgan — closing, ochiq — kassa_day_balance; qayta boshlash / boshlang'ich qoldiq); 5710 [CH, yo'q bo'lsa «cit»] —
+  `fin_ch_month` closing; 4230 [E] — KO-2 out_accountable − in_acc_return / nc_adv_report 4230 qismi + karta hisobining chiqim qatorlari
+  (OP-04 / EX-40 dan tashqari) − OP-06 kirim − biriktirilgan karta cheklari; 4010 + 6310 [S] — fakturalar (sverka kun qoidasi) − student_credit.
+  `app.fin_gl_recon_mc1(oy)` — MC-1 bandi `recon` (gate lock; farq — error). `fin_gl_close_ready` — sabab «recon»; «daylock» endi faqat o'z bandidan.
+  `fin_gl_recon({month})` — o'qish huquqi; xatolar fin:bad_input, fin:gl_recon_month, fin:gl_before_start, fin:gl_future; javob: ok, bad, sum,
+  masked, sections {cash, ch, acc, st: asOf, n, bad, gl, sub, diff, rows}, desks, channels, names (Direktorga).
+- **Ekran:** «📒 Bosh kitob» → «Solishtiruv» (reliz ≥ 44): oy, xulosa, to'rt bo'lim jadvali (farq — qizil, sinov kassasi — xira), XLSX
+  «Solishtiruv»; «Oy yopish» MC-1 topilmalarida «Hisob solishtiruvlarida farq».
+- **Sinovlar:** `test-fin-gl-recon.sql` 15/15 (huquq, kiritma, mos holat to'rt bo'lim, MC-1 ok; kassasiz 5010 yozuvi, kartochkada oshirilgan
+  to'lov, sinov kassasi, FD-28; karta cheki biriktirilgach farq yo'qoladi; joriy oy). Mavjud sinovlar moslashtirildi: test-fin-gl-close
+  (boshlanishdan oldingi fakturalar va avans — 4010 − 6310 mos; 5010 avansi bank orqali), test-fin-gl-payroll (avanslar bank orqali).
+  `fin-gl.test.mjs` 27 (3 yangi). kassa-checks: reliz 44, public 121, app 264, barmoq izlari (831 obyekt); test-fin-rights L4 / L4b (`fin_gl_recon`).
+- **Natija:** dev zanjir: barcha SQL to'plamlari yashil; prod zanjir xatosiz; JS 478, payments yashil.
+- **Ochiq:** jonli bazada birinchi solishtiruv — yanvar oyi yopilishidan oldin; farq chiqsa sababi topilib, sverka yoki qo'lda yozuv bilan
+  tuzatiladi. Keyingi band — F4.11 (maqsadli foydalanish reyestri, MC-12; 8840 bilan mos).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

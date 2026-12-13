@@ -1,12 +1,14 @@
 // fin-gl.js («Bosh kitob», F4.6–F4.7) sinovi (faqat sof qism):  node --test assets/js/fin-gl.test.mjs
 //   Oy oralig'i, tahlil matni (ism faqat names bo'lsa — FD-28), manba yorlig'i, XLSX varaqlari (OSV, kartochka, jurnal, tahlil),
 //   fayl nomi («-ismsiz»), oy yopish qadamlari va MC-1 matnlari, xulosa; maosh (F4.7): xodim matni, holat, soliq formasi, XLSX;
-//   qo'lda yozuv (F4.8): tahlil matni, summa, shablon qatorlari, yozuv va qayta tasnif formasi, xulosa. Ma'lumotlar to'qima.
+//   qo'lda yozuv (F4.8): tahlil matni, summa, shablon qatorlari, yozuv va qayta tasnif formasi, xulosa; solishtiruv (F4.10): kalit matni,
+//   xulosa, XLSX. Ma'lumotlar to'qima.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journalSheet, analysisSheet, fileName, stepLabel, mc1Label, closeSummary, som, payWho, paySummary, taxPayload, payrollSheet, runLabel,
   parseAn, anStr, parseAmt, tplLines, manualPayload, reclassPayload, manualSummary, mcCounts, newReqId,
-  subconto, regroup, packCheck, onecSheet, packJournalSheet, packCardsSheet, packAnalysisSheet, packCover, packSheets, packFileName } from './fin-gl.js';
+  subconto, regroup, packCheck, onecSheet, packJournalSheet, packCardsSheet, packAnalysisSheet, packCover, packSheets, packFileName,
+  reconKey, reconSummary, reconSheet, RECON_SEC } from './fin-gl.js';
 
 const OSV = { from: '2027-01-01', to: '2027-01-31', account: null, by: null, masked: true, balanced: true,
   rows: [{ account: '4010', name: 'Xaridorlar', key: '', oDt: 0, oKt: 0, tDt: 1500000, tKt: 1100000, cDt: 400000, cKt: 0 },
@@ -287,4 +289,39 @@ test('packAnalysisSheet / packJournalSheet / packCover / packSheets: varaqlar va
   assert.deepEqual(packSheets(PX()).map(s => s.name), ['Mundarija', 'E5 Jurnal', 'E6 OSV', 'E7 Kartochkalar', 'E8 Tahlillar', '1C Provodkalar']);
   assert.equal(packFileName(PX()), 'bosh-kitob-toplam-2027-01-ismsiz.xlsx');
   assert.ok(packSheets(PX()).every(s => s.name.length <= 31 && !/[\\/?*:[\]]/.test(s.name)));
+});
+
+// ---------------------------------------------------------------- solishtiruv (F4.10)
+const RC = () => ({ month: '2027-01', from: '2027-01-01', to: '2027-01-31', today: '2027-02-03', period: 'open', ok: false, bad: 2, sum: 70000, masked: false,
+  desks: { main: 'Asosiy kassa', sinov: 'Sinov kassasi' }, channels: { click: 'Click' }, names: { S: { st1: 'Sinov Bola Bir' }, E: {} },
+  sections: {
+    cash: { asOf: '2027-01-31', n: 2, bad: 1, gl: 380000, sub: 400000, diff: -20000, rows: [{ key: 'main', gl: 380000, sub: 400000, diff: -20000 }, { key: 'sinov', gl: 7000, sub: 0, diff: 7000, test: true }] },
+    ch: { asOf: '2027-01-31', n: 1, bad: 0, gl: 450000, sub: 450000, diff: 0, rows: [{ key: 'click', gl: 450000, sub: 450000, diff: 0 }] },
+    acc: { asOf: '2027-01-31', n: 1, bad: 0, gl: 90000, sub: 90000, diff: 0, rows: [] },
+    st: { asOf: '2027-02-03', n: 3, bad: 1, gl: 350000, sub: 300000, diff: 50000, rows: [{ key: 'st1', gl: 700000, sub: 650000, diff: 50000 }] } } });
+test('reconKey: kassa va kanal nomi bilan, o‘quvchi ismi faqat names bo‘lsa, bo‘sh kalit', () => {
+  const R = RC();
+  assert.equal(reconKey('cash', 'main', R), 'Asosiy kassa (main)');
+  assert.equal(reconKey('ch', 'cit', R), 'cit');
+  assert.equal(reconKey('st', 'st1', R), 'st1 — Sinov Bola Bir');
+  assert.equal(reconKey('st', 'st1', { ...R, names: null }), 'st1');
+  assert.equal(reconKey('acc', 'teachers:t1', R), 'teachers:t1');
+  assert.equal(reconKey('acc', '', R), '(tahlilsiz)');
+});
+test('reconSummary: mos / farq, MC-1 matni', () => {
+  assert.deepEqual(reconSummary(RC()), { text: '2027-01 — 2 ta farq, jami 70 000', tone: 'bad' });
+  assert.equal(reconSummary({ ...RC(), ok: true }).tone, 'ok');
+  assert.equal(reconSummary(null).text, '');
+  assert.match(mc1Label({ code: 'recon', n: 2 }), /^Hisob solishtiruvlarida farq .* — 2$/);
+});
+test('reconSheet: bo‘limlar, sinov kassasi belgisi, jami qatorlari', () => {
+  const sh = reconSheet(RC(), { org: 'Sinov' });
+  assert.equal(sh.name, 'Solishtiruv');
+  const r = sh.rows;
+  assert.deepEqual(r.find(x => x[1] === 'Asosiy kassa (main)').slice(2, 5), [380000, 400000, -20000]);
+  assert.equal(r.find(x => x[1] === 'Sinov kassasi (sinov)')[5], 'sinov kassasi (sanalmaydi)');
+  assert.equal(r.filter(x => String(x[0]).endsWith('— jami')).length, RECON_SEC.length);
+  assert.deepEqual(r.find(x => x[0] === RECON_SEC[3][1] + ' — jami').slice(1, 5), ['3 kalit, farqli 1', 350000, 300000, 50000]);
+  assert.match(r[3][0], /To‘liq nusxa/);
+  assert.match(reconSheet({ ...RC(), masked: true }).rows[3][0], /Ismsiz/);
 });

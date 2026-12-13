@@ -14,7 +14,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-close.sql ALOHIDA ishga tu
 --           sverka xatolari yo'q), kassa hujjatlari yozilgan (fin_gl_doc_gaps), har haqiqiy kassa bo'yicha oy oxiri ro'yxati
 --           (kassa_month_check: ochiq kun, bog'lanmagan yozuvlar — xato; tekshirilmagan kun, oylik sanash (INV-16), 5910 qarorlari, muddati
 --           o'tgan avans hisobotlari, vedomost — ogohlantirish), raqam bo'shlig'i yo'q, 5710 har kanal bo'yicha oy yopilgan (F3.4: T+3
---           yoki izoh), bank qatorlari tasdiqlangan, oy vedomosti tasdiqlangan (F4.7, «payroll»: oyda maosh, avans yoki vedomost bo'lsa), pul jadvallari oy oxirigacha qulflangan (F1.16; faqat qulf uchun shart). Manfiy kassa
+--           yoki izoh), bank qatorlari tasdiqlangan, oy vedomosti tasdiqlangan (F4.7, «payroll»: oyda maosh, avans yoki vedomost bo'lsa), pul jadvallari oy oxirigacha qulflangan (F1.16; faqat qulf uchun shart), hisob solishtiruvlari farqsiz
+--           (F4.10, «recon», fin-gl-recon.sql: 5010 = KO-4, 5710 = kanal oyi, 4230 = hisobdor, 4010 − 6310 = o'quvchi kartochkasi; faqat qulf uchun). Manfiy kassa
 --           — bazadagi cheklov (cash_days.closing ≥ 0), rahbar / ta'sischiga berilgan pul — KO-2 da tomon bo'yicha darhol tasniflanadi.
 --     MC-2  Dt 6710 Kt 4210 — xodim bo'yicha ish haqi avansi hisoblangan ish haqiga (kichigi; hisoblash PR-24 — F4.7, fin-gl-payroll.sql).
 --     MC-3  eskirish, MC-4 kelgusi davr xarajatlari, MC-5 maosh soliqlari, MC-12 8840 va maqsadli foydalanish reyestri — buxgalter qo'lda
@@ -32,7 +33,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-close.sql ALOHIDA ishga tu
 --     yo'q. Kechikkan Click / Uzum qaytarishlari — qulflangan oyga emas, sverka joriy davrga tuzatma yozadi (F4.3).
 --   Ishga tushirish shartlari: oy tugagan, bosh kitob boshlangan oydan, oy qulflanmagan, oldingi oy qulflangan (ketma-ket), MC-1 da xato
 --     yo'q (pul jadvallari qulfidan tashqari). dryRun — faqat hisoblaydi.
---   Qulf shartlari (app.fin_gl_close_ready): yuqoridagilar + pul jadvallari oy oxirigacha qulflangan, MC-1 / MC-3 / MC-4 / MC-5 / MC-12
+--   Qulf shartlari (app.fin_gl_close_ready): yuqoridagilar + pul jadvallari oy oxirigacha qulflangan, solishtiruvlar farqsiz, MC-1 / MC-3 / MC-4 / MC-5 / MC-12
 --     tasdiqlangan, yopish yozuvlari joriy (qayta hisob — 0 o'zgarish), oy oxirida 9xxx hisoblari = 0.
 --   Jadval: public.gl_month_closes — oy (YYYY-MM), buxgalter tasdiqlari (confirms: {mc01: {by, byName, at, note}, …}), oxirgi ishga
 --     tushirish, rev. Faqat RPC orqali (iqror.gl_close_rpc), o'chirilmaydi. RLS: o'qish — Direktor / 2-ro'yxat.
@@ -199,6 +200,8 @@ begin
   select count(*), coalesce(sum(l.amount), 0) into v_n, v_s from public.fin_bank_lines l where l.day between v_from and v_to and l.state <> 'done';
   v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'bank', 'gate', 'run', 'n', v_n, 'sum', v_s,
     'level', case when v_n = 0 then 'ok' else 'error' end));
+  -- F4.10: hisob solishtiruvlari (5010 = KO-4, 5710, 4230, 4010 − 6310) — farq bo'lsa oy qulflanmaydi (fin-gl-recon.sql)
+  v_items := v_items || jsonb_build_array(app.fin_gl_recon_mc1(p_m));
   -- pul jadvallari oy oxirigacha qulflangan (F1.16) — faqat qulf uchun
   select o."lockedThrough" into v_lock from public.fin_org o where o.id = 'main';
   v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'daylock', 'gate', 'lock', 'lockedThrough', v_lock,
@@ -423,8 +426,11 @@ begin
     v_run := v_run || 'mc1_errors'::text;
   end if;
   v_reasons := v_run;
-  if exists (select 1 from jsonb_array_elements(v_mc1) i where i ->> 'level' = 'error' and i ->> 'gate' = 'lock') then
+  if exists (select 1 from jsonb_array_elements(v_mc1) i where i ->> 'level' = 'error' and i ->> 'gate' = 'lock' and i ->> 'code' = 'daylock') then
     v_reasons := v_reasons || 'daylock'::text;
+  end if;
+  if exists (select 1 from jsonb_array_elements(v_mc1) i where i ->> 'level' = 'error' and i ->> 'gate' = 'lock' and i ->> 'code' = 'recon') then
+    v_reasons := v_reasons || 'recon'::text;
   end if;
   select coalesce(c.confirms, '{}'::jsonb) into v_conf from public.gl_month_closes c where c.id = p_m;
   v_conf := coalesce(v_conf, '{}'::jsonb);

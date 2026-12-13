@@ -115,6 +115,12 @@ insert into public.users (id, email, name, role, status, "extraRoles") values
   ('U_DIR','d@x','Sinov Direktor','director','active','[]'), ('U_ACC','a@x','Sinov Buxgalter','accountant','active','[]'),
   ('U_KAS','k@x','Sinov Kassir','kassir','active','[]')
 on conflict (id) do update set role = excluded.role, status = excluded.status, email = excluded.email, name = excluded.name;
+-- F4.10: o'quvchi kartochkasi bosh kitobdagi 4010 − 6310 bilan mos bo'lsin (MC-1 «recon»): boshlanishdan oldingi oy fakturalari
+--   (sverka ularni yozmaydi) — st1 qarzi 900 000, st2 to'langan va 200 000 avans
+insert into public.invoices (id, "studentId", "studentName", month, amount, "paidAmount", status, "grossAmount", "discountParts", discount, "createdAt") values
+  ('i1', 'st1', 'Sinov Bola Bir', '2026-12', 900000, 0, 'unpaid', 900000, '{}', 0, '2026-12-01 08:00+05'),
+  ('i2', 'st2', 'Sinov Bola Ikki', '2026-12', 500000, 500000, 'paid', 500000, '{}', 0, '2026-12-01 08:00+05');
+insert into public.student_credit (id, "studentId", credit) values ('st2', 'st2', 200000);
 set local session_replication_role = origin;
 select zz.clock('2027-01-20 10:00+05');
 -- yanvar: daromad 1 500 000 (st1 1 000 000, st2 500 000), chegirma 100 000, st2 dan 700 000 bankka (200 000 oldindan to'lov),
@@ -125,7 +131,7 @@ select zz.chk('S1 yanvar yozuvlari',
     (zz.man('2027-01-06', '[{"account":"9050","debit":100000,"articleId":"IN-05"},{"account":"4010","credit":100000,"analytics":{"S":"st1"}}]')),
     (zz.man('2027-01-10', '[{"account":"5110","debit":700000,"articleId":"IN-01","analytics":{"B":"ba1"}},{"account":"4010","credit":700000,"analytics":{"S":"st2"}}]')),
     (zz.man('2027-01-15', '[{"account":"2010","debit":300000,"articleId":"EX-01"},{"account":"6710","credit":300000,"analytics":{"E":"t1"}}]')),
-    (zz.man('2027-01-12', '[{"account":"4210","debit":100000,"analytics":{"E":"t1"}},{"account":"5010","credit":100000,"articleId":"OP-09","analytics":{"K":"main"}}]')),
+    (zz.man('2027-01-12', '[{"account":"4210","debit":100000,"analytics":{"E":"t1"}},{"account":"5110","credit":100000,"articleId":"OP-09","analytics":{"B":"ba1"}}]')),
     (zz.man('2027-01-16', '[{"account":"9420","debit":200000,"articleId":"EX-10"},{"account":"6010","credit":200000,"analytics":{"C":"c1"}}]')),
     (zz.man('2027-01-17', '[{"account":"6010","debit":50000,"analytics":{"C":"c2"}},{"account":"5110","credit":50000,"articleId":"EX-10","analytics":{"B":"ba1"}}]')),
     (zz.man('2027-01-18', '[{"account":"6410","debit":30000,"analytics":{"TX":"inps"}},{"account":"5110","credit":30000,"articleId":"OP-14","analytics":{"B":"ba1"}}]'))

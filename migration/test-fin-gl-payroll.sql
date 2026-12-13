@@ -149,11 +149,11 @@ insert into public.staff_advances (id, "teacherId", amount, month, date, method)
 update public.fin_channels set active = false;   -- kanallar bu sinovda ishlatilmaydi
 set local session_replication_role = origin;
 select zz.clock('2027-01-20 10:00+05');
--- avanslar (KO-2 o'rnida — kassa yozuvi, xodim kaliti kassa tomoni bilan bir xil)
+-- avanslar (bank orqali — kassa kitobi bo'sh, F4.10 solishtiruvi 5010 = KO-4 mos qolsin; xodim kaliti kassa tomoni bilan bir xil)
 select zz.chk('S1 avanslar bosh kitobda (4210, xodim bo''yicha)',
   (select count(*)::text from (values
-    (zz.man('2027-01-10', '[{"account":"4210","debit":1000000,"analytics":{"E":"teachers:t1"}},{"account":"5010","credit":1000000,"articleId":"OP-08","analytics":{"K":"main"}}]')),
-    (zz.man('2027-01-12', '[{"account":"4210","debit":500000,"analytics":{"E":"teachers:t2"}},{"account":"5010","credit":500000,"articleId":"OP-08","analytics":{"K":"main"}}]'))
+    (zz.man('2027-01-10', '[{"account":"4210","debit":1000000,"analytics":{"E":"teachers:t1"}},{"account":"5110","credit":1000000,"articleId":"OP-08","analytics":{"B":"ba1"}}]')),
+    (zz.man('2027-01-12', '[{"account":"4210","debit":500000,"analytics":{"E":"teachers:t2"}},{"account":"5110","credit":500000,"articleId":"OP-08","analytics":{"B":"ba1"}}]'))
   ) v(id) where id ~ '^gl_'), '^2$');
 
 -- ---------- (A) oy tugamagan ----------

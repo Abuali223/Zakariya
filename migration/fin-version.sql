@@ -193,7 +193,10 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --   43 — F4.9: oylik bosh kitob to'plami (fin-gl-export.sql, RP-16 E5–E8) va 1C shabloni (FD-03): yozuvlar Dt — Kt juftlariga bo'linadi
 --          (ikki ko'rsatkich, tiyin yo'qolmaydi; storno — manfiy juft), juftlar har hisobvaraq bo'yicha OSV aylanmasiga qayta yig'iladi
 --          (javobda check). RPC: fin_gl_export (o'qish huquqi; ismlar — Direktorga). Ekran — «Bosh kitob» → «⬇ Oylik to'plam (1C)».
+--   44 — F4.10: hisob solishtiruvlari (fin-gl-recon.sql): 5010 = KO-4 (kassa bo'yicha, oy oxiri), 5710 = kanal oyi qoldig'i, 4230 = kassa
+--          avanslari + korporativ karta (hisobdor bo'yicha), 4010 − 6310 = o'quvchi kartochkasi (bugungi holat). MC-1 «recon» bandi —
+--          farq bo'lsa oy qulflanmaydi. RPC: fin_gl_recon (o'qish huquqi; ismlar — Direktorga). Ekran — «Bosh kitob» → «Solishtiruv».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 43 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 44 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;
