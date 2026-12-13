@@ -196,7 +196,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --   44 — F4.10: hisob solishtiruvlari (fin-gl-recon.sql): 5010 = KO-4 (kassa bo'yicha, oy oxiri), 5710 = kanal oyi qoldig'i, 4230 = kassa
 --          avanslari + korporativ karta (hisobdor bo'yicha), 4010 − 6310 = o'quvchi kartochkasi (bugungi holat). MC-1 «recon» bandi —
 --          farq bo'lsa oy qulflanmaydi. RPC: fin_gl_recon (o'qish huquqi; ismlar — Direktorga). Ekran — «Bosh kitob» → «Solishtiruv».
+--   45 — F4.11: maqsadli foydalanish reyestri (fin-gl-target.sql, MC-12): 8840 debeti (Dt 8840 Kt 8530) faqat reyestr orqali — sana, summa,
+--          maqsad, asos hujjat; summa ≤ 8840 qoldig'i; bekor qilish — storno / teskari yozuv. Qo'lda jurnal / qayta tasnifda 8840 debeti yo'q,
+--          pr63c olib tashlandi. Reyestr 8840 bilan mos bo'lmasa MC-12 tasdiqlanmaydi, oy qulflanmaydi («target»).
+--          RPC: fin_gl_target_state, fin_gl_target_post, fin_gl_target_void. Ekran — «Bosh kitob» → «Maqsadli reyestr».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 44 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 45 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

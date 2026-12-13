@@ -4497,6 +4497,29 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Ochiq:** jonli bazada birinchi solishtiruv — yanvar oyi yopilishidan oldin; farq chiqsa sababi topilib, sverka yoki qo'lda yozuv bilan
   tuzatiladi. Keyingi band — F4.11 (maqsadli foydalanish reyestri, MC-12; 8840 bilan mos).
 
+## 124) F4.11 — maqsadli foydalanish reyestri (MC-12, 8840 → 8530) (reliz 45) — 2026-12-13
+
+- **Egasi (2026-12-13):** F4.11 ni tanladi («Boshla»).
+- **Baza:** yangi `migration/fin-gl-target.sql` (zanjirda `--dev`, fin-gl-recon.sql dan keyin). Jadval `gl_target_uses` (id tu_<reqId>, sana, summa,
+  maqsad 5–400, asos hujjat ≤ 120, holat posted / void, entryId, voidEntryId, voidDay, voidReason, kim / qachon); RLS o'qish — Direktor / 2-ro'yxat;
+  `trg_fin_gl_target_guard` — faqat RPC (iqror.gl_target_rpc), o'chirish yo'q, yozilgan maydonlar o'zgarmaydi.
+  `app.fin_gl_target_bal / _used / _check` — moslik oy oxirida: (1) reyestrdan tashqari 8840 debeti yo'q (storno / teskari yozuv va oy oxirigacha
+  storno qilingan yozuv sanalmaydi), (2) reyestr ishlatilgani = target_use yozuvlarining 8840 debeti, (3) 8840 kredit qoldig'i ≥ 0.
+  RPC: `fin_gl_target_post` (Direktor, buxgalter; Dt 8840 Kt 8530 kind auto, manba target_use; summa ≤ 8840 qoldig'i sanada va keyingi har harakat
+  sanasida; sana ≥ glStart, ≤ bugun, ochiq kun; xatolar fin:gl_amount, gl_target_purpose, gl_target_doc, gl_day, gl_locked, gl_target_balance, gl_man_req),
+  `fin_gl_target_void` (sabab; app.fin_gl_reverse — storno yoki bugungi teskari yozuv), `fin_gl_target_state({month})` (o'qish huquqi).
+  fin-gl-close.sql: MC-12 qadami ma'lumotida `target`, mos bo'lmasa holat «blocked»; `fin_gl_close_ready` — sabab «target»;
+  `fin_gl_close_confirm` mc12 — fin:gl_target_mismatch. fin-gl-manual.sql: qo'lda jurnalda Dt 8840 va qayta tasnifda 8840 — fin:gl_8840_register;
+  pr63c shabloni olib tashlandi (20 shablon); 8840 qatorli qo'lda yozuv storno qilinsa qoldiq reyestrdan kam qolmasin (fin:gl_target_balance).
+- **Ekran:** «📒 Bosh kitob» → «Maqsadli reyestr» (reliz ≥ 45): oy, moslik xulosasi, begona 8840 yozuvlari ro'yxati, «Ishlatilganini yozish» formasi
+  (sana, summa, asos, maqsad), bekor qilish (sabab), oydagi 8840 krediti, XLSX «Maqsadli reyestr»; «Oy yopish» MC-12 qatorida moslik matni.
+- **Sinovlar:** `test-fin-gl-target.sql` 19/19 (huquq, kiritma, yozuv va takror bosish, qoldiqdan oshmaydi, oy holati, chetlab o'tish yo'q,
+  bekor qilish ochiq / qulflangan oyda, MC-12 mos / to'siq / tasdiq rad / sabab «target», jadval faqat RPC). Moslashtirildi: test-fin-gl-manual
+  (A2 — 20 shablon, F1 — Dt 8840 rad, G1, G2 — pr63b teskari yozuvi), test-sales-role (G01 urug'i), test-fin-rights (L2, L4 / L4b).
+  `fin-gl.test.mjs` 30 (3 yangi). kassa-checks: reliz 45, jadvallar 44, triggerlar 54, siyosatlar 43, public 124, app 268, barmoq izlari (849 obyekt).
+- **Natija:** dev zanjir: barcha SQL to'plamlari yashil; prod zanjir xatosiz; JS 481, payments yashil.
+- **Ochiq:** 4-bosqich bandlari tugadi. Keyingi band — F5.1 (1/2-shakl qoralamasi, FD-45 bo'yicha 3/4 ham; qabul: 400 = 780; 270 = MC-11).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

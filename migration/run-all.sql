@@ -161,6 +161,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-gl-export.sql
 -- F4.10: hisob solishtiruvlari — 5010 = KO-4, 4010 − 6310, 5710, 4230 (MC-1 «recon» bandi)
 --dev \ir fin-gl-recon.sql
+-- F4.11: maqsadli foydalanish reyestri — 8840 (MC-12, FD-40)
+--dev \ir fin-gl-target.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

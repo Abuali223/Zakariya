@@ -17,6 +17,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-manual.sql ALOHIDA ishga t
 --     kanal yopilishi orqali («hech qachon Dt 5010», PR-21). 9910 — faqat oy yopishda (MC-9…MC-11); 0000 — faqat boshlang'ich qoldiqda.
 --   • Tahlil S / E / C bo'lsa — o'quvchi, xodim kartasi ('teachers:<id>' / 'staff:<id>'), kontragent mavjud bo'lishi shart.
 --   • Shablon tanlansa — har qator hisobvarag'i shablonning shu tomondagi (Dt / Kt) hisobvaraqlaridan.
+--   • F4.11: 8840 debeti (maqsadga ishlatildi, Dt 8840 Kt 8530) — faqat maqsadli foydalanish reyestri orqali (fin-gl-target.sql);
+--     qo'lda jurnalda 8840 faqat kreditda (pr63b), qayta tasnifda 8840 yo'q, pr63c shabloni olib tashlandi. 8840 yozuvi storno qilinsa
+--     qoldiq reyestrda ishlatilgan summadan kam qolmasligi kerak.
 --   • reqId (mijoz yaratgan kalit) — manba kaliti: ikki marta bosilsa ikkinchi yozuv yaratilmaydi (avvalgisi qaytadi).
 --   • Storno — faqat qo'lda yozuvga (kind manual: qo'lda jurnal va qayta tasnif). Avtomatik yozuvni sverka boshqaradi (hujjat tuzatiladi
 --     — F4.3 o'zi storno qiladi; qo'lda storno qilinsa sverka uni qayta yozib qo'yardi), boshlang'ich qoldiq — o'z bekor qilish tugmasi
@@ -72,8 +75,6 @@ language sql immutable set search_path = public, app, pg_temp as $$
      "lines": [{"side": "D", "accounts": ["9430", "9810", "9820"], "article": "EX-47"}, {"side": "K", "accounts": ["6410"], "keys": ["TX"]}]},
     {"code": "pr63b", "pr": "PR-63", "mc": "MC-12", "name": "SK 483-modda: imtiyoz summasi maqsadli foydalanishga (8840)",
      "lines": [{"side": "D", "accounts": ["6410"], "keys": ["TX"]}, {"side": "K", "accounts": ["8840"]}]},
-    {"code": "pr63c", "pr": "PR-63", "mc": "MC-12", "name": "SK 483-modda: maqsadga ishlatilgan imtiyoz (davr tugaganda, FD-40)",
-     "lines": [{"side": "D", "accounts": ["8840"]}, {"side": "K", "accounts": ["8530"]}]},
     {"code": "pr64", "pr": "PR-64", "mc": "MC-4", "name": "Kelgusi davr xarajatlarini hisobdan chiqarish",
      "lines": [{"side": "D", "accounts": ["2010", "9410", "9420"]}, {"side": "K", "accounts": ["3110", "3120", "3190"], "keys": ["C"]}]}
   ]'::jsonb
@@ -183,6 +184,10 @@ begin
       raise exception '%-qator noto''g''ri', v_i using errcode = '22023', hint = 'fin:gl_line';
     end if;
     perform app.fin_gl_man_line_check(v_i, v_l ->> 'account', v_l -> 'analytics');
+    if v_l ->> 'account' = '8840' and coalesce(nullif(v_l ->> 'debit', ''), '0') !~ '^-?0*(\.0*)?$' then
+      raise exception '%-qator: 8840 debeti (maqsadga ishlatildi) — faqat «Maqsadli reyestr» orqali (F4.11)', v_i
+        using errcode = '22023', hint = 'fin:gl_8840_register';
+    end if;
     if v_tpl is not null then
       v_side := case when coalesce(nullif(v_l ->> 'debit', ''), '0') ~ '^-?0*(\.0*)?$' then 'K' else 'D' end;
       if not exists (select 1 from jsonb_array_elements(v_tpl -> 'lines') t, jsonb_array_elements_text(t -> 'accounts') a
@@ -204,7 +209,7 @@ grant execute on function public.fin_gl_manual_post(jsonb) to authenticated;
 -- p: {id, reason}. Natija: app.fin_gl_reverse natijasi (kind: storno | reverse).
 create or replace function public.fin_gl_manual_reverse(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
-declare v_e public.gl_entries%rowtype; v_reason text;
+declare v_e public.gl_entries%rowtype; v_reason text; v_res jsonb;
 begin
   if not app.fin_gl_close_rights() then
     raise exception 'Qo''lda yozuvni faqat Direktor yoki buxgalter storno qiladi' using errcode = '42501', hint = 'fin:gl_rights';
@@ -225,7 +230,15 @@ begin
         else 'Storno yozuvining o''zi storno qilinmaydi — xatoni yangi yozuv bilan tuzating' end
       using errcode = '22023', hint = 'fin:gl_man_not_manual';
   end if;
-  return app.fin_gl_reverse(v_e.id, null, v_reason, app.uid(), null);
+  v_res := app.fin_gl_reverse(v_e.id, null, v_reason, app.uid(), null);
+  -- F4.11: 8840 yozuvi storno qilinsa — maqsadli reyestrda ishlatilgan summadan kam qolmasin (qoldiq ≥ 0 har sanada)
+  if exists (select 1 from public.gl_lines l where l."entryId" = v_e.id and l.account = '8840')
+     and exists (select 1 from (select v_e.day as d union select distinct e.day from public.gl_lines l join public.gl_entries e on e.id = l."entryId"
+                                 where l.account = '8840' and e.day > v_e.day) s where app.fin_gl_target_bal(s.d) < 0) then
+    raise exception 'Storno qilinmaydi: 8840 qoldig''i maqsadli reyestrda ishlatilgan summadan kam qoladi — avval reyestr yozuvini bekor qiling'
+      using errcode = '22023', hint = 'fin:gl_target_balance';
+  end if;
+  return v_res;
 end $$;
 revoke all on function public.fin_gl_manual_reverse(jsonb) from public, anon;
 grant execute on function public.fin_gl_manual_reverse(jsonb) to authenticated;
@@ -279,6 +292,10 @@ begin
     end if;
   end if;
   perform app.fin_gl_man_line_check(0, v_acc, v_an);
+  if v_acc = '8840' or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p -> 'to') = 'array' then p -> 'to' else '[]' end) x
+                                where jsonb_typeof(x) = 'object' and x ->> 'account' = '8840') then
+    raise exception '8840 qayta tasnif qilinmaydi — maqsadli foydalanish «Maqsadli reyestr» orqali (F4.11)' using errcode = '22023', hint = 'fin:gl_8840_register';
+  end if;
   if not exists (select 1 from public.gl_accounts a where a.code = v_acc) then
     raise exception 'Hisobvaraq «%» rejada yo''q', v_acc using errcode = '22023', hint = 'fin:gl_account';
   end if;

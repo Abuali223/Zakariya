@@ -20,6 +20,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-close.sql ALOHIDA ishga tu
 --     MC-2  Dt 6710 Kt 4210 — xodim bo'yicha ish haqi avansi hisoblangan ish haqiga (kichigi; hisoblash PR-24 — F4.7, fin-gl-payroll.sql).
 --     MC-3  eskirish, MC-4 kelgusi davr xarajatlari, MC-5 maosh soliqlari, MC-12 8840 va maqsadli foydalanish reyestri — buxgalter qo'lda
 --           jurnalda yozadi (F4.7 / F4.8 / F4.11) va bu yerda tasdiqlaydi; ekranda tegishli hisoblar aylanmasi / qoldig'i.
+--           MC-12 (F4.11, fin-gl-target.sql): 8840 debeti — faqat maqsadli foydalanish reyestri orqali; reyestr 8840 bilan mos bo'lmasa
+--           (reyestrdan tashqari 8840 debeti, reyestr ≠ bosh kitob, 8840 manfiy) — qadam «to'siq», tasdiqlanmaydi, oy qulflanmaydi («target»).
 --     MC-6  taqdimot uchun qayta tasnif (oy oxiri): 4010 kredit qoldig'i (o'quvchi bo'yicha) → 6310; 6410 / 6520 debet (soliq turi bo'yicha)
 --           → 4410 / 4520; 6010 debet (kontragent bo'yicha) → 4330. Keyingi oyning 1-kuni teskari yozuv (MC-6r).
 --     MC-7  Dt 9130 Kt 2010; MC-8 Dt 9030 Kt 9050; MC-9 daromadlar (90xx, 92xx, 93xx, 95xx) → 9910; MC-10 9910 → xarajatlar (91xx, 94xx,
@@ -33,8 +35,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-close.sql ALOHIDA ishga tu
 --     yo'q. Kechikkan Click / Uzum qaytarishlari — qulflangan oyga emas, sverka joriy davrga tuzatma yozadi (F4.3).
 --   Ishga tushirish shartlari: oy tugagan, bosh kitob boshlangan oydan, oy qulflanmagan, oldingi oy qulflangan (ketma-ket), MC-1 da xato
 --     yo'q (pul jadvallari qulfidan tashqari). dryRun — faqat hisoblaydi.
---   Qulf shartlari (app.fin_gl_close_ready): yuqoridagilar + pul jadvallari oy oxirigacha qulflangan, solishtiruvlar farqsiz, MC-1 / MC-3 / MC-4 / MC-5 / MC-12
---     tasdiqlangan, yopish yozuvlari joriy (qayta hisob — 0 o'zgarish), oy oxirida 9xxx hisoblari = 0.
+--   Qulf shartlari (app.fin_gl_close_ready): yuqoridagilar + pul jadvallari oy oxirigacha qulflangan, solishtiruvlar farqsiz, maqsadli reyestr
+--     8840 bilan mos, MC-1 / MC-3 / MC-4 / MC-5 / MC-12 tasdiqlangan, yopish yozuvlari joriy (qayta hisob — 0 o'zgarish), oy oxirida 9xxx hisoblari = 0.
 --   Jadval: public.gl_month_closes — oy (YYYY-MM), buxgalter tasdiqlari (confirms: {mc01: {by, byName, at, note}, …}), oxirgi ishga
 --     tushirish, rev. Faqat RPC orqali (iqror.gl_close_rpc), o'chirilmaydi. RLS: o'qish — Direktor / 2-ro'yxat.
 --   RPC: fin_gl_close_state(oy) — o'qish (Direktor, Moliya menejeri, buxgalter); fin_gl_close_confirm(p) va fin_gl_close_run(p) — Direktor
@@ -432,6 +434,10 @@ begin
   if exists (select 1 from jsonb_array_elements(v_mc1) i where i ->> 'level' = 'error' and i ->> 'gate' = 'lock' and i ->> 'code' = 'recon') then
     v_reasons := v_reasons || 'recon'::text;
   end if;
+  -- F4.11: maqsadli foydalanish reyestri 8840 bilan mos (fin-gl-target.sql)
+  if not (app.fin_gl_target_check(v_to) ->> 'ok')::boolean then
+    v_reasons := v_reasons || 'target'::text;
+  end if;
   select coalesce(c.confirms, '{}'::jsonb) into v_conf from public.gl_month_closes c where c.id = p_m;
   v_conf := coalesce(v_conf, '{}'::jsonb);
   foreach s in array app.fin_gl_close_steps() loop
@@ -494,9 +500,11 @@ begin
       v_x := case k when 'mc03' then app.fin_gl_close_turn('^(02|05)', v_from, v_to, false)
                     when 'mc04' then app.fin_gl_close_turn('^31', v_from, v_to, true)
                     when 'mc05' then app.fin_gl_close_turn('^(6410|6520)$', v_from, v_to, false)
-                    else app.fin_gl_close_turn('^8840$', v_from, v_to, true) end;
+                    else app.fin_gl_close_turn('^8840$', v_from, v_to, true) || jsonb_build_object('target', app.fin_gl_target_check(v_to)) end;
       v_steps := v_steps || jsonb_build_array(jsonb_build_object('code', 'MC-' || ltrim(substr(k, 3), '0'), 'mode', 'manual',
-        'confirm', v_conf -> k, 'info', v_x, 'status', case when v_conf ? k then 'done' else 'todo' end));
+        'confirm', v_conf -> k, 'info', v_x,
+        'status', case when k = 'mc12' and not coalesce((v_x #>> '{target,ok}')::boolean, true) then 'blocked'
+                       when v_conf ? k then 'done' else 'todo' end));
     else
       select coalesce(jsonb_agg(e), '[]'::jsonb) into v_e from jsonb_array_elements(v_entries) e
        where e ->> 'kind' like k || '\_%' or (k = 'mc06' and e ->> 'kind' like 'mc06r\_%') or (k = 'mc11' and e ->> 'kind' like 'mc11y\_%');
@@ -560,6 +568,9 @@ begin
     if exists (select 1 from jsonb_array_elements(v_mc1) i where i ->> 'level' = 'warn') and length(v_note) < 5 then
       raise exception 'MC-1: ogohlantirishlar bor — izoh yozing (≥ 5 belgi)' using errcode = '22023', hint = 'fin:gl_close_note';
     end if;
+  end if;
+  if v_ok and v_step = 'mc12' and not (app.fin_gl_target_check(v_to) ->> 'ok')::boolean then
+    raise exception 'MC-12: maqsadli foydalanish reyestri 8840 bilan mos emas — «Maqsadli reyestr»ni tekshiring' using errcode = '22023', hint = 'fin:gl_target_mismatch';
   end if;
   v_conf := coalesce(v_conf, '{}'::jsonb);
   v_conf := case when v_ok then v_conf || jsonb_build_object(v_step, jsonb_build_object('by', app.uid(), 'byName', app.fin_exp_who(app.uid()),

@@ -2,13 +2,13 @@
 //   Oy oralig'i, tahlil matni (ism faqat names bo'lsa — FD-28), manba yorlig'i, XLSX varaqlari (OSV, kartochka, jurnal, tahlil),
 //   fayl nomi («-ismsiz»), oy yopish qadamlari va MC-1 matnlari, xulosa; maosh (F4.7): xodim matni, holat, soliq formasi, XLSX;
 //   qo'lda yozuv (F4.8): tahlil matni, summa, shablon qatorlari, yozuv va qayta tasnif formasi, xulosa; solishtiruv (F4.10): kalit matni,
-//   xulosa, XLSX. Ma'lumotlar to'qima.
+//   xulosa, XLSX; maqsadli reyestr (F4.11): forma, moslik matni, xulosa, XLSX. Ma'lumotlar to'qima.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journalSheet, analysisSheet, fileName, stepLabel, mc1Label, closeSummary, som, payWho, paySummary, taxPayload, payrollSheet, runLabel,
   parseAn, anStr, parseAmt, tplLines, manualPayload, reclassPayload, manualSummary, mcCounts, newReqId,
   subconto, regroup, packCheck, onecSheet, packJournalSheet, packCardsSheet, packAnalysisSheet, packCover, packSheets, packFileName,
-  reconKey, reconSummary, reconSheet, RECON_SEC } from './fin-gl.js';
+  reconKey, reconSummary, reconSheet, RECON_SEC, targetPayload, targetCheckText, targetSummary, targetSheet } from './fin-gl.js';
 
 const OSV = { from: '2027-01-01', to: '2027-01-31', account: null, by: null, masked: true, balanced: true,
   rows: [{ account: '4010', name: 'Xaridorlar', key: '', oDt: 0, oKt: 0, tDt: 1500000, tKt: 1100000, cDt: 400000, cKt: 0 },
@@ -324,4 +324,40 @@ test('reconSheet: bo‘limlar, sinov kassasi belgisi, jami qatorlari', () => {
   assert.deepEqual(r.find(x => x[0] === RECON_SEC[3][1] + ' — jami').slice(1, 5), ['3 kalit, farqli 1', 350000, 300000, 50000]);
   assert.match(r[3][0], /To‘liq nusxa/);
   assert.match(reconSheet({ ...RC(), masked: true }).rows[3][0], /Ismsiz/);
+});
+
+test('targetPayload: summa, qoldiq, maqsad, asos, kalit', () => {
+  const f = { day: '2027-01-20', amount: '300 000,50', purpose: '  Sinov: o‘quv jihozlari ', docRef: 'Sinov-1', reqId: 'abcdef12' };
+  assert.deepEqual(targetPayload(f, 1000000).p, { day: '2027-01-20', amount: 300000.5, purpose: 'Sinov: o‘quv jihozlari', docRef: 'Sinov-1', reqId: 'abcdef12' });
+  assert.match(targetPayload({ ...f, amount: '0' }).err, /musbat/);
+  assert.match(targetPayload({ ...f, amount: '1,234' }).err, /musbat/);
+  assert.match(targetPayload(f, 1000).err, /qoldig‘i yetmaydi: 1 000/);
+  assert.match(targetPayload({ ...f, purpose: 'abc' }).err, /Maqsadni/);
+  assert.match(targetPayload({ ...f, docRef: 'x'.repeat(121) }).err, /uzun/);
+  assert.match(targetPayload({ ...f, reqId: '' }).err, /kaliti/);
+  assert.equal(targetPayload({ ...f, day: '' }).p.day, null);
+  assert.ok(targetPayload(f).p, 'qoldiq noma’lum — tekshirilmaydi');
+});
+test('targetCheckText va targetSummary: mos / mos emas sabablari', () => {
+  assert.equal(targetCheckText({ ok: true }), '8840 bilan mos');
+  assert.equal(targetCheckText({ ok: false, reasons: ['foreign', 'negative'], foreign: 1, foreignSum: 100 }),
+    'mos emas: reyestrdan tashqari 8840 debeti, 8840 qoldig‘i manfiy (1 yozuv, 100)');
+  assert.deepEqual(targetSummary({ month: '2027-01', check: { ok: true, balance: 700000, used: 300000 } }),
+    { text: '2027-01 — mos: 8840 qoldig‘i 700 000, ishlatilgan 300 000', tone: 'ok' });
+  assert.equal(targetSummary({ month: '2027-01', check: { ok: true, balance: 0, used: 0 } }).tone, 'muted');
+  assert.equal(targetSummary({ month: '2027-01', check: { ok: false, reasons: ['mismatch'] } }).tone, 'bad');
+  assert.equal(targetSummary(null).text, '');
+});
+test('targetSheet: holat, yig‘ma, reyestr qatorlari (bekor — sana va sabab), hisoblanish', () => {
+  const S = { month: '2027-01', check: { ok: true, to: '2027-01-31', accrued: 1000000, used: 300000, usedGl: 300000, balance: 700000 },
+    rows: [{ day: '2027-01-20', no: 3, year: 2027, purpose: 'Sinov jihozlar', docRef: 'S-1', amount: 300000, status: 'posted', byName: 'Sinov Buxgalter' },
+           { day: '2027-01-21', no: 4, year: 2027, purpose: 'Sinov kitoblar', docRef: '', amount: 50000, status: 'void', voidDay: '2027-02-05', voidReason: 'Sinov xato', byName: 'B' }],
+    accruals: [{ day: '2027-01-19', no: 2, year: 2027, basis: 'PR-63 · Sinov', amount: 1000000, kind: 'manual' }] };
+  const sh = targetSheet(S, { org: 'Sinov' });
+  assert.equal(sh.name, 'Maqsadli reyestr');
+  assert.deepEqual(sh.rows[2], ['Holat 31.01.2027: 8840 bilan mos']);
+  assert.deepEqual(sh.rows[6], ['8840 qoldig‘i', 700000]);
+  assert.deepEqual(sh.rows[9], ['20.01.2027', '3/2027', 'Sinov jihozlar', 'S-1', 300000, 'yozilgan', 'Sinov Buxgalter']);
+  assert.equal(sh.rows[10][5], 'bekor (05.02.2027: Sinov xato)');
+  assert.deepEqual(sh.rows.at(-1), ['19.01.2027', '2/2027', 'PR-63 · Sinov', '', 1000000, 'qo‘lda', '']);
 });

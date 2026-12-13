@@ -3,7 +3,7 @@
 --   (A) huquq va holat; (B) tekshiruvlar: sabab majburiy, so'rov kaliti, pul / 9910 / 0000 taqiqlangan, tahlil obyektlari, shablon
 --   hisobvaraqlari, F4.1 qoidalari; (C) yozuv, ikki marta bosish, 007 bilan, erkin yozuv; (D) storno: faqat qo'lda yozuv, ochiq kunda
 --   qizil storno, yopilgan kunda bugungi teskari yozuv; (E) qayta tasnif: 4210 xodimsiz tilimni bo'lish, statiya almashtirish, kredit
---   qoldiqli tilim, qoldiqdan oshmaydi; (F) SK 483 (PR-63) zanjiri 6410 → 8840 → 8530; (G) holat, qulflangan oy.
+--   qoldiqli tilim, qoldiqdan oshmaydi; (F) SK 483 (PR-63) zanjiri 6410 → 8840 (Dt 8840 → 8530 — maqsadli reyestr, F4.11); (G) holat, qulflangan oy.
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-gl-manual.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Sinov nomlari va summalari to'qima. Natija: har tekshiruv PASS/FAIL + JAMI.
@@ -141,12 +141,12 @@ select zz.chk('A1 kassir ko''ra olmaydi; Moliya menejeri ko''radi, lekin yozolma
   zz.as('U_KAS', 'select public.fin_gl_manual_state()::text') || ' | ' || (zz.ms('U_FM') ->> 'canPost') || ' | '
   || zz.mp(zz.p('2027-01-15', 'reqFM000001', null, '[{"account":"6310","debit":1,"analytics":{"S":"st1"}},{"account":"9390","credit":1,"articleId":"IN-06"}]'), 'U_FM'),
   '^ERR 42501 \[fin:gl_rights\].* \| false \| ERR 42501 \[fin:gl_rights\]');
-select zz.chk('A2 buxgalter holati: 21 shablon, pul hisobvarag''i taqiqlangan, ismsiz',
+select zz.chk('A2 buxgalter holati: 20 shablon (pr63c — F4.11 da reyestrga o''tdi), pul hisobvarag''i taqiqlangan, ismsiz',
   (select jsonb_array_length(s -> 'templates') || ' ' || (s ->> 'canPost') || ' '
           || (select string_agg(a ->> 'code' || '=' || (a ->> 'allowed'), ',' order by a ->> 'code') from jsonb_array_elements(s -> 'accounts') a
                where a ->> 'code' in ('5010', '5110', '5710', '5910', '6310', '9910'))
           || ' ' || (s ->> 'masked') || ' ' || coalesce((s -> 'people' -> 0 ->> 'name'), 'null') from zz.ms() s),
-  '^21 true 5010=false,5110=false,5710=false,5910=true,6310=true,9910=false true null$');
+  '^20 true 5010=false,5110=false,5710=false,5910=true,6310=true,9910=false true null$');
 
 -- ---------- (B) tekshiruvlar ----------
 select zz.chk('B1 sabab majburiy (10+), so''rov kaliti, noma''lum maydon',
@@ -257,13 +257,14 @@ select zz.chk('E5b stornodan keyin st2 qoldig''i yana −500 000',
   trim_scale(app.fin_gl_man_slice('6310', null, '{"S":"st2"}', '{}', '2027-01-19'))::text, '^-500000$');
 
 -- ---------- (F) SK 483-modda (PR-63) zanjiri ----------
-select zz.chk('F1 shartli soliq → 8840 → 8530; 6410 va 8840 yopiladi, 8530 = −1 000 000',
+select zz.chk('F1 shartli soliq → 8840; 6410 yopiladi, 8840 = −1 000 000; Dt 8840 qo''lda emas — maqsadli reyestr (F4.11)',
   (select count(*) from (values
      (zz.id(zz.mp(zz.p('2027-01-19', 'reqF1000001', 'pr63a', '[{"account":"9430","debit":1000000,"articleId":"EX-47"},{"account":"6410","credit":1000000,"analytics":{"TX":"Foyda solig''i"}}]')))),
      (zz.id(zz.mp(zz.p('2027-01-19', 'reqF1000002', 'pr63b', '[{"account":"6410","debit":1000000,"analytics":{"TX":"Foyda solig''i"}},{"account":"8840","credit":1000000}]')))),
      (zz.id(zz.mp(zz.p('2027-01-19', 'reqF1000003', 'pr63c', '[{"account":"8840","debit":1000000},{"account":"8530","credit":1000000}]'))))) v(id) where id ~ '^gl_')
-  || ' ' || zz.bal('2027-01-31', '^(6410|8840|8530|9430)$'),
-  '^3 8530=-1000000 9430=1150000$');
+  || ' ' || zz.bal('2027-01-31', '^(6410|8840|8530|9430)$') || ' | '
+  || zz.mp(zz.p('2027-01-19', 'reqF1000004', null, '[{"account":"8840","debit":1000000},{"account":"8530","credit":1000000}]')),
+  '^2 8840=-1000000 9430=1150000 \| ERR 22023 \[fin:gl_8840_register\] 1-qator: 8840 debeti');
 select zz.chk('F2 shablon tomoni tekshiriladi: PR-63b da Dt 9430 — rad',
   zz.mp(zz.p('2027-01-19', 'reqF2000001', 'pr63b', '[{"account":"9430","debit":5,"articleId":"EX-47"},{"account":"8840","credit":5}]')),
   '^ERR 22023 \[fin:gl_man_template\] 1-qator: 9430 .* debet');
@@ -276,13 +277,13 @@ select zz.chk('G1 oy holati: qo''lda yozuvlar (storno belgisi bilan), shablonlar
      from zz.ms() s) || ' | '
   || (select (d ->> 'masked') || ' ' || (d #>> '{names,S,st2}') || ' ' || (select x ->> 'name' from jsonb_array_elements(d -> 'people') x where x ->> 'e' = 'teachers:t1')
         from zz.ms('U_DIR') d),
-  '^9 \{"pr18": 1, "pr63a": 1, "pr63b": 1, "pr63c": 1\} 3 3 \| false Sinov Bola Ikki Sinov Ustoz Bir$');
+  '^8 \{"pr18": 1, "pr63a": 1, "pr63b": 1\} 3 3 \| false Sinov Bola Ikki Sinov Ustoz Bir$');
 select zz.clock('2027-02-05 10:00+05');
 select null from zz.raw($$update public.gl_periods set status = 'locked', "lockedAt" = now() where id = '2027-01' returning 1$$);
 select zz.chk('G2 qulflangan oy: yozuv rad; storno — bugungi teskari yozuv (fevral)',
   zz.mp(zz.p('2027-01-25', 'reqG2000001', null, '[{"account":"6710","debit":5,"analytics":{"E":"teachers:t1"}},{"account":"6720","credit":5,"analytics":{"E":"teachers:t1"}}]')) || ' | '
-  || (select zz.ent(zz.id(r)) from (select zz.mr(zz.src('gl_manual', 'reqF1000003', 'pr63c')) r) x),
-  '^ERR 42501 \[fin:gl_period_locked\].* \| reverse 2027-02-05 \| 8840K1000000;8530D1000000$');
+  || (select zz.ent(zz.id(r)) from (select zz.mr(zz.src('gl_manual', 'reqF1000002', 'pr63b')) r) x),
+  '^ERR 42501 \[fin:gl_period_locked\].* \| reverse 2027-02-05 \| 6410K1000000\{TX=Foyda solig''i\};8840D1000000$');
 select zz.chk('G3 holat: noto''g''ri oy rad; fevralda qo''lda yozuv yo''q (teskari yozuv — storno turi)',
   zz.as('U_ACC', 'select public.fin_gl_manual_state(''{"month":"2027-13"}'')::text') || ' | ' || jsonb_array_length(zz.ms('U_ACC', '2027-02') -> 'entries'),
   '^ERR 22023 \[fin:gl_man_month\].* \| 0$');
