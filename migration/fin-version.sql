@@ -153,7 +153,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          gl_lines (qatorlar, statiya, tahlil). Faqat qo'shiladi; balans — kechiktirilgan triggerda; qulflangan kun / oyga yozuv rad
 --          (server uchun ham); storno (ochiq oyda) va teskari yozuv (qulflangan oy). RPC: fin_gl_period_state, fin_gl_period_lock
 --          (Direktor), fin_gl_entry_get; ichki app.fin_gl_post / fin_gl_reverse — keyingi bandlar uchun. Ekran yo'q (F4.6).
+--   36 — F4.2: kassa hujjatlaridan bosh kitobga provodka (fin-gl-docs.sql): hujjat o'tkazilganda (KO-1, KO-2, dalolatnomalar, avans
+--          hisoboti) shu tranzaksiyada balansli yozuv (yozilmasa — hujjat ham o'tkazilmaydi); bekor qilinsa — storno / teskari yozuv;
+--          qayta tasnif (QT) — tuzatish yozuvi; boshlang'ich qoldiq dalolatnomasi yozilmaydi (F4.4). Orqaga o'tkazish app.fin_gl_backpost
+--          (deployda; Direktor — public.fin_gl_backpost), nazorat — public.fin_gl_doc_gaps. Ekran o'zgarmaydi.
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 35 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 36 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

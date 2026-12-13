@@ -144,6 +144,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-alloc.sql
 -- F4.1: bosh kitob asosi — yozuvlar, qatorlar, davrlar; balans va davr himoyasi
 --dev \ir fin-gl.sql
+-- F4.2: kassa hujjatlaridan bosh kitobga provodka; 1-yanvardan orqaga o'tkazish
+--dev \ir fin-gl-docs.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

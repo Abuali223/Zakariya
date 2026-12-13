@@ -227,6 +227,7 @@ declare
   v_dt numeric; v_kt numeric; v_on int := 0; v_bt int := 0; v_sdt numeric := 0; v_skt numeric := 0; v_btsum numeric := 0;
   v_rev_open boolean := v_kind in ('storno', 'reverse');
   v_allow_x boolean; v_prev_rpc text; v_prev_entry text;
+  v_keep_old boolean;   -- F4.2: storno / hujjatdan avtomatik yozuv — hujjatdagi (keyin o'chirilgan) hisobvaraq va statiya qabul qilinadi
 begin
   if v_kind not in ('auto', 'manual', 'opening', 'close', 'storno', 'reverse') then
     raise exception 'Yozuv turi noto''g''ri' using errcode = '22023', hint = 'fin:gl_kind';
@@ -261,11 +262,15 @@ begin
     end if;
   end if;
 
+  v_keep_old := v_rev_open or (v_kind = 'auto' and v_stype is not null);
+
   -- qatorlar
   if p_lines is null or jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) = 0 or jsonb_array_length(p_lines) > 500 then
     raise exception 'Yozuv qatorlari yo''q' using errcode = '22023', hint = 'fin:gl_lines';
   end if;
-  create temp table if not exists fin_gl_in (n int, account text, debit numeric, credit numeric, article text, analytics jsonb, note text) on commit drop;
+  if to_regclass('pg_temp.fin_gl_in') is null then   -- F4.2: «already exists» xabarisiz (bir tranzaksiyada ko'p yozuv)
+    create temp table fin_gl_in (n int, account text, debit numeric, credit numeric, article text, analytics jsonb, note text) on commit drop;
+  end if;
   truncate pg_temp.fin_gl_in;
   for v_l in select x from jsonb_array_elements(p_lines) x loop
     v_i := v_i + 1;
@@ -276,7 +281,7 @@ begin
     if not found then
       raise exception '%-qator: hisobvaraq «%» rejada yo''q', v_i, coalesce(v_l ->> 'account', '') using errcode = '22023', hint = 'fin:gl_account';
     end if;
-    if not v_acc.active and not v_rev_open then
+    if not v_acc.active and not v_keep_old then
       raise exception '%-qator: hisobvaraq % faol emas', v_i, v_acc.code using errcode = '22023', hint = 'fin:gl_account';
     end if;
     if v_acc.kind = 'X' and not v_allow_x then
@@ -296,7 +301,7 @@ begin
     end if;
     if nullif(v_l ->> 'articleId', '') is not null then
       select * into v_art from public.fin_articles f where f.id = v_l ->> 'articleId';
-      if not found or (not v_art.active and not v_rev_open) then
+      if not found or (not v_art.active and not v_keep_old) then
         raise exception '%-qator: statiya «%» yo''q yoki faol emas', v_i, v_l ->> 'articleId' using errcode = '22023', hint = 'fin:gl_article';
       end if;
     elsif app.fin_gl_needs_article(v_acc.code) and v_kind <> 'close' then

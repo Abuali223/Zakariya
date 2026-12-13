@@ -4295,6 +4295,29 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Natija:** dev zanjir: barcha SQL to'plamlari (46) yashil; prod zanjir xatosiz, test-audit-10-tolov prod bazada yashil; JS 430, payments 9 yashil.
 - **Ochiq:** ekran yo'q (jurnal / OSV — F4.6); hujjatlardan provodka hali yozilmaydi (F4.2). Keyingi band — F4.2.
 
+## 115) F4.2 — kassa hujjatlaridan bosh kitobga provodka; 1-yanvardan orqaga o'tkazish (reliz 36) — 2026-12-13
+
+- **Egasi (2026-12-13):** F4.2 ni tanladi («Boshla»).
+- **Baza:** yangi `migration/fin-gl-docs.sql` (zanjirda `--dev`, fin-gl.sql dan keyin). `trg_fin_gl_doc` (cash_docs, holat o'zgarganda):
+  o'tkazildi → `app.fin_gl_doc_post` (har hujjat qatori — Dt va Kt bosh kitob qatori, o'sha statiya; tahlil: 5010 da K = kassa, boshqasida
+  qator tahlili S / INV / M / PAY / P / T va hujjat tomoni S / E / C / F / B / O; sana — kassa kuni; manba `cash_doc/id/post`); bekor
+  qilindi → `app.fin_gl_doc_void` (QT yozuvlari va hujjat yozuvi storno / teskari yozuv; boshlanishdan oldingi hujjat — bekor qilingan
+  kunga teskari yozuv, manba `void`). `trg_fin_gl_fix` (cash_doc_fixes → approved) → `app.fin_gl_fix_post` (Dt yangi / Kt eski
+  hisobvaraq, statiya va tomon; faqat asos — yozuvsiz). Triggerlar WHEN shartsiz (kassa-checks barmoq izi OLD / NEW shartini o'qiy olmaydi).
+- **Qat'iylik:** bosh kitob yozuvi yozilmasa (statiya yo'q, qulflangan oy …) — hujjat ham o'tkazilmaydi. `nc_opening` yozilmaydi (F4.4).
+  fin-gl.sql: hujjatdan avtomatik yozuvda (auto + manba) keyin o'chirilgan statiya / hisobvaraq qabul qilinadi; vaqtinchalik jadval
+  «already exists» xabarisiz.
+- **Orqaga o'tkazish:** `app.fin_gl_backpost` — boshlanishdan (glStart) beri o'tkazish / QT / bekor qilish hodisalari kun va vaqt
+  tartibida; har hodisa alohida (xato — ro'yxatda, qolganlari yoziladi); takror — yangi yozuvsiz. Deploy zanjirida chaqiriladi (xato
+  bo'lsa — WARNING). RPC: `fin_gl_backpost()` — Direktor; `fin_gl_doc_gaps()` — yozuvsiz hujjatlar (Direktor, 2-ro'yxat).
+- **Sinovlar:** `test-fin-gl-docs.sql` 29/29. kassa-checks: reliz 36, public 99, app 202, triggerlar 50, barmoq izlari (702 obyekt);
+  test-fin-rights L4 / L4b (+fin_gl_doc_gaps). Qo'shimcha: glStart 2020-01-01 bilan butun to'plam — barcha kassa sinovlari bosh kitob
+  yozuvlari bilan yashil (test-kassa: 90 yozuv + 9 storno, test-kassa-pay: 77 + 2, test-kassa-links: 35 + 12, test-kassa-adv: 17 + 2,
+  test-kassa-fix: 3 + 4 QT).
+- **Natija:** dev zanjir: barcha SQL to'plamlari (47) yashil; prod zanjir xatosiz, test-audit-10-tolov prod bazada yashil; JS 430, payments 9 yashil.
+- **Ochiq:** bank ko'chirmasi va mavjud hodisalar (PR-01…, AUTO) — F4.3; boshlang'ich qoldiq — F4.4; qayta ishga tushirish farqi
+  dalolatnomasi (nc_opening restart) 01.01.2027 dan keyin bo'lsa bosh kitobga tushmaydi — hisobvaraq tanlovi kerak. Keyingi band — F4.3.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
