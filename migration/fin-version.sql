@@ -123,8 +123,13 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          (dryRun — oldindan ko'rish; takror qator kaliti app.fin_bank_key, qoldiq va oldingi ko'chirma bilan uzluksizlik tekshiruvi,
 --          qo'lda kiritilgan yozuvlarga moslash — app.fin_bank_manual: bank xarajat hujjati, KO-1/KO-2 bank, bank orqali to'lov),
 --          public.fin_bank_state, public.fin_bank_lines; oyna assets/js/fin-bank.js (CSV / Excel, 1251 kodlash).
+--     30 — 3-bosqich F3.3 (fin-bank.sql): bank qatorlarini moslashtirish va tasniflash — qoidalar public.fin_bank_rules (31 ta umumiy
+--          tizim qoidasi; maktabga xos qoidalar faqat bazada), qator tasnifi (state open / auto / done, statiya, qo'lda kiritilgan yozuvga
+--          bog'lanish, tavsiya manbai, izoh), app.fin_bank_autorun (yuklashdan keyin: yozuvga moslash → maktab qoidalari → oldingi qaror →
+--          tizim qoidalari); public.fin_bank_line_set, fin_bank_confirm, fin_bank_auto, fin_bank_candidates, fin_bank_rules,
+--          fin_bank_rule_save; oyna assets/js/fin-bank.js (moslashtirish ekrani va qoidalar). Faqat tasniflaydi — hujjat yaratmaydi.
 --   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi.
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 29 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 30 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

@@ -4175,6 +4175,27 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   sinovlari yashil.
 - **Ochiq:** FD-36 / F0.8 — bankning haqiqiy (yoki to'qima) eksport namunasi kerak: ustun nomlarini tekshirish uchun. Keyingi band — F3.3.
 
+## 109) F3.3 — bank qatorlarini moslashtirish va tasniflash (reliz 30) — 2026-12-13
+
+- **Egasi (2026-12-13):** F3.3 ni boshlashga rozi bo'ldi («Boshla»).
+- **Baza (`migration/fin-bank.sql`, zanjirda `--dev`):** yangi `fin_bank_rules` (qoidalar; 31 ta umumiy tizim qoidasi — umumiy bank
+  iboralari, maktabga xos nom / STIR / hisob raqami yo'q; takror ishga tushirilganda tizim qoidasining yoqilgani va navbati saqlanadi);
+  `fin_bank_lines` ga tasnif ustunlari (`status` olib tashlandi; `state`, `articleId`, `linkSrc` / `linkId` — yagona, `classSrc`, `ruleId`,
+  `note`, `decided*`, `rev`; `fin_bank_lines_class_chk`). Ichki: `fin_bank_norm`, `fin_bank_words_hit`, `fin_bank_art_fits`,
+  `fin_bank_link_article`, `fin_bank_suggest`, `fin_bank_autorun`, `fin_bank_line_json`. RPC: `fin_bank_line_set`, `fin_bank_confirm`,
+  `fin_bank_auto`, `fin_bank_candidates`, `fin_bank_rules`, `fin_bank_rule_save`; `fin_bank_import` yuklashdan keyin avtomatik tasniflaydi
+  (`counts.auto`, oldindan ko'rishda `suggest`), `fin_bank_state` — ochiq / tavsiya / tasdiqlangan va `autoRate`, `fin_bank_lines` — nomlar
+  bilan. Huquq: belgilash va tasdiqlash — Direktor, Moliya menejeri, buxgalter; qoidalar — Direktor yoki buxgalter. Qoidalar jurnalda.
+- **Qaror:** faqat tasniflash va bog'lash — to'lov / xarajat hujjati yaratilmaydi. 35 namuna yopiq ilovada bo'lgani uchun repoga
+  kiritilmadi; ≥ 80 % mezoni haqiqiy ko'chirmada tekshiriladi. Davr qulfi tasnifga qo'llanmaydi (F4.3 da ko'riladi).
+- **Sahifa:** `fin-bank.js` — «Qatorlar va tasnif» (statistika, filtr, ✓ / ✏️, ko'rinayotgan tavsiyalarni tasdiqlash, 🔄 qayta tasniflash;
+  belgilash oynasi: statiya, kontragent, mos yozuvlar, izoh, «Qoida qilish», qarorni bekor qilish) va «⚙ Tasniflash qoidalari».
+- **Sinovlar:** `test-fin-bank.sql` 44/44 (+16: H1–H16), `fin-bank.test.mjs` 19/19; yopiq ro'yxatlar — `test-fin-rights` (L2, L4, L4b),
+  `test-sales-role` (G01 urug'i), `test-kassa-checks` (reliz 30); kassa-checks sonlari va barmoq izlari (521 obyekt). jsdom oyna sinovi:
+  yuklash → tavsiya, qo'lda belgilash + qoida, tasdiqlash, qayta tasniflash, qoidalar (yangi qoida, tizim qoidasi faqat navbat / yoqish).
+- **Natija:** dev zanjir: 41 SQL to'plam — hammasi yashil; zanjir ikki marta xatosiz; prod zanjir xatosiz; barcha JS sinovlari yashil.
+- **Ochiq:** haqiqiy ko'chirma bilan ≥ 80 % ni tekshirish va maktab qoidalarini kiritish. Keyingi band — F3.4.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

@@ -1,5 +1,5 @@
 -- =====================================================================
--- test-fin-bank.sql — moliya ish rejasi 3-bosqichi, F3.2 (fin-bank.sql) sinovi: bank ko'chirmasini yuklash.
+-- test-fin-bank.sql — moliya ish rejasi 3-bosqichi, F3.2 va F3.3 (fin-bank.sql) sinovi: bank ko'chirmasini yuklash, moslashtirish va tasniflash.
 --   (A) huquqlar: kim hisob raqamini kiritadi, kim ko'chirmani yuklaydi va ko'radi; jadvalga to'g'ridan-to'g'ri yozish va ichki
 --       funksiyalar yopiq;
 --   (B) hisob raqami: 20 raqam, faqat so'm, MFO, 2027-01-01 dan oldin emas, takror, versiya, qatorlari bor hisob qulflanadi;
@@ -9,7 +9,10 @@
 --   (D) yuklash va QABUL MEZONI «Qayta import hech narsa qo'shmaydi»; ustma-ust davr; bir kunda ikki bir xil komissiya;
 --   (E) qoldiq mos emas (rad; sabab bilan — yoziladi), zanjirda uzilish (ogohlantirish);
 --   (F) kiritish tekshiruvlari (kelajak sanasi, noto'g'ri qator, hajm, boshqa hisob raqami, bo'sh fayl);
---   (G) o'qish (holat, qatorlar), o'zgarishlar jurnali va jadval cheklovlari.
+--   (G) o'qish (holat, qatorlar), o'zgarishlar jurnali va jadval cheklovlari;
+--   (H) F3.3 moslashtirish va tasniflash: yuklashdan keyingi avtomatik tasnif, oldindan ko'rishdagi tavsiya, huquqlar, qo'lda
+--       belgilash tekshiruvlari, tasdiqlash, oldingi qaror bo'yicha tavsiya, qoidalar (buxgalter; tizim qoidalari), qo'lda bog'lash,
+--       bekor qilish, holat statistikasi va jadval cheklovlari.
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-bank.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Nomlar, STIR, hisob raqamlari, summalar to'qima (raqamlar 0 bilan
@@ -296,6 +299,177 @@ select zz.chk('G6 jadval cheklovlari (egasi yozsa ham): 2027 dan oldingi qator, 
   || zz.own($q$insert into public.fin_bank_accounts (id, account, mfo, name) values ('q3', '00208840000000000003', '00014', 'Dollar') returning id$q$) || ' | '
   || zz.own($q$update public.fin_bank_imports set note = '' where "balanceCheck" = 'mismatch' returning id$q$),
   '^ERR 23514 .*fin_bank_lines_day_check.* \| ERR 23505 .*fin_bank_lines_hash_uq.* \| ERR 23514 .*fin_bank_accounts_account_check.* \| ERR 23514 .*fin_bank_imports_mismatch_note');
+
+-- ---------- (H) F3.3: moslashtirish va tasniflash ----------
+-- (bitta so'rov ichida ham oldingi chaqiruvlar natijasini ko'rish uchun — plpgsql: har so'rov yangi snapshot bilan)
+create or replace function zz.q(p_q text) returns text language plpgsql as $$
+declare r text; begin execute p_q into r; return r; end $$;
+create or replace function zz.lid(p_day text, p_amount numeric, p_n int default 1) returns text language plpgsql as $$
+begin return (select id from public.fin_bank_lines where day = p_day::date and amount = p_amount order by "createdAt", id offset p_n - 1 limit 1); end $$;
+create or replace function zz.st(p_id text) returns text language plpgsql as $$
+begin return (select state || ':' || coalesce("articleId", '-') || ':' || coalesce("classSrc", '-') || ':' || coalesce("linkSrc" || '=' || "linkId", '-')
+                from public.fin_bank_lines where id = p_id); end $$;
+create or replace function zz.rev(p_id text) returns int language plpgsql as $$ begin return (select rev from public.fin_bank_lines where id = p_id); end $$;
+create or replace function zz.set(p_uid text, p jsonb) returns text language sql as $$
+  select zz.as(p_uid, format('select public.fin_bank_line_set(%L::jsonb)::text', p::text)) $$;
+create or replace function zz.conf(p_uid text, p jsonb) returns text language sql as $$
+  select zz.as(p_uid, format('select public.fin_bank_confirm(%L::jsonb)::text', p::text)) $$;
+create or replace function zz.auto(p_uid text) returns text language sql as $$
+  select zz.as(p_uid, format('select public.fin_bank_auto(%L::jsonb)::text', jsonb_build_object('accountId', zz.get('ACC'))::text)) $$;
+create or replace function zz.cand(p_uid text, p_line text) returns text language sql as $$
+  select zz.as(p_uid, format('select public.fin_bank_candidates(%L)::text', p_line)) $$;
+create or replace function zz.rules(p_uid text) returns text language sql as $$
+  select zz.as(p_uid, 'select public.fin_bank_rules()::text') $$;
+create or replace function zz.rsave(p_uid text, p jsonb) returns text language sql as $$
+  select zz.as(p_uid, format('select public.fin_bank_rule_save(%L::jsonb)::text', p::text)) $$;
+create or replace function zz.cnts() returns text language plpgsql as $$
+begin return (select count(*) filter (where state = 'open') || '/' || count(*) filter (where state = 'auto') || '/' || count(*) filter (where state = 'done')
+                from public.fin_bank_lines); end $$;
+select zz.put('L_EXP', zz.lid('2027-01-08', 1500000)), zz.put('L_KO2', zz.lid('2027-01-08', 2000000)), zz.put('L_KO1', zz.lid('2027-01-10', 500000)),
+       zz.put('L_PAY', zz.lid('2027-01-12', 300000)), zz.put('L_XAR', zz.lid('2027-01-15', 250000)), zz.put('L_HOM', zz.lid('2027-01-20', 70000)),
+       zz.put('L_FEV', zz.lid('2027-02-03', 120000)), zz.put('L_TOL', zz.lid('2027-02-06', 50000)), zz.put('L_XIZ', zz.lid('2027-02-08', 30000)),
+       zz.put('L_SMS', zz.lid('2027-02-09', 1000)), zz.put('L_FEE1', zz.lid('2027-01-10', 5000, 1)), zz.put('L_FEE2', zz.lid('2027-01-10', 5000, 2));
+
+select zz.chk('H1 yuklashdan keyin avtomatik tasnif: qo''lda yozuvlarga moslash (xarajat hujjati — hujjatdagi statiya va kontragent, KO-2, KO-1, bank to''lovi), komissiyalar — tizim qoidasi; qolgani ochiq',
+  zz.cnts() || ' | ' || zz.st(zz.get('L_EXP')) || ' | ' || zz.st(zz.get('L_KO2')) || ' | ' || zz.st(zz.get('L_KO1')) || ' | ' || zz.st(zz.get('L_PAY')) || ' | '
+  || zz.st(zz.get('L_FEE1')) || ':' || (select "ruleId" from public.fin_bank_lines where id = zz.get('L_FEE1')) || ' | ' || zz.st(zz.get('L_XAR'))
+  || ' | ' || (select "counterpartyId" from public.fin_bank_lines where id = zz.get('L_EXP')),
+  '^6/7/0 \| auto:EX-11:match:exp=x1 \| auto:OP-02:match:ko2=k2 \| auto:OP-01:match:ko1=k1 \| auto:IN-01:match:pay=p1 \| auto:EX-40:rule:-:sys_out_fee \| open:-:-:- \| cp1$');
+
+-- G4 da nofaol qilingan hisob qayta faol
+select zz.own(format('update public.fin_bank_accounts set active = true where id = %L returning id', zz.get('ACC')));
+select zz.put('H2', zz.f(jsonb_build_array(
+  zz.l('2027-02-09', 'out', 2500, '', 'Sinov Bank', '', '', 'Hisob raqamiga xizmat ko''rsatganlik uchun komissiya'),
+  zz.l('2027-02-09', 'in', 40000, '', 'Sinov Kimdir', '', '', 'Noma''lum tushum')), '2027-02-09', '2027-02-09', null, null)::text);
+select zz.chk('H2 oldindan ko''rishda tavsiya (komissiya — EX-40, qoida; noma''lum — yo''q); yuklashda tavsiyalar soni qaytadi va qator «auto»',
+  (select string_agg(coalesce((r #>> '{suggest,articleId}') || ':' || (r #>> '{suggest,src}'), '-'), ',' order by o)
+     from jsonb_array_elements(zz.js(zz.imp('U_FM', zz.get('H2')::jsonb || '{"dryRun": true}')) -> 'lines') with ordinality t(r, o)) || ' | '
+  || (zz.js(zz.imp('U_FM', zz.get('H2')::jsonb)) #>> '{counts,auto}') || ' | ' || zz.st(zz.lid('2027-02-09', 2500)) || ' | ' || zz.st(zz.lid('2027-02-09', 40000)),
+  '^EX-40:rule,- \| 1 \| auto:EX-40:rule:- \| open:-:-:-$');
+
+select zz.chk('H3 huquqlar: anon — yopiq; kassir va o''qituvchi — rad (belgilash, tasdiqlash, qayta tasniflash, nomzodlar, qoidalar); Moliya menejeri qoida o''zgartira olmaydi; qoidalar jadvaliga to''g''ridan-to''g''ri yozish va ichki funksiyalar yopiq',
+  zz.set(null, jsonb_build_object('id', zz.get('L_XAR'), 'articleId', 'EX-32')) || ' | '
+  || zz.set('U_KAS', jsonb_build_object('id', zz.get('L_XAR'), 'articleId', 'EX-32')) || ' | '
+  || zz.conf('U_TCH', jsonb_build_object('ids', jsonb_build_array(zz.get('L_EXP')))) || ' | ' || zz.auto('U_KAS') || ' | '
+  || zz.cand('U_KAS', zz.get('L_EXP')) || ' | ' || zz.rules('U_TCH') || ' | '
+  || zz.rsave('U_FM', '{"name": "Sinov", "dir": "out", "words": "sinov", "articleId": "EX-40"}') || ' | '
+  || (zz.js(zz.rules('U_FM')) ->> 'canEdit') || ':' || jsonb_array_length(zz.js(zz.rules('U_FM')) -> 'rules') || ' | '
+  || zz.as('U_DIR', $q$insert into public.fin_bank_rules (id, name, words, "articleId") values ('q', 'Sinov', 'zz', 'EX-40') returning id$q$) || ' | '
+  || zz.as('U_DIR', format('select app.fin_bank_autorun(%L)::text', zz.get('ACC'))) || ' | ' || zz.st(zz.get('L_XAR')),
+  '^ERR 42501 \[\] permission denied.* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rule_rights\].* \| false:31 \| ERR 42501 .* \| ERR 42501 .* \| open:-:-:-$');
+
+select zz.chk('H4 belgilash tekshiruvlari: qator yo''q, eski versiya, bo''sh tanlov, noma''lum statiya, chiqimga IN statiya, izohsiz OP-16 va EX-49, summasi boshqa yozuv, bank orqali bo''lmagan hujjat, chala bog''lanish, nofaol kontragent; qator o''zgarmadi',
+  zz.set('U_FM', '{"id": "yoq", "articleId": "EX-32"}') || ' | '
+  || zz.set('U_FM', jsonb_build_object('id', zz.get('L_XAR'), 'rev', 99, 'articleId', 'EX-32')) || ' | '
+  || zz.set('U_FM', jsonb_build_object('id', zz.get('L_XAR'))) || ' | '
+  || zz.set('U_FM', jsonb_build_object('id', zz.get('L_XAR'), 'articleId', 'ZZ-01')) || ' | '
+  || zz.set('U_FM', jsonb_build_object('id', zz.get('L_XAR'), 'articleId', 'IN-01')) || ' | '
+  || zz.set('U_FM', jsonb_build_object('id', zz.get('L_XAR'), 'articleId', 'OP-16')) || ' | '
+  || zz.set('U_FM', jsonb_build_object('id', zz.get('L_XAR'), 'articleId', 'EX-49', 'note', 'abc')) || ' | '
+  || zz.set('U_FM', jsonb_build_object('id', zz.get('L_XAR'), 'linkSrc', 'exp', 'linkId', 'x1')) || ' | '
+  || zz.set('U_FM', jsonb_build_object('id', zz.get('L_XAR'), 'linkSrc', 'exp', 'linkId', 'x2')) || ' | '
+  || zz.set('U_FM', jsonb_build_object('id', zz.get('L_XAR'), 'linkSrc', 'exp')) || ' | '
+  || zz.set('U_FM', jsonb_build_object('id', zz.get('L_XAR'), 'articleId', 'EX-32', 'counterpartyId', 'cp5')) || ' | '
+  || zz.st(zz.get('L_XAR')) || ':' || zz.rev(zz.get('L_XAR')),
+  '^ERR P0002 \[fin:bank_line_missing\].* \| ERR 40001 \[fin:bank_line_changed\].* \| ERR 22023 \[fin:bank_class_empty\].* \| ERR 22023 \[fin:bank_article\].* \| ERR 22023 \[fin:bank_article_dir\].* \| ERR 22023 \[fin:bank_note_req\].* \| ERR 22023 \[fin:bank_note_req\].* \| ERR 22023 \[fin:bank_link_amount\].* \| ERR 22023 \[fin:bank_link_missing\].* \| ERR 22023 \[fin:bank_link\].* \| ERR 22023 \[fin:bank_cp\].* \| open:-:-:-:0$');
+
+select zz.put('ALL', (select jsonb_agg(id)::text from public.fin_bank_lines));
+select zz.chk('H5 tavsiyalarni tasdiqlash: faqat «auto» qatorlar (8 tasdiq, ochiqlari o''tkazib yuboriladi); manba saqlanadi, kim tasdiqlagani yoziladi; takror — 0',
+  (zz.js(zz.conf('U_FM', jsonb_build_object('ids', zz.get('ALL')::jsonb))) ->> 'confirmed') || ':'
+  || (zz.js(zz.conf('U_FM', jsonb_build_object('ids', zz.get('ALL')::jsonb))) ->> 'confirmed') || ' | ' || zz.cnts() || ' | '
+  || zz.q($q$select string_agg(distinct "decidedByName", ',') from public.fin_bank_lines where state = 'done'$q$) || ' | '
+  || zz.q($q$select count(*) filter (where "classSrc" = 'match') || '/' || count(*) filter (where "classSrc" = 'rule') from public.fin_bank_lines where state = 'done'$q$) || ' | '
+  || zz.conf('U_FM', '{"ids": []}'),
+  '^8:0 \| 7/0/8 \| Sinov Moliyachi \| 4/4 \| ERR 22023 \[fin:bank_ids\]');
+
+select zz.chk('H6 qo''lda belgilash (statiya EX-32) — tasdiqlangan, manba «manual»; qayta tasniflashda shu kontragentning boshqa qatori oldingi qaror bo''yicha tavsiya oladi',
+  coalesce(zz.js(zz.set('U_FM', jsonb_build_object('id', zz.get('L_XAR'), 'rev', zz.rev(zz.get('L_XAR')), 'articleId', 'EX-32'))) #>> '{line,articleName}', 'xato') || ' | '
+  || zz.st(zz.get('L_XAR')) || ':' || zz.q(format('select "decidedByName" from public.fin_bank_lines where id = %L', zz.get('L_XAR'))) || ' | '
+  || (zz.js(zz.auto('U_FM')) #>> '{counts,auto}') || ' | ' || zz.st(zz.get('L_FEV')),
+  '^Kanselyariya va chop etish \| done:EX-32:manual:-:Sinov Moliyachi \| 1 \| auto:EX-32:history:-$');
+
+select zz.chk('H7 OP-16 «aniqlanmagan» izoh bilan — saqlanadi (needsNote belgisi); izoh probellari bittaga',
+  (select (j #>> '{line,articleId}') || ':' || (j #>> '{line,needsNote}') || ':' || (j #>> '{line,note}')
+     from zz.js(zz.set('U_FM', jsonb_build_object('id', zz.get('L_TOL'), 'articleId', 'OP-16', 'note', '  Kim   to''lagani aniqlanmoqda '))) j) || ' | ' || zz.st(zz.get('L_TOL')),
+  '^OP-16:true:Kim to''lagani aniqlanmoqda \| done:OP-16:manual:-$');
+
+select zz.chk('H8 qoida tekshiruvlari: nom, shartsiz, qisqa ibora, yo''nalishga mos bo''lmagan statiya (kirimga EX, ikkalasiga IN), STIR, hisob raqami, nofaol statiya',
+  zz.rsave('U_ACC', '{"name": "X", "dir": "out", "words": "sinov", "articleId": "EX-40"}') || ' | '
+  || zz.rsave('U_ACC', '{"name": "Shartsiz", "dir": "out", "articleId": "EX-40"}') || ' | '
+  || zz.rsave('U_ACC', '{"name": "Qisqa", "dir": "out", "words": "sinov;ab", "articleId": "EX-40"}') || ' | '
+  || zz.rsave('U_ACC', '{"name": "Kirim", "dir": "in", "words": "sinov", "articleId": "EX-40"}') || ' | '
+  || zz.rsave('U_ACC', '{"name": "Ikkalasi", "dir": "any", "words": "sinov", "articleId": "IN-06"}') || ' | '
+  || zz.rsave('U_ACC', '{"name": "STIR", "dir": "out", "partyStir": "123", "articleId": "EX-40"}') || ' | '
+  || zz.rsave('U_ACC', '{"name": "Hisob", "dir": "out", "partyAccount": "0001", "articleId": "EX-40"}') || ' | '
+  || zz.rsave('U_ACC', '{"name": "Statiya", "dir": "out", "words": "sinov", "articleId": "ZZ-01"}'),
+  '^ERR 22023 \[fin:bank_rule_name\].* \| ERR 22023 \[fin:bank_rule_cond\].* \| ERR 22023 \[fin:bank_rule_words\].* \| ERR 22023 \[fin:bank_article_dir\].* \| ERR 22023 \[fin:bank_article_dir\].* \| ERR 22023 \[fin:bank_rule_stir\].* \| ERR 22023 \[fin:bank_rule_account\].* \| ERR 22023 \[fin:bank_article\]');
+
+select zz.put('R1', zz.js(zz.rsave('U_ACC', '{"name": "Homiylik", "dir": "in", "words": "Homiylik;  HOMIYLIK ;\n;yordam puli", "articleId": "IN-06"}')) ->> 'id');
+select zz.put('R2', zz.js(zz.rsave('U_ACC', '{"name": "SMS xizmati", "dir": "out", "words": "sms xizmat", "articleId": "EX-49", "priority": 10}')) ->> 'id');
+select zz.chk('H9 buxgalter qoida qo''shadi (iboralar kichik harfga, takrorsiz); qayta tasniflashda qo''llanadi; izoh majburiy statiyadagi tavsiya izohsiz tasdiqlanmaydi; qoidalar ro''yxatida qo''llanish soni',
+  zz.q(format('select words from public.fin_bank_rules where id = %L', zz.get('R1'))) || ' | ' || (zz.js(zz.auto('U_ACC')) #>> '{counts,auto}') || ' | '
+  || zz.st(zz.get('L_HOM')) || ' | ' || zz.st(zz.get('L_SMS')) || ' | '
+  || (select j ->> 'confirmed' || ':' || (j ->> 'skipped') from zz.js(zz.conf('U_ACC', jsonb_build_object('ids', jsonb_build_array(zz.get('L_SMS'), zz.get('L_HOM'))))) j) || ' | '
+  || zz.st(zz.get('L_SMS')) || ' | '
+  || (select (r ->> 'hits') || ':' || (r ->> 'articleName') from jsonb_array_elements(zz.js(zz.rules('U_ACC')) -> 'rules') r where r ->> 'id' = zz.get('R1')) || ':'
+  || (zz.js(zz.rules('U_ACC')) ->> 'canEdit'),
+  '^homiylik;yordam puli \| 3 \| auto:IN-06:rule:- \| auto:EX-49:rule:- \| 1:1 \| auto:EX-49:rule:- \| 1:Boshqa operatsion daromad.*:true$');
+
+select zz.chk('H10 tizim qoidasi: faqat navbat va yoqish / o''chirish o''zgaradi (nom, iboralar — yo''q); qoidada eski versiya — rad; tahrirlash yoziladi',
+  coalesce(zz.js(zz.rsave('U_ACC', jsonb_build_object('id', 'sys_out_fee', 'name', 'Boshqa nom', 'words', 'xyz', 'priority', 50, 'active', false))) ->> 'ok', 'xato') || ' | '
+  || zz.q($q$select name || ':' || (words like 'komissiya;%') || ':' || priority || ':' || active || ':' || rev from public.fin_bank_rules where id = 'sys_out_fee'$q$) || ' | '
+  || zz.rsave('U_ACC', jsonb_build_object('id', zz.get('R1'), 'rev', 7, 'name', 'Homiylik', 'dir', 'in', 'words', 'homiylik', 'articleId', 'IN-06')) || ' | '
+  || coalesce(zz.js(zz.rsave('U_ACC', jsonb_build_object('id', 'sys_out_fee', 'rev', 1, 'priority', 501, 'active', true))) ->> 'ok', 'xato'),
+  '^true \| Bank komissiyasi va hisob xizmati:true:50:false:1 \| ERR 40001 \[fin:bank_rule_changed\].* \| true$');
+
+select zz.chk('H11 qatordan qoida: Moliya menejeri — rad (qator o''zgarmaydi); tomonsiz qator — rad; kontragentli qator — qoida (kontragent → statiya), tavsiya manbai saqlanadi',
+  zz.set('U_FM', jsonb_build_object('id', zz.get('L_FEV'), 'articleId', 'EX-32', 'makeRule', true)) || ' | ' || zz.st(zz.get('L_FEV')) || ' | '
+  || zz.set('U_ACC', jsonb_build_object('id', zz.get('L_XIZ'), 'articleId', 'EX-40', 'makeRule', true)) || ' | '
+  || coalesce(zz.js(zz.set('U_ACC', jsonb_build_object('id', zz.get('L_FEV'), 'articleId', 'EX-32', 'makeRule', true))) #>> '{line,state}', 'xato') || ' | '
+  || zz.st(zz.get('L_FEV')) || ' | '
+  || zz.q($q$select name || ':' || dir || ':' || coalesce("counterpartyId", '-') || ':' || "articleId" || ':' || "partyAccount" || ':' || system
+               from public.fin_bank_rules where not system and "counterpartyId" = 'cp1'$q$),
+  '^ERR 42501 \[fin:bank_rule_rights\].* \| auto:EX-32:history:- \| ERR 22023 \[fin:bank_rule_cond\].* \| done \| done:EX-32:history:- \| Sinov Ta''minotchi:out:cp1:EX-32::false$');
+
+set local session_replication_role = replica;
+insert into public.fin_exp_docs (id, origin, method, date, "counterpartyId", "partyName", "docNo", note, amount, lines, status, "clientRef", "createdAt") values
+  ('x3', 'form', 'bank', '2027-01-10', 'cp2', 'Sinov Bank', '', 'Komissiya', 5000,
+   '[{"lineNo":1,"articleId":"EX-40","amount":5000,"note":""}]', 'posted', 'ref-x3-00000001', '2027-01-10 18:00+05');
+set local session_replication_role = origin;
+select zz.chk('H12 qo''lda bog''lash: nomzodlar (summa va yo''nalish teng, ±30 kun); yozuv bitta qatorga — ikkinchisiga rad, nomzodlarda «band»; joriy bog''lanish belgilanadi',
+  (select string_agg((c ->> 'src') || '=' || (c ->> 'id') || ':' || (c ->> 'articleId') || ':' || coalesce(c #>> '{usedBy,id}', '-'), ',')
+     from jsonb_array_elements(zz.js(zz.cand('U_FM', zz.get('L_FEE1')))) c) || ' | '
+  || coalesce(zz.js(zz.set('U_FM', jsonb_build_object('id', zz.get('L_FEE1'), 'linkSrc', 'exp', 'linkId', 'x3'))) #>> '{line,linkLabel}', 'xato') || ' | '
+  || zz.st(zz.get('L_FEE1')) || ' | '
+  || zz.set('U_FM', jsonb_build_object('id', zz.get('L_FEE2'), 'linkSrc', 'exp', 'linkId', 'x3')) || ' | '
+  || (select (c #>> '{usedBy,id}' = zz.get('L_FEE1'))::text from jsonb_array_elements(zz.js(zz.cand('U_FM', zz.get('L_FEE2')))) c) || ' | '
+  || (select (c ->> 'current') from jsonb_array_elements(zz.js(zz.cand('U_FM', zz.get('L_EXP')))) c where c ->> 'id' = 'x1'),
+  '^exp=x3:EX-40:- \| Xarajat hujjati — Sinov Bank \| done:EX-40:manual:exp=x3 \| ERR 23505 \[fin:bank_link_used\].* \| true \| true$');
+
+select zz.chk('H13 qarorni bekor qilish: qator qayta tasniflanadi (o''sha KO-2 yozuviga moslashadi), tasdiq olib tashlanadi',
+  coalesce(zz.js(zz.set('U_FM', jsonb_build_object('id', zz.get('L_KO2'), 'reset', true))) #>> '{line,state}', 'xato') || ' | ' || zz.st(zz.get('L_KO2')) || ':'
+  || coalesce(zz.q(format('select "decidedAt"::text from public.fin_bank_lines where id = %L', zz.get('L_KO2'))), '-'),
+  '^auto \| auto:OP-02:match:ko2=k2:-$');
+
+select zz.chk('H14 holat: ochiq / tavsiya / tasdiqlangan soni va avtomatik ulush (tasdiqlanganlardan qo''lda bo''lmaganlari); Moliya menejeri qoidani tahrirlay olmaydi',
+  (select (a ->> 'open') || '/' || (a ->> 'auto') || '/' || (a ->> 'done') || ':' || (a ->> 'autoRate') from jsonb_array_elements(zz.js(zz.state('U_FM')) -> 'accounts') a where a ->> 'id' = zz.get('ACC'))
+  || ':' || (zz.js(zz.state('U_FM')) ->> 'canEditRules'),
+  '^' || (select count(*) filter (where state = 'open') || '/' || count(*) filter (where state = 'auto') || '/' || count(*) filter (where state = 'done') || ':'
+                 || round(100.0 * count(*) filter (where state = 'done' and "classSrc" <> 'manual') / count(*) filter (where state = 'done'))
+            from public.fin_bank_lines) || ':false$');
+
+select zz.chk('H15 qatorlar ro''yxati: statiya nomi, qoida nomi, bog''langan yozuv nomi',
+  (select (r ->> 'articleName') || ':' || (r ->> 'linkLabel') from jsonb_array_elements(zz.js(zz.lines('U_FM', zz.get('ACC'), '2027-01-01', '2027-01-31'))) r where r ->> 'id' = zz.get('L_EXP')) || ' | '
+  || (select (r ->> 'ruleName') from jsonb_array_elements(zz.js(zz.lines('U_FM', zz.get('ACC'), '2027-01-01', '2027-02-28'))) r where r ->> 'id' = zz.get('L_HOM')),
+  '^Elektr energiyasi:Xarajat hujjati №145 — Sinov Ta''minotchi \| Homiylik$');
+
+select zz.chk('H16 jadval cheklovlari (egasi yozsa ham): statiyasiz tasdiq, yarim bog''lanish, bitta yozuv ikki qatorda, shartsiz qoida; qoidalar jurnali',
+  zz.own(format($q$update public.fin_bank_lines set state = 'done' where id = %L returning id$q$, zz.get('L_XIZ'))) || ' | '
+  || zz.own(format($q$update public.fin_bank_lines set "linkId" = null where id = %L returning id$q$, zz.get('L_EXP'))) || ' | '
+  || zz.own(format($q$update public.fin_bank_lines set "linkSrc" = 'exp', "linkId" = 'x1' where id = %L returning id$q$, zz.get('L_XAR'))) || ' | '
+  || zz.own($q$insert into public.fin_bank_rules (id, name, "articleId") values ('q4', 'Shartsiz', 'EX-40') returning id$q$) || ' | '
+  || (select count(*) from public.change_log l where l.tbl = 'fin_bank_rules' and l.row_id = zz.get('R1') and l.op = 'INSERT' and l.actor_uid = 'U_ACC'),
+  '^ERR 23514 .*fin_bank_lines_class_chk.* \| ERR 23514 .*fin_bank_lines_class_chk.* \| ERR 23505 .*fin_bank_lines_link_uq.* \| ERR 23514 .*fin_bank_rules_cond.* \| 1$');
 
 -- ---------- Natija ----------
 select (case when ok then 'PASS' else 'FAIL' end) || ' ' || name || case when ok then '' else E'\n     got: ' || coalesce(got, '<null>') || E'\n     pat: ' || pat end

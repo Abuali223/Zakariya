@@ -1,16 +1,19 @@
 // =====================================================================
 // fin-bank.js — bank ko'chirmasini yuklash (moliya ish rejasi 3-bosqich, F3.2): hisob raqamlari, fayl (CSV / XLSX) o'qish, ustunlarni
 //   aniqlash, oldindan ko'rish (yangi / takror / 2027 gacha qatorlar, qoldiq va zanjir tekshiruvi, qo'lda kiritilgan yozuvlar bilan
-//   solishtirish) va yuklash; yuklangan qatorlar ro'yxati.
+//   solishtirish, tavsiya etilgan statiya) va yuklash; F3.3 — qatorlarni moslashtirish va tasniflash ekrani (tavsiyani tasdiqlash,
+//   qo'lda belgilash: statiya, kontragent, qo'lda kiritilgan yozuv, izoh; qatordan qoida) va tasniflash qoidalari.
 //   admin.html («Buxgalteriya» → «🏦 Bank ko'chirmasi») kerak bo'lganda import() bilan yuklaydi.
-//   Server: migration/fin-bank.sql — fin_bank_state, fin_bank_account_save, fin_bank_import (p.dryRun — oldindan ko'rish), fin_bank_lines.
+//   Server: migration/fin-bank.sql — fin_bank_state, fin_bank_account_save, fin_bank_import (p.dryRun — oldindan ko'rish), fin_bank_lines;
+//           F3.3: fin_bank_line_set, fin_bank_confirm, fin_bank_auto, fin_bank_candidates, fin_bank_rules, fin_bank_rule_save.
 //   Format — FD-36: bank-mijoz CSV / XLSX (hujjat №, STIR, hisob raqami). Bankning aniq formati hali yo'q (F0.8 namunasi), shuning uchun
 //   sarlavha qatori o'zbekcha / ruscha nomlar bo'yicha topiladi, topilmasa yoki xato bo'lsa — ustunlarni qo'lda tanlash (RK-21).
 //   Fayl faqat brauzerda o'qiladi; serverga tayyor qatorlar va fayl xeshi (SHA-256) boradi — fayl o'zi saqlanmaydi.
 //   Faqat mavjud komponentlar (.modal-*, .btn, .chip, .tablewrap) — yangi CSS yo'q.
 //   Kirish:  openBank(ctx, o) — o: { today }
 //            Sof funksiyalar (fin-bank.test.mjs): decodeBytes, splitCsv, parseNum, parseDay, normHead, detectHeader, findBalances,
-//            findAccount, buildLines, checkBalance, bankPayload, fmtAcc, BANK_FIELDS.
+//            findAccount, buildLines, checkBalance, bankPayload, fmtAcc, BANK_FIELDS; F3.3: artFits, noteMissing, lineStats, filterLines,
+//            confirmable, canMakeRule, normText, splitWords, ruleCond, rulePayload, linePayload, SRC_LABEL, STATE_LABEL.
 // =====================================================================
 
 let C = null;
@@ -217,6 +220,61 @@ export function bankPayload(f) {
   return p;
 }
 
+// ---------------------------------------------------------------- F3.3: tasniflash (sof funksiyalar)
+export const SRC_LABEL = { match: 'qo‘lda kiritilgan yozuvga mos', rule: 'qoida', history: 'oldingi qaror', manual: 'qo‘lda' };
+export const STATE_LABEL = { open: 'ochiq', auto: 'tavsiya', done: 'tasdiqlangan' };
+// Statiya turi qator yo'nalishiga mosmi (serverdagi app.fin_bank_art_fits bilan bir xil): kirim — IN / OP, chiqim — EX / OP, ikkalasi — OP.
+export const artFits = (kind, dir) => dir === 'in' ? kind === 'IN' || kind === 'OP' : dir === 'out' ? kind === 'EX' || kind === 'OP' : kind === 'OP';
+export const noteMissing = l => !!(l && l.needsNote) && String((l && l.note) || '').trim().length < 5;
+// Qatorlar holati: ochiq / tavsiya / tasdiqlangan; avtomatik ulush — tasdiqlanganlardan qo'lda belgilanmaganlari (%).
+export function lineStats(lines) {
+  const r = { total: 0, open: 0, auto: 0, done: 0, manual: 0, noteMissing: 0, autoRate: null };
+  (lines || []).forEach(l => {
+    r.total++;
+    if (l.state === 'done') { r.done++; if (l.classSrc === 'manual') r.manual++; }
+    else if (l.state === 'auto') { r.auto++; if (noteMissing(l)) r.noteMissing++; }
+    else r.open++;
+  });
+  if (r.done) r.autoRate = Math.round(100 * (r.done - r.manual) / r.done);
+  return r;
+}
+export const filterLines = (lines, f) => (lines || []).filter(l => !f || f === 'all' || (l.state || 'open') === f);
+// Bir bosishda tasdiqlanadiganlar: tavsiya bor va izoh majburiy bo'lsa — izoh yozilgan.
+export const confirmable = lines => (lines || []).filter(l => l.state === 'auto' && !noteMissing(l)).map(l => l.id);
+export const canMakeRule = l => !!(l && (l.counterpartyId || l.partyAccount || l.partyStir));
+// Iboralar: kichik harf, tutuq belgilari bitta ('), bo'shliqlar bitta; ';' yoki yangi qator bilan ajratiladi; takrorsiz.
+export const normText = s => String(s == null ? '' : s).replace(/[ʻʼ’‘`´]/g, "'").toLowerCase().replace(/\s+/g, ' ').trim();
+export function splitWords(s) {
+  const out = [];
+  String(s == null ? '' : s).split(/[;\n\r]+/).map(normText).forEach(w => { if (w && !out.includes(w)) out.push(w); });
+  return out;
+}
+export function ruleCond(r, cpName) {
+  const p = [], w = splitWords(r && r.words);
+  if (w.length) p.push('«' + w.slice(0, 4).join('», «') + '»' + (w.length > 4 ? ` va yana ${w.length - 4} ta` : ''));
+  if (r && r.partyStir) p.push('STIR ' + r.partyStir);
+  if (r && r.partyAccount) p.push('hisob ' + fmtAcc(r.partyAccount));
+  if (r && r.counterpartyId) p.push('kontragent ' + (cpName || r.counterpartyName || r.counterpartyId));
+  return p.join(' · ');
+}
+// Server so'rovi: fin_bank_rule_save(p).
+export function rulePayload(f) {
+  const p = { name: String(f.name || '').trim(), dir: f.dir || 'any', words: splitWords(f.words).join(';'), partyStir: digits(f.partyStir),
+    partyAccount: digits(f.partyAccount), counterpartyId: f.counterpartyId || null, articleId: f.articleId || '',
+    setCounterpartyId: f.setCounterpartyId || null, priority: Math.max(1, Math.min(999, parseInt(f.priority, 10) || 100)), active: f.active !== false };
+  if (f.id) { p.id = f.id; p.rev = num(f.rev); }
+  return p;
+}
+// Server so'rovi: fin_bank_line_set(p). f: { articleId, counterpartyId, link: 'src:id' | '', note, makeRule }.
+export function linePayload(l, f) {
+  const p = { id: l.id, rev: num(l.rev), articleId: f.articleId || null, counterpartyId: f.counterpartyId || null,
+    note: String(f.note || '').replace(/\s+/g, ' ').trim() };
+  const m = /^(exp|ko1|ko2|pay):(.+)$/.exec(String(f.link || ''));
+  if (m) { p.linkSrc = m[1]; p.linkId = m[2]; }
+  if (f.makeRule) p.makeRule = true;
+  return p;
+}
+
 // ---------------------------------------------------------------- oyna
 export async function openBank(ctx, o) {
   C = ctx; O = o || {};
@@ -231,9 +289,9 @@ const accById = id => ((ST && ST.accounts) || []).find(a => a.id === id);
 function drawHome() {
   const A = ST.accounts || [], I = ST.imports || [];
   const rows = A.map(a => `<tr><td data-label="Hisob"><b>${esc(a.name)}</b>${a.active ? '' : ' ' + chip('nofaol', '#667085', '#F2F4F7')}<div class="small muted">${esc(fmtAcc(a.account))} · MFO ${esc(a.mfo)}${a.bankName ? ' · ' + esc(a.bankName) : ''}</div></td>
-      <td data-label="Qatorlar">${esc(String(num(a.lineCount)))}${a.lastDay ? `<div class="small muted">oxirgi: ${esc(dmy(a.lastDay))}</div>` : ''}</td>
+      <td data-label="Qatorlar">${esc(String(num(a.lineCount)))}${a.lastDay ? `<div class="small muted">oxirgi: ${esc(dmy(a.lastDay))}</div>` : ''}${num(a.open) + num(a.auto) ? `<div class="small" style="color:#B54708">${num(a.open) ? esc(String(a.open)) + ' ochiq' : ''}${num(a.open) && num(a.auto) ? ' · ' : ''}${num(a.auto) ? esc(String(a.auto)) + ' tavsiya' : ''}</div>` : ''}${a.autoRate != null ? `<div class="small muted">avtomatik: ${esc(String(a.autoRate))} %</div>` : ''}</td>
       <td data-label="Qoldiq" style="text-align:right;white-space:nowrap">${a.balance == null ? '<span class="small muted">boshlang‘ich qoldiq kiritilmagan</span>' : esc(som(a.balance))}</td>
-      <td data-label="" style="white-space:nowrap;text-align:right">${a.active ? `<button class="btn gold" data-up="${esc(a.id)}">⬆ Yuklash</button> ` : ''}<button class="btn ghost2" data-ln="${esc(a.id)}">Qatorlar</button>${ST.canEditAccounts ? ` <button class="btn ghost2" data-ed="${esc(a.id)}">Tahrirlash</button>` : ''}</td></tr>`).join('');
+      <td data-label="" style="white-space:nowrap;text-align:right">${a.active ? `<button class="btn gold" data-up="${esc(a.id)}">⬆ Yuklash</button> ` : ''}<button class="btn ghost2" data-ln="${esc(a.id)}">Qatorlar va tasnif</button>${ST.canEditAccounts ? ` <button class="btn ghost2" data-ed="${esc(a.id)}">Tahrirlash</button>` : ''}</td></tr>`).join('');
   const imps = I.slice(0, 15).map(i => { const a = accById(i.accountId);
     return `<tr><td data-label="Yuklandi" style="white-space:nowrap">${esc(tkd(i.createdAt))}<div class="small muted">${esc(i.createdByName || '')}</div></td>
       <td data-label="Hisob / fayl">${esc(a ? a.name : i.accountId)}<div class="small muted">${esc(i.fileName || '')}</div></td>
@@ -246,12 +304,13 @@ function drawHome() {
       <div class="small muted">Bank-mijoz tizimidan olingan ko‘chirma fayli (CSV yoki Excel) yuklanadi: avval tekshiriladi (takror qatorlar, qoldiq, qo‘lda kiritilgan yozuvlar), keyin tasdiqlansa yoziladi. Bir fayl qayta yuklansa hech narsa qo‘shilmaydi. Ko‘chirma 2027-01-01 dan boshlab yuritiladi.</div>
       ${A.length ? `<div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Hisob</th><th>Qatorlar</th><th style="text-align:right">Hisoblangan qoldiq</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
         : `<div class="empty" style="margin-top:10px">Bank hisob raqami hali kiritilmagan.${ST.canEditAccounts ? '' : ' Uni buxgalter yoki Direktor kiritadi.'}</div>`}
-      ${ST.canEditAccounts ? '<div style="margin-top:8px"><button class="btn ghost2" id="bk-add">＋ Hisob raqami qo‘shish</button></div>' : ''}
+      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${ST.canEditAccounts ? '<button class="btn ghost2" id="bk-add">＋ Hisob raqami qo‘shish</button>' : ''}${'canEditRules' in ST ? '<button class="btn ghost2" id="bk-rules">⚙ Tasniflash qoidalari</button>' : ''}</div>
       ${imps ? `<div class="small" style="font-weight:700;margin-top:14px">Oxirgi yuklashlar</div><div class="tablewrap" style="margin-top:6px;max-height:300px;overflow:auto"><table><thead><tr><th>Yuklandi</th><th>Hisob / fayl</th><th>Davr</th><th>Qatorlar</th><th>Tekshiruv</th></tr></thead><tbody>${imps}</tbody></table></div>` : ''}
     </div>
     <div class="modal-f"><button type="button" class="btn ghost" id="bk-close">Yopish</button></div>`;
   $('#m-x').onclick = C.closeModal; $('#bk-close').onclick = C.closeModal;
   const add = $('#bk-add'); if (add) add.onclick = () => openAccount(null);
+  const rl = $('#bk-rules'); if (rl) rl.onclick = openRules;
   $('#modal').querySelectorAll('[data-ed]').forEach(b => b.onclick = () => openAccount(accById(b.dataset.ed)));
   $('#modal').querySelectorAll('[data-up]').forEach(b => b.onclick = () => openUpload(accById(b.dataset.up)));
   $('#modal').querySelectorAll('[data-ln]').forEach(b => b.onclick = () => openLines(accById(b.dataset.ln)));
@@ -359,7 +418,7 @@ function openUpload(acc) {
       return `<tr><td data-label="Sana" style="white-space:nowrap">${esc(dmy(l.day))}</td><td data-label="Hujjat">${esc(l.docNo || '')}</td>
         <td data-label="Tomon / maqsad">${esc(l.partyName || '')}${x.counterpartyName ? ` <span class="small" style="color:#175CD3">→ ${esc(x.counterpartyName)}</span>` : ''}<div class="small muted">${esc(l.purpose || '')}</div></td>
         <td data-label="Kirim" style="text-align:right;white-space:nowrap">${l.dir === 'in' ? esc(som(l.amount)) : ''}</td><td data-label="Chiqim" style="text-align:right;white-space:nowrap">${l.dir === 'out' ? esc(som(l.amount)) : ''}</td>
-        <td data-label="Holat">${stc[x.status] || esc(x.status)}${x.manual ? `<div class="small" style="color:#B54708">qo‘lda kiritilgan bo‘lishi mumkin: ${esc(x.manual.label)} (${esc(dmy(x.manual.day))})</div>` : ''}</td></tr>`; }).join('');
+        <td data-label="Holat">${stc[x.status] || esc(x.status)}${x.manual ? `<div class="small" style="color:#B54708">qo‘lda kiritilgan bo‘lishi mumkin: ${esc(x.manual.label)} (${esc(dmy(x.manual.day))})</div>` : ''}${x.suggest ? `<div class="small" style="color:#175CD3">tavsiya: ${esc(x.suggest.articleId)} ${esc(x.suggest.articleName || '')}</div>` : ''}</td></tr>`; }).join('');
     const mism = b.check === 'mismatch';
     $('#bu-res').innerHTML = `<div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px">
         <b>${esc(String(cn.new))}</b> ta yangi qator${cn.dup ? `, <b>${esc(String(cn.dup))}</b> ta oldin yuklangan (takror — qo‘shilmaydi)` : ''}${cn.early ? `, <b>${esc(String(cn.early))}</b> ta hisob boshlanishidan oldingi (o‘tkazib yuboriladi)` : ''}.
@@ -407,45 +466,214 @@ function openUpload(acc) {
     try { r = await send(false); }
     catch (e) { b.disabled = false; C.toast(hint(e) === 'fin:bank_balance' ? errText(e) + ' — sababini yozib, «baribir yuklash» belgisini qo‘ying' : 'Xatolik: ' + errText(e), true); return; }
     if (!r) { b.disabled = false; return; }
-    C.toast(r.importId ? `Yuklandi ✓ ${r.counts.new} ta yangi qator` : 'Yangi qator yo‘q — hech narsa qo‘shilmadi');
+    C.toast(r.importId ? `Yuklandi ✓ ${r.counts.new} ta yangi qator${r.counts.auto != null ? `, ${r.counts.auto} tasiga tavsiya berildi` : ''}` : 'Yangi qator yo‘q — hech narsa qo‘shilmadi');
     try { await reload(); } catch (_) { /* eski holat */ }
     drawHome();
   };
 }
 
-// ---------------------------------------------------------------- qatorlar
-function openLines(acc) {
+// ---------------------------------------------------------------- qatorlar: moslashtirish va tasniflash (F3.3)
+const STATE_CHIP = { open: ['ochiq', '#B42318', '#FEF3F2'], auto: ['tavsiya', '#B54708', '#FEF3E2'], done: ['tasdiqlangan', '#067647', '#ECFDF3'] };
+const stChip = st => { const c = STATE_CHIP[st] || STATE_CHIP.open; return chip(c[0], c[1], c[2]); };
+const DIR_LABEL = { in: 'kirim', out: 'chiqim', any: 'kirim va chiqim' };
+async function loadMeta() { try { return await C.rpc('fin_bank_rules', {}); } catch (_) { return null; } }
+const artOpts = (meta, dir, sel) => {
+  const A = ((meta && meta.articles) || []).filter(a => artFits(a.kind, dir));
+  if (sel && !A.some(a => a.id === sel)) A.unshift({ id: sel, kind: '', nameUz: sel });
+  return opt('', '— tanlang —', sel || '') + A.map(a => opt(a.id, a.id + ' — ' + a.nameUz, sel)).join('');
+};
+const cpOpts = (meta, sel, selName) => {
+  const L = ((meta && meta.counterparties) || []).slice();
+  if (sel && !L.some(c => c.id === sel)) L.unshift({ id: sel, name: selName || sel });
+  return opt('', '— yo‘q —', sel || '') + L.map(c => opt(c.id, c.name + (c.stir ? ' · ' + c.stir : ''), sel)).join('');
+};
+
+function openLines(acc, keep) {
   if (!acc) return;
   const today = O.today || ST.today || '';
   const from0 = acc.lastDay ? acc.lastDay.slice(0, 8) + '01' : (today ? today.slice(0, 8) + '01' : '2027-01-01'), to0 = acc.lastDay || today || '2027-01-31';
-  $('#modal').innerHTML = `<div class="modal-h"><h3>Ko‘chirma qatorlari</h3><button class="x" id="m-x">×</button></div>
+  const V = { acc, from: (keep && keep.from) || (from0 < '2027-01-01' ? '2027-01-01' : from0), to: (keep && keep.to) || (to0 < '2027-01-01' ? '2027-01-31' : to0),
+    filter: (keep && keep.filter) || 'all', L: [], meta: keep && keep.meta };
+  $('#modal').innerHTML = `<div class="modal-h"><h3>Ko‘chirma qatorlari va tasnif</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b">
       <div><b>${esc(acc.name)}</b> <span class="small muted">${esc(fmtAcc(acc.account))}</span></div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 10px">
-        ${lbl('Davr boshi', `<input id="bl-from" type="date" min="2027-01-01" value="${esc(from0 < '2027-01-01' ? '2027-01-01' : from0)}" style="${FLD}">`)}
-        ${lbl('Davr oxiri', `<input id="bl-to" type="date" min="2027-01-01" value="${esc(to0 < '2027-01-01' ? '2027-01-31' : to0)}" style="${FLD}">`)}
+        ${lbl('Davr boshi', `<input id="bl-from" type="date" min="2027-01-01" value="${esc(V.from)}" style="${FLD}">`)}
+        ${lbl('Davr oxiri', `<input id="bl-to" type="date" min="2027-01-01" value="${esc(V.to)}" style="${FLD}">`)}
       </div>
-      <div style="margin-top:8px"><button type="button" class="btn ghost2" id="bl-load">Ko‘rsatish</button></div>
+      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn ghost2" id="bl-load">Ko‘rsatish</button>
+        <button type="button" class="btn ghost2" id="bl-auto" title="Tasdiqlanmagan qatorlarni qoidalar va qo‘lda kiritilgan yozuvlar bo‘yicha qayta tasniflash">🔄 Qayta tasniflash</button></div>
       <div id="bl-body" style="margin-top:10px"></div>
     </div>
     <div class="modal-f"><button type="button" class="btn ghost" id="bl-back">← Orqaga</button></div>`;
-  $('#m-x').onclick = C.closeModal; $('#bl-back').onclick = drawHome;
+  $('#m-x').onclick = C.closeModal;
+  $('#bl-back').onclick = async () => { try { await reload(); } catch (_) { /* eski holat */ } drawHome(); };
+  const draw = () => {
+    const S = lineStats(V.L), vis = filterLines(V.L, V.filter), ok = confirmable(vis);
+    let inS = 0, outS = 0; V.L.forEach(l => { if (l.dir === 'in') inS += num(l.amount); else outS += num(l.amount); });
+    const tr = vis.map(l => {
+      const cls = l.articleId ? `<b>${esc(l.articleId)}</b> ${esc(l.articleName || '')}` : '<span class="muted">tasniflanmagan</span>';
+      const why = [l.classSrc ? SRC_LABEL[l.classSrc] + (l.classSrc === 'rule' && l.ruleName ? ': ' + l.ruleName : '') : '', l.linkLabel ? '↔ ' + l.linkLabel : ''].filter(Boolean).join(' · ');
+      return `<tr><td data-label="Sana" style="white-space:nowrap">${esc(dmy(l.day))}<div class="small muted">${esc(l.docNo || '')}</div></td>
+        <td data-label="Tomon / maqsad">${esc(l.partyName || '')}${l.counterpartyName ? ` <span class="small" style="color:#175CD3">→ ${esc(l.counterpartyName)}</span>` : ''}${l.partyStir ? `<div class="small muted">STIR ${esc(l.partyStir)}</div>` : ''}<div class="small muted">${esc(l.purpose || '')}</div></td>
+        <td data-label="Kirim" style="text-align:right;white-space:nowrap">${l.dir === 'in' ? esc(som(l.amount)) : ''}</td><td data-label="Chiqim" style="text-align:right;white-space:nowrap">${l.dir === 'out' ? esc(som(l.amount)) : ''}</td>
+        <td data-label="Tasnif">${stChip(l.state)} ${cls}${why ? `<div class="small muted">${esc(why)}</div>` : ''}${l.note ? `<div class="small">${esc(l.note)}</div>` : ''}${noteMissing(l) ? '<div class="small" style="color:#B42318">izoh kerak</div>' : ''}</td>
+        <td data-label="" style="white-space:nowrap;text-align:right">${l.state === 'auto' && !noteMissing(l) ? `<button class="btn ghost2" data-ok="${esc(l.id)}" title="Tavsiyani tasdiqlash">✓</button> ` : ''}${V.meta ? `<button class="btn ghost2" data-edit="${esc(l.id)}" title="Qo‘lda belgilash">✏️</button>` : ''}</td></tr>`; }).join('');
+    const fchip = (k, t) => `<button type="button" class="btn ${V.filter === k ? 'gold' : 'ghost2'}" data-f="${k}">${esc(t)}</button>`;
+    $('#bl-body').innerHTML = V.L.length ? `<div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px">${esc(String(S.total))} ta qator · kirim <b>${esc(som(inS))}</b> · chiqim <b>${esc(som(outS))}</b><br>
+        Tasdiqlangan <b>${esc(String(S.done))}</b>, tavsiya <b>${esc(String(S.auto))}</b>, ochiq <b>${esc(String(S.open))}</b>${S.autoRate == null ? '' : ` · avtomatik: <b>${esc(String(S.autoRate))} %</b> (maqsad — kamida 80 %)`}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${fchip('all', 'Hammasi')}${fchip('open', `Ochiq (${S.open})`)}${fchip('auto', `Tavsiya (${S.auto})`)}${fchip('done', `Tasdiqlangan (${S.done})`)}
+        ${ok.length ? `<button type="button" class="btn gold" id="bl-okall" style="margin-left:auto">✓ Ko‘rinayotgan tavsiyalarni tasdiqlash (${ok.length})</button>` : ''}</div>
+      ${!V.meta ? '<div class="small muted" style="margin-top:6px">Tasniflash ekrani serverning yangi versiyasi bilan ishlaydi.</div>' : ''}
+      ${tr ? `<div class="tablewrap" style="max-height:440px;overflow:auto;margin-top:8px"><table><thead><tr><th>Sana</th><th>Tomon / maqsad</th><th style="text-align:right">Kirim</th><th style="text-align:right">Chiqim</th><th>Tasnif</th><th></th></tr></thead><tbody>${tr}</tbody></table></div>`
+        : '<div class="empty" style="margin-top:8px">Bu filtrda qator yo‘q.</div>'}`
+      : '<div class="empty">Bu davrda qator yo‘q.</div>';
+    $('#bl-body').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { V.filter = b.dataset.f; draw(); });
+    $('#bl-body').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { const l = V.L.find(x => x.id === b.dataset.edit); if (l) openLineEdit(V, l); });
+    $('#bl-body').querySelectorAll('[data-ok]').forEach(b => b.onclick = () => doConfirm([b.dataset.ok], b));
+    const all = $('#bl-okall'); if (all) all.onclick = () => doConfirm(ok, all);
+  };
+  const doConfirm = async (ids, btn) => {
+    if (!ids.length) return; btn.disabled = true;
+    try { const r = await C.rpc('fin_bank_confirm', { p: { ids } }); C.toast(`Tasdiqlandi ✓ ${r.confirmed} ta${r.skipped ? ` (${r.skipped} tasi o‘tkazib yuborildi)` : ''}`); await load(); }
+    catch (e) { if (btn.isConnected) btn.disabled = false; C.toast('Xatolik: ' + errText(e), true); }
+  };
   const load = async () => {
     const from = $('#bl-from').value, to = $('#bl-to').value;
     if (!isDay(from) || !isDay(to) || from > to) { C.toast('Davrni to‘g‘ri tanlang', true); return; }
+    V.from = from; V.to = to;
     $('#bl-body').innerHTML = '<div class="loading">Yuklanmoqda…</div>';
-    let L; try { L = await C.rpc('fin_bank_lines', { p_account: acc.id, p_from: from, p_to: to }); }
+    try { const [L, meta] = await Promise.all([C.rpc('fin_bank_lines', { p_account: acc.id, p_from: from, p_to: to }), V.meta ? V.meta : loadMeta()]); V.L = L || []; V.meta = meta; }
     catch (e) { $('#bl-body').innerHTML = ''; C.toast(errText(e), true); return; }
-    let inS = 0, outS = 0;
-    const tr = (L || []).map(l => { if (l.dir === 'in') inS += num(l.amount); else outS += num(l.amount);
-      return `<tr><td data-label="Sana" style="white-space:nowrap">${esc(dmy(l.day))}</td><td data-label="Hujjat">${esc(l.docNo || '')}</td>
-        <td data-label="Tomon / maqsad">${esc(l.partyName || '')}${l.counterpartyName ? ` <span class="small" style="color:#175CD3">→ ${esc(l.counterpartyName)}</span>` : ''}${l.partyStir ? `<div class="small muted">STIR ${esc(l.partyStir)}</div>` : ''}<div class="small muted">${esc(l.purpose || '')}</div></td>
-        <td data-label="Kirim" style="text-align:right;white-space:nowrap">${l.dir === 'in' ? esc(som(l.amount)) : ''}</td><td data-label="Chiqim" style="text-align:right;white-space:nowrap">${l.dir === 'out' ? esc(som(l.amount)) : ''}</td>
-        <td data-label="Izoh">${l.manualRef ? `<span class="small" style="color:#B54708">qo‘lda: ${esc(l.manualRef.label || '')}</span>` : ''}</td></tr>`; }).join('');
-    $('#bl-body').innerHTML = tr ? `<div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px">${esc(String(L.length))} ta qator · kirim <b>${esc(som(inS))}</b> · chiqim <b>${esc(som(outS))}</b></div>
-      <div class="tablewrap" style="max-height:420px;overflow:auto;margin-top:8px"><table><thead><tr><th>Sana</th><th>Hujjat</th><th>Tomon / maqsad</th><th style="text-align:right">Kirim</th><th style="text-align:right">Chiqim</th><th></th></tr></thead><tbody>${tr}</tbody></table></div>`
-      : '<div class="empty">Bu davrda qator yo‘q.</div>';
+    draw();
   };
   $('#bl-load').onclick = load;
+  $('#bl-auto').onclick = async () => {
+    const b = $('#bl-auto'); b.disabled = true;
+    try { const r = await C.rpc('fin_bank_auto', { p: { accountId: acc.id } }); C.toast(`Qayta tasniflandi: ${r.counts.auto} ta tavsiya, ${r.counts.open} ta ochiq`); await load(); }
+    catch (e) { C.toast('Xatolik: ' + errText(e), true); }
+    finally { if (b.isConnected) b.disabled = false; }
+  };
   load();
+}
+
+// Bitta qatorni qo'lda belgilash: statiya, kontragent, qo'lda kiritilgan yozuv, izoh; ixtiyoriy — shu tomon uchun qoida.
+function openLineEdit(V, l) {
+  const meta = V.meta || {};
+  const back = () => openLines(V.acc, { from: V.from, to: V.to, filter: V.filter, meta: V.meta });
+  $('#modal').innerHTML = `<div class="modal-h"><h3>Qatorni belgilash</h3><button class="x" id="m-x">×</button></div>
+    <div class="modal-b">
+      <div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px"><b>${esc(dmy(l.day))}</b> · ${l.dir === 'in' ? 'kirim' : 'chiqim'} <b>${esc(som(l.amount))}</b>${l.docNo ? ' · № ' + esc(l.docNo) : ''}<br>
+        ${esc(l.partyName || '')}${l.partyStir ? ' · STIR ' + esc(l.partyStir) : ''}${l.partyAccount ? ' · ' + esc(fmtAcc(l.partyAccount)) : ''}<br><span class="muted">${esc(l.purpose || '')}</span>
+        ${l.state !== 'open' ? `<div style="margin-top:6px">${stChip(l.state)} ${l.classSrc ? esc(SRC_LABEL[l.classSrc] || '') : ''}${l.decidedByName ? ' · ' + esc(l.decidedByName) + ' ' + esc(tkd(l.decidedAt)) : ''}</div>` : ''}</div>
+      ${lbl('Statiya <span class="muted" style="font-weight:500">— ' + (l.dir === 'in' ? 'kirim: IN yoki OP' : 'chiqim: EX yoki OP') + '</span>', `<select id="be-art" style="${FLD}">${artOpts(meta, l.dir, l.articleId)}</select>`)}
+      ${lbl('Kontragent', `<select id="be-cp" style="${FLD}">${cpOpts(meta, l.counterpartyId, l.counterpartyName)}</select>`)}
+      <div class="small" style="font-weight:700;margin-top:10px">Qo‘lda kiritilgan yozuv <span class="muted" style="font-weight:500">— shu summa va yo‘nalish, ±30 kun</span></div>
+      <div id="be-cand" style="margin-top:6px"><div class="loading">Yuklanmoqda…</div></div>
+      ${lbl('Izoh <span class="muted" style="font-weight:500" id="be-nh"></span>', `<input id="be-note" type="text" maxlength="500" value="${esc(l.note || '')}" style="${FLD}">`)}
+      ${meta.canEdit && canMakeRule(l) ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="be-rule" style="${CHK}"><span><b>Qoida qilish</b> — keyingi safar shu tomonning ${l.dir === 'in' ? 'kirimlari' : 'chiqimlari'} ham shu statiyaga tavsiya qilinadi</span></label>` : ''}
+    </div>
+    <div class="modal-f"><button type="button" class="btn ghost" id="be-back">← Orqaga</button>${l.state !== 'open' ? '<button type="button" class="btn ghost2" id="be-reset">Qarorni bekor qilish</button>' : ''}<button type="button" class="btn gold" id="be-save">Saqlash</button></div>`;
+  $('#m-x').onclick = C.closeModal; $('#be-back').onclick = back;
+  const needNote = () => { const a = ((meta.articles) || []).find(x => x.id === $('#be-art').value); return !!(a && a.needsNote); };
+  const nh = () => { $('#be-nh').textContent = needNote() ? '— bu statiyada majburiy (kamida 5 belgi)' : '— ixtiyoriy'; };
+  $('#be-art').onchange = nh; nh();
+  let cands = [];
+  (async () => {
+    try { cands = await C.rpc('fin_bank_candidates', { p_line: l.id }) || []; } catch (e) { $('#be-cand').innerHTML = `<div class="small muted">${esc(errText(e))}</div>`; return; }
+    const cur = l.linkSrc ? l.linkSrc + ':' + l.linkId : '';
+    const rad = (v, t, dis, sel) => `<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:4px${dis ? ';opacity:.55' : ''}"><input type="radio" name="be-link" value="${esc(v)}" style="${CHK}"${sel ? ' checked' : ''}${dis ? ' disabled' : ''}><span>${t}</span></label>`;
+    $('#be-cand').innerHTML = rad('', 'Bog‘lamaslik', false, !cur) + cands.map(c => rad(c.src + ':' + c.id,
+      `${esc(c.label)} · ${esc(dmy(c.day))}${c.articleId ? ' · ' + esc(c.articleId) : ''}${c.usedBy ? ` <span style="color:#B42318">— ${esc(dmy(c.usedBy.day))} dagi boshqa qatorga bog‘langan</span>` : ''}`,
+      !!c.usedBy, cur === c.src + ':' + c.id)).join('') + (cands.length ? '' : '<div class="small muted" style="margin-top:4px">Mos yozuv topilmadi.</div>');
+    $('#be-cand').querySelectorAll('input[name="be-link"]').forEach(r => r.onchange = () => {
+      const c = cands.find(x => x.src + ':' + x.id === r.value);
+      if (c && c.articleId && !$('#be-art').value) { const s = $('#be-art'); if ([...s.options].some(o => o.value === c.articleId)) { s.value = c.articleId; nh(); } }
+    });
+  })();
+  let busy = false;
+  const send = async (p, btn) => {
+    if (busy) return; busy = true; btn.disabled = true;
+    try { await C.rpc('fin_bank_line_set', { p }); C.toast(p.reset ? 'Qaror bekor qilindi — qator qayta tasniflandi' : 'Saqlandi ✓'); back(); }
+    catch (e) {
+      busy = false; if (btn.isConnected) btn.disabled = false;
+      if (hint(e) === 'fin:bank_line_changed') { C.toast('Qator shu orada o‘zgartirilgan — ro‘yxat yangilandi', true); back(); return; }
+      C.toast('Xatolik: ' + errText(e), true);
+    }
+  };
+  $('#be-save').onclick = () => {
+    const sel = $('#be-cand').querySelector('input[name="be-link"]:checked');
+    const f = { articleId: $('#be-art').value, counterpartyId: $('#be-cp').value, link: sel ? sel.value : (l.linkSrc ? l.linkSrc + ':' + l.linkId : ''),
+      note: $('#be-note').value, makeRule: !!($('#be-rule') && $('#be-rule').checked) };
+    if (!f.articleId && !f.link) { C.toast('Statiyani yoki qo‘lda kiritilgan yozuvni tanlang', true); return; }
+    if (needNote() && f.note.trim().length < 5) { C.toast('Bu statiya uchun izoh yozing (kamida 5 belgi)', true); return; }
+    if (f.makeRule && !f.articleId) { C.toast('Qoida uchun statiyani tanlang', true); return; }
+    send(linePayload(l, f), $('#be-save'));
+  };
+  const rs = $('#be-reset'); if (rs) rs.onclick = () => send({ id: l.id, rev: num(l.rev), reset: true }, rs);
+}
+
+// ---------------------------------------------------------------- qoidalar
+async function openRules() {
+  $('#modal').innerHTML = `<div class="modal-h"><h3>Tasniflash qoidalari</h3><button class="x" id="m-x">×</button></div><div class="modal-b"><div class="loading">Yuklanmoqda…</div></div>`;
+  $('#m-x').onclick = C.closeModal;
+  let M; try { M = await C.rpc('fin_bank_rules', {}); } catch (e) { $('#modal').querySelector('.modal-b').innerHTML = `<div class="empty">Ma’lumot yuklanmadi: ${esc(errText(e))}</div>`; return; }
+  const R = M.rules || [];
+  const row = r => `<tr${r.active ? '' : ' style="opacity:.55"'}><td data-label="Qoida"><b>${esc(r.name)}</b>${r.system ? ' ' + chip('tizim', '#667085', '#F2F4F7') : ''}${r.active ? '' : ' ' + chip('o‘chirilgan', '#667085', '#F2F4F7')}<div class="small muted">${esc(DIR_LABEL[r.dir] || r.dir)} · ${esc(ruleCond(r))}</div></td>
+      <td data-label="Statiya"><b>${esc(r.articleId)}</b> ${esc(r.articleName || '')}${r.setCounterpartyName ? `<div class="small muted">→ ${esc(r.setCounterpartyName)}</div>` : ''}</td>
+      <td data-label="Navbat">${esc(String(r.priority))}</td><td data-label="Qo‘llangan">${esc(String(num(r.hits)))}</td>
+      <td data-label="" style="text-align:right">${M.canEdit ? `<button class="btn ghost2" data-re="${esc(r.id)}">Tahrirlash</button>` : ''}</td></tr>`;
+  const own = R.filter(r => !r.system), sys = R.filter(r => r.system);
+  const tbl = list => `<div class="tablewrap" style="margin-top:6px;max-height:320px;overflow:auto"><table><thead><tr><th>Qoida</th><th>Statiya</th><th>Navbat</th><th>Qo‘llangan</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`;
+  $('#modal').innerHTML = `<div class="modal-h"><h3>Tasniflash qoidalari</h3><button class="x" id="m-x">×</button></div>
+    <div class="modal-b">
+      <div class="small muted">Yangi ko‘chirma yuklanganda har qator tartib bilan tekshiriladi: avval qo‘lda kiritilgan yozuvga moslash (xarajat hujjati, kassa orderi, to‘lov), keyin maktab qoidalari, keyin shu tomonning oldingi qarori, oxirida umumiy (tizim) qoidalar. Natija — tavsiya; u tasdiqlangandan keyin hisobga olinadi.${M.canEdit ? '' : ' Qoidalarni buxgalter yoki Direktor o‘zgartiradi.'}</div>
+      <div class="small" style="font-weight:700;margin-top:12px">Maktab qoidalari (${own.length})</div>
+      ${own.length ? tbl(own) : '<div class="empty" style="margin-top:6px">Hali yo‘q. Qatorni qo‘lda belgilashda «Qoida qilish» belgisi yoki «＋ Qoida» tugmasi bilan qo‘shiladi.</div>'}
+      ${M.canEdit ? '<div style="margin-top:8px"><button class="btn ghost2" id="br-add">＋ Qoida</button></div>' : ''}
+      <details style="margin-top:12px"><summary class="small" style="font-weight:700;cursor:pointer">Umumiy (tizim) qoidalar (${sys.length}) — faqat yoqish / o‘chirish va navbat</summary>${tbl(sys)}</details>
+    </div>
+    <div class="modal-f"><button type="button" class="btn ghost" id="br-back">← Orqaga</button></div>`;
+  $('#m-x').onclick = C.closeModal; $('#br-back').onclick = drawHome;
+  const add = $('#br-add'); if (add) add.onclick = () => openRuleEdit(M, null);
+  $('#modal').querySelectorAll('[data-re]').forEach(b => b.onclick = () => openRuleEdit(M, R.find(r => r.id === b.dataset.re)));
+}
+
+function openRuleEdit(M, r) {
+  const sys = !!(r && r.system), dis = sys ? ' disabled' : '';
+  const v = r || { name: '', dir: 'out', words: '', partyStir: '', partyAccount: '', counterpartyId: null, articleId: '', setCounterpartyId: null, priority: 100, active: true };
+  $('#modal').innerHTML = `<div class="modal-h"><h3>${r ? 'Qoida' : 'Yangi qoida'}</h3><button class="x" id="m-x">×</button></div>
+    <div class="modal-b">
+      ${sys ? '<div class="small" style="background:#F2F4F7;border-radius:10px;padding:10px 12px">Umumiy (tizim) qoida: faqat yoqish / o‘chirish va navbat o‘zgaradi.</div>' : ''}
+      ${lbl('Nomi', `<input id="rr-name" type="text" maxlength="100" value="${esc(v.name)}" style="${FLD}"${dis}>`)}
+      ${lbl('Yo‘nalish', `<select id="rr-dir" style="${FLD}"${dis}>${opt('out', 'Chiqim', v.dir)}${opt('in', 'Kirim', v.dir)}${opt('any', 'Kirim va chiqim (faqat OP statiyalar)', v.dir)}</select>`)}
+      ${lbl('To‘lov maqsadi yoki tomon nomidagi iboralar <span class="muted" style="font-weight:500">— har biri yangi qatorda; birortasi uchrasa yetadi</span>', `<textarea id="rr-words" rows="3" style="${FLD}"${dis}>${esc(splitWords(v.words).join('\n'))}</textarea>`)}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 10px">
+        ${lbl('Tomon STIR / JShShIR', `<input id="rr-stir" type="text" inputmode="numeric" maxlength="14" value="${esc(v.partyStir || '')}" style="${FLD}"${dis}>`)}
+        ${lbl('Tomon hisob raqami', `<input id="rr-acc" type="text" inputmode="numeric" maxlength="26" value="${esc(fmtAcc(v.partyAccount || ''))}" style="${FLD}"${dis}>`)}
+      </div>
+      ${lbl('Kontragent sharti', `<select id="rr-cp" style="${FLD}"${dis}>${cpOpts(M, v.counterpartyId, v.counterpartyName)}</select>`)}
+      ${lbl('Statiya', `<select id="rr-art" style="${FLD}"${dis}>${artOpts(M, v.dir, v.articleId)}</select>`)}
+      ${lbl('Qatorga kontragent qo‘yish <span class="muted" style="font-weight:500">— ixtiyoriy</span>', `<select id="rr-scp" style="${FLD}"${dis}>${cpOpts(M, v.setCounterpartyId, v.setCounterpartyName)}</select>`)}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 10px">
+        ${lbl('Navbat <span class="muted" style="font-weight:500">— kichigi oldin, 1–999</span>', `<input id="rr-pri" type="number" min="1" max="999" value="${esc(String(v.priority))}" style="${FLD}">`)}
+      </div>
+      <label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="rr-act" style="${CHK}"${v.active ? ' checked' : ''}><span><b>Yoqilgan</b></span></label>
+      <div class="small muted" style="margin-top:6px">Kamida bitta shart kerak: ibora, STIR, hisob raqami yoki kontragent. Saqlangandan keyin qatorlar ekranidagi «🔄 Qayta tasniflash» tasdiqlanmagan qatorlarga qo‘llaydi.</div>
+    </div>
+    <div class="modal-f"><button type="button" class="btn ghost" id="rr-back">← Orqaga</button><button type="button" class="btn gold" id="rr-save">Saqlash</button></div>`;
+  $('#m-x').onclick = C.closeModal; $('#rr-back').onclick = openRules;
+  $('#rr-dir').onchange = () => { const cur = $('#rr-art').value; $('#rr-art').innerHTML = artOpts(M, $('#rr-dir').value, ''); if ([...$('#rr-art').options].some(o => o.value === cur)) $('#rr-art').value = cur; };
+  let busy = false;
+  $('#rr-save').onclick = async () => {
+    if (busy) return;
+    const p = sys ? { id: r.id, rev: num(r.rev), priority: Math.max(1, Math.min(999, parseInt($('#rr-pri').value, 10) || 100)), active: $('#rr-act').checked }
+      : rulePayload({ id: r && r.id, rev: r && r.rev, name: $('#rr-name').value, dir: $('#rr-dir').value, words: $('#rr-words').value, partyStir: $('#rr-stir').value,
+          partyAccount: $('#rr-acc').value, counterpartyId: $('#rr-cp').value, articleId: $('#rr-art').value, setCounterpartyId: $('#rr-scp').value,
+          priority: $('#rr-pri').value, active: $('#rr-act').checked });
+    if (!sys && !p.articleId) { C.toast('Statiyani tanlang', true); return; }
+    busy = true; const b = $('#rr-save'); b.disabled = true;
+    try { await C.rpc('fin_bank_rule_save', { p }); C.toast('Saqlandi ✓'); openRules(); }
+    catch (e) { busy = false; if (b.isConnected) b.disabled = false; C.toast(hint(e) === 'fin:bank_rule_changed' ? 'Qoida shu orada o‘zgartirilgan — ro‘yxatni qayta oching' : 'Xatolik: ' + errText(e), true); }
+  };
 }

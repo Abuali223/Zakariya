@@ -216,6 +216,7 @@ declare r record; col record; v_cols text[]; v_vals text[]; v_sql text; v_n int;
     "fin_bank_accounts": {"account": "00000000000000000001", "mfo": "00001", "name": "Sinov hisob"},
     "fin_bank_imports": {"accountId": "zz_fin_bank_accounts", "periodFrom": "2027-01-04", "periodTo": "2027-01-04", "linesTotal": "1", "linesNew": "1",
                          "linesDup": "0", "linesEarly": "0", "balanceCheck": "none", "chainCheck": "none"},
+    "fin_bank_rules": {"name": "Sinov qoida", "words": "zz", "articleId": "EX-49"},
     "fin_bank_lines": {"accountId": "zz_fin_bank_accounts", "importId": "zz_fin_bank_imports", "day": "2027-01-04", "dir": "in",
                        "hash": "0000000000000000000000000000000000000000000000000000000000000000"},
     "fin_exp_class": {"month": "2026-11", "newArticle": "EX-32"}, "fin_exp_class_sign": {"month": "2026-11"},

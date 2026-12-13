@@ -1,11 +1,13 @@
 // fin-bank.js sinovi (faqat sof qism):  node --test assets/js/fin-bank.test.mjs
 //   Bank ko'chirmasini yuklash (F3.2): fayl kodlash (UTF-8 / Windows-1251), CSV ajratgichi va qo'shtirnoq, summa va sana ko'rinishlari,
 //   sarlavha qatorini topish (ruscha va o'zbekcha nomlar), kirish / chiqish qoldig'i, fayldagi hisob raqami, qatorlar (debet / kredit
-//   yoki bitta summa ustuni, almashtirish, jami qatorlari), qoldiq tekshiruvi va server so'rovi. Ma'lumotlar to'qima (STIR, hisob
+//   yoki bitta summa ustuni, almashtirish, jami qatorlari), qoldiq tekshiruvi va server so'rovi; F3.3 — tasnif: statiya turi va
+//   yo'nalish, holat statistikasi, filtr, tasdiqlanadiganlar, iboralar, qoida va qator so'rovlari. Ma'lumotlar to'qima (STIR, hisob
 //   raqamlari 0 bilan — haqiqiy emas).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeBytes, splitCsv, parseNum, parseDay, normHead, detectHeader, findBalances, findAccount, buildLines, checkBalance, bankPayload, fmtAcc, BANK_FIELDS } from './fin-bank.js';
+import { decodeBytes, splitCsv, parseNum, parseDay, normHead, detectHeader, findBalances, findAccount, buildLines, checkBalance, bankPayload, fmtAcc, BANK_FIELDS,
+  artFits, noteMissing, lineStats, filterLines, confirmable, canMakeRule, normText, splitWords, ruleCond, rulePayload, linePayload, SRC_LABEL } from './fin-bank.js';
 
 const NB = String.fromCharCode(160);
 // Ruscha bank-mijoz eksportiga o'xshash (to'qima) CSV
@@ -132,4 +134,55 @@ test('hisob raqami ko‘rinishi va maydonlar ro‘yxati', () => {
   assert.equal(fmtAcc('00208000000000000001'), '00208 000 0 00000000 001');
   assert.equal(fmtAcc('123'), '123');
   assert.deepEqual(BANK_FIELDS.filter(f => f.req).map(f => f.k), ['day']);
+});
+
+// ---------- F3.3: tasniflash
+const LN = [
+  { id: 'a', state: 'done', classSrc: 'match', dir: 'out' },
+  { id: 'b', state: 'done', classSrc: 'manual', dir: 'out' },
+  { id: 'c', state: 'done', classSrc: 'rule', dir: 'in' },
+  { id: 'd', state: 'auto', classSrc: 'rule', dir: 'out' },
+  { id: 'e', state: 'auto', classSrc: 'rule', dir: 'out', needsNote: true, note: 'abc' },
+  { id: 'f', state: 'auto', classSrc: 'history', dir: 'in', needsNote: true, note: 'Aniqlanmoqda' },
+  { id: 'g', state: 'open', dir: 'in' },
+];
+test('statiya turi qator yo‘nalishiga mosligi (server bilan bir xil)', () => {
+  assert.equal(artFits('IN', 'in'), true); assert.equal(artFits('OP', 'in'), true); assert.equal(artFits('EX', 'in'), false);
+  assert.equal(artFits('EX', 'out'), true); assert.equal(artFits('IN', 'out'), false);
+  assert.equal(artFits('OP', 'any'), true); assert.equal(artFits('IN', 'any'), false); assert.equal(artFits('EX', 'any'), false);
+});
+test('holat statistikasi, avtomatik ulush, filtr va tasdiqlanadiganlar', () => {
+  assert.deepEqual(lineStats(LN), { total: 7, open: 1, auto: 3, done: 3, manual: 1, noteMissing: 1, autoRate: 67 });
+  assert.equal(lineStats([]).autoRate, null);
+  assert.deepEqual(filterLines(LN, 'auto').map(l => l.id), ['d', 'e', 'f']);
+  assert.equal(filterLines(LN, 'all').length, 7); assert.equal(filterLines(LN).length, 7);
+  assert.deepEqual(filterLines([{ id: 'x' }], 'open').map(l => l.id), ['x']);
+  assert.equal(noteMissing(LN[4]), true); assert.equal(noteMissing(LN[5]), false); assert.equal(noteMissing(LN[3]), false);
+  assert.deepEqual(confirmable(LN), ['d', 'f']);
+  assert.equal(canMakeRule({ partyStir: '000000101' }), true); assert.equal(canMakeRule({ counterpartyId: 'cp1' }), true);
+  assert.equal(canMakeRule({ partyName: 'Sinov' }), false);
+  assert.equal(SRC_LABEL.history, 'oldingi qaror');
+});
+test('iboralar: kichik harf, tutuq belgisi, bo‘shliqlar, takrorsiz', () => {
+  assert.equal(normText('  To‘lov   UCHUN '), "to'lov uchun");
+  assert.deepEqual(splitWords('Komissiya; KOMISSIYA \n\n hisob  xizmati;;'), ['komissiya', 'hisob xizmati']);
+  assert.deepEqual(splitWords(''), []); assert.deepEqual(splitWords(null), []);
+  assert.equal(ruleCond({ words: 'a1;b2;c3;d4;e5', partyStir: '000000101' }), '«a1», «b2», «c3», «d4» va yana 1 ta · STIR 000000101');
+  assert.equal(ruleCond({ counterpartyId: 'cp1', counterpartyName: 'Sinov MChJ', partyAccount: '00000000000000000101' }),
+    'hisob 00000 000 0 00000000 101 · kontragent Sinov MChJ');
+});
+test('qoida va qator so‘rovlari', () => {
+  const r = rulePayload({ name: ' Homiylik ', dir: 'in', words: 'Homiylik\nyordam puli', partyStir: '000 000 101', partyAccount: '', counterpartyId: '',
+    articleId: 'IN-06', setCounterpartyId: '', priority: '5000', active: true });
+  assert.deepEqual(r, { name: 'Homiylik', dir: 'in', words: 'homiylik;yordam puli', partyStir: '000000101', partyAccount: '', counterpartyId: null,
+    articleId: 'IN-06', setCounterpartyId: null, priority: 999, active: true });
+  assert.equal(rulePayload({ id: 'br_1', rev: '2', name: 'x', articleId: 'EX-40', priority: 'abc' }).rev, 2);
+  assert.equal(rulePayload({ name: 'x', articleId: 'EX-40', priority: 'abc' }).priority, 100);
+  assert.equal('id' in rulePayload({ name: 'x' }), false);
+  const l = { id: 'bl_1', rev: 3 };
+  assert.deepEqual(linePayload(l, { articleId: 'EX-32', counterpartyId: '', link: '', note: '  bir   ikki ' }),
+    { id: 'bl_1', rev: 3, articleId: 'EX-32', counterpartyId: null, note: 'bir ikki' });
+  assert.deepEqual(linePayload(l, { articleId: '', counterpartyId: 'cp1', link: 'exp:x_1', note: '', makeRule: true }),
+    { id: 'bl_1', rev: 3, articleId: null, counterpartyId: 'cp1', note: '', linkSrc: 'exp', linkId: 'x_1', makeRule: true });
+  assert.equal('linkSrc' in linePayload(l, { link: 'boshqa:1' }), false);
 });
