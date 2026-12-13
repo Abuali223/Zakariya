@@ -191,6 +191,26 @@ done
 if ! grep -q "function rpc" "$WEB/sb/firebase-firestore.js"; then echo "❌ /sb shim eski (rpc yo'q)"; exit 1; fi
 if ! grep -q "function createDoc" "$WEB/sb/firebase-firestore.js"; then echo "❌ /sb shim eski (createDoc yo'q — admin.html yuklanmaydi)"; exit 1; fi
 
+# Sayt papkasida yashirin fayl/papka (.git, .env, .github …) bo'lmasligi kerak: deploy.sh ularni hech qachon qo'ymaydi, lekin
+#   ilgari qo'lda nusxa ko'chirilganda qolgan .git internetdan yuklab olinardi (/.git/HEAD — 2026-12-13 audit). Ular O'CHIRILMAYDI —
+#   sayt papkasidan tashqariga (~/iqror-web-hidden-<vaqt>/) ko'chiriladi; kerak bo'lsa qaytarib qo'yish mumkin.
+HIDDEN=$(sudo find "$WEB" -mindepth 1 -maxdepth 1 -name '.*' ! -name '.well-known' 2>/dev/null || true)
+if [ -n "$HIDDEN" ]; then
+  HID_DIR="$HOME/iqror-web-hidden-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$HID_DIR"
+  while IFS= read -r h; do [ -n "$h" ] || continue; sudo mv "$h" "$HID_DIR/"; echo "    ⚠️  $h sayt papkasidan $HID_DIR/ ga ko'chirildi (internetga ochiq edi)"; done <<< "$HIDDEN"
+  sudo chown -R "$(id -un)": "$HID_DIR" 2>/dev/null || true
+fi
+# nginx xavfsizlik qo'shimchasi (.git/.env/*.bak — 404, server_tokens off): fayl joylanadi; server{} blokiga «include» bir marta qo'lda
+#   qo'shiladi (migration/deploy/nginx-security.conf boshidagi yo'riqnoma). deploy.sh nginx sozlamasini o'zgartirmaydi va qayta yuklamaydi.
+if [ -d /etc/nginx ]; then
+  sudo install -d -m 0755 /etc/nginx/snippets
+  git show "FETCH_HEAD:migration/deploy/nginx-security.conf" > "$TMPD/ngsec" && sudo install -m 0644 "$TMPD/ngsec" /etc/nginx/snippets/iqror-security.conf
+  if ! sudo grep -rqs "iqror-security.conf" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null; then
+    echo "    ⚠️  nginx: «include snippets/iqror-security.conf;» sayt server{} blokida yo'q — .git/.bak himoyasi va server_tokens off ishlamaydi."
+    echo "       Yo'riqnoma: $REPO/migration/deploy/nginx-security.conf (boshidagi izoh)"
+  fi
+fi
+
 echo "==> 5/7 admin.html + sw.js + index.html (shim bilan) joylanmoqda..."
 # Zaxira (rollback uchun) *.bak — faqat sahifa HAQIQATAN o'zgarayotganda yangilanadi: qayta ishga tushirish
 #   (lock timeout, xizmat xatosidan keyin) deploydan OLDINGI nusxani yangisi bilan almashtirib yubormaydi.
@@ -209,6 +229,9 @@ for f in imtihon.html verify.html oquv-platforma.html haydovchi.html; do put_pag
 # Eski QR havolalari (/verify?id=...): /verify/ papkasidagi kichik sahifa /verify.html ga yo'naltiradi (nginx o'zgarmaydi).
 sudo test -d "$WEB/verify" || sudo install -d -m 0755 "$WEB/verify"
 put_page verify/index.html
+# /admin -> /admin.html (avval /admin 404 berardi): verify/ bilan bir xil kichik yo'naltiruvchi sahifa.
+sudo test -d "$WEB/admin" || sudo install -d -m 0755 "$WEB/admin"
+put_page admin/index.html
 # Taqdimot sahifalari (Firebase'siz — shim kerak emas). Avval bu ro'yxatda YO'Q edi: saytda iyul (a3009d3/3b30158)
 #   versiyasi qolib, keyingi tuzatishlar (eski Firebase havolalari, taqdimotdagi eskirgan da'volar) hech qachon chiqmagan.
 put_page taqdimot.html

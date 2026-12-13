@@ -18,6 +18,10 @@ server {
     root /var/www/iqror;          # bu yerga frontend fayllar qo'yiladi
     index index.html;
 
+    # .git / .env / *.bak berilmaydi, nginx versiyasi yashiriladi — BIRINCHI bo'lib (regex location'lardan oldin).
+    #   Fayl: migration/deploy/nginx-security.conf (deploy.sh /etc/nginx/snippets/ ga joylaydi).
+    include snippets/iqror-security.conf;
+
     # gzip: sahifalar (admin.html ~900 KB), JS/CSS/JSON/SVG siqib yuboriladi — sekin internetda bir necha barobar tez.
     #   text/html doim siqiladi (gzip_types'ga yozilmaydi). server{} ichida — Ubuntu'ning nginx.conf'idagi «gzip on;» bilan
     #   «duplicate» xatosi bermaydi.
