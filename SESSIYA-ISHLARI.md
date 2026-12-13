@@ -4657,6 +4657,24 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   «hammasi o'tdi»; barmoq izlari — 948 obyekt.
 - **Deploy:** `bash ~/iqror-repo/deploy.sh`.
 
+## 132) F6.2 — KO-4 imzolari: qog'oz va ERI (reliz 53) — 2026-12-13
+
+- **Qarorlar (standart, FD-43):** hozir qog'oz — varaqning asl nusxasi chop etilgan bo'lsa, kassir va buxgalter (2-ro'yxat: buxgalter
+  yoki MM) «qog'ozda imzoladim» deb belgilaydi; ERI — E-IMZO PKCS#7 brauzerda yaratiladi, server imzo aynan
+  «IQROR KO-4|kassa|sana|v<nusxa>|<iz>» matniga qo'yilganini va sertifikat muddatini tekshiradi; kriptografik tekshiruv (zanjir, OCSP) —
+  E-IMZO serveri ulanganda (hozircha `verified = null`). Imzo kun nusxasi (reopenCount) va mazmun iziga (cash_days.hash, qayta
+  hisoblanib solishtiriladi) bog'lanadi. Bir kishi ikki rolda imzolamaydi. ERI usuliga — faqat Direktor, izoh bilan, kamida 3 kun
+  ikkala ERI imzosi bilan (sinov); ERI usulida qog'oz belgisi to'liq hisoblanmaydi. Qog'ozga qaytish — Direktor yoki MM. Imzoni olib
+  tashlash — faqat Direktor, sabab bilan. Sinov kassalari hisobga olinmaydi.
+- **Baza:** yangi `migration/fin-ko4sign.sql` (`--dev`, fin-fiscal.sql dan keyin): `fin_ko4_cfg`, `fin_ko4_signs` (faqat RPC,
+  `trg_fin_ko4_guard`), `fin_ko4_state({month, desk?})`, `fin_ko4_sign`, `fin_ko4_cfg_save`.
+- **Ekran:** «Kassa» → «✍️ KO-4 imzolari» (reliz ≥ 53; Direktor, 2-ro'yxat, kassa operatori): oy, xulosa, ERI sinovi, kunlar va imzolar,
+  «qog'ozda imzoladim», «ERI», usul tanlash, «Olib tashlash». ERI tugmasi sahifa `window.IQROR_EIMZO` (listKeys / sign) ni bergandagina
+  chiqadi — E-IMZO kutubxonasi va iqroacademy.uz domen kaliti maktab olganda ulanadi (repozitoriyga kalit yozilmaydi).
+- **Sinov:** `migration/test-fin-ko4sign.sql` 13/13; `assets/js/fin-ko4.test.mjs` 3/3; dev zanjirda 64 SQL fayl xatosiz, prod
+  kassa-checks toza, Node 506/506, payments «hammasi o'tdi»; barmoq izlari — 979 obyekt.
+- **Deploy:** `bash ~/iqror-repo/deploy.sh`.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

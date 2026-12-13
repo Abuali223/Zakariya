@@ -11,7 +11,7 @@
 // =====================================================================
 let C = null;                                   // admin.html bergan yordamchilar (ctx)
 const ST = { desk: 'main', ov: null, refs: null, people: null, students: null, checks: null };
-const SERVER_VER = 52;                           // shu sahifa kutadigan server relizi (migration/fin-version.sql: app.kassa_version) — birga oshiriladi
+const SERVER_VER = 53;                           // shu sahifa kutadigan server relizi (migration/fin-version.sql: app.kassa_version) — birga oshiriladi
 const NOMINALS = [200000, 100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
 const PARTY_LBL = { student: 'O‘quvchi (to‘lovchi)', employee: 'Xodim', counterparty: 'Kontragent', bank: 'Bank', founder: 'Ta’sischi', other: 'Boshqa (yoziladi)' };
 const CP_KIND = { supplier: 'Yetkazib beruvchi', org: 'Tashkilot', person: 'Jismoniy shaxs', bank: 'Bank', founder: 'Ta’sischi', other: 'Boshqa' };
@@ -435,6 +435,7 @@ function draw() {
   if (started && (m.operator || m.director || m.list2) && Number(s.version) >= 17) acts.push(`<button class="btn ghost2" id="ks-psheet" title="Xodimning o‘quv yili ish haqi to‘lov qaydnomasi (Sh-8 B17): shu xodimning naqd maosh, avans va qaytimlari — imzo uchun, boshqa xodimlar summalarisiz">Qaydnoma</button>`);
   // F2.12: kassa kitobi — yil muqovasi va varaqlar guvohnomasi (yil oxirida KO-4 1-nusxalari tikiladi; server 21+)
   if (started && (m.director || m.list2 || m.operator) && Number(s.version) >= 21) acts.push(`<button class="btn ghost2" id="ks-book" title="Kassa kitobi: yil muqovasi va varaqlar guvohnomasi (yil oxirida kunlik KO-4 varaqlarining 1-nusxalari tikiladi)">Kitob</button>`);
+  if (started && (m.director || m.list2 || m.operator) && Number(s.version) >= 53) acts.push(`<button class="btn ghost2" id="ks-ko4" title="KO-4 imzolari: har yopilgan kun varag‘ini kassir va buxgalter imzolaydi (qog‘ozda yoki ERI bilan)">✍️ KO-4 imzolari</button>`);   // F6.2
   if (started && (m.director || m.list2)) acts.push(`<button class="btn ghost2" id="ks-kpi" title="Haftalik ko‘rsatkichlar (RP-22): o‘z vaqtida yopilgan kunlar, tekshirilmagan, farqlar, EX-49 ulushi, muddati o‘tgan avanslar">KPI</button>`);
   // (tayyorlangan, hali boshlanmagan qayta ishga tushirishda ham — qayta sanash uchun, g4v-2)
   if (ready && (paused || rs) && m.director) acts.push(`<button class="btn gold" id="ks-restart" title="Komissiya sanashi bo‘yicha qayta ishga tushirish qoldig‘i (ishga-tushirish §9)">Qayta ishga tushirish</button>`);
@@ -618,6 +619,7 @@ function bind() {
   on('#ks-mx', openMatrix);
   on('#ks-kpi', openKpi);
   on('#ks-book', openBookCover);
+  on('#ks-ko4', () => import('./fin-ko4.js').then(mm => mm.openKo4(C, { today: ST.ov && ST.ov.today, desk: ST.desk })).catch(e => C.toast('Xatolik: ' + ((e && e.message) || e))));   // F6.2
   on('#ks-fix', () => openFixList('pending'));
   on('#ks-psheet', () => openPaySheet());
   each('data-psheet', (ref, b) => printPaySheet(ref, Number(b.dataset.psyear) || null));

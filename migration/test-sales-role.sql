@@ -237,6 +237,8 @@ declare r record; col record; v_cols text[]; v_vals text[]; v_sql text; v_n int;
     "fin_cal_marks": {"id": "cm_00000000000000000000000000000001", "code": "payroll_tax", "period": "2027-01", "status": "done"},
     "fin_fiscal_cfg": {"channel": "click", "mode": "manual"},
     "fin_fiscal_marks": {"id": "fm_00000000000000000000000000000001", "paymentId": "zz1", "channel": "click", "kind": "receipt", "receiptNo": "1"},
+    "fin_ko4_cfg": {"id": "main", "mode": "eri"},
+    "fin_ko4_signs": {"id": "ks_00000000000000000000000000000001", "dayId": "zz1", "version": 0, "dayHash": "0000000000000000000000000000000000000000000000000000000000000000", "role": "cashier", "method": "paper", "byId": "zz"},
     "fin_exp_class": {"month": "2026-11", "newArticle": "EX-32"}, "fin_exp_class_sign": {"month": "2026-11"},
     "homework_marks": {"status": "done"}, "invoices": {"month": "2026-11"}, "nurse_visits": {"action": "rest"}, "payroll_runs": {"id": "2026-10", "status": "draft"},
     "staff_leaves": {"startDay": "2026-11-02", "endDay": "2026-11-03", "type": "ruhsat"}, "public_names_backup": {"name": "Sinov Zaxira"}

@@ -177,6 +177,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-compliance.sql
 -- F6.1 (1-qism): fiskal qamrov — naqd KO-1, terminal Z-hisoboti, Click / Uzum / Payme usuli va chek raqamlari (Direktor, MM, buxgalter)
 --dev \ir fin-fiscal.sql
+-- F6.2: KO-4 (kassa kitobi varag'i) imzolari — qog'oz va ERI (E-IMZO PKCS#7), usul va sinov davri (kassir, buxgalter, Direktor)
+--dev \ir fin-ko4sign.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql
