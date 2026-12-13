@@ -157,7 +157,12 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          hisoboti) shu tranzaksiyada balansli yozuv (yozilmasa — hujjat ham o'tkazilmaydi); bekor qilinsa — storno / teskari yozuv;
 --          qayta tasnif (QT) — tuzatish yozuvi; boshlang'ich qoldiq dalolatnomasi yozilmaydi (F4.4). Orqaga o'tkazish app.fin_gl_backpost
 --          (deployda; Direktor — public.fin_gl_backpost), nazorat — public.fin_gl_doc_gaps. Ekran o'zgarmaydi.
+--   37 — F4.3: sverka-provodkachi (fin-gl-sync.sql): fakturalar (yalpi, chegirma tarkibi, bemor kuni, oldindan to'langan), Click / Uzum /
+--          Payme / QR / terminal tushumi va qaytarishi (taqsimot bo'yicha), pulsiz avans qo'llash, tasdiqlangan bank qatorlari, karta
+--          cheki va orderisiz naqd xarajatdan bosh kitobga deterministik provodka; o'zgarsa — storno + yangi versiya (qulflangan davr —
+--          joriy davrda); muammolar ro'yxati (gl_sync_problems), ishga tushirishlar (gl_sync_runs). RPC: fin_gl_sync_run (Direktor,
+--          buxgalter; dryRun), fin_gl_sync_state. Tungi sverka — backup.sh (app.fin_gl_sync_night); deployda bir marta. Ekran yo'q (F4.6).
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 36 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 37 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

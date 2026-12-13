@@ -4318,6 +4318,30 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Ochiq:** bank ko'chirmasi va mavjud hodisalar (PR-01…, AUTO) — F4.3; boshlang'ich qoldiq — F4.4; qayta ishga tushirish farqi
   dalolatnomasi (nc_opening restart) 01.01.2027 dan keyin bo'lsa bosh kitobga tushmaydi — hisobvaraq tanlovi kerak. Keyingi band — F4.3.
 
+## 116) F4.3 — sverka-provodkachi va tungi sverka (reliz 37) — 2026-12-13
+
+- **Egasi (2026-12-13):** F4.3 ni tanladi («Boshla»).
+- **Baza:** yangi `migration/fin-gl-sync.sql` (zanjirda `--dev`, fin-gl-docs.sql dan keyin). `app.fin_gl_sync_want` manbalardan kerakli
+  yozuvlarni vaqtinchalik `gl_want` ga yig'adi (faktura `invoice/accr|cancel`, kanal to'lovi `payment/recv|rev`, avans `credit/apply`,
+  bank `bank_line/post`, xarajat hujjati `exp_doc/post`), muammolarni `gl_prob` ga. `app.fin_gl_sync_apply` amaldagi versiya (eng oxirgi
+  auto yozuv, storno qilinmagan) bilan kanonik qatorlarni (`app.fin_gl_norm`) solishtiradi: farq — `fin_gl_reverse` (kalit `…_x`, o'sha
+  versiya) + `fin_gl_insert` (versiya +1); kerakli kun yopiq — bugungi sana bilan («[asl sana …]»), keyin o'zgarish hisoblanmaydi.
+  Storno va yangi versiya bitta blokda (biri o'tmasa — ikkalasi ham). `app.fin_gl_sync(trigger, uid, dry)` — maslahat qulfi
+  `iqror_gl_sync` (band — busy), dry — istisno bilan orqaga qaytariladi; jadvallar `gl_sync_runs`, `gl_sync_problems` (RLS: o'qish —
+  Direktor / 2-ro'yxat). RPC: `fin_gl_sync_run(p)` (Direktor, buxgalter), `fin_gl_sync_state()` (o'qish). `app.fin_gl_sync_night()` —
+  bitta qator natija. Deploy oxirida bir marta (bosh kitob boshlanmagan bo'lsa — hech narsa).
+- **Tungi:** `migration/deploy/backup.sh` 6-qadam — zaxiradan keyin `app.fin_gl_sync_night()` (funksiya yo'q yoki xato — faqat
+  ogohlantirish, zaxiraga ta'sir qilmaydi). Cron o'zgarmaydi (03:30 Toshkent).
+- **Kelishuvlar:** 4010 / 6310 o'quvchi bo'yicha birga sof to'g'ri (kredit qoldig'ini taqdimot uchun o'tkazish — oy yopishda). Bank
+  provayderidagi to'lov — bank qatoridan; OP-04 ikki bank hisobi orasida — chiqim tomonidan, karta bilan — bank tomonidan; karta sarfi
+  chekka bog'langan — Dt 4230 [E] Kt 5530. Yozilmaydi: payroll__ (F4.7), kutilayotgan / bekor / refunded, reattr, bo'lingan to'lov bolalari.
+- **Sinovlar:** `test-fin-gl-sync.sql` 45/45 (sintetik model: 21 yozuv; ikkinchi ishga tushirish 0/0; dry; ochiq va qulflangan davrda
+  versiya; bekor / tiklash; muammo yopilishi; huquqlar; balans; xato manba). kassa-checks: reliz 37, jadvallar 40, public 101, app 215,
+  RLS 39, barmoq izlari (726 obyekt); test-fin-rights L2 / L4 / L4b; test-sales-role G01 urug'i.
+- **Natija:** dev zanjir: barcha SQL to'plamlari (48) yashil; prod zanjir xatosiz, test-audit-10-tolov prod bazada yashil; JS 430, payments 9 yashil.
+- **Ochiq:** maosh hisoblanishi (PR-24) — F4.7; sverka ekrani va muammolar ro'yxati ko'rinishi — F4.6; boshlang'ich qoldiq — F4.4.
+  Keyingi band — F4.4.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

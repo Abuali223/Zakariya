@@ -25,6 +25,7 @@
 #       sirlar fayli ochiq holda SAQLANMAYDI (ogohlantirish; asosiy zaxira saqlanadi).
 #   Ixtiyoriy TASHQI nusxa: RCLONE_REMOTE=<remote:papka> (rclone crypt remote tavsiya etiladi) — shu safargi fayllar
 #     `rclone copy` bilan; xato bo'lsa — ogohlantirish, lokal zaxira saqlanadi. RCLONE_FLAGS — qo'shimcha bayroqlar.
+#   Zaxiradan keyin — TUNGI SVERKA (F4.3, bosh kitob; app.fin_gl_sync_night): natija bitta qator, xato — faqat ogohlantirish.
 # =====================================================================
 set -euo pipefail
 umask 077
@@ -189,3 +190,16 @@ if [ -n "$RCLONE_REMOTE" ]; then
 fi
 
 echo "[$(date)] backup OK -> $OUT ($(du -h "$OUT" | cut -f1))$([ "$AUSAVED" = 1 ] && echo ' + auth' || echo ' (auth YO‘Q)')$([ "$STSAVED" = 1 ] && echo ' + storage' || echo ' (storage YO‘Q)')$([ "$SMSAVED" = 1 ] && echo ' + storage metama’lumoti' || echo ' (storage metama’lumoti YO‘Q)')$([ "$SESAVED" = 1 ] && echo " + sirlar (${#SEC_REL[@]} fayl${SENOTE}$([ "${#SEC_MISS[@]}" -eq 0 ] || echo ", ${#SEC_MISS[@]} tasi yo‘q"))" || echo ' (sirlar YO‘Q)')${RCNOTE}; eski >$KEEP_DAYS kun o'chirildi"
+
+# 6) Moliya rejasi F4.3: TUNGI SVERKA — fakturalar, kanal to'lovlari, bank va xarajat hujjatlaridan bosh kitobga provodka
+#   (app.fin_gl_sync_night; zaxiradan KEYIN — sverka nima qilgan bo'lsa ham, bugungi zaxira undan oldingi holat).
+#   Funksiya yo'q (eski baza) yoki xato — faqat ogohlantirish: zaxira natijasiga ta'sir qilmaydi. Natija — bitta qator.
+GLQ="select case when to_regprocedure('app.fin_gl_sync_night()') is null then 'funksiya yo''q (F4.3 o''rnatilmagan)' else app.fin_gl_sync_night() end"
+if [ -n "$PGURL" ]; then
+  GLR="$(timeout 900 psql "$PGURL" -X -At -v ON_ERROR_STOP=1 -c "$GLQ" 2>&1 | tail -n 1)" && GLOK=1 || GLOK=0
+else
+  GLR="$(timeout 900 $DOCKER exec "$DB_CONT" psql -U postgres -d postgres -X -At -v ON_ERROR_STOP=1 -c "$GLQ" 2>&1 | tail -n 1)" && GLOK=1 || GLOK=0
+fi
+if [ "$GLOK" = 1 ]; then echo "   tungi sverka (bosh kitob): $GLR"
+else echo "⚠️ [$(date)] tungi sverka (bosh kitob) bajarilmadi: ${GLR:0:300} — zaxira saqlangan; keyingi tunda yoki deploy da qayta ishlaydi"; fi
+exit 0
