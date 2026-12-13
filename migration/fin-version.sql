@@ -149,7 +149,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          (audit-5.sql) kassa moduli o'rnatilgan bazada to'lovdan oldingi holatni oladi (app.fin_alloc_snap) va qo'llangandan keyin
 --          payment_allocations ga yozadi (app.fin_alloc_write; yangi ustunlar channel, mode). Click / Uzum webhooklari, bank / terminal
 --          va boshqa naqdsiz to'lovlar; naqd KO-1 va o'zaro hisob avvalgidek o'z yo'lida. Ekran o'zgarmaydi.
+--   35 — F4.1: bosh kitob asosi (fin-gl.sql): gl_periods (oylar, qulf), gl_entries (yozuvlar, yil bo'yicha raqam, manba kaliti),
+--          gl_lines (qatorlar, statiya, tahlil). Faqat qo'shiladi; balans — kechiktirilgan triggerda; qulflangan kun / oyga yozuv rad
+--          (server uchun ham); storno (ochiq oyda) va teskari yozuv (qulflangan oy). RPC: fin_gl_period_state, fin_gl_period_lock
+--          (Direktor), fin_gl_entry_get; ichki app.fin_gl_post / fin_gl_reverse — keyingi bandlar uchun. Ekran yo'q (F4.6).
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 34 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 35 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

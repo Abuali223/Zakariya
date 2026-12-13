@@ -225,6 +225,9 @@ declare r record; col record; v_cols text[]; v_vals text[]; v_sql text; v_n int;
                        "periodTo": "2027-01-04", "rowsTotal": "1", "rowsNew": "1", "rowsSame": "0", "rowsChanged": "0"},
     "fin_rc_rows": {"channel": "click", "transId": "zz1", "day": "2027-01-04", "amount": "1", "state": "ok", "importId": "zz_fin_rc_imports"},
     "fin_rc_days": {"id": "click:2027-01-04", "channel": "click", "day": "2027-01-04", "note": "Sinov izohi"},
+    "gl_periods": {"id": "2027-01"},
+    "gl_entries": {"year": "2027", "no": "1", "day": "2027-01-04", "period": "2027-01", "kind": "manual", "basis": "Sinov", "amount": "1"},
+    "gl_lines": {"entryId": "zz_gl_entries", "lineNo": "1", "account": "4010", "debit": "1", "credit": "0"},
     "fin_exp_class": {"month": "2026-11", "newArticle": "EX-32"}, "fin_exp_class_sign": {"month": "2026-11"},
     "homework_marks": {"status": "done"}, "invoices": {"month": "2026-11"}, "nurse_visits": {"action": "rest"}, "payroll_runs": {"id": "2026-10", "status": "draft"},
     "staff_leaves": {"startDay": "2026-11-02", "endDay": "2026-11-03", "type": "ruhsat"}, "public_names_backup": {"name": "Sinov Zaxira"}

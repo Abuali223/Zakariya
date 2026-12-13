@@ -142,6 +142,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-recon.sql
 -- F3.7 (ixtiyoriy): barcha kanallar uchun to'lov taqsimoti (apply_payment / apply_to_invoice yordamchilari)
 --dev \ir fin-alloc.sql
+-- F4.1: bosh kitob asosi — yozuvlar, qatorlar, davrlar; balans va davr himoyasi
+--dev \ir fin-gl.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

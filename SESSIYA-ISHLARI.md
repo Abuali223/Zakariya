@@ -4273,6 +4273,28 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Natija:** dev zanjir: barcha SQL to'plamlari (45) yashil; prod zanjir xatosiz va test-audit-10-tolov prod bazada yashil; JS 430 yashil.
 - **Ochiq:** ekran yo'q (taqsimot bosh kitob — F4 — uchun); F3.7 dan oldingi naqdsiz to'lovlarga taqsimot tiklanmaydi. Keyingi band — F4.1.
 
+## 114) F4.1 — bosh kitob asosi: yozuvlar, qatorlar, davrlar; balans va davr himoyasi (reliz 35) — 2026-12-13
+
+- **Egasi (2026-12-13):** F4.1 ni tanladi («F4.1 ni boshla»).
+- **Baza:** yangi `migration/fin-gl.sql` (zanjirda `--dev`, fin-alloc.sql dan keyin): `gl_periods` (oy 'YYYY-MM', ochiq / qulflangan,
+  kim / qachon, izoh; o'zgarishlar tarixi), `gl_entries` (yil bo'yicha bo'shliqsiz raqam, kun, oy, tur auto / manual / opening / close /
+  storno / reverse, manba kaliti tur+id+hodisa+versiya — takror chaqiruv yangi yozuv yaratmaydi, asos, summa, storno havolasi),
+  `gl_lines` (hisobvaraq, debet YOKI kredit, statiya, tahlil S / E / C / K / B / CH …, izoh). RLS — faqat o'qish (Direktor, Moliya
+  menejeri, buxgalter).
+- **Himoya:** jadvallar faqat `iqror.gl_rpc` bayrog'i bilan; yozuv va qatorlar o'zgarmaydi / o'chirilmaydi; qator faqat shu tranzaksiyada
+  ochilgan yozuvga; balans — kechiktirilgan `trg_fin_gl_balance` (Σ Dt = Σ Kt, ≥ 2 balans qatori; 001 / 006 / 007 / 014 balansga
+  kirmaydi); manfiy summa faqat stornoda. `app.fin_gl_insert`: hisobvaraq faol, 0000 faqat boshlang'ich qoldiqda (01.01.2027), statiya
+  majburiy 5010 / 5110 / 5530 / 5710 / 2010 / 9xxx (yopish yozuvidan tashqari), kun glStart (fin_org.extra, standart 2027-01-01) va bugun
+  oralig'ida, kun qulfi (F1.16) va oy qulfi — server uchun ham.
+- **Storno:** `app.fin_gl_reverse` — ochiq oyda qizil storno (o'sha kun, manfiy), qulflangan oy / yopilgan kun yozuviga bugungi teskari
+  yozuv; takror storno va storno stornosi — rad; sabab majburiy.
+- **RPC:** `fin_gl_period_state(yil)`, `fin_gl_entry_get(id)` (o'qish), `fin_gl_period_lock(oy, qulf, izoh)` — faqat Direktor, oy tugagan,
+  ketma-ket; qayta ochish — sabab bilan, keyingi oy ochiq bo'lsa. To'liq oy yopish — F4.5. Ichki `app.fin_gl_post` — F4.2 / F4.3 / F4.8 uchun.
+- **Sinovlar:** `test-fin-gl.sql` 26/26. kassa-checks: reliz 35, jadvallar 38, public 97, app 193, triggerlar 48, siyosatlar 37, barmoq
+  izlari (689 obyekt); test-fin-rights L2 / L4 / L4b, test-sales-role G01 urug'i.
+- **Natija:** dev zanjir: barcha SQL to'plamlari (46) yashil; prod zanjir xatosiz, test-audit-10-tolov prod bazada yashil; JS 430, payments 9 yashil.
+- **Ochiq:** ekran yo'q (jurnal / OSV — F4.6); hujjatlardan provodka hali yozilmaydi (F4.2). Keyingi band — F4.2.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
