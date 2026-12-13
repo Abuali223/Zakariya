@@ -2,7 +2,7 @@
 <html lang="uz" data-ui="v2">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Iqror Academy — Boshqaruv paneli</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#155A4E">
@@ -1966,7 +1966,11 @@ onAuthStateChanged(auth, async user=>{
   if(!salesOnly) startOutboxSync();   // offline to'lov navbatini kuzatish + avtomatik yuborish
   kassaProbe();        // kutilmaydi: javob kelgach menyu (kerak bo'lsa) o'zi yangilanadi
 });
-function show(which){ const b=$('#boot'); if(b) b.style.display='none'; $('#login').style.display = which==='login'?'grid':'none'; $('#app').style.display = which==='app'?'grid':'none'; }
+function show(which){ const b=$('#boot'); if(b) b.style.display='none'; $('#login').style.display = which==='login'?'grid':'none'; $('#app').style.display = which==='app'?'grid':'none'; 
+  // Pastki menyu (#v2-tabbar) va menyu varag'i <body>ga qo'shiladi (#app ichida emas) — chiqishdan keyin kirish oynasi ostida qolib ketardi.
+  const tb=document.getElementById('v2-tabbar'); if(tb) tb.style.display = which==='app'?'':'none';
+  if(which!=='app'){ try{ v2SheetClose(); }catch(e){} }
+}
 
 $('#btn-bell').addEventListener('click',()=>{ if(BADGES.enrollments>0 || BADGES.applications===0) openTab('enrollments'); else openTab('applications'); });
 $('#btn-logout').addEventListener('click',()=>signOut(auth));
@@ -2786,7 +2790,7 @@ async function renderDashboardV2(){
     <div class="dv2-num">${dv2Big(C.n)}<small>ta</small></div>
     ${dv2Seg([{v:C.uz,c:DV2_C.teal,t:'O‘zbek sinf'},{v:C.ru,c:DV2_C.warm,t:'Rus sinf'}],10)}
     ${dv2Leg([{v:C.uz,c:DV2_C.teal,t:'O‘zbek'},{v:C.ru,c:DV2_C.warm,t:'Rus'}])}
-    <div class="dv2-foot">O‘qituvchi: <b>${dv2N(teachers.length)}</b> · bugun o‘qiydi: <b>${dv2N(studying.length)}</b></div>`;
+    <div class="dv2-foot">O‘qituvchi: <b>${dv2N(teachers.length)}</b> · ${SA_WORKDAYS.includes(dow)?`bugun o‘qiydi: <b>${dv2N(studying.length)}</b>`:`bugun dars yo‘q (o‘qiyotganlar: <b>${dv2N(studying.length)}</b>)`}</div>`;
   const sc=roster.map(s=>Number(s.score)).filter(v=>isFinite(v)&&v>0);
   const dist=[{v:sc.filter(v=>v>=85).length,c:DV2_C.teal,t:'85+'},{v:sc.filter(v=>v>=60&&v<85).length,c:DV2_C.teal2,t:'60–84'},{v:sc.filter(v=>v<60).length,c:DV2_C.warm,t:'60 dan past'}];
   // O'rtacha — faqat bahosi bor o'quvchilar bo'yicha (baho yo'qlar «0» deb hisoblanmaydi); umuman yo'q bo'lsa «—».
@@ -2912,11 +2916,15 @@ async function renderDashboardV2(){
   // Qarzdorlik (yoshi bo'yicha)
   { let body;
     if(!fin.ok) body=dv2Err('Qarzdorlik', fin.e);
-    else { const B=AG.b, over=B.m1.sum+B.m2.sum+B.m3.sum, overN=new Set([...B.m1.ids,...B.m2.ids,...B.m3.ids]).size;
+    else { const B=AG.b, over=B.m1.sum+B.m2.sum+B.m3.sum, overIds=new Set([...B.m1.ids,...B.m2.ids,...B.m3.ids]), overN=overIds.size;
+      // Qarz qoidasi ketgan / arxivdagi o'quvchilarning eski qarzini ham sanaydi (JORIY-ETISH-REJA «Qarz muddati») — ular alohida ko'rsatiladi,
+      //   aks holda «361 o'quvchi» faol ro'yxatdagi 335 dan ko'p bo'lib, xato kabi ko'rinadi.
+      const rosterIds=new Set(roster.map(s=>String(s._id))), goneN=[...overIds].filter(id=>!rosterIds.has(id)).length;
       const parts=[{v:B.m1.sum,c:DV2_C.warm,t:'1 oy',lbl:F.fmtC(B.m1.sum)},{v:B.m2.sum,c:DV2_C.red,t:'2 oy',lbl:F.fmtC(B.m2.sum)},{v:B.m3.sum,c:DV2_C.red2,t:'3+ oy',lbl:F.fmtC(B.m3.sum)}];
       body=`<div class="dv2-h"><h3>Qarzdorlik</h3>${go('finance','Qarzdorlar')}</div>
         <div class="dv2-sub">Muddati o‘tgan (to‘lov — har oyning ${PAY_DUE_DAY}-sanasigacha) · o‘quvchi bo‘yicha qarzdor oylar soni</div>
         <div class="dv2-num">${dv2Big(over,{money:true})}<small>so‘m</small><small>· ${dv2N(overN)} o‘quvchi</small></div>
+        ${goneN>0?`<div class="dv2-sub">shundan <b>${dv2N(goneN)}</b> tasi — faol ro‘yxatda yo‘q (ketgan / arxivdagi o‘quvchining eski qarzi)</div>`:''}
         ${dv2Seg(parts,12)}
         <div class="dv2-cols4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${parts.map((p,i)=>`<div><span><i style="background:${p.c}"></i>${esc(p.t)}</span><b>${esc(p.lbl)}</b><em>${dv2N([B.m1,B.m2,B.m3][i].ids.size)} o‘quvchi</em></div>`).join('')}</div>
         <div class="dv2-foot">${B.m0.sum>0?`Muddati kelmagan (${esc(payDueShort(F.cur))} gacha): <b>${esc(F.fmtC(B.m0.sum))}</b> (${dv2N(B.m0.ids.size)} o‘quvchi) · `:''}muddati o‘tgan jami: <b>${esc(F.fmtC(AG.total))}</b> — «Moliya → Qarzdorlar» bilan bir xil · avans: <b>${esc(F.fmtC(F.avans))}</b></div>`; }
@@ -2931,7 +2939,7 @@ async function renderDashboardV2(){
         <div class="dv2-fin3">
           <div><span>Kirim</span>${dv2Big(F.kirim,{money:true})}${F.kirimOther>0?`<em class="dv2-hint">shu jumladan boshqa daromad ${esc(F.fmtC(F.kirimOther))}</em>`:(F.OTHERR?'<em class="dv2-hint">kassa daromadi o‘qilmadi</em>':'')}</div>
           <div><span>Chiqim</span>${dv2Big(F.chiqim,{money:true})}${!F.catKeys.length?'<em class="dv2-hint">kiritilmagan</em>':''}</div>
-          <div class="${F.foyda>=0?'pos':'neg'}"><span>${F.foyda>=0?'Sof foyda':'Sof zarar'}</span>${dv2Big(F.foyda,{money:true})}</div>
+          ${F.catKeys.length?`<div class="${F.foyda>=0?'pos':'neg'}"><span>${F.foyda>=0?'Sof foyda':'Sof zarar'}</span>${dv2Big(F.foyda,{money:true})}</div>`:`<div><span>Sof foyda</span><span class="dv2-bw"><b class="dv2-big">—</b></span><em class="dv2-hint">xarajat kiritilmaguncha hisoblanmaydi</em></div>`}
         </div>
         <div class="dv2-foot">Foyda marjasi: <b>${F.catKeys.length?dv2N(F.marja)+'%':'— (xarajat kiritilmagan)'}</b>${(F.catKeys.length && !((F.byCat||{})['Maosh']>0))?' · <b style="color:#B45309" title="Shu oy xarajatlarida «Maosh» yo‘q (vedomost HR tasdig‘ida yoki maosh hali berilmagan)">⚠️ maosh hali yozilmagan — foyda to‘liq emas</b>':''} · avans: <b>${esc(F.fmtC(F.avans))}</b> · shu oy to‘lanmagan${invOverdue(F.cur, today)?' (muddati o‘tgan)':` (muddat ${esc(payDueShort(F.cur))} gacha)`}: <b>${esc(F.fmtC(F.debt))}</b></div>
         <div class="dv2-subh">Xarajat taqsimoti</div>

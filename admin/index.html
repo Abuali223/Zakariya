@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Boshqaruv paneli — Iqror Academy</title>
+<!-- /admin manzili 404 berardi (panel — /admin.html). nginx /admin papkasini /admin/ ga yo'naltirib, shu sahifani ochadi,
+     u esa /admin.html ga o'tkazadi (verify/index.html bilan bir xil usul; nginx sozlamasi o'zgarmaydi). -->
+<script>location.replace('/admin.html' + location.search + location.hash);</script>
+</head>
+<body style="font-family:system-ui,sans-serif;padding:24px">
+<p>Yo‘naltirilmoqda… Agar sahifa ochilmasa: <a href="/admin.html">boshqaruv paneli</a>.</p>
+</body>
+</html>
