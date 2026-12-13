@@ -4692,6 +4692,24 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   kassa-checks toza, Node 509/509, payments «hammasi o'tdi»; barmoq izlari — 995 obyekt.
 - **Deploy:** `bash ~/iqror-repo/deploy.sh`.
 
+## 134) F6.4 — ish beruvchi to'lovlari: oylik dalolatnoma va ESF (reliz 55) — 2026-12-13
+
+- **Qarorlar (standart, FD-34, CL-24):** ESF faqat tashkilot so'raganda (bank o'tkazmasi uchun ESF talabi normativ hujjat emas).
+  Oy bo'yicha ro'yxat — shu oyda bank orqali o'quvchi uchun to'lagan tashkilotlar (F5.4 dalolatnomasi ta'rifi), shu oyni qamragan
+  amaldagi dalolatnoma (beriladi — «📄 Ma'lumotnomalar» oynasida) va ESF holati. ESF qatorlari — har o'quvchi uchun shu oy hisoblangan
+  summa (faktura), miqdor 1, QQSsiz; xizmat nomi, IKPU (17 raqam) va o'lchov birligi kodi — sozlamada (maktab buxgalteri kiritadi; hozir
+  bo'sh, ekran «IKPU kiritilmagan» deydi). Sotuvchi hisobi — tanlangan yoki birinchi faol bank hisobi. Yetishmayotgan maydon bo'lsa
+  «berildi» belgisi qo'yilmaydi. Berilganda summa, qatorlar soni va ma'lumot izi saqlanadi; keyin hisob o'zgarsa «o'zgargan». Berilgan
+  ESF ni faqat Direktor bekor qiladi (sabab bilan). O'quvchi ismi faqat Direktorga (FD-28, CL-11); boshqalarga «5A-sinf o'quvchisi».
+  ESF operator kabinetida yaratiladi; tizim tashqariga hech narsa yubormaydi.
+- **Baza:** yangi `migration/fin-esf.sql` (`--dev`, fin-paytax.sql dan keyin): `fin_esf` (faqat RPC, `trg_fin_esf_guard`;
+  `fin_esf_active_uq`, `fin_esf_no_uq`), `fin_esf_state({month})`, `fin_esf_fields`, `fin_esf_save`, `fin_esf_cfg_save`.
+- **Ekran:** «Buxgalteriya» → «🏢 Ish beruvchi va ESF» (reliz ≥ 55; Direktor, MM, buxgalter): oy, xulosa, sozlama, tashkilotlar,
+  «So'rov», «Berildi», «Bekor», «Maydonlar» va CSV.
+- **Sinov:** `migration/test-fin-esf.sql` 21/21; `assets/js/fin-esf.test.mjs` 3/3; dev zanjirda 66 SQL fayl xatosiz, prod
+  kassa-checks toza, Node 512/512, payments «hammasi o'tdi»; barmoq izlari — 1021 obyekt.
+- **Deploy:** `bash ~/iqror-repo/deploy.sh`.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

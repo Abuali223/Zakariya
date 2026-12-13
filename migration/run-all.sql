@@ -181,6 +181,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-ko4sign.sql
 -- F6.3: maosh soliqlari moduli — xodim bo'yicha JShDS / INPS / ijtimoiy soliq, bosh kitob va topshirilgan hisobot bilan solishtiruv, 15-sana muddati, INPS reyestri
 --dev \ir fin-paytax.sql
+-- F6.4: ish beruvchi to'lovlari — oy bo'yicha tashkilotlar, dalolatnoma, ESF maydonlari va jurnali (so'rov, berildi, bekor)
+--dev \ir fin-esf.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql
