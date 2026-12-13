@@ -184,7 +184,13 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          EX-06 → 6520) — faqat Direktor sozlaganda (fin_gl_payroll_tax_set; FD-44 dan keyin; ozod xodimlar). Vedomost qayta ochilsa — storno,
 --          qayta tasdiq — yangi versiya; qulflangan oy soliq yozuvi o'zgarmaydi. MC-1: tasdiqlanmagan vedomost (yoki vedomostsiz maosh / avans)
 --          — xato. RPC: fin_gl_payroll_state (o'qish huquqi; ismlar — Direktorga), fin_gl_payroll_tax_set. Ekran — «Bosh kitob» → «Maosh».
+--   42 — F4.8: qo'lda jurnal (fin-gl-manual.sql): Direktor yoki buxgalter yozadi, sabab majburiy (10+ belgi, asosga yoziladi), so'rov kaliti
+--          (ikki marta bosish — bitta yozuv); pul hisobvaraqlari (50xx–57xx), 9910, 0000 — qo'lda emas; tahlil S / E / C obyekti mavjud
+--          bo'lishi shart. 21 MAN shablon (PR-17…64; MC-3 / 4 / 5 / 12; SK 483 — PR-63: 9430[EX-47] → 6410 → 8840 → 8530) — qator
+--          hisobvarag'i shablonning o'sha tomonida bo'lishi kerak. Storno — faqat qo'lda yozuvga (ochiq kunda qizil, yopilgan kun / qulflangan
+--          oyda bugungi teskari). Qayta tasnif — tilim qoldig'idan oshmaydigan o'tkazma (4210 / 6710 xodimsiz → xodimlarga, statiya, o'quvchi).
+--          RPC: fin_gl_manual_state, fin_gl_manual_post, fin_gl_manual_reverse, fin_gl_reclass. Ekran — «Bosh kitob» → «Qo'lda yozuv».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 41 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 42 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

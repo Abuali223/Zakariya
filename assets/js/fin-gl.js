@@ -1,15 +1,17 @@
 // =====================================================================
-// fin-gl.js — «Bosh kitob» oynasi: OSV, kartochka, jurnal, hisob tahlili, oy yopish va maosh (moliya ish rejasi 4-bosqich, F4.6–F4.7; RP-13…16).
+// fin-gl.js — «Bosh kitob» oynasi: OSV, kartochka, jurnal, hisob tahlili, oy yopish, maosh va qo‘lda yozuv (moliya ish rejasi 4-bosqich, F4.6–F4.8; RP-13…16).
 //   admin.html («Buxgalteriya» → «📒 Bosh kitob») kerak bo'lganda import() bilan yuklaydi.
 //   Server: migration/fin-gl-report.sql — fin_gl_osv, fin_gl_card, fin_gl_journal, fin_gl_analysis (Direktor, Moliya menejeri,
 //   buxgalter); fin-gl.sql — fin_gl_entry_get, fin_gl_period_lock; fin-gl-close.sql — fin_gl_close_state / _confirm / _run (F4.5);
-//   fin-gl-payroll.sql — fin_gl_payroll_state / _tax_set (F4.7, «Maosh» varag'i: server relizi ≥ 41 — o.payroll), fin-gl-sync.sql — fin_gl_sync_run.
+//   fin-gl-payroll.sql — fin_gl_payroll_state / _tax_set (F4.7, «Maosh» varag'i: server relizi ≥ 41 — o.payroll), fin-gl-sync.sql — fin_gl_sync_run;
+//   fin-gl-manual.sql — fin_gl_manual_state / _post / _reverse, fin_gl_reclass (F4.8, «Qo‘lda yozuv» varag'i: relizi ≥ 42 — o.manual).
 //   Qabul zanjiri: OSV qatori → kartochka → qator → yozuv (hujjat: manba turi va ID).
 //   FD-28: ism faqat Direktorga — server names beradi; boshqalarga ID (masked) va XLSX fayl nomi «-ismsiz».
 //   Faqat mavjud komponentlar (.modal-*, .btn, .chip, .tablewrap) — yangi CSS yo'q. XLSX — window.XLSX (sahifada yuklangan).
-//   Kirish:  openGL(ctx, o) — o: { today, isDir, payroll }
+//   Kirish:  openGL(ctx, o) — o: { today, isDir, payroll, manual }
 //            Sof funksiyalar (fin-gl.test.mjs): monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journalSheet,
-//            analysisSheet, fileName, stepLabel, mc1Label, closeSummary, payWho, paySummary, taxPayload, payrollSheet.
+//            analysisSheet, fileName, stepLabel, mc1Label, closeSummary, payWho, paySummary, taxPayload, payrollSheet,
+//            parseAn, anStr, parseAmt, tplLines, manualPayload, reclassPayload, manualSummary, mcCounts.
 // =====================================================================
 
 let C = null;
@@ -34,8 +36,8 @@ export const KEY_LBL = { S: 'O‘quvchi', E: 'Xodim', C: 'Kontragent', F: 'Ta’
 const KIND_LBL = { auto: 'avto', manual: 'qo‘lda', opening: 'boshl. qoldiq', close: 'oy yopish', storno: 'storno', reverse: 'teskari' };
 const SRC_LBL = { cash_doc: 'Kassa hujjati', cash_fix: 'Qayta tasnif (kassa)', invoice: 'Faktura', payment: 'To‘lov', credit: 'Avans (kredit)',
   bank_line: 'Bank ko‘chirmasi qatori', exp_doc: 'Xarajat hujjati', gl_close: 'Oy yopish', gl_opening: 'Boshlang‘ich qoldiq', payroll: 'Ish haqi vedomosti' };
-const TABS = [['osv', 'OSV'], ['card', 'Kartochka'], ['journal', 'Jurnal'], ['analysis', 'Hisob tahlili'], ['close', 'Oy yopish'], ['payroll', 'Maosh']];
-const tabs = () => TABS.filter(([k]) => k !== 'payroll' || O.payroll);
+const TABS = [['osv', 'OSV'], ['card', 'Kartochka'], ['journal', 'Jurnal'], ['analysis', 'Hisob tahlili'], ['close', 'Oy yopish'], ['payroll', 'Maosh'], ['manual', 'Qo‘lda yozuv']];
+const tabs = () => TABS.filter(([k]) => (k !== 'payroll' || O.payroll) && (k !== 'manual' || O.manual));
 
 // ---------------------------------------------------------------- sof funksiyalar
 export function monthRange(ym) {
@@ -174,10 +176,114 @@ export function payrollSheet(R, o = {}) {
   return { name: 'Maosh', rows, cols: [34, 10, 10, 16, 14, 14, 14, 30].map(w => ({ wch: w })) };
 }
 
+// ---------------------------------------------------------------- qo'lda yozuv (F4.8)
+// tahlil matni «S=st1, E=teachers:t1» → { an } yoki { err }; loose — qiymatsiz kalit («TX=», shablon taklifi) tashlanadi
+export function parseAn(text, loose = false) {
+  const t = String(text == null ? '' : text).trim(), an = {};
+  if (!t) return { an };
+  for (const part of t.split(/[;,]/).map(s => s.trim()).filter(Boolean)) {
+    const i = part.indexOf('=');
+    const k = (i < 0 ? '' : part.slice(0, i)).trim().toUpperCase(), v = (i < 0 ? '' : part.slice(i + 1)).trim();
+    if (loose && i > 0 && !v && /^[A-Z]{1,4}$/.test(k)) continue;
+    if (!/^[A-Z]{1,4}$/.test(k) || !v || v.length > 120) return { err: `Tahlil «${part}» — KALIT=qiymat ko‘rinishida bo‘lsin (masalan S=st1, E=teachers:t1)` };
+    if (k in an) return { err: `Tahlil kaliti ${k} ikki marta` };
+    an[k] = v;
+  }
+  return { an };
+}
+export const anStr = an => Object.keys(an || {}).sort().map(k => `${k}=${an[k]}`).join(', ');
+// summa «1 500 000,50» → 1500000.5; bo'sh → 0; xato → null
+export function parseAmt(v) {
+  const t = String(v == null ? '' : v).replace(/[\s ]/g, '').replace(',', '.');
+  if (!t) return 0;
+  if (!/^\d{1,12}(\.\d{1,2})?$/.test(t)) return null;
+  return Number(t);
+}
+// shablon → bo'sh qatorlar (har shablon qatori — birinchi hisobvaraq, taklif statiya, tahlil kalitlari)
+export function tplLines(tpl) {
+  return ((tpl && tpl.lines) || []).map(l => ({ side: l.side, account: (l.accounts || [])[0] || '', options: l.accounts || [], amount: '',
+    articleId: l.article || '', an: (l.keys || []).map(k => `${k}=`).join(', '), note: '' }));
+}
+// qatorlar formasi → server parametri. f: { day, reason, template, reqId, lines: [{side D|K, account, amount, articleId, an, note}] },
+//   bt — balansdan tashqari hisobvaraqlar (Set). Xato — { err }.
+export function manualPayload(f, bt = new Set()) {
+  const reason = String((f && f.reason) || '').replace(/\s+/g, ' ').trim();
+  if (reason.length < 10) return { err: 'Sababni yozing (kamida 10 belgi): nima uchun va qaysi hujjat asosida' };
+  if (reason.length > 400) return { err: 'Sabab juda uzun (≤ 400 belgi)' };
+  const lines = [], rows = (f && f.lines) || [];
+  let dt = 0, kt = 0, on = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const x = rows[i], acc = String(x.account || '').trim(), a = parseAmt(x.amount), n = i + 1;
+    if (!acc && !a) continue;   // bo'sh qator
+    if (!acc) return { err: `${n}-qator: hisobvaraqni tanlang` };
+    if (a == null || a <= 0) return { err: `${n}-qator: summa musbat son bo‘lsin (ko‘pi bilan 2 xona)` };
+    if (!['D', 'K'].includes(x.side)) return { err: `${n}-qator: Dt yoki Kt ni tanlang` };
+    const p = parseAn(x.an, true); if (p.err) return { err: `${n}-qator: ${p.err}` };
+    const l = { account: acc, debit: x.side === 'D' ? a : 0, credit: x.side === 'K' ? a : 0 };
+    if (String(x.articleId || '').trim()) l.articleId = String(x.articleId).trim();
+    if (Object.keys(p.an).length) l.analytics = p.an;
+    if (String(x.note || '').trim()) l.note = String(x.note).trim().slice(0, 300);
+    if (!bt.has(acc)) { on++; if (x.side === 'D') dt += a; else kt += a; }
+    lines.push(l);
+  }
+  if (!lines.length) return { err: 'Kamida ikki qator kiriting (debet va kredit)' };
+  if (on === 1) return { err: 'Kamida ikki qator bo‘lsin (debet va kredit)' };
+  if (Math.round(dt * 100) !== Math.round(kt * 100)) return { err: `Balanslanmagan: Dt ${som(dt)} ≠ Kt ${som(kt)}` };
+  const p = { day: String((f && f.day) || '').trim() || null, reason, reqId: f && f.reqId, lines };
+  if (f && f.template) p.template = f.template;
+  if (!p.day) delete p.day;
+  return { p, total: r2(dt) };
+}
+// qayta tasnif formasi → server parametri. f: { day, reason, reqId, from: { account, articleId, an, without }, to: [{ account, articleId, an, amount, note }] }
+export function reclassPayload(f) {
+  const reason = String((f && f.reason) || '').replace(/\s+/g, ' ').trim();
+  if (reason.length < 10) return { err: 'Sababni yozing (kamida 10 belgi)' };
+  const F = (f && f.from) || {}, acc = String(F.account || '').trim();
+  if (!acc) return { err: 'Qaysi hisobvaraqdan — kiriting' };
+  const pa = parseAn(F.an, true); if (pa.err) return { err: 'Qayerdan: ' + pa.err };
+  const without = String(F.without || '').split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
+  if (without.some(k => !/^[A-Z]{1,4}$/.test(k) || k in pa.an)) return { err: '«Kalitsiz» — tahlil kalitlari (masalan E), qayerdan tahlilida bo‘lmasin' };
+  const from = { account: acc };
+  if (String(F.articleId || '').trim()) from.articleId = String(F.articleId).trim();
+  if (Object.keys(pa.an).length) from.analytics = pa.an;
+  if (without.length) from.without = [...new Set(without)];
+  const to = []; let sum = 0;
+  for (const [i, x] of ((f && f.to) || []).entries()) {
+    const a = parseAmt(x.amount), n = i + 1;
+    if (!String(x.account || '').trim() && !String(x.articleId || '').trim() && !String(x.an || '').trim() && !a) continue;
+    if (a == null || a <= 0) return { err: `${n}-qator: summa musbat son bo‘lsin` };
+    const p = parseAn(x.an, true); if (p.err) return { err: `${n}-qator: ${p.err}` };
+    const t = { amount: a };
+    if (String(x.account || '').trim()) t.account = String(x.account).trim();
+    if (String(x.articleId || '').trim()) t.articleId = String(x.articleId).trim();
+    if (Object.keys(p.an).length) t.analytics = p.an;
+    if (String(x.note || '').trim()) t.note = String(x.note).trim().slice(0, 300);
+    to.push(t); sum += a;
+  }
+  if (!to.length) return { err: 'Qayerga — kamida bitta qator' };
+  const p = { day: String((f && f.day) || '').trim() || null, reason, reqId: f && f.reqId, from, to };
+  if (!p.day) delete p.day;
+  return { p, total: r2(sum) };
+}
+export function manualSummary(S) {
+  if (!S) return { text: '', tone: 'muted' };
+  const E = S.entries || [], rev = E.filter(e => e.reversedBy).length, rc = E.filter(e => e.type === 'reclass').length;
+  const lock = S.period === 'locked' ? ' · oy qulflangan (storno — bugungi teskari yozuv)' : '';
+  if (!E.length) return { text: `${S.month || ''} — qo‘lda yozuv yo‘q${lock}`, tone: 'muted' };
+  return { text: `${S.month || ''} — qo‘lda yozuvlar: ${E.length}${rc ? `, shundan qayta tasnif ${rc}` : ''}${rev ? `, storno qilingan ${rev}` : ''}${lock}`, tone: S.period === 'locked' ? 'muted' : 'ok' };
+}
+// oy yopish qadamlari uchun: shablon kodi → oy yopish qadami (MC-3 / 4 / 5 / 12) bo'yicha soni
+export function mcCounts(S) {
+  const out = {}, by = (S && S.byTemplate) || {};
+  for (const t of (S && S.templates) || []) if (t.mc && by[t.code]) out[t.mc] = (out[t.mc] || 0) + by[t.code];
+  return out;
+}
+export const newReqId = () => (globalThis.crypto && globalThis.crypto.randomUUID ? globalThis.crypto.randomUUID() : `r${Date.now()}${Math.random().toString(36).slice(2, 10)}`).replace(/[^A-Za-z0-9_-]/g, '');
+
 // ---------------------------------------------------------------- oyna
 export async function openGL(ctx, o) {
   C = ctx; O = o || {};
-  if (SEL.tab === 'payroll' && !O.payroll) SEL.tab = 'osv';
+  if ((SEL.tab === 'payroll' && !O.payroll) || (SEL.tab === 'manual' && !O.manual)) SEL.tab = 'osv';
   const today = String(O.today || '').slice(0, 10);
   if (!SEL.from) { const r = monthRange(today.slice(0, 7)) || { from: '', to: '' }; SEL.from = r.from; SEL.to = r.to; }
   $('#modal').innerHTML = `<div class="modal-h"><h3>📒 Bosh kitob — OSV, kartochka, jurnal</h3><button class="x" id="m-x">×</button></div>
@@ -209,7 +315,7 @@ function filters(today) {
     Object.keys(KIND_LBL).map(k => opt(k, KIND_LBL[k], SEL.kind)).join('')}</select>`) + lbl('Yozuv № yoki hujjat ID', `<input id="gl-q" value="${esc(SEL.q)}" style="${FLD}">`);
   else if (t === 'analysis') F.innerHTML = per + acc(true);
   else F.innerHTML = lbl('Oy', `<input type="month" id="gl-month" value="${esc(SEL.month || '')}" style="${FLD}">`)
-    + `<div class="small muted" style="align-self:end;padding-bottom:10px">${t === 'payroll' ? 'Bo‘sh — oxirgi tasdiqlangan tugagan oy' : 'Bo‘sh — oxirgi tugagan oy'}</div>`;
+    + `<div class="small muted" style="align-self:end;padding-bottom:10px">${t === 'payroll' ? 'Bo‘sh — oxirgi tasdiqlangan tugagan oy' : t === 'manual' ? 'Bo‘sh — joriy oy' : 'Bo‘sh — oxirgi tugagan oy'}</div>`;
   void today;
 }
 function readFilters() {
@@ -226,6 +332,7 @@ async function call(limit) {
   if (SEL.tab === 'journal') return C.rpc('fin_gl_journal', { p: { ...p, account: SEL.account || null, kind: SEL.kind || null, q: SEL.q || null, limit } });
   if (SEL.tab === 'analysis') return C.rpc('fin_gl_analysis', { p: { ...p, account: SEL.account } });
   if (SEL.tab === 'payroll') return C.rpc('fin_gl_payroll_state', { p: SEL.month ? { month: SEL.month } : {} });
+  if (SEL.tab === 'manual') return C.rpc('fin_gl_manual_state', { p: SEL.month ? { month: SEL.month } : {} });
   return C.rpc('fin_gl_close_state', { p_period: SEL.month || null });
 }
 async function load() {
@@ -233,7 +340,7 @@ async function load() {
   if (['card', 'analysis'].includes(SEL.tab) && !SEL.account) { $('#gl-body').innerHTML = '<div class="empty">Hisobvaraqni kiriting (masalan, 4010) yoki OSV qatorini bosing.</div>'; return; }
   busy = true; R = null; $('#gl-xlsx').disabled = true; $('#gl-doc').innerHTML = '';
   $('#gl-body').innerHTML = '<div class="loading">Yuklanmoqda…</div>';
-  try { R = await call(500); draw(); $('#gl-xlsx').disabled = SEL.tab === 'close'; }
+  try { R = await call(500); draw(); $('#gl-xlsx').disabled = ['close', 'manual'].includes(SEL.tab); }
   catch (e) { $('#gl-body').innerHTML = ''; C.toast(errText(e), true); }
   finally { busy = false; }
 }
@@ -291,6 +398,7 @@ function draw() {
       <h4 style="margin:12px 0 6px">Kt aylanma (muxbir Dt hisobvaraqlar)</h4><div class="tablewrap"><table><tbody>${rows(R.credit, 'Kt')}</tbody></table></div>
       <div class="small muted" style="margin-top:6px">Ko‘p qatorli yozuvda summa qarama-qarshi tomon qatorlari ulushida taqsimlanadi.</div>`;
   } else if (t === 'payroll') drawPayroll();
+  else if (t === 'manual') drawManual();
   else drawClose();
 }
 
@@ -386,6 +494,120 @@ function taxForm(S) {
       noPit: keep(np, 'np'), noSocial: keep(ns, 'ns') });
     if (r.err) { C.toast(r.err, true); return; }
     try { await C.rpc('fin_gl_payroll_tax_set', { p: r.p }); C.toast('Saqlandi — keyingi sverkada bosh kitob yangilanadi'); load(); }
+    catch (e) { C.toast(errText(e), true); }
+  };
+}
+
+// ---------------------------------------------------------------- «Qo‘lda yozuv» varag'i (F4.8)
+let MF = null, RF = null;
+const accList = S => `<datalist id="gl-accl">${(S.accounts || []).filter(a => a.allowed).map(a => `<option value="${esc(a.code)}">${esc(a.code + ' ' + a.name)}</option>`).join('')}</datalist>`;
+const artSel = (S, v, attr) => `<select ${attr} style="${FLD}">${opt('', '— statiyasiz —', v)}${(S.articles || []).map(a => opt(a.id, `${a.id} ${a.name}`, v)).join('')}</select>`;
+function drawManual() {
+  const S = R, B = $('#gl-body'), sm = manualSummary(S), tn = TONE[sm.tone], mc = mcCounts(S);
+  const open = S.canPost;
+  B.innerHTML = `<div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px">${chip(sm.text, tn[0], tn[1])}
+      ${Object.keys(mc).length ? `<div style="margin-top:4px">Oy yopish uchun: ${Object.keys(mc).sort().map(k => `${esc(k)} — ${num(mc[k])} yozuv`).join(' · ')}</div>` : ''}
+      <div class="small muted">Sabab majburiy. Pul hisobvaraqlari (kassa, bank, yo‘ldagi pul) — faqat hujjat orqali. Storno — faqat qo‘lda yozuvga; avtomatik yozuv hujjatni tuzatish bilan o‘zgaradi.</div>${maskNote()}</div>
+    ${open ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn gold" id="gl-mnew">➕ Yangi yozuv</button><button type="button" class="btn ghost2" id="gl-mrc">↔ Qayta tasnif</button></div>` : ''}
+    <div id="gl-manf"></div>
+    ${(S.entries || []).length ? `<div class="tablewrap" style="max-height:440px;overflow:auto;margin-top:8px"><table id="gl-mlist"><thead><tr><th>Sana</th><th>№</th><th>Turi</th><th>Asos / qatorlar</th><th style="text-align:right">Summa</th><th></th></tr></thead><tbody>
+      ${S.entries.map((e, i) => { const t = (S.templates || []).find(x => x.code === e.template);
+        return `<tr><td data-label="Sana" style="white-space:nowrap">${esc(dmy(e.day))}</td><td data-label="№">${esc(e.no)}</td>
+          <td data-label="Turi">${e.type === 'reclass' ? 'qayta tasnif' : t ? esc(t.pr) : 'erkin'}</td>
+          <td data-label="Asos">${esc(e.basis || '')}<div class="small muted">${esc(e.createdByName || '')}${e.reversedBy ? ` · ${e.reversedBy.kind === 'reverse' ? 'teskari yozuv' : 'storno'} № ${esc(e.reversedBy.no)} (${esc(dmy(e.reversedBy.day))})` : ''}</div>
+            <div class="small">${(e.lines || []).map(l => esc(`${l.account}${l.articleId ? ':' + l.articleId : ''} ${num(l.debit) ? 'Dt ' + som(l.debit) : 'Kt ' + som(l.credit)}${l.analytics && Object.keys(l.analytics).length ? ' [' + anText(l.analytics, S.names) + ']' : ''}`)).join(' · ')}</div></td>
+          ${td(e.amount)}<td>${open && !e.reversedBy ? `<button type="button" class="btn ghost2" data-rev="${i}">Storno</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`
+      : '<div class="empty" style="margin-top:8px">Bu oyda qo‘lda yozuv yo‘q.</div>'}`;
+  if ($('#gl-mnew')) $('#gl-mnew').onclick = () => { MF = { template: '', day: String(S.today || '').slice(0, 10), reason: '', reqId: newReqId(),
+    lines: [{ side: 'D', account: '', amount: '', articleId: '', an: '', note: '' }, { side: 'K', account: '', amount: '', articleId: '', an: '', note: '' }] }; RF = null; manForm(S); };
+  if ($('#gl-mrc')) $('#gl-mrc').onclick = () => { RF = { day: String(S.today || '').slice(0, 10), reason: '', reqId: newReqId(), from: { account: '', articleId: '', an: '', without: '' },
+    to: [{ account: '', articleId: '', an: '', amount: '', note: '' }] }; MF = null; rcForm(S); };
+  const tb = $('#gl-mlist'); if (tb) tb.onclick = async ev => { const b = ev.target.closest('[data-rev]'); if (!b) return;
+    const e = S.entries[+b.dataset.rev];
+    const reason = (window.prompt(`Yozuv № ${e.no} ni storno qilish sababi (kamida 10 belgi)`) || '').trim(); if (!reason) return;
+    if (reason.length < 10) { C.toast('Sabab kamida 10 belgi bo‘lsin', true); return; }
+    try { const x = await C.rpc('fin_gl_manual_reverse', { p: { id: e.id, reason } });
+      C.toast(`${x.kind === 'reverse' ? 'Teskari yozuv (bugungi sana)' : 'Storno'} № ${x.no} yozildi`); load(); }
+    catch (err) { C.toast(errText(err), true); } };
+}
+function manRead() {
+  const F = $('#gl-manf'); if (!F || !MF) return;
+  MF.template = ($('#mf-tpl') || {}).value || ''; MF.day = ($('#mf-day') || {}).value || ''; MF.reason = ($('#mf-rsn') || {}).value || '';
+  MF.lines = MF.lines.map((l, i) => { const g = k => { const el = F.querySelector(`[data-l="${i}"][data-k="${k}"]`); return el ? el.value : l[k]; };
+    return { ...l, side: g('side'), account: g('account').trim(), amount: g('amount'), articleId: g('articleId'), an: g('an'), note: g('note') }; });
+}
+function manForm(S) {
+  const F = $('#gl-manf'), bt = new Set((S.accounts || []).filter(a => a.kind === 'BT').map(a => a.code));
+  const tpl = (S.templates || []).find(t => t.code === MF.template);
+  const chk = manualPayload(MF, bt);
+  F.innerHTML = `<div class="card" style="padding:12px 14px;margin-top:8px"><b>Yangi qo‘lda yozuv</b>${accList(S)}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 10px">
+      ${lbl('Shablon (ixtiyoriy)', `<select id="mf-tpl" style="${FLD}">${opt('', '— shablonsiz —', MF.template)}${(S.templates || []).map(t => opt(t.code, `${t.pr}${t.mc ? ' (' + t.mc + ')' : ''} — ${t.name}`, MF.template)).join('')}</select>`)}
+      ${lbl('Sana', `<input type="date" id="mf-day" value="${esc(MF.day)}" min="${esc(S.glStart || '')}" max="${esc(S.today || '')}" style="${FLD}">`)}</div>
+    ${tpl ? `<div class="small muted" style="margin-top:4px">${esc(tpl.pr)}: ${tpl.lines.map(l => `${l.side === 'D' ? 'Dt' : 'Kt'} ${l.accounts.join(' / ')}`).join(' — ')}</div>` : ''}
+    ${lbl('Sabab (majburiy): nima uchun, qaysi hujjat asosida', `<textarea id="mf-rsn" rows="2" maxlength="400" style="${FLD}">${esc(MF.reason)}</textarea>`)}
+    <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Dt/Kt</th><th>Hisobvaraq</th><th>Summa</th><th>Statiya</th><th>Tahlil (S=…, E=…, C=…)</th><th>Izoh</th><th></th></tr></thead><tbody id="mf-lines">
+      ${MF.lines.map((l, i) => `<tr><td><select data-l="${i}" data-k="side" style="${FLD}">${opt('D', 'Dt', l.side)}${opt('K', 'Kt', l.side)}</select></td>
+        <td><input data-l="${i}" data-k="account" list="gl-accl" value="${esc(l.account)}" maxlength="8" style="${FLD};min-width:90px"></td>
+        <td><input data-l="${i}" data-k="amount" inputmode="decimal" value="${esc(l.amount)}" style="${FLD};min-width:110px"></td>
+        <td>${artSel(S, l.articleId, `data-l="${i}" data-k="articleId"`)}</td>
+        <td><input data-l="${i}" data-k="an" value="${esc(l.an)}" style="${FLD};min-width:150px"></td>
+        <td><input data-l="${i}" data-k="note" value="${esc(l.note)}" maxlength="300" style="${FLD}"></td>
+        <td><button type="button" class="btn ghost2" data-del="${i}">✕</button></td></tr>`).join('')}</tbody></table></div>
+    <div class="small" style="margin-top:6px">${chk.err ? esc(chk.err) : `Balans: Dt = Kt = ${esc(som(chk.total))}`}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn ghost2" id="mf-add">+ Qator</button>
+      <button type="button" class="btn ghost" id="mf-cancel">Bekor</button><button type="button" class="btn gold" id="mf-save">Yozish</button></div></div>`;
+  $('#mf-tpl').onchange = () => { manRead(); const t = (S.templates || []).find(x => x.code === MF.template); if (t) MF.lines = tplLines(t); manForm(S); };
+  $('#mf-lines').onchange = () => { manRead(); manForm(S); };
+  $('#mf-lines').onclick = ev => { const b = ev.target.closest('[data-del]'); if (!b) return; manRead(); MF.lines.splice(+b.dataset.del, 1); manForm(S); };
+  $('#mf-add').onclick = () => { manRead(); MF.lines.push({ side: 'D', account: '', amount: '', articleId: '', an: '', note: '' }); manForm(S); };
+  $('#mf-cancel').onclick = () => { MF = null; F.innerHTML = ''; };
+  $('#mf-save').onclick = async () => {
+    manRead(); const r = manualPayload(MF, bt);
+    if (r.err) { C.toast(r.err, true); manForm(S); return; }
+    try { const x = await C.rpc('fin_gl_manual_post', { p: r.p }); C.toast(`${x.duplicate ? 'Avval yozilgan' : 'Yozildi'}: № ${x.no}/${x.year}`); MF = null; load(); }
+    catch (e) { C.toast(errText(e), true); }
+  };
+}
+function rcRead() {
+  const F = $('#gl-manf'); if (!F || !RF) return;
+  const v = id => ($('#' + id) || {}).value || '';
+  RF.day = v('rf-day'); RF.reason = v('rf-rsn');
+  RF.from = { account: v('rf-acc').trim(), articleId: v('rf-art'), an: v('rf-an'), without: v('rf-wo') };
+  RF.to = RF.to.map((l, i) => { const g = k => { const el = F.querySelector(`[data-t="${i}"][data-k="${k}"]`); return el ? el.value : l[k]; };
+    return { account: g('account').trim(), articleId: g('articleId'), an: g('an'), amount: g('amount'), note: g('note') }; });
+}
+function rcForm(S) {
+  const F = $('#gl-manf'), chk = reclassPayload(RF);
+  F.innerHTML = `<div class="card" style="padding:12px 14px;margin-top:8px"><b>Qayta tasnif</b>${accList(S)}
+    <div class="small muted">Qoldiqning bir qismini boshqa statiya, tahlil yoki hisobvaraqqa o‘tkazish: masalan, karta orqali bitta bank qatori bilan berilgan avansni (4210, «kalitsiz» E) xodimlarga bo‘lish,
+      xarajatni boshqa statiyaga, avansni boshqa o‘quvchiga. Summa tanlangan sanadagi qoldiqdan oshmaydi.</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 10px">
+      ${lbl('Sana', `<input type="date" id="rf-day" value="${esc(RF.day)}" min="${esc(S.glStart || '')}" max="${esc(S.today || '')}" style="${FLD}">`)}
+      ${lbl('Qayerdan: hisobvaraq', `<input id="rf-acc" list="gl-accl" value="${esc(RF.from.account)}" maxlength="8" style="${FLD}">`)}
+      ${lbl('statiya (ixtiyoriy)', artSel(S, RF.from.articleId, 'id="rf-art"'))}
+      ${lbl('tahlil (ixtiyoriy)', `<input id="rf-an" value="${esc(RF.from.an)}" placeholder="S=st1" style="${FLD}">`)}
+      ${lbl('kalitsiz (masalan E)', `<input id="rf-wo" value="${esc(RF.from.without)}" style="${FLD}">`)}</div>
+    ${lbl('Sabab (majburiy)', `<textarea id="rf-rsn" rows="2" maxlength="400" style="${FLD}">${esc(RF.reason)}</textarea>`)}
+    <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Qayerga: hisobvaraq (bo‘sh — o‘sha)</th><th>Statiya</th><th>Tahlil</th><th>Summa</th><th>Izoh</th><th></th></tr></thead><tbody id="rf-to">
+      ${RF.to.map((l, i) => `<tr><td><input data-t="${i}" data-k="account" list="gl-accl" value="${esc(l.account)}" maxlength="8" style="${FLD};min-width:90px"></td>
+        <td>${artSel(S, l.articleId, `data-t="${i}" data-k="articleId"`)}</td>
+        <td><input data-t="${i}" data-k="an" value="${esc(l.an)}" placeholder="E=teachers:…" style="${FLD};min-width:150px"></td>
+        <td><input data-t="${i}" data-k="amount" inputmode="decimal" value="${esc(l.amount)}" style="${FLD};min-width:110px"></td>
+        <td><input data-t="${i}" data-k="note" value="${esc(l.note)}" maxlength="300" style="${FLD}"></td>
+        <td><button type="button" class="btn ghost2" data-del="${i}">✕</button></td></tr>`).join('')}</tbody></table></div>
+    <div class="small" style="margin-top:6px">${chk.err ? esc(chk.err) : `O‘tkaziladi: ${esc(som(chk.total))}`}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn ghost2" id="rf-add">+ Qator</button>
+      <button type="button" class="btn ghost" id="rf-cancel">Bekor</button><button type="button" class="btn gold" id="rf-save">Yozish</button></div></div>`;
+  $('#rf-to').onchange = () => { rcRead(); rcForm(S); };
+  $('#rf-to').onclick = ev => { const b = ev.target.closest('[data-del]'); if (!b) return; rcRead(); RF.to.splice(+b.dataset.del, 1); rcForm(S); };
+  $('#rf-add').onclick = () => { rcRead(); RF.to.push({ account: '', articleId: '', an: '', amount: '', note: '' }); rcForm(S); };
+  $('#rf-cancel').onclick = () => { RF = null; F.innerHTML = ''; };
+  $('#rf-save').onclick = async () => {
+    rcRead(); const r = reclassPayload(RF);
+    if (r.err) { C.toast(r.err, true); rcForm(S); return; }
+    try { const x = await C.rpc('fin_gl_reclass', { p: r.p });
+      C.toast(x.duplicate ? `Avval yozilgan: № ${x.no}/${x.year}` : `Yozildi: № ${x.no}/${x.year}; tilimda qoldi ${som(x.left)}`); RF = null; load(); }
     catch (e) { C.toast(errText(e), true); }
   };
 }

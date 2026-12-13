@@ -1,9 +1,11 @@
 // fin-gl.js («Bosh kitob», F4.6–F4.7) sinovi (faqat sof qism):  node --test assets/js/fin-gl.test.mjs
 //   Oy oralig'i, tahlil matni (ism faqat names bo'lsa — FD-28), manba yorlig'i, XLSX varaqlari (OSV, kartochka, jurnal, tahlil),
-//   fayl nomi («-ismsiz»), oy yopish qadamlari va MC-1 matnlari, xulosa; maosh (F4.7): xodim matni, holat, soliq formasi, XLSX. Ma'lumotlar to'qima.
+//   fayl nomi («-ismsiz»), oy yopish qadamlari va MC-1 matnlari, xulosa; maosh (F4.7): xodim matni, holat, soliq formasi, XLSX;
+//   qo'lda yozuv (F4.8): tahlil matni, summa, shablon qatorlari, yozuv va qayta tasnif formasi, xulosa. Ma'lumotlar to'qima.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journalSheet, analysisSheet, fileName, stepLabel, mc1Label, closeSummary, som, payWho, paySummary, taxPayload, payrollSheet, runLabel } from './fin-gl.js';
+import { monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journalSheet, analysisSheet, fileName, stepLabel, mc1Label, closeSummary, som, payWho, paySummary, taxPayload, payrollSheet, runLabel,
+  parseAn, anStr, parseAmt, tplLines, manualPayload, reclassPayload, manualSummary, mcCounts, newReqId } from './fin-gl.js';
 
 const OSV = { from: '2027-01-01', to: '2027-01-31', account: null, by: null, masked: true, balanced: true,
   rows: [{ account: '4010', name: 'Xaridorlar', key: '', oDt: 0, oKt: 0, tDt: 1500000, tKt: 1100000, cDt: 400000, cKt: 0 },
@@ -147,4 +149,76 @@ test('maosh: XLSX varag‘i (ismsiz — ID, kartasiz qator, jami)', () => {
   assert.deepEqual(sh.rows[6], ['teachers:t1', 'EX-01', '2010', 2950000, 354000, 2950, 354000, '']);
   assert.deepEqual(sh.rows[7], ['S009 (kartasiz)', 'EX-03', '9420', 500000, 0, 0, 0, 'lavozim aniqlanmadi']);
   assert.deepEqual(sh.rows.at(-1), ['Jami', '', '', 3450000, 354000, 2950, 354000, '']);
+});
+
+// ---------- F4.8: qo'lda yozuv ----------
+test('parseAn / anStr: KALIT=qiymat, xatolar', () => {
+  assert.deepEqual(parseAn('S=st1, e=teachers:t1'), { an: { S: 'st1', E: 'teachers:t1' } });
+  assert.deepEqual(parseAn(''), { an: {} });
+  assert.match(parseAn('S st1').err, /KALIT=qiymat/);
+  assert.match(parseAn('S=a; S=b').err, /ikki marta/);
+  assert.match(parseAn('S1=a').err, /KALIT/);
+  assert.match(parseAn('TX=').err, /KALIT/);
+  assert.deepEqual(parseAn('TX=, S=st1', true), { an: { S: 'st1' } });
+  assert.equal(anStr({ S: 'st1', E: 'teachers:t1' }), 'E=teachers:t1, S=st1');
+});
+
+test('parseAmt: bo‘shliq va vergul, xato', () => {
+  assert.equal(parseAmt('1 500 000,50'), 1500000.5);
+  assert.equal(parseAmt(''), 0);
+  assert.equal(parseAmt('1.234'), null);
+  assert.equal(parseAmt('-5'), null);
+  assert.equal(parseAmt('abc'), null);
+});
+
+const TPL = { code: 'pr63a', pr: 'PR-63', mc: 'MC-12', name: 'SK 483', lines: [{ side: 'D', accounts: ['9430', '9810'], article: 'EX-47' }, { side: 'K', accounts: ['6410'], keys: ['TX'] }] };
+test('tplLines: shablondan qatorlar (birinchi hisobvaraq, statiya, kalitlar)', () => {
+  const L = tplLines(TPL);
+  assert.equal(L.length, 2);
+  assert.deepEqual([L[0].side, L[0].account, L[0].articleId, L[0].an], ['D', '9430', 'EX-47', '']);
+  assert.deepEqual([L[1].side, L[1].account, L[1].an], ['K', '6410', 'TX=']);
+  assert.deepEqual(tplLines(null), []);
+});
+
+test('manualPayload: sabab majburiy, balans, bo‘sh kalit tashlanadi, BT balansdan tashqari', () => {
+  const base = { day: '2027-01-19', reason: 'Sinov: buxgalter ma‘lumotnomasi', template: 'pr63a', reqId: 'abcdefgh1' };
+  const L = tplLines(TPL); L[0].amount = '1 000 000'; L[1].amount = '1000000';
+  const r = manualPayload({ ...base, lines: L });
+  assert.equal(r.err, undefined);
+  assert.equal(r.total, 1000000);
+  assert.deepEqual(r.p.lines, [{ account: '9430', debit: 1000000, credit: 0, articleId: 'EX-47' }, { account: '6410', debit: 0, credit: 1000000 }]);
+  assert.equal(r.p.template, 'pr63a');
+  assert.match(manualPayload({ ...base, reason: 'qisqa', lines: L }).err, /Sabab/);
+  const U = tplLines(TPL); U[0].amount = '5'; U[1].amount = '4';
+  assert.match(manualPayload({ ...base, lines: U }).err, /Balanslanmagan/);
+  const one = [{ side: 'D', account: '9430', amount: '5', articleId: 'EX-45', an: 'S=st1' }, { side: 'K', account: '4010', amount: '5', an: 'S=st1, M=2027-01' },
+               { side: 'D', account: '007', amount: '5', an: 'S=st1' }];
+  const b = manualPayload({ ...base, template: '', lines: one }, new Set(['007']));
+  assert.equal(b.err, undefined); assert.equal(b.p.template, undefined); assert.equal(b.p.lines[2].account, '007');
+  assert.match(manualPayload({ ...base, lines: [{ side: 'D', account: '', amount: '5' }] }).err, /hisobvaraq/);
+  assert.match(manualPayload({ ...base, lines: [{ side: 'D', account: '6710', amount: '0' }, { side: 'K', account: '6720', amount: '5' }] }).err, /musbat/);
+  assert.match(manualPayload({ ...base, lines: [] }).err, /ikki qator/);
+});
+
+test('reclassPayload: qayerdan / qayerga, kalitsiz, xatolar', () => {
+  const f = { day: '2027-01-18', reason: 'Sinov: avans ro‘yxati bo‘yicha', reqId: 'abcdefgh2', from: { account: '4210', articleId: '', an: '', without: 'e' },
+    to: [{ an: 'E=teachers:t1', amount: '1 000 000' }, { an: 'E=teachers:t2', amount: '500000' }, { account: '', articleId: '', an: '', amount: '' }] };
+  const r = reclassPayload(f);
+  assert.equal(r.err, undefined); assert.equal(r.total, 1500000);
+  assert.deepEqual(r.p.from, { account: '4210', without: ['E'] });
+  assert.deepEqual(r.p.to, [{ amount: 1000000, analytics: { E: 'teachers:t1' } }, { amount: 500000, analytics: { E: 'teachers:t2' } }]);
+  assert.match(reclassPayload({ ...f, reason: '' }).err, /Sabab/);
+  assert.match(reclassPayload({ ...f, from: { account: '' } }).err, /hisobvaraq/);
+  assert.match(reclassPayload({ ...f, from: { account: '4210', an: 'E=x', without: 'E' } }).err, /Kalitsiz/);
+  assert.match(reclassPayload({ ...f, to: [{ an: 'E=x', amount: 'x' }] }).err, /musbat/);
+  assert.match(reclassPayload({ ...f, to: [] }).err, /kamida bitta/);
+});
+
+test('manualSummary va mcCounts; newReqId server talabiga mos', () => {
+  const S = { month: '2027-01', period: 'open', templates: [TPL, { code: 'pr48', mc: 'MC-3' }, { code: 'pr17' }],
+    byTemplate: { pr63a: 1, pr48: 2, pr17: 1 }, entries: [{ type: 'manual' }, { type: 'reclass', reversedBy: { no: 9 } }] };
+  assert.deepEqual(manualSummary(S), { text: '2027-01 — qo‘lda yozuvlar: 2, shundan qayta tasnif 1, storno qilingan 1', tone: 'ok' });
+  assert.match(manualSummary({ month: '2027-01', period: 'locked', entries: [] }).text, /yo‘q · oy qulflangan/);
+  assert.deepEqual(mcCounts(S), { 'MC-12': 1, 'MC-3': 2 });
+  assert.match(newReqId(), /^[A-Za-z0-9_-]{8,64}$/);
 });

@@ -156,6 +156,7 @@ set local iqror.migrating = '1';
 --dev \ir fin-gl-report.sql
 -- F4.7: maosh — PR-24 hisoblash (tasdiqlangan vedomost, xodim bo'yicha, oy oxiri) va soliqlar PR-25…27 (sozlama bilan; standart — o'chiq)
 --dev \ir fin-gl-payroll.sql
+--dev \ir fin-gl-manual.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

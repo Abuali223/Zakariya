@@ -4437,6 +4437,25 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   F4.8); soliq to'lovi (6410 / 6520 → bank) — bank qatori statiyasi orqali; INPS reyestri — F6.3. Keyingi band — F4.8 (qo'lda jurnal,
   storno, qayta tasnif).
 
+## 121) F4.8 — qo'lda jurnal, storno, qayta tasnif, SK 483 shablonlari; «Qo'lda yozuv» varag'i (reliz 42) — 2026-12-13
+
+- **Egasi (2026-12-13):** F4.8 ni tanladi («Boshla»).
+- **Baza:** yangi `migration/fin-gl-manual.sql` (zanjirda `--dev`, fin-gl-payroll.sql dan keyin), yangi jadval yo'q — yozuvlar
+  `gl_entries` (kind manual), manba kaliti `{gl_manual|gl_reclass, reqId}`. Huquq: yozish — Direktor, buxgalter
+  (`app.fin_gl_close_rights`); o'qish — bosh kitob o'quvchilari.
+- **RPC:** `fin_gl_manual_post` (sana, sabab 10–400 belgi, shablon, reqId, qatorlar); `fin_gl_manual_reverse` (faqat manual;
+  storno yoki teskari yozuv, `app.fin_gl_reverse`); `fin_gl_reclass` (manba qoldig'i → bir nechta maqsad, advisory lock, qoldiqdan
+  oshmaydi); `fin_gl_manual_state` (oy, shablonlar, hisobvaraqlar va ruxsat, statiyalar, yozuvlar, shablon sanog'i, ismlar — Direktorga).
+- **Qoidalar:** pul hisobvaraqlari (50xx–57xx), 9910 va X turi qo'lda rad; shablon tomoni faqat shablon hisobvaraqlari; S / E / C
+  tahlili mavjud bo'lishi kerak; F4.1 tekshiruvlari (balans, statiya, kun / oy qulfi, kelajak sana).
+- **Ekran:** «📒 Bosh kitob» → «Qo'lda yozuv»: oy ro'yxati, «Storno» (sabab so'raladi), yangi yozuv formasi (shablon, qatorlar,
+  tahlil matni `S=…;E=…`), qayta tasnif formasi. XLSX bu varaqda yo'q.
+- **Sinovlar:** `test-fin-gl-manual.sql` 29/29; `fin-gl.test.mjs` 19 (6 yangi). kassa-checks: reliz 42, public 119, app 261,
+  barmoq izlari (826 obyekt); test-fin-rights L4 / L4b (4 yangi RPC).
+- **Natija:** dev zanjir: barcha SQL to'plamlari yashil (53); prod zanjir xatosiz; JS 470, payments yashil.
+- **Ochiq:** MC-12 maqsadli foydalanish reyestri — F4.11; qo'lda yozuvga Direktor tasdig'i bosqichi yo'q (rejada talab qilinmagan);
+  buxgalterga ismlar yashirin (FD-28). Keyingi band — F4.9 (RP-16 eksport, 1C shabloni).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

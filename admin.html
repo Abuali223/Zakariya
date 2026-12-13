@@ -11105,7 +11105,7 @@ async function renderAccounting(){
     .catch(err=>toast('Xatolik: '+errMsg(err),true)));   // F3.2: bank ko'chirmasi (bankReg — kim ko'radi; server ham tekshiradi)
   if($('#ac-rp09')) $('#ac-rp09').addEventListener('click',()=>finMod('fin-matrix').then(m=>m.openMatrix(finCtx(), { today:tkDay(new Date()) }))
     .catch(err=>toast('Xatolik: '+errMsg(err),true)));   // F2.5: RP-09 (rp09Reg — kim ko'radi; server ham tekshiradi)
-  if($('#ac-gl')) $('#ac-gl').addEventListener('click',()=>finMod('fin-gl').then(m=>m.openGL(finCtx(), { today:tkDay(new Date()), payroll:Number(KASSA.ver)>=41 }))
+  if($('#ac-gl')) $('#ac-gl').addEventListener('click',()=>finMod('fin-gl').then(m=>m.openGL(finCtx(), { today:tkDay(new Date()), payroll:Number(KASSA.ver)>=41,manual:Number(KASSA.ver)>=42 }))
     .catch(err=>toast('Xatolik: '+errMsg(err),true)));   // F4.6: «Bosh kitob» (glReg; server ham tekshiradi, ismlar — faqat Direktorga); F4.7: «Maosh» varag'i — reliz ≥ 41
   if($('#ac-cls')) $('#ac-cls').addEventListener('click',()=>finMod('fin-class').then(m=>m.openClassify(finCtx(), { today:tkDay(new Date()), onDone:expDone }))
     .catch(err=>toast('Xatolik: '+errMsg(err),true)));   // F2.3: statiya tasnifi (clsReg — kim ko'radi; server ham tekshiradi; yopilgach ro'yxat yangilanadi)
