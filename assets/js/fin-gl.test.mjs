@@ -5,7 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journalSheet, analysisSheet, fileName, stepLabel, mc1Label, closeSummary, som, payWho, paySummary, taxPayload, payrollSheet, runLabel,
-  parseAn, anStr, parseAmt, tplLines, manualPayload, reclassPayload, manualSummary, mcCounts, newReqId } from './fin-gl.js';
+  parseAn, anStr, parseAmt, tplLines, manualPayload, reclassPayload, manualSummary, mcCounts, newReqId,
+  subconto, regroup, packCheck, onecSheet, packJournalSheet, packCardsSheet, packAnalysisSheet, packCover, packSheets, packFileName } from './fin-gl.js';
 
 const OSV = { from: '2027-01-01', to: '2027-01-31', account: null, by: null, masked: true, balanced: true,
   rows: [{ account: '4010', name: 'Xaridorlar', key: '', oDt: 0, oKt: 0, tDt: 1500000, tKt: 1100000, cDt: 400000, cKt: 0 },
@@ -221,4 +222,69 @@ test('manualSummary va mcCounts; newReqId server talabiga mos', () => {
   assert.match(manualSummary({ month: '2027-01', period: 'locked', entries: [] }).text, /yo‘q · oy qulflangan/);
   assert.deepEqual(mcCounts(S), { 'MC-12': 1, 'MC-3': 2 });
   assert.match(newReqId(), /^[A-Za-z0-9_-]{8,64}$/);
+});
+
+// ---------- F4.9: oylik to'plam va 1C shabloni ----------
+const PX = () => ({
+  month: '2027-01', from: '2027-01-01', to: '2027-01-31', period: 'open', masked: true, names: null,
+  entries: { e1: { no: 1, year: 2027, day: '2027-01-12', kind: 'auto', basis: 'To‘lov (p1) [ismsiz]', sourceType: 'payment', sourceId: 'p1' },
+             e2: { no: 2, year: 2027, day: '2027-01-15', kind: 'storno', basis: 'Storno №1', reversalOf: 'e0' } },
+  postings: [
+    { e: 'e1', n: 1, d: '4010', dAn: { S: 'st1', M: '2027-01' }, k: '9390', kAn: {}, kArt: 'IN-06', amount: 700000 },
+    { e: 'e1', n: 2, d: '4010', dAn: { S: 'st1', M: '2027-01' }, k: '6310', kAn: { S: 'st2' }, amount: 300000 },
+    { e: 'e2', n: 1, d: '6310', dAn: { S: 'st1' }, k: '9390', kAn: {}, kArt: 'IN-06', amount: -50000 }],
+  osv: { from: '2027-01-01', to: '2027-01-31', masked: true, balanced: true, totals: {}, rows: [
+    { account: '4010', name: 'O‘quvchilar', oDt: 100, oKt: 0, tDt: 1000000, tKt: 0, cDt: 1000100, cKt: 0 },
+    { account: '6310', name: 'Avanslar', oDt: 0, oKt: 0, tDt: -50000, tKt: 300000, cDt: 0, cKt: 350000 },
+    { account: '9390', name: 'Boshqa daromad', oDt: 0, oKt: 0, tDt: 0, tKt: 650000, cDt: 0, cKt: 650000 }] },
+  check: { ok: true, accounts: 3, pairs: 3, normalized: 0, diffs: [], amount: 950000 } });
+
+test('subconto: tartib S, …, M; ortig‘i «+n»; ism faqat names bo‘lsa', () => {
+  assert.deepEqual(subconto({ M: '2027-01', S: 'st1' }), { kinds: 'O‘quvchi, Oy', vals: ['st1', '2027-01', ''] });
+  assert.deepEqual(subconto({ M: 'm', S: 's', E: 'e', C: 'c' }, { S: { s: 'Ali' } }), { kinds: 'O‘quvchi, Xodim, Kontragent (+1)', vals: ['Ali', 'e', 'c'] });
+  assert.deepEqual(subconto(null), { kinds: '', vals: ['', '', ''] });
+});
+test('regroup / packCheck: juftlar OSV aylanmasiga qayta yig‘iladi; farq — hisobvaraq nomi bilan', () => {
+  const X = PX();
+  assert.deepEqual(Object.fromEntries(regroup(X)), { 4010: { dt: 1000000, kt: 0 }, 9390: { dt: 0, kt: 650000 }, 6310: { dt: -50000, kt: 300000 } });
+  assert.deepEqual(packCheck(X), { ok: true, bad: [] });
+  X.postings[1].amount = 299999;
+  assert.deepEqual(packCheck(X), { ok: false, bad: ['4010', '6310'] });
+  X.postings.push({ e: 'e1', d: '5110', k: '4010', amount: 0.5 });
+  assert.ok(packCheck(X).bad.includes('5110'));
+});
+test('onecSheet: 1-qator ustunlar; sana — Excel soni, hisobvaraq — matn, summa — son; storno manfiy; statiya; jami', () => {
+  const sh = onecSheet(PX());
+  assert.equal(sh.name, '1C Provodkalar');
+  assert.equal(sh.rows[0][0], 'Sana'); assert.equal(sh.rows[0].length, 16);
+  const r = sh.rows[1];
+  assert.deepEqual(r[0], { t: 'n', v: 46399, z: 'dd\\.mm\\.yyyy' });
+  assert.deepEqual([r[1], r[2], r[3], r[4].v, r[5], r[6], r[7], r[8], r[14], r[15]], ['1/2027', '4010', '9390', 700000, 'IN-06', 'O‘quvchi, Oy', 'st1', '2027-01', 'To‘lov (p1) [ismsiz]', 'e1']);
+  assert.equal(sh.rows[3][4].v, -50000);
+  assert.equal(sh.rows[4].length, 0);                                    // bo'sh qator — yuklash oralig'i chegarasi
+  assert.equal(sh.rows[5][4].v, 950000);
+  assert.ok(sh.rows.some(x => /Ismsiz nusxa/.test(x[0] || '')));
+  assert.equal(onecSheet({ postings: [] }).rows[1][0], 'Shu oyda provodka yo‘q');
+});
+test('packCardsSheet: davr boshi, ketma-ket qoldiq, muxbir, davr oxiri', () => {
+  const rows = packCardsSheet(PX()).rows;
+  const i = rows.findIndex(x => x[0] === '6310 Avanslar');
+  assert.deepEqual(rows[i + 1].slice(-1), [0]);
+  assert.deepEqual([rows[i + 2][3], rows[i + 2][6], rows[i + 2][7]], ['4010', 300000, -300000]);
+  assert.deepEqual([rows[i + 3][3], rows[i + 3][5], rows[i + 3][7]], ['9390', -50000, -350000]);
+  assert.deepEqual(rows[i + 5].slice(-1), [-350000]);
+});
+test('packAnalysisSheet / packJournalSheet / packCover / packSheets: varaqlar va jami', () => {
+  const X = PX();
+  const an = packAnalysisSheet(X).rows, k = an.findIndex(x => x[0] === '4010 O‘quvchilar');
+  assert.deepEqual([an[k + 1][1], an[k + 1][2], an[k + 2][1], an[k + 2][2]], ['6310 Avanslar', 300000, '9390 Boshqa daromad', 700000]);
+  const j = packJournalSheet(X).rows; assert.deepEqual(j[j.length - 1].slice(0, 2), ['Provodkalar', 3]);
+  const cv = packCover(X).rows; assert.equal(cv.find(x => x[0] === 'OSV ga qayta yig‘ish')[1], 'mos (3 hisobvaraq)');
+  X.check = { ok: false, diffs: [{ account: '2010' }], normalized: 2, amount: 1 };
+  const cv2 = packCover(X).rows;
+  assert.equal(cv2.find(x => x[0] === 'OSV ga qayta yig‘ish')[1], 'MOS EMAS: 2010');
+  assert.ok(cv2.some(x => x[0] === 'Diqqat'));
+  assert.deepEqual(packSheets(PX()).map(s => s.name), ['Mundarija', 'E5 Jurnal', 'E6 OSV', 'E7 Kartochkalar', 'E8 Tahlillar', '1C Provodkalar']);
+  assert.equal(packFileName(PX()), 'bosh-kitob-toplam-2027-01-ismsiz.xlsx');
+  assert.ok(packSheets(PX()).every(s => s.name.length <= 31 && !/[\\/?*:[\]]/.test(s.name)));
 });

@@ -4456,6 +4456,26 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Ochiq:** MC-12 maqsadli foydalanish reyestri — F4.11; qo'lda yozuvga Direktor tasdig'i bosqichi yo'q (rejada talab qilinmagan);
   buxgalterga ismlar yashirin (FD-28). Keyingi band — F4.9 (RP-16 eksport, 1C shabloni).
 
+## 122) F4.9 — oylik bosh kitob to'plami (RP-16, E5–E8) va 1C shabloni (FD-03) (reliz 43) — 2026-12-13
+
+- **Egasi (2026-12-13):** F4.9 ni tanladi («Boshla»).
+- **Baza:** yangi `migration/fin-gl-export.sql` (zanjirda `--dev`, fin-gl-manual.sql dan keyin), yangi jadval yo'q.
+  `app.fin_gl_exp_pairs(from, to)` — har yozuvni Dt — Kt juftlariga bo'ladi: qatorlar tartibida ikki ko'rsatkich, har juft — kichik
+  qoldiq; ishora guruhlari (musbat / manfiy) alohida, storno — manfiy juft; guruh balanslanmasa — tomon bo'yicha aylantiriladi (`norm`).
+  `fin_gl_export({month})` — o'qish huquqi, sukut — o'tgan oy (hint `fin:gl_exp_month`); javob: postings (e, n, d, dAn, dArt, k, kAn,
+  kArt, amount), entries (no, year, day, kind, asos — FD-28), osv (fin_gl_osv), check (ok, accounts, diffs, pairs, normalized, amount),
+  period, closeRunAt, names (Direktorga).
+- **Ekran:** «📒 Bosh kitob» → «⬇ Oylik to'plam (1C)» (reliz ≥ 43; oy — oy maydoni yoki «Boshi» sanasi oyi): bitta XLSX — Mundarija,
+  E5 Jurnal, E6 OSV, E7 Kartochkalar, E8 Tahlillar, 1C Provodkalar (1-qator ustunlar, sana — Excel soni, hisobvaraq — matn, summa — son,
+  Dt / Kt subkonto turlari va 1–3; jamlar bo'sh qatordan keyin). Sahifa ham OSV bilan qayta tekshiradi (`packCheck`); mos bo'lmasa ogohlantiradi.
+  Kassa to'plamidagi «E5–E8» (o'zaro hisob, xodim farzandi, vedomost, provodkalar) — alohida fayl, har kassa bo'yicha.
+- **Sinovlar:** `test-fin-gl-export.sql` 11/11 (huquq, kiritma, juftlar 1:1 / 1:2 / 2:2 / storno, subkonto, ismsiz rejim, fevral
+  ajratilishi, OSV ga qayta yig'ish — server va sinovning o'z hisobi, aralash ishora, bo'sh oy); `fin-gl.test.mjs` 24 (5 yangi).
+  kassa-checks: reliz 43, public 120, app 262, barmoq izlari (828 obyekt); test-fin-rights L4 / L4b (`fin_gl_export`).
+- **Natija:** dev zanjir: barcha SQL to'plamlari yashil; prod zanjir xatosiz; JS 475, payments yashil.
+- **Ochiq:** buxgalter bilan 1C ga sinov yuklashi (ustunlar va subkonto nomlari moslashtiriladi); boshlang'ich qoldiq yozuvlari faylda
+  bor — 1C da alohida kiritiladi (izoh bilan). Keyingi band — F4.10 (solishtiruvlar: 5010 = KO-4; 4010 − 6310; 5710; 4230).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
