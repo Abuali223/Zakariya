@@ -167,7 +167,13 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          buxgalter qoldiqlari va nazorat jamlari; Direktor tasdig'i — har hisobvaraq bitta «opening» yozuv, 0000 = 0 sun'iy
 --          tenglashtirishsiz; bekor qilish — storno. Jadvallar: gl_openings, gl_opening_lines. RPC: fin_gl_opening_state, _build, _set
 --          (buxgalter, Direktor), _approve, _void (Direktor). Ekran yo'q (F4.6).
+--   39 — F4.5: oy yopish yordamchisi MC-1…MC-13 (fin-gl-close.sql): MC-1 to'liqlik tekshiruvi (sverka, kassa hujjatlari, kassa oy oxiri
+--          ro'yxati, raqam bo'shlig'i, kanal oylari 5710, bank qatorlari, pul jadvallari qulfi); avtomatik yopish yozuvlari MC-2 (6710/4210),
+--          MC-6 taqdimot qayta tasnifi (+ 1-kuni teskari), MC-7 … MC-11 (9xxx → 9910 → 8710, dekabrda 8720) — qayta bajarilsa o'zgarmaydi,
+--          kechikkan yozuvda storno + yangi versiya; MC-3/4/5/12 — buxgalter tasdig'i. Oy qulfi (fin_gl_period_lock) endi faqat yopilgan
+--          oyni qulflaydi (9xxx = 0, tasdiqlar, pul jadvallari qulfi). Yopish yozuvi kun qulfi ostida ham yoziladi. Jadval: gl_month_closes.
+--          RPC: fin_gl_close_state, _confirm, _run (Direktor, buxgalter). Ekran yo'q (F4.6).
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 38 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 39 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

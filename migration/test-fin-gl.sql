@@ -88,6 +88,9 @@ insert into public.users (id, email, name, role, status, "extraRoles") values
 on conflict (id) do update set role = excluded.role, status = excluded.status, email = excluded.email, name = excluded.name;
 update public.gl_accounts set active = false where code = '5020';
 set local session_replication_role = origin;
+-- F4.5: oy qulfi endi oy yopilganini talab qiladi (app.fin_gl_close_ready — test-fin-gl-close.sql da tekshiriladi). Bu sinov F4.1 qulf
+--   qoidalarini tekshiradi, shuning uchun tayyorlik shu tranzaksiya ichida «tayyor» deb almashtiriladi (oxirida ROLLBACK).
+create or replace function app.fin_gl_close_ready(p_m text) returns jsonb language sql as $$ select '{"ready": true, "reasons": []}'::jsonb $$;
 select zz.clock('2027-03-15 10:00+05');
 
 -- ---------- (B) balans ----------

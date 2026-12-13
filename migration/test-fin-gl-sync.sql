@@ -172,6 +172,9 @@ insert into public.expenses (id, date, month, category, amount, note, kind) valu
   ('x1', '2027-01-26', '2027-01', 'Boshqa', 12000, 'Eski yo''l', ''),
   ('payroll__2027-01', '2027-01-31', '2027-01', 'Maosh', 5000000, '', 'accrual');
 set local session_replication_role = origin;
+-- F4.5: oy qulfi endi oy yopilganini talab qiladi (app.fin_gl_close_ready — test-fin-gl-close.sql da tekshiriladi). Bu sinov F4.1 qulf
+--   qoidalarini tekshiradi, shuning uchun tayyorlik shu tranzaksiya ichida «tayyor» deb almashtiriladi (oxirida ROLLBACK).
+create or replace function app.fin_gl_close_ready(p_m text) returns jsonb language sql as $$ select '{"ready": true, "reasons": []}'::jsonb $$;
 select zz.clock('2027-02-10 12:00+05');
 
 -- ===================== (A) birinchi ishga tushirish =====================

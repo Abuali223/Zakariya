@@ -4364,6 +4364,30 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Natija:** dev zanjir: barcha SQL to'plamlari (49) yashil; prod zanjir xatosiz; JS 451, payments yashil.
 - **Ochiq:** ekran — F4.6; maosh provodkasi — F4.7. Keyingi band — F4.5 (oy yopish yordamchisi MC-1…MC-13, qulf).
 
+## 118) F4.5 — oy yopish yordamchisi MC-1…MC-13 va oy qulfi (reliz 39) — 2026-12-13
+
+- **Egasi (2026-12-13):** F4.5 ni tanladi («Boshla»).
+- **Baza:** yangi `migration/fin-gl-close.sql` (zanjirda `--dev`, fin-gl-opening.sql dan keyin). Jadval `gl_month_closes` (oy; buxgalter
+  tasdiqlari confirms, oxirgi ishga tushirish natijasi, rev); faqat RPC orqali (`iqror.gl_close_rpc`), o'chirilmaydi; RLS: o'qish —
+  Direktor / 2-ro'yxat. `fin-gl.sql`: `app.fin_gl_insert` — yopish yozuvi (va uning stornosi) kun qulfi (F1.16 lockedThrough) va statiya
+  majburiyatidan ozod, oy qulfi esa baribir to'xtatadi.
+- **MC-1:** sverka shu oy uchun o'zgartiradigan narsa yo'q (yozmasdan solishtirish), sverka xatolari yo'q, kassa hujjatlari bosh kitobda,
+  har haqiqiy kassa bo'yicha `kassa_month_check` bandlari (block → xato, warn → ogohlantirish; surat / qulf / limit / qaytarish — bu yerda
+  emas), raqam bo'shlig'i, har faol kanal oyi yopilgan (5710), bank qatorlari tasdiqlangan; pul jadvallari qulfi — faqat oy qulfi uchun.
+- **Yopish yozuvlari:** manba kaliti gl_close / oy / mcNN_k / versiya; qoldiq — oy oxirigacha, shu oyning yopishisiz. MC-2, MC-6 (+ MC-6r
+  keyingi oy 1-kuni), MC-7 … MC-11 (dekabrda 8710 → 8720); bir yozuvda ≤ 200 juft. Farq bo'lsa — storno (o'sha kun) + yangi versiya.
+- **RPC:** `fin_gl_close_state` (o'qish; qadamlar MC-1…MC-13, MC-1 bandlari, rejadagi yozuvlar, T qoldiqlar, natija, sabablar),
+  `fin_gl_close_confirm` (mc01 / mc03 / mc04 / mc05 / mc12; MC-1 xato bo'lsa rad, ogohlantirish bo'lsa izoh ≥ 5), `fin_gl_close_run`
+  (dryRun; tartib: oy tugagan, qulflanmagan, oldingi oy qulflangan, MC-1 xatosiz). `fin_gl_period_lock` qayta belgilandi: qulf oldidan
+  `app.fin_gl_close_ready` (tasdiqlar, joriy yopish, 9xxx = 0, pul jadvallari qulfi); ochish o'zgarmagan.
+- **Sinovlar:** `test-fin-gl-close.sql` 40/40 (to'qima yanvar: natija 900 000; kechikkan xarajat → v2, natija 850 000; kun qulfi ostida
+  qayta yopish; qulf, ketma-ketlik, fevral, dekabr 8720; huquqlar; qayta ochish). test-fin-gl / -sync / -docs: F4.1 qulf qoidalari
+  sinovida tayyorlik tranzaksiya ichida «tayyor» deb almashtiriladi. kassa-checks: reliz 39, jadvallar 43, public 109, app 241,
+  triggerlar 53, RLS 42, barmoq izlari (796 obyekt); test-fin-rights L2 / L4 / L4b; test-sales-role urug'i.
+- **Natija:** dev zanjir: barcha SQL to'plamlari (50) yashil; prod zanjir xatosiz; JS 451, payments yashil.
+- **Ochiq:** ekran — F4.6; MC-3 / MC-4 / MC-5 / MC-12 hozircha buxgalter jurnalda yozib tasdiqlaydi (F4.7 / F4.8 / F4.11). Keyingi band —
+  F4.6 (jurnal, OSV, kartochka, tahlillar; XLSX).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

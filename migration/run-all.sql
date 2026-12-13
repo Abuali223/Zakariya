@@ -150,6 +150,8 @@ set local iqror.migrating = '1';
 --dev \ir fin-gl-sync.sql
 -- F4.4: bosh kitobning boshlang'ich qoldig'i (31.12.2026 holatiga) — surat, solishtiruv, Direktor tasdig'i
 --dev \ir fin-gl-opening.sql
+-- F4.5: oy yopish yordamchisi MC-1…MC-13 (to'liqlik, yopish yozuvlari, 9xxx = 0) va oy qulfi
+--dev \ir fin-gl-close.sql
 --dev \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

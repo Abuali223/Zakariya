@@ -230,6 +230,7 @@ declare r record; col record; v_cols text[]; v_vals text[]; v_sql text; v_n int;
     "gl_lines": {"entryId": "zz_gl_entries", "lineNo": "1", "account": "4010", "debit": "1", "credit": "0"},
     "gl_sync_runs": {"trigger": "manual"}, "gl_sync_problems": {"key": "zz:sinov:1", "kind": "zz_sinov", "level": "info"},
     "gl_openings": {"id": "gop_1", "glStart": "2027-01-01"}, "gl_opening_lines": {"openingId": "gop_1", "lineNo": "1", "account": "5010", "debit": "1", "credit": "0", "origin": "system"},
+    "gl_month_closes": {"id": "2027-01"},
     "fin_exp_class": {"month": "2026-11", "newArticle": "EX-32"}, "fin_exp_class_sign": {"month": "2026-11"},
     "homework_marks": {"status": "done"}, "invoices": {"month": "2026-11"}, "nurse_visits": {"action": "rest"}, "payroll_runs": {"id": "2026-10", "status": "draft"},
     "staff_leaves": {"startDay": "2026-11-02", "endDay": "2026-11-03", "type": "ruhsat"}, "public_names_backup": {"name": "Sinov Zaxira"}

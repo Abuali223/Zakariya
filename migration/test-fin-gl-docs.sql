@@ -116,6 +116,9 @@ insert into public.cash_doc_fixes (id, "docId", desk, status, year, no, "actDay"
 update public.fin_articles set active = false where id = 'EX-10';
 insert into public.doc_counters (desk, series, year, "lastNo") values ('main', 'KO2', 2027, 10), ('main', 'KO1', 2027, 10);   -- hujjatdan keyin o'chirilgan statiya
 set local session_replication_role = origin;
+-- F4.5: oy qulfi endi oy yopilganini talab qiladi (app.fin_gl_close_ready — test-fin-gl-close.sql da tekshiriladi). Bu sinov F4.1 qulf
+--   qoidalarini tekshiradi, shuning uchun tayyorlik shu tranzaksiya ichida «tayyor» deb almashtiriladi (oxirida ROLLBACK).
+create or replace function app.fin_gl_close_ready(p_m text) returns jsonb language sql as $$ select '{"ready": true, "reasons": []}'::jsonb $$;
 select zz.clock('2027-02-10 12:00+05');
 
 -- ===================== (A) orqaga o'tkazish =====================

@@ -227,6 +227,7 @@ declare
   v_dt numeric; v_kt numeric; v_on int := 0; v_bt int := 0; v_sdt numeric := 0; v_skt numeric := 0; v_btsum numeric := 0;
   v_rev_open boolean := v_kind in ('storno', 'reverse');
   v_allow_x boolean; v_prev_rpc text; v_prev_entry text;
+  v_close boolean;      -- F4.5: yopish yozuvi yoki uning stornosi
   v_keep_old boolean;   -- F4.2: storno / hujjatdan avtomatik yozuv — hujjatdagi (keyin o'chirilgan) hisobvaraq va statiya qabul qilinadi
 begin
   if v_kind not in ('auto', 'manual', 'opening', 'close', 'storno', 'reverse') then
@@ -263,6 +264,9 @@ begin
   end if;
 
   v_keep_old := v_rev_open or (v_kind = 'auto' and v_stype is not null);
+  -- F4.5: oy yopish yozuvi (va uning stornosi) — kun qulfi (F1.16) uni to'xtatmaydi: yopish oy oxiri sanasi bilan, pul jadvallari
+  --   qulflangandan keyin yoziladi; oy qulfi (gl_periods) esa baribir to'xtatadi.
+  v_close := v_kind = 'close' or (v_kind = 'storno' and exists (select 1 from public.gl_entries e where e.id = p_rev and e.kind = 'close'));
 
   -- qatorlar
   if p_lines is null or jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) = 0 or jsonb_array_length(p_lines) > 500 then
@@ -304,7 +308,7 @@ begin
       if not found or (not v_art.active and not v_keep_old) then
         raise exception '%-qator: statiya «%» yo''q yoki faol emas', v_i, v_l ->> 'articleId' using errcode = '22023', hint = 'fin:gl_article';
       end if;
-    elsif app.fin_gl_needs_article(v_acc.code) and v_kind <> 'close' then
+    elsif app.fin_gl_needs_article(v_acc.code) and not v_close then
       raise exception '%-qator: % hisobvarag''ida statiya majburiy', v_i, v_acc.code using errcode = '22023', hint = 'fin:gl_article';
     end if;
     if v_l ? 'analytics' and jsonb_typeof(v_l -> 'analytics') not in ('object', 'null') then
@@ -334,7 +338,7 @@ begin
 
   -- kun qulfi (F1.16) — hamma uchun, server ham
   select o."lockedThrough" into v_lock from public.fin_org o where o.id = 'main' for share;
-  if v_lock is not null and p_day <= v_lock then
+  if v_lock is not null and p_day <= v_lock and not v_close then
     raise exception 'Sana % — yopilgan davr (% gacha yopilgan). Tuzatish — joriy davrda', to_char(p_day, 'DD.MM.YYYY'), to_char(v_lock, 'DD.MM.YYYY')
       using errcode = '42501', hint = 'fin:gl_locked';
   end if;
