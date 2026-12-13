@@ -10,7 +10,8 @@
 //   sarlavha qatori o'zbekcha / ruscha nomlar bo'yicha topiladi, topilmasa yoki xato bo'lsa — ustunlarni qo'lda tanlash (RK-21).
 //   Fayl faqat brauzerda o'qiladi; serverga tayyor qatorlar va fayl xeshi (SHA-256) boradi — fayl o'zi saqlanmaydi.
 //   Faqat mavjud komponentlar (.modal-*, .btn, .chip, .tablewrap) — yangi CSS yo'q.
-//   Kirish:  openBank(ctx, o) — o: { today }
+//   F3.4: «🚚 Yo'ldagi pul (5710)» tugmasi (o.transit — server relizi 31+) assets/js/fin-transit.js ni ochadi.
+//   Kirish:  openBank(ctx, o) — o: { today, transit }
 //            Sof funksiyalar (fin-bank.test.mjs): decodeBytes, splitCsv, parseNum, parseDay, normHead, detectHeader, findBalances,
 //            findAccount, buildLines, checkBalance, bankPayload, fmtAcc, BANK_FIELDS; F3.3: artFits, noteMissing, lineStats, filterLines,
 //            confirmable, canMakeRule, normText, splitWords, ruleCond, rulePayload, linePayload, SRC_LABEL, STATE_LABEL.
@@ -304,13 +305,15 @@ function drawHome() {
       <div class="small muted">Bank-mijoz tizimidan olingan ko‘chirma fayli (CSV yoki Excel) yuklanadi: avval tekshiriladi (takror qatorlar, qoldiq, qo‘lda kiritilgan yozuvlar), keyin tasdiqlansa yoziladi. Bir fayl qayta yuklansa hech narsa qo‘shilmaydi. Ko‘chirma 2027-01-01 dan boshlab yuritiladi.</div>
       ${A.length ? `<div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Hisob</th><th>Qatorlar</th><th style="text-align:right">Hisoblangan qoldiq</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
         : `<div class="empty" style="margin-top:10px">Bank hisob raqami hali kiritilmagan.${ST.canEditAccounts ? '' : ' Uni buxgalter yoki Direktor kiritadi.'}</div>`}
-      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${ST.canEditAccounts ? '<button class="btn ghost2" id="bk-add">＋ Hisob raqami qo‘shish</button>' : ''}${'canEditRules' in ST ? '<button class="btn ghost2" id="bk-rules">⚙ Tasniflash qoidalari</button>' : ''}</div>
+      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${ST.canEditAccounts ? '<button class="btn ghost2" id="bk-add">＋ Hisob raqami qo‘shish</button>' : ''}${'canEditRules' in ST ? '<button class="btn ghost2" id="bk-rules">⚙ Tasniflash qoidalari</button>' : ''}${O.transit ? '<button class="btn ghost2" id="bk-transit">🚚 Yo‘ldagi pul (5710)</button>' : ''}</div>
       ${imps ? `<div class="small" style="font-weight:700;margin-top:14px">Oxirgi yuklashlar</div><div class="tablewrap" style="margin-top:6px;max-height:300px;overflow:auto"><table><thead><tr><th>Yuklandi</th><th>Hisob / fayl</th><th>Davr</th><th>Qatorlar</th><th>Tekshiruv</th></tr></thead><tbody>${imps}</tbody></table></div>` : ''}
     </div>
     <div class="modal-f"><button type="button" class="btn ghost" id="bk-close">Yopish</button></div>`;
   $('#m-x').onclick = C.closeModal; $('#bk-close').onclick = C.closeModal;
   const add = $('#bk-add'); if (add) add.onclick = () => openAccount(null);
   const rl = $('#bk-rules'); if (rl) rl.onclick = openRules;
+  const tr = $('#bk-transit'); if (tr) tr.onclick = () => import('./fin-transit.js').then(m => m.openTransit(C, { today: O.today, back: () => openBank(C, O) }))
+    .catch(e => C.toast('Yuklanmadi: ' + errText(e), true));
   $('#modal').querySelectorAll('[data-ed]').forEach(b => b.onclick = () => openAccount(accById(b.dataset.ed)));
   $('#modal').querySelectorAll('[data-up]').forEach(b => b.onclick = () => openUpload(accById(b.dataset.up)));
   $('#modal').querySelectorAll('[data-ln]').forEach(b => b.onclick = () => openLines(accById(b.dataset.ln)));

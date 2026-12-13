@@ -4196,6 +4196,27 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Natija:** dev zanjir: 41 SQL to'plam — hammasi yashil; zanjir ikki marta xatosiz; prod zanjir xatosiz; barcha JS sinovlari yashil.
 - **Ochiq:** haqiqiy ko'chirma bilan ≥ 80 % ni tekshirish va maktab qoidalarini kiritish. Keyingi band — F3.4.
 
+## 110) F3.4 — yo'ldagi pul (5710) kanal bo'yicha, komissiya va oylik yopish (reliz 31) — 2026-12-13
+
+- **Egasi (2026-12-13):** F3.4 ni boshlashga rozi bo'ldi («Boshla»).
+- **Baza (`migration/fin-transit.sql`, zanjirda `--dev`):** `fin_channels` (6 kanal: click, uzum, payme, qr, pos, cit; to'lov usullari,
+  iboralar / STIR / hisob raqami, stavkalar, bardosh, «yo'lda» kunlari, boshlang'ich qoldiq, boshlanish oyi 2027-01), `fin_ch_settlements`
+  (bank qatori → kanal, sof / yalpi / komissiya, net yoki separate, davr, stavka va mosligi, manba, izoh; cheklovlar), `fin_ch_closes`
+  (oylik surat, qayta ochish ustunlari, amaldagi yopish — bitta). Ichki: `fin_ch_rates`, `fin_ch_rate_ok`, `fin_ch_line_ok`,
+  `fin_ch_month_of`, `fin_ch_closed`, `fin_ch_moves`, `fin_ch_month`, `fin_ch_detect`, `fin_ch_guess`, `fin_ch_set_json`,
+  `fin_ch_line_guard` (trigger `trg_fin_ch_line_guard`). RPC: `fin_ch_state`, `fin_ch_lines`, `fin_ch_detail`, `fin_ch_settle`,
+  `fin_ch_auto`, `fin_ch_close`, `fin_ch_reopen`, `fin_ch_cfg_save`. Huquq: ko'rish va hisob-kitob — Direktor, Moliya menejeri, buxgalter;
+  yopish va sozlama — buxgalter yoki Direktor; qayta ochish — Direktor. Uchala jadval jurnalda.
+- **Qarorlar (reja standartlari):** stavkalar S10 bo'yicha (Payme / QR — bo'sh), T+3 (MC-1), boshlang'ich qoldiq 0; provodka yo'q (F4);
+  bankdagi alohida EX-41 qatori — ma'lumot uchun; chiqim yo'nalishidagi OP-03 qatorlari kirmaydi. Global davr qulfi hisob-kitobga ham
+  qo'llanadi.
+- **Sahifa:** `fin-transit.js` (yangi), `fin-bank.js` — «🚚 Yo'ldagi pul (5710)» tugmasi (`o.transit`, reliz 31+), `admin.html` — shu belgi.
+- **Sinovlar:** `test-fin-transit.sql` 33/33, `fin-transit.test.mjs` 9/9; yopiq ro'yxatlar — `test-fin-rights` (L2, L4, L4b),
+  `test-sales-role` (G01 urug'i), `test-kassa-checks` (reliz 31); kassa-checks sonlari va barmoq izlari (580 obyekt). jsdom oyna sinovi:
+  oy holati, tafsilot va ochiq qoldiqlar, bank qatorlari, hisob-kitob oynasi (stavka mosligi, alohida komissiya), yopish, sozlama.
+- **Natija:** dev zanjir: barcha SQL to'plamlari yashil; prod zanjir xatosiz; barcha JS sinovlari (417) yashil.
+- **Ochiq:** Payme va QR stavkalari; haqiqiy ko'chirmada tavsiya aniqligi. Keyingi band — F3.5 (korporativ karta 5530 / 4230).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

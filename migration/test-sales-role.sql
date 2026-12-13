@@ -219,6 +219,8 @@ declare r record; col record; v_cols text[]; v_vals text[]; v_sql text; v_n int;
     "fin_bank_rules": {"name": "Sinov qoida", "words": "zz", "articleId": "EX-49"},
     "fin_bank_lines": {"accountId": "zz_fin_bank_accounts", "importId": "zz_fin_bank_imports", "day": "2027-01-04", "dir": "in",
                        "hash": "0000000000000000000000000000000000000000000000000000000000000000"},
+    "fin_ch_settlements": {"lineId": "zz_fin_bank_lines", "channel": "click", "net": "1", "gross": "1", "fee": "0"},
+    "fin_ch_closes": {"channel": "click", "month": "2027-01-01", "opening": "0", "debit": "0", "credit": "0", "fee": "0", "closing": "0", "recent": "0", "stale": "0"},
     "fin_exp_class": {"month": "2026-11", "newArticle": "EX-32"}, "fin_exp_class_sign": {"month": "2026-11"},
     "homework_marks": {"status": "done"}, "invoices": {"month": "2026-11"}, "nurse_visits": {"action": "rest"}, "payroll_runs": {"id": "2026-10", "status": "draft"},
     "staff_leaves": {"startDay": "2026-11-02", "endDay": "2026-11-03", "type": "ruhsat"}, "public_names_backup": {"name": "Sinov Zaxira"}

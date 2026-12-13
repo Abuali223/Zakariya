@@ -128,8 +128,14 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          bog'lanish, tavsiya manbai, izoh), app.fin_bank_autorun (yuklashdan keyin: yozuvga moslash → maktab qoidalari → oldingi qaror →
 --          tizim qoidalari); public.fin_bank_line_set, fin_bank_confirm, fin_bank_auto, fin_bank_candidates, fin_bank_rules,
 --          fin_bank_rule_save; oyna assets/js/fin-bank.js (moslashtirish ekrani va qoidalar). Faqat tasniflaydi — hujjat yaratmaydi.
+--     31 — 3-bosqich F3.4 (fin-transit.sql): yo'ldagi pul (5710) kanal bo'yicha — kanallar public.fin_channels (Click, Uzum, Payme, QR,
+--          terminal, bankka topshirilgan naqd: tanish iboralari / STIR / hisob raqami, kutilgan komissiya stavkasi, «yo'lda» kunlari,
+--          boshlang'ich qoldiq), bank qatori hisob-kitobi public.fin_ch_settlements (yalpi, komissiya EX-41, davr; tavsiya app.fin_ch_guess),
+--          oylik yopish public.fin_ch_closes (surat; qayta ochish — Direktor, sabab bilan); trg_fin_ch_line_guard (yopilgan oyning bank
+--          qatori o'zgarmaydi); public.fin_ch_state, fin_ch_lines, fin_ch_detail, fin_ch_settle, fin_ch_auto, fin_ch_close, fin_ch_reopen,
+--          fin_ch_cfg_save; oyna assets/js/fin-transit.js. Faqat hisob-kitob va yopish — bosh kitob yozuvi (provodka) F4 da.
 --   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi.
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 30 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 31 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

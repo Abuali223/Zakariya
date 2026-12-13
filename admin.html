@@ -1615,6 +1615,7 @@ function clsReg(){ return !!KASSA.on && Number(KASSA.ver)>=27 && (!!SESSION.isAd
 // F3.2: bank ko'chirmasini yuklash (CSV / XLSX: oldindan ko'rish — takror qatorlar, qoldiq, qo'lda kiritilgan yozuvlar; keyin yuklash) — server
 //   relizi 29+ (fin-bank.sql: fin_bank_import / fin_bank_state / fin_bank_lines — Direktor, Moliya menejeri, buxgalter; hisob raqamini
 //   buxgalter yoki Direktor kiritadi). Oyna — assets/js/fin-bank.js.
+//   F3.4: «🚚 Yo'ldagi pul (5710)» (kanal bo'yicha 5710, komissiya, oylik yopish) — server relizi 31+ (fin-transit.sql); oyna — assets/js/fin-transit.js.
 function bankReg(){ return !!KASSA.on && Number(KASSA.ver)>=29 && (!!SESSION.isAdmin || ['finance_mgr','accountant'].includes(SESSION.role)); }
 // F2.11: o'quvchi avansini naqdsiz (bank / karta) qaytarish — server relizi 20+ (kassa-links.sql: fin_refund_credit; kassa ishga tushmagan bo'lsa ham)
 function credRefundNc(){ return !!KASSA.on && Number(KASSA.ver)>=20; }
@@ -11096,7 +11097,7 @@ async function renderAccounting(){
   if($('#ac-add')) $('#ac-add').addEventListener('click',()=>expReg()?expOpen({}):openExpenseForm(null));   // buxgalterda (faqat ko'rish) bu tugmalar yo'q
   if($('#ac-cp')) $('#ac-cp').addEventListener('click',()=>finMod('fin-cp').then(m=>m.openCounterparties(finCtx(), { canEdit:true, today:tkDay(new Date()) }))
     .catch(err=>toast('Xatolik: '+errMsg(err),true)));   // F2.2: kontragentlar (cpReg — kim ko'radi; server ham tekshiradi)
-  if($('#ac-bank')) $('#ac-bank').addEventListener('click',()=>finMod('fin-bank').then(m=>m.openBank(finCtx(), { today:tkDay(new Date()) }))
+  if($('#ac-bank')) $('#ac-bank').addEventListener('click',()=>finMod('fin-bank').then(m=>m.openBank(finCtx(), { today:tkDay(new Date()), transit:Number(KASSA.ver)>=31 }))
     .catch(err=>toast('Xatolik: '+errMsg(err),true)));   // F3.2: bank ko'chirmasi (bankReg — kim ko'radi; server ham tekshiradi)
   if($('#ac-rp09')) $('#ac-rp09').addEventListener('click',()=>finMod('fin-matrix').then(m=>m.openMatrix(finCtx(), { today:tkDay(new Date()) }))
     .catch(err=>toast('Xatolik: '+errMsg(err),true)));   // F2.5: RP-09 (rp09Reg — kim ko'radi; server ham tekshiradi)
