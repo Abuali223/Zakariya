@@ -41,7 +41,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-opening.sql ALOHIDA ishga 
 --     Yozish faqat shu fayl funksiyalari orqali; tasdiqlangan / bekor qilingan boshlang'ich qoldiq qatorlari o'zgarmaydi.
 --   RPC: fin_gl_opening_state (o'qish — Direktor, Moliya menejeri, buxgalter), fin_gl_opening_build, fin_gl_opening_set (buxgalter,
 --     Direktor), fin_gl_opening_approve, fin_gl_opening_void (faqat Direktor). Ekran — F4.6.
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi (kassa moduli bilan birga).
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
 -- ---------- Jadvallar ----------

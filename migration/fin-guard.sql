@@ -6,21 +6,33 @@ do $iqror_guard$ begin raise exception 'iqror: fin-guard.sql ALOHIDA ishga tushi
 \endif
 -- =====================================================================
 -- fin-guard.sql — moliya rejasi F2.9 «Huquqlar II» (RF-09 … RF-12): pul jadvallariga to'g'ridan-to'g'ri yozuv DETEKTORI va QULFI,
---   barcha pul funksiyalarida bayroq, «Bekor» / «✓ Bajarildi» — funksiya orqali, g'aznachi = kassa operatori, marketing — faqat yig'ma.
+--   pul funksiyalarini ijro roli bo'yicha tanish (bayroqsiz), «Bekor» / «✓ Bajarildi» — funksiya orqali, g'aznachi = kassa operatori, marketing — faqat yig'ma.
 --
--- 1) Bayroq (RF-04 ning davomi, «barcha pul RPC larida bayroq»): pul jadvallariga (payments, invoices, student_credit, credit_ledger,
---    expenses) yozadigan har SECURITY DEFINER funksiyaga «SET iqror.fin_rpc = '1'» (funksiya ichida yoqiq, chiqishda o'zi tiklanadi;
---    ichma-ich chaqiruvlarga ham o'tadi). Ro'yxat qo'lda yuritilmaydi: shu fayl (zanjirning oxirida — rls-* fayllaridan oldin) funksiya
---    matnida shu jadvallarga INSERT / UPDATE / DELETE bor barcha definer funksiyalarni topadi va har deployda qayta belgilaydi (oldingi
---    fayl «create or replace» qilsa ham). Kutilgan ro'yxat — test-fin-guard.sql (yangi pul funksiyasi qo'shilsa sinov uni ko'rsatadi).
+-- 1) Pul funksiyasini tanish — BAYROQSIZ, ijro roli bo'yicha (2026-12-14, reliz 57). Avval pul jadvallariga (payments, invoices,
+--    student_credit, credit_ledger, expenses) yozadigan har SECURITY DEFINER funksiyaga «ALTER FUNCTION … SET iqror.fin_rpc = '1'»
+--    qo'yilardi. Supabase'da migratsiya roli `postgres` superuser EMAS va maxsus (placeholder) parametrga «SET ON PARAMETER»
+--    ruxsati yo'q — bunday band «permission denied to set parameter» bilan butun deployni to'xtatadi (sinov stendi, 2026-12-14;
+--    xuddi shu xato 2026-11-06 invoice-guards.sql da). Shu sabab bayroq butunlay olib tashlandi; detektor endi kim YOZAYOTGANINI
+--    PostgreSQL'ning o'zidan oladi (current_user — soxtalashtirib bo'lmaydi):
+--      * anon / authenticated — sahifa (PostgREST) to'g'ridan-to'g'ri yozuvi («rest»);
+--      * service_role — to'lov serveri REST yozuvi («server»; to'lov qatori — istisno, pastda);
+--      * jadval EGASI (yoki u rolning a'zosi) yoki superuser — SECURITY DEFINER funksiya ichi: zanjir (migratsiya roli) o'rnatgan
+--        server kodi, ya'ni pul funksiyasi yoki uning ichki yordamchisi / triggeri — jurnalsiz, qulfda ham ishlaydi;
+--      * boshqa rol API so'rovi ichida (JWT bor) — begona egali definer funksiya («rpc»).
+--    Nega xavfsiz: mijoz (anon / authenticated / service_role) jadval egasi rolini ololmaydi — PostgREST faqat shu uch rolga o'tadi, ular
+--    egalik roliga a'zo emas; definer funksiyani esa faqat migratsiya roli yaratadi (repo kodi). Bayroq (GUC) bilan solishtirganda
+--    ishonch chegarasi kuchaydi: set_config chaqira oladigan har qanday kod bayroqni qo'ya olardi, rolni esa — yo'q. O'zgargani: pul
+--    jadvaliga yozadigan har definer funksiya (avval regex topmagani ham — masalan dinamik SQL yoki invoker yordamchi orqali) endi
+--    ishonchli; bunday funksiyalar ro'yxati baribir test-fin-guard.sql (F1) da kutilgan ro'yxat sifatida tekshiriladi.
+--    Superuser bo'lmagan rol bilan to'liq zanjir — migration/test-chain-nosuper.sh.
 --
--- 2) Detektor (trg_fin_direct, app.fin_direct_detect — SECURITY INVOKER: current_user so'rov egasini ko'rsatadi): bayroqsiz yozuv —
---    «to'g'ridan-to'g'ri» (jurnal: public.fin_direct_log — Direktor ko'radi). Manba (via):
+-- 2) Detektor (trg_fin_direct, app.fin_direct_detect — SECURITY INVOKER: current_user so'rov egasini yoki definer funksiya egasini
+--    ko'rsatadi): pul funksiyasidan tashqari yozuv — «to'g'ridan-to'g'ri» (jurnal: public.fin_direct_log — Direktor ko'radi). Manba (via):
 --      rest   — sahifa / PostgREST (authenticated, anon);
 --      server — service_role REST (to'lov serveri; payments qatori — istisno: Click / Uzum serveri to'lov qatorini o'zi yozadi, pulni
---               esa apply_payment / apply_to_invoice / reverse_payment funksiyalari qo'llaydi — ular bayroqli);
---      rpc    — API so'rovi ichidagi bayroqsiz definer funksiya (yangi yoki unutilgan pul funksiyasi).
---    Kuzatilmaydi: deploy (iqror.migrating), API dan tashqari ish (psql / texnik xizmat — JWT yo'q, rol postgres).
+--               esa apply_payment / apply_to_invoice / reverse_payment funksiyalari qo'llaydi — ular definer, jadval egasi nomidan);
+--      rpc    — API so'rovi ichida jadval egasi bo'lmagan boshqa rol nomidan ishlayotgan definer funksiya.
+--    Kuzatilmaydi: deploy (iqror.migrating), API dan tashqari ish (psql / texnik xizmat — JWT yo'q), zanjir o'rnatgan definer funksiyalar.
 --    Doira: payments — har qanday yozuv; invoices — to'lov maydonlari (paidAmount, status, paidAt; yangi faktura — to'lanmagan yoki
 --    sababli 0 so'mlik «to'langan» bo'lsa toza, app.inv_paid_guard qoidasi bilan bir xil; o'chirish — to'lov holati bor faktura);
 --    student_credit, credit_ledger — har qanday yozuv; expenses — oylik maosh hisobi qatoridan («payroll__YYYY-MM») boshqasi
@@ -30,7 +42,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-guard.sql ALOHIDA ishga tushi
 --    detektor kamida 7 kun ishlagan (extra.guardSince — shu fayl birinchi o'rnatilgan kun) va oxirgi 7 kunda jurnal bo'sh
 --    (app.fin_guard_check; fin:guard_young / fin:guard_dirty). Qulf yoqilganda detektor yozish o'rniga rad etadi (42501, fin:direct;
 --    xarajatlarda — faqat «payroll__» qatori ochiq qoladi: reja «exp_ins / exp_upd / exp_del faqat payroll__ qatoriga» — siyosat emas,
---    trigger: aniq xabar beradi, qulfni o'chirish = orqaga qaytarish). Pul funksiyalari (bayroqli) va to'lov serveri ishlayveradi.
+--    trigger: aniq xabar beradi, qulfni o'chirish = orqaga qaytarish). Pul funksiyalari (definer) va to'lov serveri ishlayveradi.
 --    ORQAGA QAYTARISH: Direktor qulfni o'chiradi (fin_org_set {directGuard:false}) — deploy kerak emas; o'zgarish change_log da
 --    (fin_org.extra kuzatiladi).
 --
@@ -42,7 +54,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-guard.sql ALOHIDA ishga tushi
 -- 6) RF-10: student_credit — to'g'ridan-to'g'ri yozish allaqachon faqat Direktor (sc_credit_ins / sc_credit_upd); credit_ledger ham faqat
 --    Direktor (cl_ins: moliya menejeri olib tashlandi — sahifada bunday yozuv yo'q); faktura to'lov maydonlari — 2-bandagi detektor
 --    (service_role ham: to'lov serveri fakturani faqat funksiyalar orqali o'zgartiradi).
--- HOLAT: run-all.sql'da «--dev \ir» — kassa moduli bilan birga. Idempotent — QAYTA ishga tushirishga xavfsiz.
+-- HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; ishga-tushirish.md §3.2) — kassa moduli bilan birga. Idempotent — QAYTA ishga tushirishga xavfsiz.
 -- =====================================================================
 
 -- ---------- 5) RF-11: g'aznachi = kassa operatori ----------
@@ -158,13 +170,16 @@ declare
   v_cu text := current_user::text; v_grp text := tg_argv[0]; v_via text;
   v_o jsonb; v_n jsonb; v_id text; v_cols text[]; v_e jsonb;
 begin
-  if coalesce(current_setting('iqror.migrating', true), '') = '1' or coalesce(current_setting('iqror.fin_rpc', true), '') = '1' then
+  if coalesce(current_setting('iqror.migrating', true), '') = '1' then
     return null;
   end if;
   if v_cu in ('authenticated', 'anon') then v_via := 'rest';
   elsif v_cu = 'service_role' then v_via := 'server';
-  elsif coalesce(current_setting('request.jwt.claims', true), '') <> '' then v_via := 'rpc';
-  else return null;
+  elsif coalesce(current_setting('request.jwt.claims', true), '') = '' then return null;   -- psql / texnik xizmat (API dan tashqari)
+  elsif exists (select 1 from pg_class c, pg_roles r
+                 where c.oid = tg_relid and r.rolname = current_user and (r.rolsuper or pg_has_role(r.oid, c.relowner, 'USAGE'))) then
+    return null;   -- jadval egasi nomidan: zanjir o'rnatgan SECURITY DEFINER funksiya (pul funksiyasi yoki uning ichidagi kod)
+  else v_via := 'rpc';
   end if;
   if v_grp = 'payments' and v_via = 'server' then return null; end if;
   v_o := case when tg_op <> 'INSERT' then to_jsonb(old) end;
@@ -222,26 +237,16 @@ begin
   end loop;
 end $$;
 
--- ---------- 1) Bayroq: pul jadvallariga yozadigan barcha definer funksiyalar ----------
---   (izohdagi so'z ham mos kelishi mumkin — ortiqcha bayroq zararsiz: funksiya baribir shu jadvallarga yozmaydi). Faqat SECURITY DEFINER:
---   SECURITY INVOKER funksiya so'rov egasi huquqlari bilan ishlaydi — u «sahifa yozuvi» bo'lib qoladi. Migratsiya ta'mirlash funksiyalari
---   (discount_legacy_repair, inv_parts_backfill, payer_codes_fix — invoker) deploy ichida ishlaydi (iqror.migrating).
-do $$
-declare f regprocedure;
-begin
-  for f in select p.oid::regprocedure from pg_proc p
-            where p.pronamespace in ('public'::regnamespace, 'app'::regnamespace) and p.prokind = 'f' and p.prosecdef
-              and p.prosrc ~* '(insert\s+into|update|delete\s+from)\s+(only\s+)?(public\.)?"?(payments|invoices|student_credit|credit_ledger|expenses)\M"?'
-            order by 1 loop
-    execute format('alter function %s set iqror.fin_rpc = %L', f, '1');
-  end loop;
-end $$;
+-- ---------- 1) Bayroq olib tashlandi (reliz 57) ----------
+--   Pul funksiyalariga «ALTER FUNCTION … SET iqror.fin_rpc» endi qo'yilmaydi (Supabase'da superuser huquqi talab qiladi — fayl boshidagi
+--   1-band). Detektor definer funksiyani ijro roli bo'yicha taniydi. Pul jadvallariga yozadigan definer funksiyalar ro'yxati —
+--   test-fin-guard.sql (F1); funksiyalarda maxsus parametr bandi yo'qligi — test-chain-nosuper.sh (S1).
 
 -- ---------- 4) «🚫 Bekor» va «✓ Bajarildi» — funksiya orqali (RF-09) ----------
 --   Qoida — app.pay_direct_guard bilan bir xil: faqat Direktor, faqat fakturaga QO'LLANMAGAN (fantom / xato / biriktirilmagan) yozuv;
 --   qo'llangan to'lov — «↩ Qaytarish» yoki fakturani qayta hisoblash. Kim va qachon — raw ichida (server qo'yadi). Qayta bosish — xatosiz.
 create or replace function public.fin_pay_cancel(p_id text) returns jsonb
-language plpgsql security definer set search_path = public, app, pg_temp set iqror.fin_rpc = '1' as $$
+language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare r public.payments%rowtype;
 begin
   if not app.is_admin() then raise exception 'Ruxsat yo''q: to''lov yozuvini faqat Direktor bekor qiladi' using errcode = '42501'; end if;
@@ -264,7 +269,7 @@ grant execute on function public.fin_pay_cancel(text) to authenticated;
 -- Qo'lda qaytarish ro'yxati (to'lov serveri raw.needsManualReverse qo'ygan qaytarilgan to'lov): o'quvchi balansi qo'lda tuzatilgach
 --   Direktor «✓ Bajarildi» — ro'yxatdan chiqadi. Kim — uid (avval sahifa email yozardi).
 create or replace function public.fin_pay_rev_done(p_id text) returns jsonb
-language plpgsql security definer set search_path = public, app, pg_temp set iqror.fin_rpc = '1' as $$
+language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare r public.payments%rowtype;
 begin
   if not app.is_admin() then raise exception 'Ruxsat yo''q: faqat Direktor' using errcode = '42501'; end if;

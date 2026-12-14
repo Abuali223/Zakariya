@@ -1,11 +1,13 @@
 -- =====================================================================
 -- test-fin-guard.sql — moliya ish rejasi 2-bosqichi, F2.9 «Huquqlar II» (reliz 26) sinovi: fin-guard.sql.
---   (F) bayroq: pul jadvallariga yozadigan barcha SECURITY DEFINER funksiyalarda iqror.fin_rpc — kutilgan ro'yxat (yangi pul funksiyasi
---       qo'shilsa shu yerda ko'rinadi), bayroqsiz yozuvchi yo'q, yangi funksiyalarda search_path ham;
+--   (F) pul funksiyalari: pul jadvallariga yozadigan SECURITY DEFINER funksiyalar — kutilgan ro'yxat (yangi pul funksiyasi qo'shilsa shu
+--       yerda ko'rinadi); hech bir funksiyada «SET iqror.x» bandi yo'q (reliz 57: Supabase'da superuser talab qiladi — detektor bayroqsiz,
+--       ijro roli bo'yicha); yangi funksiyalarda search_path ham;
 --   (D) detektor (qulf o'chiq): sahifa (REST) yozuvlari jurnalga — to'lov qatori, faktura to'lov maydonlari (boshqa maydon emas, toza
 --       yangi faktura emas, to'lanmagan fakturani o'chirish emas), avans va avans jurnali, hujjatsiz xarajat (oylik maosh hisobi qatori emas,
 --       faqat updatedAt emas); pul funksiyalari, to'lov serverining RPC'lari (service_role — webhook), deploy va psql — jurnalsiz; to'lov
---       serverining to'lov qatori — istisno, fakturaga to'g'ridan-to'g'ri yozuvi — «server»; bayroqsiz definer funksiya — «rpc»;
+--       serverining to'lov qatori — istisno, fakturaga to'g'ridan-to'g'ri yozuvi — «server»; begona rol egasi bo'lgan definer funksiya —
+--       «rpc», jadval egasining (zanjir rolining) definer funksiyasi — jurnalsiz;
 --   (P) «🚫 Bekor» / «✓ Bajarildi» funksiyalari (fin_pay_cancel, fin_pay_rev_done): faqat Direktor, qoidalar, qayta bosish, kim — server;
 --   (Q) qulf: yoqish sharti (detektor 7 kun, oxirgi 7 kunda 0 yozuv), faqat Direktor, yoqilganda — rad (fin:direct; jurnal yozilmaydi),
 --       pul funksiyalari, to'lov serveri va oylik maosh qatori ishlaydi; o'chirish (orqaga qaytarish); o'zgarishlar tarixida;
@@ -131,35 +133,46 @@ create policy zz_sr on public.invoices for all to service_role using (true) with
 create policy zz_sr on public.student_credit for all to service_role using (true) with check (true);
 create policy zz_sr on public.credit_ledger for all to service_role using (true) with check (true);
 create policy zz_sr on public.expenses for all to service_role using (true) with check (true);
--- bayroqsiz definer funksiyalar (yangi yoki unutilgan pul funksiyasi o'rnida)
+-- begona rol (jadval egasi emas) egasi bo'lgan definer funksiyalar — zanjirdan tashqari kod o'rnida (detektor ularni «rpc» deb yozadi)
+do $r$ begin
+  if not exists (select 1 from pg_roles where rolname = 'zz_alien') then create role zz_alien nologin bypassrls; end if;
+end $r$;
+grant usage on schema public, app, zz to zz_alien;
+grant select, update on public.invoices, public.payments to zz_alien;
+grant execute on function app.fin_direct_note(text, text, text, text, text, text[]) to zz_alien;   -- detektor (invoker) shu rol nomidan yozadi
 create or replace function zz.bad_inv(p_id text) returns text language plpgsql security definer set search_path = public, pg_temp as $$
 begin update public.invoices set "paidAmount" = "paidAmount" + 1 where id = p_id; return 'ok'; end $$;
 create or replace function zz.bad_pay(p_id text) returns text language plpgsql security definer set search_path = public, pg_temp as $$
 begin update public.payments set raw = coalesce(raw, '{}'::jsonb) || jsonb_build_object('zz', coalesce((raw ->> 'zz')::int, 0) + 1) where id = p_id; return 'ok'; end $$;
+alter function zz.bad_inv(text) owner to zz_alien;
+alter function zz.bad_pay(text) owner to zz_alien;
+-- jadval egasi (zanjir roli: lokal — postgres, Supabase'ga yaqin sinovda — iqror_supa) egasi bo'lgan definer funksiya — zanjir kodi o'rnida
+create or replace function zz.own_inv(p_id text) returns text language plpgsql security definer set search_path = public, pg_temp as $$
+begin update public.invoices set "paidAmount" = "paidAmount" + 1 where id = p_id; return 'ok'; end $$;
+do $o$ begin execute format('alter function zz.own_inv(text) owner to %I', (select pg_get_userbyid(c.relowner) from pg_class c where c.oid = 'public.invoices'::regclass)); end $o$;
 grant usage on schema zz to authenticated, service_role;
-grant execute on function zz.bad_inv(text), zz.bad_pay(text) to authenticated, service_role;
+grant execute on function zz.bad_inv(text), zz.bad_pay(text), zz.own_inv(text) to authenticated, service_role;
 select zz.reset();
 
 -- ---------- (F) bayroq ----------
-select zz.chk('F1 bayroqli funksiyalar — kutilgan ro''yxat (29: pul jadvallariga yozadigan barcha definer funksiyalar, F2.9 ning 2 ta va F2.3 ning fin_exp_classify)',
+select zz.chk('F1 pul funksiyalari — kutilgan ro''yxat (29: pul jadvallariga yozadigan barcha definer funksiyalar, F2.9 ning 2 ta va F2.3 ning fin_exp_classify_core)',
   (select string_agg(n.nspname || '.' || p.proname || '(' || oidvectortypes(p.proargtypes) || ')', ';' order by n.nspname, p.proname, oidvectortypes(p.proargtypes))
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c = 'iqror.fin_rpc=1')),
-  '^' || regexp_replace('app.fin_exp_legacy_void(expenses, text, text, text);app.kassa_adv_approve(text, text);app.kassa_link_paid(text, text);'
+    where n.nspname in ('public', 'app') and p.prokind = 'f' and p.prosecdef
+      and p.prosrc ~* '(insert\s+into|update|delete\s+from)\s+(only\s+)?(public\.)?"?(payments|invoices|student_credit|credit_ledger|expenses)\M"?'),
+  '^' || regexp_replace('app.fin_exp_classify_core(jsonb);app.fin_exp_legacy_void(expenses, text, text, text);app.kassa_adv_approve(text, text);app.kassa_link_paid(text, text);'
     || 'app.kassa_link_void(text, text, text);app.kassa_tuition_post(text, numeric, text, timestamp with time zone, jsonb, jsonb, boolean);'
     || 'app.reprice_invoice_core(text, numeric, jsonb, boolean);app.tuition_reverse_core(text, text, text);public.add_credit(text, numeric, text, text, text);'
     || 'public.adjust_credit(text, numeric, text, text);public.apply_payment(text, numeric, text, text);public.apply_to_invoice(text, numeric, text, text);'
-    || 'public.assign_payment(text, text);public.cancel_invoice(text);public.delete_unpaid_invoice(text);public.fin_exp_classify(jsonb);public.fin_exp_save(jsonb);public.fin_exp_void(text, text);'
+    || 'public.assign_payment(text, text);public.cancel_invoice(text);public.delete_unpaid_invoice(text);public.fin_exp_save(jsonb);public.fin_exp_void(text, text);'
     || 'public.fin_pay_cancel(text);public.fin_pay_rev_done(text);public.fin_refund_credit(jsonb);public.kassa_adv_report_void(text, text);'
     || 'public.kassa_fix_decide(text, boolean, text);public.kassa_offset(jsonb);public.reattribute_avans(text, text, numeric, text, text);'
     || 'public.record_manual_payment(text, text, numeric, text, text, text, text, text, timestamp with time zone, jsonb);'
     || 'public.refund_invoice(text, text, numeric, text, boolean, text, text);public.reverse_payment(text, numeric, text, text);public.sick_note_refund(text);'
     || 'public.split_payment(text, text, jsonb)', '([().$])', '\\\1', 'g') || '$');
-select zz.chk('F2 pul jadvallariga yozadigan bayroqsiz SECURITY DEFINER funksiya yo''q (zz sinov funksiyalaridan tashqari)',
-  coalesce((select string_agg(p.oid::regprocedure::text, ',') from pg_proc p
-             where p.pronamespace in ('public'::regnamespace, 'app'::regnamespace) and p.prosecdef and p.prokind = 'f'
-               and p.prosrc ~* '(insert\s+into|update|delete\s+from)\s+(only\s+)?(public\.)?"?(payments|invoices|student_credit|credit_ledger|expenses)\M'
-               and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c = 'iqror.fin_rpc=1')), '-'),
+select zz.chk('F2 hech bir funksiyada maxsus (placeholder) parametr bandi yo''q (avvalgi «SET iqror.fin_rpc» — Supabase''da superuser huquqi kerak)',
+  coalesce((select string_agg(p.oid::regprocedure::text || ' [' || c || ']', ',') from pg_proc p cross join lateral unnest(p.proconfig) c
+             where split_part(c, '=', 1) like '%.%'), '-'),
   '^-$');
 select zz.chk('F3 yangi funksiyalar: search_path bilan; detektor triggeri SECURITY INVOKER; yordamchi — definer',
   (select string_agg(p.proname || '=' || p.prosecdef::text || ':' || coalesce((select c from unnest(p.proconfig) c where c like 'search_path=%'), 'yo''q'), ',' order by p.proname)
@@ -237,10 +250,18 @@ select zz.chk('D10 to''lov serverining fakturaga va avansga to''g''ridan-to''g''
   || ' | ' || zz.log(),
   '^11 \| invoices:invoices:UPDATE:S3__2027-02:server:paidAmount,status ; credit:student_credit:UPDATE:S1:server:credit');
 select zz.reset();
-select zz.chk('D11 bayroqsiz definer funksiya API so''rovida — «rpc» (faktura ham, to''lov qatori ham); psql (JWT yo''q) — jurnalsiz',
+select zz.chk('D11 begona rol egasi bo''lgan definer funksiya API so''rovida — «rpc» (faktura ham, to''lov qatori ham); psql (JWT yo''q) — jurnalsiz',
   zz.as('U_DIR', $q$select zz.bad_inv('S2__2027-02')$q$) || zz.as('U_DIR', $q$select zz.bad_pay('zz-p1')$q$) || zz.sr($q$select zz.bad_pay('zz-p1')$q$)
   || ':' || zz.try($q$select zz.bad_inv('S2__2027-02')$q$) || ' | ' || zz.log(),
   '^okokok:ok \| invoices:invoices:UPDATE:S2__2027-02:rpc:paidAmount ; payments:payments:UPDATE:zz-p1:rpc:raw ; payments:payments:UPDATE:zz-p1:rpc:raw$');
+select zz.reset();
+select zz.chk('D11b jadval egasining (zanjir rolining) definer funksiyasi — sahifadan ham, to''lov serveridan ham — jurnalsiz (pul funksiyasi kabi)',
+  zz.as('U_DIR', $q$select zz.own_inv('S2__2027-02')$q$) || zz.sr($q$select zz.own_inv('S2__2027-02')$q$) || ':' || zz.nlog(),
+  '^okok:0$');
+select zz.chk('D11c mijoz to''g''ridan-to''g''ri yozuvi bayroqni soxtalashtirib ham o''tmaydi (avvalgi iqror.fin_rpc endi hisobga olinmaydi) — «rest»',
+  zz.as('U_DIR', $q$with s as (select set_config('iqror.fin_rpc', '1', true)), u as (update public.invoices set "paidAmount" = "paidAmount" + 1 where id = 'S2__2027-02' returning 1) select count(*)::text from u, s$q$)
+  || ' | ' || zz.log(),
+  '^1 \| invoices:invoices:UPDATE:S2__2027-02:rest:paidAmount$');
 select zz.reset();
 select zz.chk('D12 deploy (iqror.migrating) — jurnalsiz',
   (select set_config('iqror.migrating', '1', true)) || zz.as('U_DIR', $q$with u as (update public.invoices set "paidAmount" = 0, status = 'pending' where id = 'S2__2027-02' returning 1) select count(*)::text from u$q$)
@@ -302,10 +323,14 @@ select zz.chk('Q6 qulf yoqiq: pul funksiyalari (qo''lda to''lov, «Bekor»), to'
   || zz.sr($q$with u as (insert into public.payments (id, provider, amount, status, click_trans_id) values ('click_zz2', 'click', 50, 'prepared', 'zz2') returning 1) select (count(*) = 1)::text from u$q$)
   || zz.sr($q$select (public.apply_payment('S2', 50, 'click', 'click_zz2') ->> 'ok')$q$),
   '^truetruetruetrue$');
-select zz.chk('Q7 qulf yoqiq: to''lov serverining fakturaga to''g''ridan-to''g''ri yozuvi va bayroqsiz definer funksiya — rad',
+select zz.chk('Q7 qulf yoqiq: to''lov serverining fakturaga to''g''ridan-to''g''ri yozuvi va begona rol egasi bo''lgan definer funksiya — rad',
   zz.sr($q$with u as (update public.invoices set "paidAmount" = 5 where id = 'S2__2027-04' returning 1) select count(*)::text from u$q$)
   || ' | ' || zz.as('U_DIR', $q$select zz.bad_inv('S2__2027-04')$q$),
   '^ERR 42501 \[fin:direct\].* \| ERR 42501 \[fin:direct\]');
+select zz.chk('Q7b qulf yoqiq: jadval egasining (zanjir rolining) definer funksiyasi — o''tadi; mijoz bayroqni soxtalashtirsa ham — rad',
+  zz.as('U_DIR', $q$select zz.own_inv('S2__2027-04')$q$)
+  || ' | ' || zz.as('U_DIR', $q$with s as (select set_config('iqror.fin_rpc', '1', true)), u as (update public.invoices set "paidAmount" = 5 where id = 'S2__2027-04' returning 1) select count(*)::text from u, s$q$),
+  '^ok \| ERR 42501 \[fin:direct\]');
 select zz.chk('Q8 orqaga qaytarish: Direktor qulfni o''chirdi — sahifa yozuvi yana o''tadi va jurnalga tushadi',
   coalesce(zz.js(zz.as('U_DIR', $q$select public.fin_org_set('{"directGuard":false}')::text$q$)) #>> '{extra,directGuard}', 'ERR')
   || ' | ' || zz.as('U_DIR', $q$with u as (update public.student_credit set credit = 2 where id = 'S1' returning 1) select count(*)::text from u$q$) || ':' || zz.nlog(),

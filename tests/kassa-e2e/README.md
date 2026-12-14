@@ -102,7 +102,8 @@ bash stand.sh psql -c "select app.fin_today()"   # stend bazasiga psql
 ```
 
 `dev` — `migration/chain.sh --dev` (kassa moduli o‘rnatilgan); `prod` — jonli zanjir: kassa o‘rnatilmagan holatda eski
-oqimlar o‘zgarmaganini tekshiradi.
+oqimlar o‘zgarmaganini tekshiradi. 2026-12-14 dan (`ishga-tushirish.md` §3.2) moliya moduli jonli zanjirda ham bor — ikkala rejim bir xil
+bazani quradi; `prod` o‘tishlari endi «kassa o‘rnatilgan, ishga tushmagan» holatni (yashirin o‘rnatish, §3.3) tekshiradi.
 
 ## Kutilgan natija
 

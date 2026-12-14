@@ -30,7 +30,7 @@ do $iqror_guard$ begin raise exception 'iqror: kassa-fix.sql ALOHIDA ishga tushi
 --     dalolatnoma qatori.
 --     Kassa qulfi (L4) ostida hujjat holati ham, kun holati ham o'zgarmaydi (bekor qilish va qayta ochish shu qulf bilan) — tasdiq
 --     hujjat qatorini qulflamaydi; halqa (deadlock) yo'q.
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi (kassa moduli bilan birga).
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
 -- Hujjat qayta tasniflanishi mumkinmi: o'tkazilgan «Xarajat» KO-2, kuni yopilgan, davri yopilmagan.

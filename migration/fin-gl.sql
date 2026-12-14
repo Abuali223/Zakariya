@@ -36,7 +36,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl.sql ALOHIDA ishga tushiril
 --   QULF TARTIBI (kassa.sql ga qo'shimcha): yozuvchi — fin_org 'main' FOR SHARE → gl_periods qatori FOR SHARE → iqror_gl:<yil> (oxirgi,
 --     L5 doc_counters dan keyin ham bo'lishi mumkin). Qulflovchi — iqror_gl_period (hamma qulflash bir navbatda) → gl_periods FOR UPDATE.
 --     Qulflovchi boshqa qulf olmaydi — halqa yo'q; yozuv qulf tugashini kutadi va yangi holat bilan tekshiriladi.
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi (kassa moduli bilan birga).
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
 -- ---------- Jadvallar ----------

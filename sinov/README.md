@@ -29,7 +29,8 @@ bash ~/iqror-repo/sinov/install.sh                # o‘rnatadi (qayta ishga tus
 ```
 
 - 8443‑port band bo‘lsa: `bash ~/iqror-repo/sinov/install.sh --port 9443`.
-- Kassa bo‘limi (hali ishga tushirilmagan migratsiyalar) bilan mashq qilish uchun: `--dev` bayrog‘ini qo‘shing.
+- Kassa bo‘limi bilan mashq qilish uchun avval `--dev` bayrog‘i qo‘shilardi; 2026-12-14 dan moliya fayllari kanonik zanjirda —
+  bayroq shart emas (qo‘shilsa ham zararsiz; kelgusidagi «--dev» migratsiyalari uchun qoladi).
 - Tashqaridan ochilmasa — hosting panelidagi (tashqi) firewall’da shu portni oching.
 - Biror tekshiruv o‘tmasa skript to‘xtaydi, hech narsani o‘zgartirmaydi va «Topilgan holat» blokini chiqaradi — shu blokni
   yuborsangiz kifoya (unda parol va kalitlar yo‘q).
@@ -37,7 +38,7 @@ bash ~/iqror-repo/sinov/install.sh                # o‘rnatadi (qayta ishga tus
 ## Sinov hisoblari
 
 O‘rnatishda 10 ta hisob yaratiladi: Direktor, Moliya menejeri, Buxgalter, 2 ta Kassir, G‘aznachi, HR, O‘IBDO‘, O‘qituvchi,
-Qabulxona. Buxgalter hisobi kassa bo‘limi bilan (`--dev`) o‘rnatilgan stendda ishlaydi (so‘rovlarni tasdiqlash, kunni tekshirish).
+Qabulxona. Buxgalter hisobi kassa bo‘limi bilan o‘rnatilgan stendda ishlaydi (2026-12-14 dan — har stendda; avval `--dev` bilan) (so‘rovlarni tasdiqlash, kunni tekshirish).
 Avval o‘rnatilgan stendda yangi hisob `update.sh` dan keyin `reset.sh` bilan paydo bo‘ladi (paroli `accounts.txt` ga qo‘shiladi).
 Loginlar ekranda ko‘rsatiladi, **parollar ko‘rsatilmaydi** — ularni faqat serverda ko‘rasiz:
 
@@ -56,8 +57,8 @@ bash ~/iqror-repo/sinov/reset.sh      # yangidan boshlash: baza qaytadan qurilad
 bash ~/iqror-repo/sinov/remove.sh     # o‘chirish (baza va parollar qoladi);  --yes bilan — baza va papka ham o‘chadi
 ```
 
-Har birida `--dry-run` bor. Kassa bo‘limi bilan o‘rnatilgan stendni yangilashda ham `--dev` qo‘shiladi
-(`bash ~/iqror-repo/sinov/update.sh --dev`). Yakuniy tekshiruvda «Kassa tekshiruvi: muammo topilmadi» qatori chiqadi —
+Har birida `--dry-run` bor. Kassa bo‘limi bilan o‘rnatilgan stendni yangilashda avval `--dev` qo‘shilardi
+(`bash ~/iqror-repo/sinov/update.sh --dev`; 2026-12-14 dan shart emas — moliya fayllari kanonik zanjirda). Yakuniy tekshiruvda «Kassa tekshiruvi: muammo topilmadi» qatori chiqadi —
 kassa hujjatlari yaxlitligi tekshiruvi (faqat o‘qiydi); «⚠️» bo‘lsa — ko‘rsatilgan buyruq chiqishini yuboring (unda ism,
 telefon va summalar yo‘q).
 

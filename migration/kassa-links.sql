@@ -35,7 +35,7 @@ do $iqror_guard$ begin raise exception 'iqror: kassa-links.sql ALOHIDA ishga tus
 --   kassa_doc_pay / kassa_doc_void (kassa-docs.sql) shu fayldagi app.kassa_link_* funksiyalarini chaqiradi.
 --   Sinov kassasi (CT-20) hujjatlari bog'lanmaydi: «Buxgalteriya», avans va maosh jadvallariga hech narsa yozilmaydi.
 --   app.kassa_reconcile(from, to) — moslik tekshiruvi (P1, P4, P5, P8): nazorat ro'yxati va Telegram nazorat qatori shundan.
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi.
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2).
 -- =====================================================================
 
 -- ---------- Eski jadvallarga ustunlar (bo'sh bo'lishi mumkin) ----------

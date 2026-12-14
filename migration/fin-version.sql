@@ -144,7 +144,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          yo'q), kun izohi public.fin_rc_days; solishtirish har safar hisoblanadi (app.fin_rc_items, app.fin_rc_days: tizimda yo'q,
 --          kabinetda yo'q, summa, kun, holat farqlari); public.fin_rc_import, fin_rc_state, fin_rc_day, fin_rc_note, fin_rp11; oyna
 --          assets/js/fin-recon.js. Faqat solishtiradi — to'lov yoki hujjat yaratmaydi.
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi.
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2).
 --   34 — F3.7 (ixtiyoriy): barcha kanallar uchun to'lov taqsimoti (fin-alloc.sql): apply_payment (audit-7.sql) va apply_to_invoice
 --          (audit-5.sql) kassa moduli o'rnatilgan bazada to'lovdan oldingi holatni oladi (app.fin_alloc_snap) va qo'llangandan keyin
 --          payment_allocations ga yozadi (app.fin_alloc_write; yangi ustunlar channel, mode). Click / Uzum webhooklari, bank / terminal
@@ -213,6 +213,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --        bekor); fin_esf, fin_esf_state, _fields, _save, _cfg_save.
 --   56 — F6.5: B rejimga o'tish ro'yxati (fin-regime.sql): 3 toza yopilish, shu oylardagi KO-4 imzolari, buxgalterning yozma roziligi;
 --        rejimni Direktor o'tkazadi; fin_regime, fin_regime_state, fin_regime_save.
+--   57 — jonli zanjirga o'tkazish (ishga-tushirish.md §3.2; 2026-12-14): Supabase'da migratsiya roli superuser emas — funksiya darajasidagi
+--        «SET iqror.x» bandlari olib tashlandi. fin-class.sql: fin_exp_classify / fin_exp_class_sign — o'ram (bayroq set_config bilan,
+--        chiqishda tiklanadi), ish — app.fin_exp_classify_core / app.fin_exp_class_sign_core. fin-guard.sql: «iqror.fin_rpc» bayrog'i yo'q —
+--        to'g'ridan-to'g'ri yozuv detektori pul funksiyasini ijro roli bo'yicha taniydi (anon / authenticated — rest, service_role — server,
+--        jadval egasi / superuser — zanjir o'rnatgan definer funksiya, jurnalsiz; API so'rovida boshqa rol — rpc). RPC va javoblar o'zgarmadi.
 --   51 — F5.6: muvofiqlik taqvimi va eslatmalar (fin-compliance.sql): CL-21, CL-13, CL-15, CL-25 va §4.12 davriy ishlari, muddat va holat
 --        (bajarildi / taalluqli emas — sabab bilan), oy yopish — bosh kitob qulfidan; fin_cal_marks, fin_cal_state, fin_cal_mark.
 --   50 — F5.5: nazorat hisobotlari (fin-gl-control.sql, RP-21): butunlik (aylanma Dt = Kt, 1-shakl, 4-shakl, hisoblash matritsasi = 270,
@@ -231,5 +236,5 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 56 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 57 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

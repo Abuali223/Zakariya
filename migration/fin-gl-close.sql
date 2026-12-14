@@ -42,7 +42,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-close.sql ALOHIDA ishga tu
 --   RPC: fin_gl_close_state(oy) — o'qish (Direktor, Moliya menejeri, buxgalter); fin_gl_close_confirm(p) va fin_gl_close_run(p) — Direktor
 --     yoki buxgalter; fin_gl_period_lock — qayta belgilandi (qulf oldidan tayyorlik). Ekran — F4.6.
 --   Qulf tartibi: iqror_gl_close → iqror_gl_sync (sverka bilan bir vaqtda emas) → bosh kitob qulflari.
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi (kassa moduli bilan birga).
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
 -- ---------- Jadval ----------

@@ -10,7 +10,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-seed.sql ALOHIDA ishga tushir
 --   mosligi, kassa operatsiyalari qoidalari.
 --   HAMMASI «ON CONFLICT DO NOTHING»: qayta ishga tushirilganda (har deploy) MAVJUD qator o'zgarmaydi — buxgalter/Direktor kiritgan
 --   tuzatish saqlanadi. Mavjud qatorni o'zgartirish kerak bo'lsa — alohida, aniq UPDATE bilan (sababi yozilgan holda).
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi.
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2).
 -- =====================================================================
 
 -- ---------- 1) Ishchi hisobvaraqlar rejasi (§4.2). kind: A aktiv, P passiv, KA kontraktiv, T tranzit, BT balansdan tashqari, X texnik ----------

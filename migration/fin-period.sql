@@ -21,7 +21,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-period.sql ALOHIDA ishga tush
 --   qayta ochilmaydi va birinchi kassa kuni yopilgan davrga qo'yilmaydi (kassa-day.sql: kassa_day_reopen, kassa_opening_set).
 --   F2.8 (2-qism, reliz 19): hisob-fakturalar (hisoblanish maydonlari va bekor qilish; to'lov qo'llanishi — yo'q), avans (kredit)
 --   harakatlari, qaytarishlar va oylik vedomost ham (pastda: app.fin_lock_invoices / _credit / _refunds / _payroll).
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi.
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2).
 -- =====================================================================
 
 -- ---------- Jadval ----------

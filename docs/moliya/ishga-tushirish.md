@@ -1,6 +1,8 @@
 # «Kassa» bo‘limini ishga tushirish to‘plami (F1.19)
 
-**Holat:** tayyor, o‘qitish va ishga tushirishda ishlatiladi. Bo‘lim hali jonli tizimga chiqmagan (faqat sinov stendida).
+**Holat:** tayyor, o‘qitish va ishga tushirishda ishlatiladi. 2026-12-14 dan moliya moduli kanonik (jonli) zanjirda — §3.2 bajarildi
+(modul relizi 57); jonli bazaga keyingi deploy bilan «yashirin» o‘rnatiladi (§3.3): kassa ishga tushirish sanasi belgilanmaguncha
+bo‘lim yopiq. Stend: `sinov/update.sh` (`--dev` endi shart emas, zararsiz).
 Egasining 2026-11-16 javoblari va 2026-11-17 ko‘rsatmasi (kassir tizimda «Kassir» roli bilan ishlaydi) kiritilgan (ro‘yxati —
 `buxgalteriya-ish-reja.md`, 0-bosqich, «Egasi javoblari — 2026-11-16»).
 Ism, lavozim, rekvizit va summalar bu yerda yozilmaydi (repozitoriy ommaviy) — `[___]` o‘rniga qog‘ozda to‘ldiriladi.
@@ -118,6 +120,7 @@ o‘rnatiladi. O‘rnatish va yangilash — `sinov/README.md`. Kassa bo‘limi b
 ```bash
 bash ~/iqror-repo/sinov/update.sh --dev
 ```
+(2026-12-14 dan moliya fayllari kanonik zanjirda — `--dev` bayrog‘i shart emas, lekin xato ham bermaydi.)
 Yakuniy tekshiruvda «Kassa tekshiruvi: muammo topilmadi (modul relizi N)» qatori chiqishi kerak.
 Relizi 11 dan oldingi stendni yangilaganda: o‘sha paytda o‘tkazilgan «Xodim qaytargan pul» (`in_staff_return`) orderlari bo‘lsa, ular
 avans / maosh yozuvisiz yozilgan — yangilangach nazorat ro‘yxatidagi «Moslik» P5 «ret» qatorida (va `kassa-checks.sql` 20-bandida)
@@ -133,12 +136,25 @@ tekshiruvi … muammo» deb ko‘rsatadi; kod xatosi emas — stend ma’lumoti 
 1. `migration/run-all.sql` dagi moliya qatorlaridan «`--dev `» belgisi olib tashlanadi (fin-core … fin-version; tartib o‘zgarmaydi).
 2. `payments/_schema-columns.json` kanonik zanjirdan qayta tuziladi (`information_schema.columns`).
 3. To‘liq sinov: SQL to‘plamlari (`test-kassa*.sql`, `test-fin-*.sql`, `test-kassa-checks.sql`, `test-audit-fixes.sql`,
-   `test-public-close.sql`), `test-kassa-race.sh`, `node --test assets/js/*.test.mjs`, `payments` va `auth` `npm test`, brauzer
+   `test-public-close.sql`), `test-kassa-race.sh`, `test-fin-race.sh`, `test-chain-nosuper.sh` (zanjir superuser bo‘lmagan rol bilan —
+   Supabase sharti; 2026-12-14 dan), `node --test assets/js/*.test.mjs`, `payments` va `auth` `npm test`, brauzer
    ssenariylari — lokal stendda `bash tests/kassa-e2e/run-all.sh` (stendni ko‘tarish, hisoblar va kutilgan natijalar —
    `tests/kassa-e2e/README.md`; xulosa qatorlarida `fail=0`).
    Modul relizi o‘zgargan bo‘lsa, `kassa-checks.sql` dagi himoya mantig‘i barmoq izlari ham shu relizniki bo‘lishi kerak:
    `bash migration/kassa-fingerprints.sh` (lokal; `fin-version.sql` qoidasi) — `test-kassa-checks.sql` toza holati buni tekshiradi.
 4. Hujjatlardagi «faqat lokal sinov zanjirida» belgilari yangilanadi; commit.
+
+**Holat (2026-12-14): bajarildi** (`claude/moliya-jonli-zanjir-20261214`, modul relizi 57). Sinov stendini `--dev` bilan yangilash
+(Supabase konteyneri — prod bilan bir xil) `fin-class.sql` da to‘xtagan edi: `permission denied to set parameter "iqror.fin_class_rpc"` —
+Supabase’da migratsiya roli `postgres` superuser emas va maxsus parametrga funksiya darajasidagi `SET` bandi qo‘yolmaydi (2026-11-06
+`invoice-guards.sql` dagi xato bilan bir xil; lokal sinovlar superuser bilan bo‘lgani uchun ko‘rinmagan). Tuzatma: `fin-class.sql` —
+o‘ram (`set_config(…, true)`, chiqishda tiklanadi), `fin-guard.sql` — `iqror.fin_rpc` bayrog‘i yo‘q, to‘g‘ridan-to‘g‘ri yozuv detektori
+pul funksiyasini ijro roli bo‘yicha taniydi (mijoz rollari — baribir jurnal / qulf). Doimiy sinov: `bash migration/test-chain-nosuper.sh`
+(Supabase’ga yaqin superuser bo‘lmagan rol bilan to‘liq zanjir; eski zanjirda aynan shu xatoni qaytaradi; `--upgrade-from <commit>
+--seed …` — prod yangilash mashqi). 1–3-qadamlar bajarildi: 43 qator «`--dev `»siz, `_schema-columns.json` (+ `payments.cashDocId`,
+`fiscalNo`, `reversedAt`; `refunds.cashDocId`, `method`, `payee`), barcha to‘plamlar yashil (natijalar — `SESSIYA-ISHLARI.md`).
+Keyingi qadam — sinov stendida mashq: `cd ~/iqror-repo && git fetch origin claude/moliya-jonli-zanjir-20261214 && bash sinov/update.sh --ref FETCH_HEAD`,
+so‘ng §3.3.
 Qisman o‘tkazish (bayroq bilan, ayrim deploylarda) **qilinmaydi**: zanjir har deployda ichki funksiyalar huquqini qayta
 beradi va kassa fayllari ularni qaytarib oladi — kassa fayllarisiz deploy bu himoyani ochiq qoldiradi.
 

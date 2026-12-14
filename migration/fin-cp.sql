@@ -30,7 +30,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-cp.sql ALOHIDA ishga tushiril
 --     Fayl (chop etish, Excel — p_file): FD-28 — jismoniy shaxs / ta'sischi / «boshqa» turidagi kontragent ko'chirmasi Direktordan
 --     boshqaga ismsiz (kontragent ID; STIR, hisob raqami, bank, asos / izoh matni — yo'q); yuridik shaxs (yetkazib beruvchi, tashkilot,
 --     bank) — to'liq (app.kassa_mask_party qoidasi bilan bir xil).
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi (kassa moduli bilan birga).
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
 -- Ko'chirma so'rovlari uchun indekslar (kassa orderlari — cash_docs_party_idx, kassa.sql)

@@ -116,76 +116,78 @@ set local iqror.migrating = '1';
 \ir reports-roles.sql
 \ir telegram.sql
 \ir fin-prereq.sql
--- «--dev» bilan boshlangan qatorlar — ISHLAB CHIQILAYOTGAN migratsiyalar (moliya rejasi, 1a-bosqich «Kassa»). Oddiy zanjir
---   (deploy.sh, verify-db.sh, psql -f run-all.sql) ularni IZOH deb o'tkazib yuboradi — prod'ga chiqmaydi. Faqat lokal sinov:
---   bash migration/chain.sh --dev | psql …   Tayyor bo'lganda qator boshidagi «--dev » olib tashlanadi.
---dev \ir fin-core.sql
---dev \ir fin-seed.sql
---dev \ir kassa.sql
---dev \ir kassa-docs.sql
---dev \ir kassa-day.sql
---dev \ir kassa-pay.sql
---dev \ir kassa-links.sql
---dev \ir fin-period.sql
---dev \ir fin-rights.sql
---dev \ir fin-exp.sql
---dev \ir fin-cp.sql
---dev \ir kassa-fix.sql
+-- Moliya / «Kassa» moduli (moliya rejasi F1–F6; fin-core.sql … fin-version.sql va zanjir oxiridagi fin-guard.sql) — 2026-12-14 dan
+--   JONLI ZANJIRDA (docs/moliya/ishga-tushirish.md §3.2): avval bu 43 qator «--dev \ir» bo'lib, faqat lokal sinovda qo'llanardi.
+--   Modul «yashirin» o'rnatiladi (§3.3): kassa ishga tushirish sanasi (fin_org.kassaGoLive) bo'sh — Direktor belgilamaguncha kassa
+--   yopiq. Tartib o'zgarmagan. Superuser bo'lmagan rol bilan sinov: bash migration/test-chain-nosuper.sh.
+--   «--dev \ir fayl.sql» belgisi (chain.sh --dev) hali ham ishlaydi — kelgusida ishlab chiqilayotgan migratsiyalar uchun.
+\ir fin-core.sql
+\ir fin-seed.sql
+\ir kassa.sql
+\ir kassa-docs.sql
+\ir kassa-day.sql
+\ir kassa-pay.sql
+\ir kassa-links.sql
+\ir fin-period.sql
+\ir fin-rights.sql
+\ir fin-exp.sql
+\ir fin-cp.sql
+\ir kassa-fix.sql
 -- F2.3: noyabr–yanvar eski xarajatlariga statiya — buxgalter tasnifi va imzosi (RP-09 shu yordamchilarni ishlatadi — fin-matrix.sql dan oldin)
---dev \ir fin-class.sql
---dev \ir fin-matrix.sql
---dev \ir fin-bank.sql
+\ir fin-class.sql
+\ir fin-matrix.sql
+\ir fin-bank.sql
 -- F3.4: yo'ldagi pul (5710) kanal bo'yicha, komissiya, ochiq qoldiqlar va oylik yopish
---dev \ir fin-transit.sql
+\ir fin-transit.sql
 -- F3.5: korporativ karta (5530 / 4230) — karta qatori xarajat emas, sarf chek bilan yopiladi
---dev \ir fin-card.sql
---dev \ir fin-recon.sql
+\ir fin-card.sql
+\ir fin-recon.sql
 -- F3.7 (ixtiyoriy): barcha kanallar uchun to'lov taqsimoti (apply_payment / apply_to_invoice yordamchilari)
---dev \ir fin-alloc.sql
+\ir fin-alloc.sql
 -- F4.1: bosh kitob asosi — yozuvlar, qatorlar, davrlar; balans va davr himoyasi
---dev \ir fin-gl.sql
+\ir fin-gl.sql
 -- F4.2: kassa hujjatlaridan bosh kitobga provodka; 1-yanvardan orqaga o'tkazish
---dev \ir fin-gl-docs.sql
+\ir fin-gl-docs.sql
 -- F4.3: sverka-provodkachi (fakturalar, kanal to'lovlari, avans, bank, xarajat hujjatlari) + tungi sverka
---dev \ir fin-gl-sync.sql
+\ir fin-gl-sync.sql
 -- F4.4: bosh kitobning boshlang'ich qoldig'i (31.12.2026 holatiga) — surat, solishtiruv, Direktor tasdig'i
---dev \ir fin-gl-opening.sql
+\ir fin-gl-opening.sql
 -- F4.5: oy yopish yordamchisi MC-1…MC-13 (to'liqlik, yopish yozuvlari, 9xxx = 0) va oy qulfi
---dev \ir fin-gl-close.sql
+\ir fin-gl-close.sql
 -- F4.6: bosh kitob hisobotlari — jurnal, OSV, kartochka, hisob tahlili (RP-13…16; ismlar faqat Direktorga — FD-28)
---dev \ir fin-gl-report.sql
+\ir fin-gl-report.sql
 -- F4.7: maosh — PR-24 hisoblash (tasdiqlangan vedomost, xodim bo'yicha, oy oxiri) va soliqlar PR-25…27 (sozlama bilan; standart — o'chiq)
---dev \ir fin-gl-payroll.sql
---dev \ir fin-gl-manual.sql
+\ir fin-gl-payroll.sql
+\ir fin-gl-manual.sql
 -- F4.9: oylik bosh kitob to'plami (RP-16, E5–E8) va 1C shabloni (FD-03)
---dev \ir fin-gl-export.sql
+\ir fin-gl-export.sql
 -- F4.10: hisob solishtiruvlari — 5010 = KO-4, 4010 − 6310, 5710, 4230 (MC-1 «recon» bandi)
---dev \ir fin-gl-recon.sql
+\ir fin-gl-recon.sql
 -- F4.11: maqsadli foydalanish reyestri — 8840 (MC-12, FD-40)
---dev \ir fin-gl-target.sql
+\ir fin-gl-target.sql
 -- F5.1: moliyaviy hisobot qoralamasi — 1-shakl (balans) va 2-shakl (moliyaviy natijalar), RP-17
---dev \ir fin-gl-forms.sql
+\ir fin-gl-forms.sql
 -- F5.2: BHMS 9 pul oqimi (4-shakl) statiyalar bo'yicha — 230 + 220 + 221 = 240
---dev \ir fin-gl-cf.sql
+\ir fin-gl-cf.sql
 -- F5.3: hisoblash asosidagi matritsa — statiya × oy, = 2-shakl 270 (RP-19)
---dev \ir fin-gl-accrual.sql
+\ir fin-gl-accrual.sql
 -- F5.4: ota-ona ma'lumotnomasi (QR) va ish beruvchi dalolatnomalari — raqam o'zgarmaydi, jurnal (RP-20, FD-34)
---dev \ir fin-cert.sql
+\ir fin-cert.sql
 -- F5.5: nazorat hisobotlari (RP-21) — butunlik, qoldiqlar, ko'rib chiqish; MC-1 «control» bandi (MC-13 dan oldin)
---dev \ir fin-gl-control.sql
+\ir fin-gl-control.sql
 -- F5.6: muvofiqlik taqvimi va eslatmalar (CL-* majburiyatlari, davr belgilari; Direktor, MM, buxgalter)
---dev \ir fin-compliance.sql
+\ir fin-compliance.sql
 -- F6.1 (1-qism): fiskal qamrov — naqd KO-1, terminal Z-hisoboti, Click / Uzum / Payme usuli va chek raqamlari (Direktor, MM, buxgalter)
---dev \ir fin-fiscal.sql
+\ir fin-fiscal.sql
 -- F6.2: KO-4 (kassa kitobi varag'i) imzolari — qog'oz va ERI (E-IMZO PKCS#7), usul va sinov davri (kassir, buxgalter, Direktor)
---dev \ir fin-ko4sign.sql
+\ir fin-ko4sign.sql
 -- F6.3: maosh soliqlari moduli — xodim bo'yicha JShDS / INPS / ijtimoiy soliq, bosh kitob va topshirilgan hisobot bilan solishtiruv, 15-sana muddati, INPS reyestri
---dev \ir fin-paytax.sql
+\ir fin-paytax.sql
 -- F6.4: ish beruvchi to'lovlari — oy bo'yicha tashkilotlar, dalolatnoma, ESF maydonlari va jurnali (so'rov, berildi, bekor)
---dev \ir fin-esf.sql
+\ir fin-esf.sql
 -- F6.5: B rejimga o'tish ro'yxati — 3 toza yopilish, KO-4 imzolari, buxgalterning yozma roziligi; rejimni Direktor o'tkazadi
---dev \ir fin-regime.sql
---dev \ir fin-version.sql
+\ir fin-regime.sql
+\ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql
 \ir audit-10-tolov.sql
@@ -200,8 +202,8 @@ set local iqror.migrating = '1';
 \ir inv-parts.sql
 \ir homework-marks.sql
 -- F2.9 (moliya rejasi «Huquqlar II»): pul jadvallariga to'g'ridan-to'g'ri yozuv detektori / qulfi va pul funksiyalari bayrog'i —
---   zanjirning OXIRIDA (rls-* fayllaridan oldin): pul funksiyalarini qayta ta'riflaydigan barcha fayllardan keyin bayroq qo'yadi.
---dev \ir fin-guard.sql
+--   zanjirning OXIRIDA (rls-* fayllaridan oldin): detektor triggerlari barcha pul jadvallari yaratilgandan keyin qo'yiladi.
+\ir fin-guard.sql
 -- YANGI migratsiyalar SHU QATORDAN YUQORIGA qo'shiladi: rls-timing.sql, rls-plpgsql.sql va rls-initplan.sql doim OXIRGI uch fayl (chain.sh tekshiradi).
 \ir rls-timing.sql
 \ir rls-plpgsql.sql

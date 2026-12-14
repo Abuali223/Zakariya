@@ -18,7 +18,7 @@ do $iqror_guard$ begin raise exception 'iqror: kassa-docs.sql ALOHIDA ishga tush
 --     kassa_doc_pay(id)           — tasdiqlangan hujjat bo'yicha pulni berish / qabul qilish (o'tkazish, raqam);
 --     kassa_doc_void(id, sabab)   — shu kunning o'zida bekor qilish (raqam saqlanadi).
 --   Xato javoblarida HINT — dastur uchun qisqa kod ('kassa:prev_open', 'kassa:negative' …), MESSAGE — foydalanuvchiga matn.
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi.
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2).
 -- =====================================================================
 
 -- ---------- Tomon (kimdan / kimga) ----------

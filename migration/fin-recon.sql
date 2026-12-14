@@ -30,7 +30,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-recon.sql ALOHIDA ishga tushi
 --     (tushuntirilmagan farq), explained (farq bor, izoh yozilgan).
 --   RPC: fin_rc_import(p) (p.dryRun — oldindan ko'rish, hech narsa yozilmaydi), fin_rc_state(kanal, davr), fin_rc_day(kanal, kun),
 --        fin_rc_note(p), fin_rp11(oy). Kim: Direktor, Moliya menejeri, buxgalter.
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi (kassa moduli bilan birga).
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
 -- ---------- Jadvallar ----------

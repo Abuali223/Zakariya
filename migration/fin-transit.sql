@@ -32,7 +32,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-transit.sql ALOHIDA ishga tus
 --   RPC: fin_ch_state(oy), fin_ch_detail(kanal, oy), fin_ch_lines(oy), fin_ch_settle(p), fin_ch_auto(p), fin_ch_close(p),
 --        fin_ch_reopen(p), fin_ch_cfg_save(p). O'qish — Direktor, Moliya menejeri, buxgalter; hisob-kitob yozuvi — shular;
 --        sozlama va yopish — Direktor yoki buxgalter; qayta ochish — faqat Direktor.
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi (kassa moduli bilan birga).
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
 -- ---------- Jadvallar ----------

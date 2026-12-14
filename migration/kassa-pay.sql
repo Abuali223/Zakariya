@@ -18,7 +18,7 @@ do $iqror_guard$ begin raise exception 'iqror: kassa-pay.sql ALOHIDA ishga tushi
 --   kassa ishga tushmagan bo'lsa — to'lov avvalgidek, KO-1 siz yoziladi.
 --   Kassa ishga tushgach naqd pulni faqat kassa operatori (kassir, g'aznachi) yoki favqulodda Direktor qabul qiladi (RF-08);
 --   fiskal chek raqami majburiy (istisno — Direktor); kecha yopilmagan bo'lsa to'lov ham yozilmaydi (CT-04).
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi.
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2).
 -- =====================================================================
 
 -- Eski jadvalga faqat bo'sh bo'lishi mumkin bo'lgan ustunlar.

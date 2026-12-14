@@ -27,7 +27,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-class.sql ALOHIDA ishga tushi
 --   hisoblanadi) va qayta imzolanadi.
 -- Huquq: ko'rish va tasnif — buxgalter, Moliya menejeri, Direktor; imzo — buxgalter. Jadvallarga to'g'ridan-to'g'ri yozish yo'q
 --   (trg_fin_class_guard: faqat qo'shiladi va faqat shu funksiyalar orqali).
--- HOLAT: run-all.sql'da «--dev \ir» — kassa moduli bilan birga (fin-matrix.sql dan oldin: RP-09 shu yordamchilarni ishlatadi;
+-- HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; ishga-tushirish.md §3.2) — kassa moduli bilan birga (fin-matrix.sql dan oldin: RP-09 shu yordamchilarni ishlatadi;
 --   fin-guard.sql dan oldin: fin_exp_classify pul jadvaliga yozadi — bayroq unga ham qo'yiladi). Idempotent.
 -- =====================================================================
 
@@ -185,10 +185,13 @@ grant execute on function public.fin_exp_class_list(text) to authenticated;
 -- ---------- Tasnif (buxgalter, Moliya menejeri, Direktor) ----------
 --   p_items: [{id, articleId, note}] (1–200). Hammasi tekshiriladi va bitta tranzaksiyada yoziladi (biror qator xato bo'lsa — hech biri).
 --   Natija: {ok, changed (statiya o'zgardi), confirmed (toifadagi / avvalgi statiya tasdiqlandi yoki izoh yangilandi), unchanged (takror)}.
---   iqror.fin_rpc — F2.9 pul funksiyasi bayrog'i (expenses ga yozadi): fin-guard.sql ham qo'yadi, bu yerda — fayl alohida qayta yuklansa ham
---   to'g'ridan-to'g'ri yozuv detektori uni sahifa yozuvi deb hisoblamasin.
-create or replace function public.fin_exp_classify(p_items jsonb) returns jsonb
-language plpgsql security definer set search_path = public, app, pg_temp set iqror.fin_class_rpc = '1' set iqror.fin_rpc = '1' as $$
+--   Ish — app.fin_exp_classify_core; public.fin_exp_classify — o'ram: iqror.fin_class_rpc bayrog'ini set_config(…, true) bilan qo'yadi
+--   va chiqishda (xato bo'lsa ham) avvalgi qiymatini tiklaydi (invoice-guards.sql dagi reprice_invoice kabi). Avval funksiya darajasidagi
+--   «SET iqror.fin_class_rpc = '1'» bandi edi — Supabase'da migratsiya roli (postgres) superuser emas va maxsus (placeholder) parametr
+--   uchun bunday bandga ruxsat yo'q: sinov stendida zanjir shu yerda to'xtadi (2026-12-14). Pul jadvaliga (expenses) yozuvi —
+--   SECURITY DEFINER ichida, to'g'ridan-to'g'ri yozuv detektori uni o'zi taniydi (fin-guard.sql, bayroqsiz).
+create or replace function app.fin_exp_classify_core(p_items jsonb) returns jsonb
+language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
   v_uid text := app.uid(); v_role text := coalesce(app.my_role(), ''); v_it jsonb; v_id text; v_aid text; v_note text; v_row public.expenses;
   v_art public.fin_articles; v_map text; v_cur text; v_m text; v_ids text[] := '{}'; v_ch int := 0; v_cf int := 0; v_same int := 0;
@@ -251,14 +254,28 @@ begin
   end loop;
   return jsonb_build_object('ok', true, 'changed', v_ch, 'confirmed', v_cf, 'unchanged', v_same);
 end $$;
+revoke all on function app.fin_exp_classify_core(jsonb) from public, anon, authenticated;
+create or replace function public.fin_exp_classify(p_items jsonb) returns jsonb
+language plpgsql security definer set search_path = public, app, pg_temp as $$
+declare r jsonb; v_prev text := coalesce(current_setting('iqror.fin_class_rpc', true), '');
+begin
+  perform set_config('iqror.fin_class_rpc', '1', true);
+  r := app.fin_exp_classify_core(p_items);
+  perform set_config('iqror.fin_class_rpc', v_prev, true);
+  return r;
+exception when others then
+  perform set_config('iqror.fin_class_rpc', v_prev, true);
+  raise;
+end $$;
 revoke all on function public.fin_exp_classify(jsonb) from public, anon;
 grant execute on function public.fin_exp_classify(jsonb) to authenticated;
 
 -- ---------- Imzo (faqat buxgalter) ----------
 --   Oyning barcha yozuvlari tasdiqlangan bo'lishi kerak; amaldagi (eskirmagan) imzo bo'lsa — {ok, dup}. Oxirgi jurnal raqami holatdan OLDIN
 --   o'qiladi: shu orada boshqa tasnif yozilsa, imzo darhol «eskirgan» bo'ladi (buxgalter ko'rmagan o'zgarish imzoga kirmaydi).
-create or replace function public.fin_exp_class_sign(p_month text) returns jsonb
-language plpgsql security definer set search_path = public, app, pg_temp set iqror.fin_class_rpc = '1' as $$
+--   Ish — app.fin_exp_class_sign_core; public.fin_exp_class_sign — o'ram (bayroq set_config bilan, fin_exp_classify dagi kabi).
+create or replace function app.fin_exp_class_sign_core(p_month text) returns jsonb
+language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare v_m text := btrim(coalesce(p_month, '')); v_s jsonb; v_last bigint;
 begin
   if not app.is_accountant() then
@@ -283,6 +300,19 @@ begin
   insert into public.fin_exp_class_sign (month, n, total, ex49, "lastClassId", "byUid", at)
     values (v_m, (v_s ->> 'n')::int, (v_s ->> 'total')::numeric, (v_s ->> 'ex49')::numeric, v_last, coalesce(app.uid(), ''), app.fin_now());
   return jsonb_build_object('ok', true, 'month', v_m, 'n', (v_s ->> 'n')::int, 'total', (v_s ->> 'total')::numeric);
+end $$;
+revoke all on function app.fin_exp_class_sign_core(text) from public, anon, authenticated;
+create or replace function public.fin_exp_class_sign(p_month text) returns jsonb
+language plpgsql security definer set search_path = public, app, pg_temp as $$
+declare r jsonb; v_prev text := coalesce(current_setting('iqror.fin_class_rpc', true), '');
+begin
+  perform set_config('iqror.fin_class_rpc', '1', true);
+  r := app.fin_exp_class_sign_core(p_month);
+  perform set_config('iqror.fin_class_rpc', v_prev, true);
+  return r;
+exception when others then
+  perform set_config('iqror.fin_class_rpc', v_prev, true);
+  raise;
 end $$;
 revoke all on function public.fin_exp_class_sign(text) from public, anon;
 grant execute on function public.fin_exp_class_sign(text) to authenticated;

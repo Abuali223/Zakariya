@@ -13,7 +13,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-core.sql ALOHIDA ishga tushir
 --   XAVFSIZLIK: barcha jadvallarda RLS; mijoz (anon/authenticated) faqat O'QIYDI (kassa/moliya rollari), yozish — faqat
 --   SECURITY DEFINER RPC orqali (aniq rol tekshiruvi, search_path qat'iy). supabase-grants.sql har deployda barcha jadvalga
 --   DML beradi — shu fayl har safar qaytarib oladi.
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi (chain.sh --dev faqat lokal sinovda).
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2).
 -- =====================================================================
 
 -- (Moliya soati — app.fin_now() / app.fin_today() — fin-prereq.sql da: jonli bazada doim now().)

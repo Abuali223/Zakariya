@@ -42,7 +42,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-bank.sql ALOHIDA ishga tushir
 --       5000 qatordan ko'p — rad (fin:bank_size); fayldagi hisob raqami boshqa — rad (fin:bank_acc_mismatch).
 --     public.fin_bank_state() — hisoblar (qatorlar soni, oxirgi sana, hisoblangan qoldiq) va oxirgi 50 yuklash.
 --     public.fin_bank_lines(hisob, dan, gacha) — qatorlar ro'yxati (3 yilgacha).
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi (kassa moduli bilan birga).
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
 -- ---------- Jadvallar ----------

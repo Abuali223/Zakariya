@@ -26,7 +26,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-card.sql ALOHIDA ishga tushir
 --     biriktirish / ajratish — fin_bank_line_set (articleId OP-06 + linkSrc 'exp'). Muddat sozlamasi — fin_org_set({cardDays}).
 --   Kim: Direktor, Moliya menejeri, buxgalter (bank ko'chirmasi bilan bir xil).
 --   Chegaralar: kassa RP-07 (hisobdorlar ro'yxati) va oylik to'plam E4 — kassa hujjatlari bo'yicha; karta sarfi alohida (shu oyna).
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi (kassa moduli bilan birga).
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
 -- Karta sarfi hisoboti muddati (maktab ish kunlarida): fin_org.extra.cardDays (1–30), kalit yo'q yoki noto'g'ri — 10 (FD-14).

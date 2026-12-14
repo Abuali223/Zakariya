@@ -35,7 +35,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-rights.sql ALOHIDA ishga tush
 --   (students_billing buxgalterga yopiladi, sahifa bo'limlarni o'zi yashiradi); test-fin-rights.sql Q-bandi shu yo'lni tekshiradi.
 --   Reliz 10 ning boshqa o'zgarishlari (buxgalterga qo'shimcha lavozim yo'q, kassa javoblarida email o'rniga uid) huquq bermaydi —
 --   ular qoladi.
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi (kassa moduli bilan birga o'rnatiladi).
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga o'rnatiladi).
 --   Idempotent — QAYTA ishga tushirishga xavfsiz.
 -- =====================================================================
 \if :{?fin_rights_on}

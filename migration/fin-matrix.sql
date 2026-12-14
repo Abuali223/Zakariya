@@ -40,7 +40,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-matrix.sql ALOHIDA ishga tush
 --     (admin.html STAFF_POSITIONS) bo'yicha; ro'yxatda yo'q lavozim — «aniqlanmagan» (summasi saqlanadi, nomi ro'yxatda).
 --   Kim: Direktor, Moliya menejeri, buxgalter (oylik kassa to'plami bilan bir xil) — boshqalarga 42501. Faqat yig'ma summalar
 --     (ism yo'q, FD-28): lavozim nomlari, xarajat toifalari va to'lov usullari.
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi (kassa moduli bilan birga).
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
 -- Lavozim -> ish haqi statiyasi (§4.4 «Moslik»: Maosh -> EX-01…EX-04). Apostrof turlari, bo'shliqlar va katta-kichik harf farqsiz.

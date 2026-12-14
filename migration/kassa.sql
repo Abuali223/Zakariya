@@ -39,7 +39,7 @@ do $iqror_guard$ begin raise exception 'iqror: kassa.sql ALOHIDA ishga tushirilm
 --     Kontragent qatori (fin_counterparties, sec-3): kassa_doc_pay uni FOR SHARE bilan L4 dan keyin oladi (yuridik shaxs qoidasi pul
 --     berish paytida qayta baholanadi); uni o'zgartiruvchilar (fin_counterparty_save, fin_counterparty_confirm) boshqa qulf olmaydi — halqa yo'q.
 --   XAVFSIZLIK: RLS; mijoz faqat o'qiydi (kassa/moliya rollari); DML barcha rollardan qaytarib olingan.
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi.
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2).
 -- =====================================================================
 
 -- ---------- Kassa: boshlang'ich qoldiq (birinchi kun shu bilan ochiladi) ----------

@@ -37,7 +37,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-exp.sql ALOHIDA ishga tushiri
 --     O'ZGARMAYDI: reja F2.9 «Huquqlar II» — avval detektor haftasi (o'zgarishlar jurnalida hujjatsiz to'g'ridan-to'g'ri yozuvlar 0),
 --     keyin huquq qaytarib olinadi; eski (keshdagi) sahifa deploydan keyin ham ishlaydi. Kassa qoidalari (naqd) — avvalgidek trigerda.
 --   Qulflar (reja §4.17): L0 iqror_doc:<clientRef> → takror tekshiruvi kaliti (usul + kontragent) → qatorlar.
---   HOLAT: run-all.sql'da «--dev \ir» — prod'ga hali chiqmaydi (kassa moduli bilan birga).
+--   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
 -- ---------- Jadval: xarajat hujjatlari (reyestr) ----------
