@@ -23,7 +23,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 #   * rls-initplan barcha policy'larni o'raydi (tezlik) va 42P17 halqasini sinaydi — undan keyin qo'shilgan migratsiya policy'lari
 #     o'ralmay qolardi yoki yangi halqa profil/kartochka saqlashni buzardi.
 # --dev : run-all.sql'dagi «--dev \ir fayl.sql» qatorlari ham (o'z o'rnida) qo'shiladi — hali ishga tushirilmagan, ishlab
-#   chiqilayotgan migratsiyalar (masalan «Kassa» 1a bosqichi). FAQAT lokal sinov bazalari uchun: deploy.sh va verify-db.sh bu
+#   chiqilayotgan migratsiyalar (moliya / «Kassa» moduli 2026-12-14 dan oddiy zanjirda; hozir «--dev» qatori yo'q — bayroq zararsiz). FAQAT lokal sinov bazalari uchun: deploy.sh va verify-db.sh bu
 #   bayroqni ishlatmaydi, shuning uchun prod'ga tayyor bo'lmagan sxema chiqmaydi. Tayyor bo'lganda qatordan «--dev » olinadi.
 DEV=0; NOLOCK=0
 for a in "$@"; do case "$a" in --dev) DEV=1 ;; --no-lock-timeout) NOLOCK=1 ;; esac; done

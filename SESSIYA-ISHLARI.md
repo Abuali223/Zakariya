@@ -4749,6 +4749,50 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   (shartnoma yoki kabinet sozlamasi). Sozlanmaguncha bu kanal to'lovlari «ochiq» holatda ko'rinadi.
 - **Reja:** F6.1 ✅. Uzum chekni bermasligi ma'lum bo'lsa — 2-qism faqat Uzum uchun qayta ochiladi.
 
+## 138) Moliya moduli jonli zanjirga o'tkazildi (§3.2) va Supabase'da superuser talab qiladigan bandlar olib tashlandi (reliz 57) — 2026-12-14
+
+- **Sabab:** sinov stendini yangilash (`sinov/update.sh --dev`; Supabase konteyneri — prod bilan bir xil, `supabase/postgres:17.6.1.136`,
+  migratsiya `psql -U postgres`) `fin-class.sql` da to'xtab, orqaga qaytdi: `permission denied to set parameter "iqror.fin_class_rpc"`.
+  Supabase'da `postgres` superuser emas va maxsus (placeholder) parametrga `SET ON PARAMETER` ruxsati yo'q — funksiya darajasidagi
+  `SET iqror.x` (`create function … set …`, `alter function … set …`) rad etiladi. 2026-11-06 dagi `invoice-guards.sql` xatosi bilan bir xil;
+  lokal sinovlar superuser bilan bo'lgani uchun ko'rinmagan. Bunday bandlar: `fin-class.sql` (2 funksiya), `fin-guard.sql` (barcha pul
+  definer funksiyalariga `alter function … set iqror.fin_rpc` qo'yadigan DO bloki va 2 funksiya). Butun zanjir tekshirildi — boshqa
+  superuser talabi yo'q (ALTER SYSTEM / ROLE / DATABASE … SET yo'q; yagona event trigger — `audit-4.sql`, Supabase'da supautils ruxsat beradi).
+- **fin-class.sql:** `fin_exp_classify` / `fin_exp_class_sign` — o'ram (`set_config('iqror.fin_class_rpc', '1', true)`, chiqishda va xatoda
+  avvalgi qiymat tiklanadi), ish — `app.fin_exp_classify_core` / `app.fin_exp_class_sign_core` (mijozga yopiq). Xatti-harakat o'zgarmadi.
+- **fin-guard.sql:** `iqror.fin_rpc` bayrog'i butunlay olib tashlandi. To'g'ridan-to'g'ri yozuv detektori kim yozayotganini PostgreSQL'dan
+  oladi (`current_user`, soxtalashtirib bo'lmaydi): anon / authenticated — «rest», service_role — «server» (to'lov qatori — istisno),
+  jadval egasi (yoki uning a'zosi) yoki superuser — zanjir o'rnatgan SECURITY DEFINER funksiya ichi (pul funksiyasi) — jurnalsiz, qulfda ham
+  o'tadi; API so'rovida boshqa rol — «rpc». Mijoz egalik roliga o'tolmaydi, definer funksiyani faqat migratsiya roli yaratadi; avvalgi
+  bayroqni esa set_config chaqira oladigan har kod qo'ya olardi. Mijoz yozuvi baribir jurnalga tushadi va qulfda rad etiladi — `test-fin-guard.sql` D1–D10, Q4 (pul funksiyalari qulfda o'tadi — Q6)
+  (yangi: D11b — zanjir rolining definer funksiyasi jurnalsiz; D11c va Q7b — mijoz bayroqni soxtalashtirsa ham «rest» / rad; D11 —
+  begona rol egasi bo'lgan definer funksiya «rpc»). F1 — pul jadvallariga yozadigan definer funksiyalar ro'yxati (29) endi funksiya
+  matnidan; F2 — hech bir funksiyada maxsus parametr bandi yo'q.
+- **Doimiy sinov — `migration/test-chain-nosuper.sh` (yangi):** Supabase'ga yaqin `iqror_supa` (NOSUPERUSER CREATEROLE CREATEDB BYPASSRLS;
+  anon / authenticated / service_role, auth va storage egalari) bilan butun zanjir; faqat event trigger buyruqlari superuser nomidan
+  (supautils o'rnida). Statik tekshiruv: funksiyalarda maxsus parametr bandi yo'q, baza / rol sozlamasi yo'q, event trigger — bitta, egalar.
+  `--ref 91557f8 --dev --expect-error …` — eski zanjir aynan stenddagi xatoni beradi (fin-class.sql), baza o'zgarmaydi;
+  `--upgrade-from 91557f8 --seed …` — prod yangilash mashqi; `--suite` — shu bazada SQL to'plamlari.
+- **§3.2:** `run-all.sql` dagi 43 qatordan «`--dev `» olindi (tartib o'zgarmadi; izoh yangilandi; `chain.sh --dev` — kelgusi uchun qoladi).
+  `payments/_schema-columns.json` toza kanonik bazadan (`information_schema.columns`, avvalgi format): `payments` + `cashDocId`, `fiscalNo`,
+  `reversedAt`; `refunds` + `cashDocId`, `method`, `payee`. Fayl sarlavhalaridagi «HOLAT: --dev, prod'ga chiqmaydi» va hujjatlar
+  (`ishga-tushirish.md` holat va §3.2, `buxgalteriya-ish-reja.md`, `sinov/README.md`, `tests/kassa-e2e/README.md`) yangilandi.
+- **Reliz 57:** `fin-version.sql`, `fin-kassa.js` SERVER_VER, `kassa-checks.sql` (want_ver, app funksiyalari 326); barmoq izlari
+  `kassa-fingerprints.sh` bilan (1040 obyekt); `test-kassa-checks.sql` A0 — 57.
+- **Sinov (lokal PG16):**
+  - superuser bo'lmagan rol: yangi zanjir 147 fayl — 0 xato, qayta — 0 xato; statik tekshiruv 6/6; shu bazada test-fin-guard 47, test-fin-class 31,
+    test-kassa 339, test-kassa-pay 195, test-kassa-links 171, test-fin-rights 125, test-kassa-checks 55, test-fin-exp 53, test-fin-prereq 97,
+    test-audit-fixes 64, test-public-close 92 — hammasi o'tdi; eski zanjir (91557f8 --dev) — kutilgan xato;
+  - prod yangilash mashqi: 91557f8 prod zanjiri (104 fayl, superuser emas) + stend urug'i (`sinov/seed.cjs`: 60 o'quvchi, 116 faktura,
+    96 to'lov) → yangi zanjir deploy.sh kabi (bitta tranzaksiya, lock_timeout 20s) — 0 xato, qayta — 0 xato; `kassa-checks.sql` — «muammo
+    topilmadi (modul relizi 57)», «!!» yo'q; eski superuser dev bazasi ustidan — `iqror.*` sozlamali 31 funksiya → 0;
+  - SQL to'plamlari (toza kanonik baza): §3.2 ro'yxati 50 fayl — 2570 PASS, 0 FAIL; qolgan 18 to'plam ham yashil (test-auth-rls chiqishi
+    91557f8 --dev bilan aynan bir xil); test-kassa-race 78/78, test-fin-race 9/9 (superuser bo'lmagan rol qurgan bazada ham);
+  - `node --test assets/js/*.test.mjs` 494/494; payments `npm test` — hammasi o'tdi; auth `npm test` — 752 passed, 0 failed;
+  - brauzer (tests/kassa-e2e, PostgREST 12.2.3, Chromium): run-all.sh — 40 o'tish, 953 tekshiruv, hammasi rc=0, fail=0, direct=0 (≈14 daqiqa).
+- **Keyingi qadam (server operatori):** sinov stendida mashq — `cd ~/iqror-repo && git fetch origin claude/moliya-jonli-zanjir-20261214 &&
+  bash sinov/update.sh --ref FETCH_HEAD`; so'ng §3.3 (yashirin o'rnatish).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

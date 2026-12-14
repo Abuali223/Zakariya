@@ -3,7 +3,7 @@
 # «Kassa» brauzer ssenariylari — LOKAL stend (FAQAT lokal: jonli tizim, Supabase buluti, Telegram, Eskiz, to'lov tizimlariga ulanmaydi).
 #   bash stand.sh setup            — bir marta: local/ papka, tasodifiy JWT siri; kerakli dasturlar tekshiriladi (README)
 #   bash stand.sh reset [dev|prod] — bazani noldan quradi (Supabase o'rinbosarlari + repo zanjiri: dev — «--dev» bilan, kassa moduli
-#                                    bor; prod — jonli zanjir, kassasiz), sintetik urug'ni yuklaydi va xizmatlarni ko'taradi
+#                                    bor; prod — jonli zanjir; 2026-12-14 dan ikkalasida ham kassa moduli bor), sintetik urug'ni yuklaydi va xizmatlarni ko'taradi
 #   bash stand.sh up | down        — PostgREST (127.0.0.1:$E2E_PGRST_PORT) va veb-server (127.0.0.1:$E2E_WEB_PORT)
 #   bash stand.sh psql             — stend bazasiga psql
 #   Sozlamalar — env.sh (standartlar) va local.env (git'ga kirmaydi). Baza nomi fx_* (test soati faqat shunday bazada ishlaydi).
