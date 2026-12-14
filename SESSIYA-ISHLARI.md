@@ -4727,6 +4727,20 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   kassa-checks toza, Node 515/515, payments «hammasi o'tdi»; barmoq izlari — 1038 obyekt.
 - **Deploy:** `bash ~/iqror-repo/deploy.sh`.
 
+## 136) To'liq qayta sinov (116b4f8, reliz 56) va «Solishtiruv» standart oyi tuzatildi — 2026-12-14
+
+- **Sabab:** ertalabki hisobot eski nusxada ishlagan (55 band). Branch boshida (116b4f8) bugungi sana bilan hammasi qayta sinaldi.
+- **Natija:** dev zanjir 67 SQL fayl, 3341 tekshiruv, xato 0 (F3.2–F6.5 to'plamlari ham); test-auth-rls kutilgandek; bir vaqtda ishlash —
+  test-fin-race 9/9, test-kassa-race 78/78; jonli (prod) zanjir kassa-checks toza; Node 515/515; payments «hammasi o'tdi».
+- **Sana chegarasi (bosh kitob 2027-01-01):** 32 ta o'qish RPC Direktor va buxgalter nomidan 5 sanada (bugun, 31.12.2026, 01.01.2027,
+  31.01.2027, 01.02.2027) chaqirildi. Topilgan bitta xato: `fin_gl_recon` oy berilmasa o'tgan oyni olardi — 2027 yil yanvar bo'yi
+  «Solishtiruv» varag'i «Oy bosh kitob boshlanishidan oldin» xatosi bilan ochilardi. Tuzatildi: birinchi oyda — shu oy
+  (`test-fin-gl-recon.sql` A3, 16/16). Qolgan rad javoblari kutilgan: bosh kitob boshlanmagan oy, F2.3 tasnif davri (2026-11…2027-01),
+  faqat Direktorga ochiq hisobotlar.
+- **Brauzer to'plami (tests/kassa-e2e):** ishga tushirilmadi — muhitda PostgREST yo'q (Playwright va Chromium bor); README bo'yicha
+  PostgREST 12.2.3 qo'lda yuklanadi.
+- **Deploy:** `bash ~/iqror-repo/deploy.sh`.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

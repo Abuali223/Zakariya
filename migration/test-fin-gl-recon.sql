@@ -143,6 +143,14 @@ select zz.chk('A2 kiritma: oy berilmasa — o''tgan oy; noto''g''ri oy, boshlani
   || ' | ' || zz.as('U_ACC', $x$select public.fin_gl_recon('[]')::text$x$),
   '^2027-01 \| ERR 22023 \[fin:gl_recon_month\].* \| ERR 22023 \[fin:gl_before_start\].* \| ERR 22023 \[fin:gl_future\].* \| ERR 22023 \[fin:bad_input\]');
 
+select zz.clock('2027-01-25 10:00+05');
+create temp table zz_a3 as select (zz.rc(null) ->> 'month') as m1;
+select zz.clock('2026-12-14 10:00+05');
+update zz_a3 set m1 = m1 || ' | ' || zz.as('U_ACC', $x$select public.fin_gl_recon('{}')::text$x$);
+select zz.chk('A3 oy berilmasa, bosh kitobning birinchi oyida — shu oy (o''tgan oy boshlanishdan oldin); boshlanishdan oldin — avvalgidek rad',
+  (select m1 from zz_a3), '^2027-01 \| ERR 22023 \[fin:gl_before_start\]');
+select zz.clock('2027-02-03 10:00+05');
+
 -- ---------- (B) mos holat ----------
 select zz.chk('B1 5010 = KO-4: kassa main — bosh kitob 400 000, oy oxirigacha oxirgi yopilgan kun 400 000',
   zz.sec(zz.rc(), 'cash') || ' ' || (zz.rc() #>> '{desks,main}'), '^main=400000/400000 .+$');

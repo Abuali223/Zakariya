@@ -148,7 +148,13 @@ begin
     raise exception 'Parametr noto''g''ri' using errcode = '22023', hint = 'fin:bad_input';
   end if;
   v_m := nullif(btrim(coalesce(p ->> 'month', '')), '');
-  if v_m is null then v_m := to_char(date_trunc('month', v_today) - interval '1 month', 'YYYY-MM'); end if;
+  if v_m is null then
+    -- Standart — o'tgan oy; bosh kitobning birinchi oyida (o'tgan oy boshlanishdan oldin) — joriy birinchi oy, shunda varaq xato bilan ochilmaydi.
+    v_m := to_char(date_trunc('month', v_today) - interval '1 month', 'YYYY-MM');
+    if (v_m || '-01')::date < date_trunc('month', app.fin_gl_start())::date and date_trunc('month', app.fin_gl_start())::date <= v_today then
+      v_m := to_char(app.fin_gl_start(), 'YYYY-MM');
+    end if;
+  end if;
   if v_m !~ '^\d{4}-(0[1-9]|1[0-2])$' then
     raise exception 'Oy noto''g''ri (YYYY-MM)' using errcode = '22023', hint = 'fin:gl_recon_month';
   end if;
