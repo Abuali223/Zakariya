@@ -4741,6 +4741,14 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   PostgREST 12.2.3 qo'lda yuklanadi.
 - **Deploy:** `bash ~/iqror-repo/deploy.sh`.
 
+## 137) F6.1 2-qism yopildi — Click chekni o'zi beradi — 2026-12-14
+
+- **Qaror (egasi, 2026-12-14):** «Click o'zi beradi» — Click `submit_items` integratsiyasi kerak emas. Javobda faqat Click nomlangan;
+  Uzum ham chekni o'zi beradi deb olindi (tasdiqlanmagan). Kod o'zgarmadi: 1-qismdagi kanal usuli «provider» shu holat uchun bor.
+- **Egasi qiladigan qadam:** «Buxgalteriya» → «🧾 Fiskal qamrov» → Click (va Uzum) usuli «Chekni to'lov tizimi beradi», asos bilan
+  (shartnoma yoki kabinet sozlamasi). Sozlanmaguncha bu kanal to'lovlari «ochiq» holatda ko'rinadi.
+- **Reja:** F6.1 ✅. Uzum chekni bermasligi ma'lum bo'lsa — 2-qism faqat Uzum uchun qayta ochiladi.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
