@@ -4793,6 +4793,57 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Keyingi qadam (server operatori):** sinov stendida mashq — `cd ~/iqror-repo && git fetch origin claude/moliya-jonli-zanjir-20261214 &&
   bash sinov/update.sh --ref FETCH_HEAD`; so'ng §3.3 (yashirin o'rnatish).
 
+## 139) To'liq audit va tuzatishlar — o'quvchi, xodim, pul oqimi, bosh kitob, xavfsizlik (reliz 58) — 2026-12-15
+- **Egasi:** «Loyihani to'liq audit qilib ber… o'quvchi, xodim, pul oqimini va boshqa barcha bo'limlar to'g'ri ishlayotganini tekshir»;
+  «Topilgan xatolarni tuzat va natijasini yubor».
+- **Tuzatma (12-14 hisoboti):** 12-14 dagi «92 banddan 55 tasi bajarilgan» holat hisoboti ESKI lokal nusxada (c35319f) tuzilgan edi —
+  masofaviy branchdagi 30 commit (F3.2–F6.5, reliz 57) olinmagan edi. To'g'risi: reja kod bandlari F0–F6 bajarilgan (§108–§138);
+  qolganlari — maktab tomoni va ishga tushirish qadamlari (§3.3, G1–G6, 30-dekabr sanog'i, 4-yanvar).
+- **Usul:** 10 yo'nalish bo'yicha mustaqil o'qish-auditi (HEAD 411a11e): o'quvchilar, xodim / maosh, hisob-faktura, to'lov / avans,
+  kassa / xarajat, bank va kanallar, bosh kitob yadrosi, hisobotlar / muvofiqlik, ta'lim / xabarnoma, xavfsizlik — 80 ga yaqin topilma.
+  Har topilma kodda tasdiqlandi; tuzatish guruhlari alohida nusxada ishladi; har yangi sinov ESKI kodda yiqiladi, tuzatilganda o'tadi;
+  har guruh birlashtirilgach tegishli SQL / JS to'plamlari to'liq o'qildi, kassa tekshiruvi barmoq izlari qayta yozildi.
+- **Asosiy tuzatishlar (commit):**
+  - 6003647 o'quvchilar: sinf nomi o'zgarganda arxiv (chiqqan / bitirgan) ko'chmaydi; student_history — summa / sonlar faqat Direktorga;
+    import — «↻ Qayta hisoblash» eslatmasi; 'reversed' faktura qarz emas; D7 — ma'lumotnoma / ichki hisobot / rasmiy profilda raqam niqobi.
+  - 153bfdd monitoring: tasdiqlangan yagona ball o'chirilsa «Umumiy ball» bo'shatiladi.
+  - 05d0b6c xabarnomalar: Telegram noaniq javobida SMS ham, qayta yuborish ham yo'q; kuniga bitta qarz eslatmasi; 'reattr' / bo'lingan
+    to'lov ota qatori «to'lov qabul qilindi» bermaydi; muddati o'tgan e'lon yuborilmaydi; uy vazifasi belgisi — fan / muallif qoidasi;
+    AI va Sheets — 10-sana qarz qoidasi.
+  - 92a747b xavfsizlik: users_ins — begona telefon / 'pending' bilan self-insert yo'q; auth-server telefon egasini tekshiradi; login cheklovi
+    telefon + IP; OTP tizim chegarasi; nginx GoTrue limiti (namuna); Uzum check — qisqa ism; CSV formula; supabase-js / npm versiyalari aniq.
+  - e81ef7c to'lov va hisob-faktura: Click qayta complete bo'lingan / qaytarilgan to'lovni 'unmatched'ga qaytarmaydi; 0 so'mlik kalit
+    yo'q; Uzum confirm / reverse poygasi (compare-and-set); aka-uka 10% ikki marta berilmaydi; xarajat / avans oy qulfi; manfiy avans
+    taqsimoti; «Moliya tekshiruvi» sick_refund; A4 «naqd berilgan»; bosh sahifa o'qilmagan ma'lumot.
+  - 3582387 maosh va davomat: ish vaqtidan tashqari oraliq «ortiqcha tanaffus» emas; tungi smena; carryBalance (JS) SQL bilan bir xil;
+    qoldiq ikki marta to'lanmaydi (jami qoldiq chegarasi); JShDS ushlanadi (payroll_lines.pit); Hik terminal skani yo'qolmaydi; HR o'z
+    davomatiga kiritmaydi; MC-1 Direktor tasdig'i kutilayotgan qator; ID ko'chirish vedomost bilan; 15-sana soliq tekshiruvi.
+  - b81203b ish haqi qoldig'i: davr surati (6710) va kassa tekshiruvi — xodim bo'yicha bir marta (app.salary_owed).
+  - c9faef1 bosh kitob hisobotlari: komissiya va balansdan tashqari qatorlar oy qulfini to'smaydi; ochilish — boshlang'ich qoldiq; ismlar
+    niqobi (nazorat); fiskal qamrov; KO-4 tekshirilmagan imzo; statiya filtri.
+  - 4c8a419 ota-ona ma'lumotnomasi: KO-2 siz qaytarishlar, bo'lingan to'lov, 'reattr'; davom etayotgan davr raqami barqaror; ish beruvchi
+    dalolatnomasi qoldig'i.
+  - 185bd01 bosh kitob yadrosi: sinov kassasi bosh kitobga tushmaydi; gl_entries / gl_lines — faqat Direktor, fin_gl_entry_get niqobi;
+    6710 karta kaliti; qaytarilgan tushum; oldindan to'lov hisobi; Direktor pul hisobvarag'iga qo'lda yozuv; QT kassa statiyasi; GL-7.
+  - f3d4682 bank va kanallar: o'sha fayl qayta yozilmaydi, «takror bo'lishi mumkin», fin_bank_import_undo; sarlavha / summa tahlili;
+    so'z boshidan tasnif, soliq qoidasi ustuvorligi; 5710 hisob-kitobi himoyasi; bog'lanish / statiya ziddiyati; naqd kanalida komissiya
+    yo'q; ommaviy hisob-kitob; tasdiq versiyasi; ko'p kartada qo'lda bog'lash; fin_ch_moves 'refunded' (GL-2b).
+  - 93de986 reliz 58 (fin-version.sql 58-band, SERVER_VER, kassa-checks want_ver, barmoq izlari).
+- **Ataylab o'zgartirilmagan / qaror kerak:**
+  - A3-F5 kasal kun krediti toifasi (o'qituvchi farzandi / kontrakt oyidagi kunlar) — hujjatlashtirilgan amaldagi qoida
+    (test-audit-10-bemor A03 / A04 / A07); o'zgartirish — egasi qarori.
+  - GL-5: kassa qayta ishga tushirish farqi aktini avtomatik bosh kitobga o'tkazish — buxgalter savoli (ortiqcha Dt 5010 / Kt 9390,
+    kamomad Dt 5910 / Kt 5010 — yoki faqat tushuntirilmagan qism; kech boshlangan kassa ochilish aktining qarshi hisobi). Hozircha
+    Direktor qo'lda jurnal bilan (sabab, kassa kaliti) kiritadi — solishtiruv va oy qulfi ochiladi.
+  - KO-4 ERI rejimi — E-IMZO server tekshiruvi ulanmaguncha tekshirilmagan imzo «to'liq» sanalmaydi (qog'oz rejimida — chop etilgach).
+  - Karta cheki — kartani / egasini fin_exp_docs ga yozish (xarajat formasi) keyingi ish; hozir ko'p kartada chek qo'lda bog'lanadi.
+- **Server operatori (deploy bilan):** `bash ~/iqror-repo/deploy.sh` (zanjir + iqror-auth / iqror-pay qayta ishga tushadi). Qo'shimcha:
+  (1) auth `config.json` → `"auth": {"gotrueUrl": "http://127.0.0.1:8000"}` va iqror-auth qayta ishga tushirish (nginx limitidan OLDIN);
+  (2) `migration/deploy/nginx.conf.example` dagi yangi bloklar (geo, map, limit_req_zone, /auth/v1/token va signup/recover/otp joylari) →
+  `sudo nginx -t && sudo systemctl reload nginx`; (3) Supabase docker-compose `auth` xizmatiga `GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For`,
+  `docker compose up -d auth`; (4) `auth/README.md` dagi faqat o'qiydigan so'rov bilan begona telefonni egallagan qatorlarni topish —
+  Direktor tasdiqlaganlarini tozalash; (5) `node -v` — supabase-js 2.119 Node 22+ kutadi (Node 20 bo'lsa — yangilash).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
