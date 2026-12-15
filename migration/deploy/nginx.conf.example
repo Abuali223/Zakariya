@@ -21,6 +21,8 @@ limit_req_zone $binary_remote_addr zone=iqror_authapi:10m rate=10r/s;
 #     (https://api…) orqali kelsa barcha telefon-loginlar bitta (server) IP'dan ko'rinadi. Afzali — auth/config.json →
 #     "auth": { "gotrueUrl": "http://127.0.0.1:8000" } (Kong'ga to'g'ridan-to'g'ri, nginx'siz). GoTrue'ning o'z limiti uchun Supabase
 #     docker-compose (auth xizmati) muhitiga GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For — auth/DEPLOY.md.
+#     Mavjud serverda bularning hammasini (shu bo'lim, ikki joy, gotrueUrl, GoTrue sarlavhasi) zaxira va tekshiruv bilan avtomatik
+#     qo'shadi: bash ~/iqror-repo/migration/deploy/server-1215.sh  (migration/deploy/README.md).
 geo $iqror_gotrue_internal {
     default    0;
     127.0.0.1  1;

@@ -139,7 +139,9 @@ PG16'да tekshirildi** (`migration/test-auth-rls.sql`):
   bilan to'g'ridan-to'g'ri Supabase GoTrue'ga ham urinish mumkin. Himoya: (a) parol bcrypt + murakkab
   (8+/katta/kichik/raqam); (b) Supabase GoTrue'ning o'z rate-limit sozlamalari; (c) pending/blocked hisob
   RLS'да hech narsa ko'rmaydi. Supabase loyiha sozlamalarida GoTrue rate-limit yoqilganini tekshiring.
-  **audit 2026-12-15 (A10-F2) — serverda bajariladi:**
+  **audit 2026-12-15 (A10-F2) — serverda bajariladi** (hammasi avtomatik — zaxira va xato bo'lsa qaytarish bilan:
+  `bash ~/iqror-repo/migration/deploy/server-1215.sh --check`, so'ng `bash ~/iqror-repo/migration/deploy/server-1215.sh` —
+  `migration/deploy/README.md`; quyidagi bandlar — skript «qo'lda» degan holat uchun):
   1. nginx: `migration/deploy/nginx.conf.example` dagi `geo $iqror_gotrue_internal` / `map` / `limit_req_zone iqror_gotrue_*`
      (fayl boshi) va api server{} ichidagi `location = /auth/v1/token`, `location ~ ^/auth/v1/(signup|recover|otp|magiclink|resend|verify)$`
      bloklarini ko'chiring → `sudo nginx -t && sudo systemctl reload nginx`. Token YANGILASH (`?grant_type=refresh_token`)

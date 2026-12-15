@@ -153,9 +153,10 @@ oxirgi urinish xato — qizil). Javobda kalit, token, parol, manzil, email, tele
   (`users_ins`, `users_upd` — `migration/reports-roles.sql`); oldin (tuzatishdan avval) o‘ziga begona telefon yozib qo‘ygan
   hisob qatori parol tiklashda topilmagandek (SMS yo‘q, parol o‘zgarmaydi), ro‘yxatdan o‘tishda — «boshqa hisobga yozilgan,
   maktab ma’muriyatiga murojaat qiling» (jurnalda «telefon boshqa hisob qatorida … users.id=…»). Login holat/rolni kirgan
-  hisobning o‘z qatoridan (GoTrue seansidagi uid) oladi. Bunday qatorlarni topish (faqat o‘qiydi; domen — `auth.phoneEmailDomain`):
+  hisobning o‘z qatoridan (GoTrue seansidagi uid) oladi. Bunday qatorlarni topish (faqat o‘qiydi; domen — `auth.phoneEmailDomain`;
+  `migration/deploy/server-1215.sh` 4-qadami xuddi shu so‘rovni bajarib, ro‘yxatni faqat egasiga o‘qiladigan faylga yozadi):
   ```bash
-  sudo docker exec supabase-db psql -U postgres -d postgres -X -c "select u.id, u.name, u.role, u.status, u.phone, a.email from public.users u left join auth.users a on a.id::text = u.id where coalesce(u.phone, '') <> '' and lower(coalesce(a.email, '')) <> lower(u.phone || '@phone.iqroacademy.uz')"
+  sudo docker exec supabase-db psql -U postgres -d postgres -X -c "select u.id, u.name, u.role, u.status, u.phone, coalesce(a.email, '') as hisob_emaili, coalesce(public.auth_uid_by_email(u.phone || '@phone.iqroacademy.uz'), '') as telefon_egasi_id from public.users u left join auth.users a on a.id::text = u.id::text where coalesce(u.phone, '') ~ '^998[0-9]{9}\$' and coalesce(public.auth_uid_by_email(u.phone || '@phone.iqroacademy.uz'), '') <> u.id::text order by u.role, u.name"
   ```
   Ro‘yxatdagi hisob haqiqiy egasiniki emasligi aniq bo‘lsa — Direktor qarori bilan telefon tozalanadi:
   `update public.users set phone = null where id = '<id>';` (o‘zgarishlar tarixiga yoziladi).

@@ -23,6 +23,7 @@ VPS'da nusxalab ishga tushirasiz.
 | `iqror-pay.service` | To'lov serveri doimiy (systemd) | `/etc/systemd/system/` |
 | `iqror-sheets.service` | Google Sheets'ga avtomatik yozish (ixtiyoriy; o'rnatish — `sheets/README.md`) | `/etc/systemd/system/` |
 | `backup.sh` | Zaxira: maktab ma'lumotlari (`public` + `app`, Supabase konteyneridagi pg_dump — parol kerak emas) + kirish hisoblari (`auth`) + Storage fayllari va metama'lumoti + **sirlar** (`.env`, `config.json`'lar, nginx, unit'lar); 60 kun saqlanadi | bir martalik: `bash ~/iqror-repo/migration/deploy/backup.sh` (→ `~/iqror-backups`); har kuni: `sudo crontab -e` → `30 22 * * * bash /home/ubuntu/iqror-repo/migration/deploy/backup.sh >> /var/log/iqror-backup.log 2>&1` (→ `/opt/iqror/backups`; server UTC'da 22:30 = Toshkent 03:30) |
+| `server-1215.sh` (+ `server-1215-nginx.py`) | Reliz 58 (audit 2026-12-15) deploy'idan KEYINGI server qadamlari — avtomatik: auth `gotrueUrl`, nginx GoTrue chegarasi, `GOTRUE_RATE_LIMIT_HEADER`, begona telefon qatorlari (faqat tekshiruv), Node/xizmatlar. Har qadamda zaxira, tekshiruv, xato bo'lsa — o'zi qaytaradi | deploy'dan keyin: `bash ~/iqror-repo/migration/deploy/server-1215.sh --check`, so'ng `bash ~/iqror-repo/migration/deploy/server-1215.sh` (pastda) |
 | `RESTORE.md` | Zaxiradan tiklash (yangi serverda): sirlar, baza, auth, storage, xizmatlar, tekshirish ro'yxati, RTO jurnali, har chorak mashq | — |
 
 ## Tartib (qisqacha)
@@ -294,6 +295,34 @@ sudo systemctl restart systemd-journald && journalctl --disk-usage
 - `gzip on` (server{} ichida — Ubuntu nginx.conf'idagi `gzip on;` bilan «duplicate» xatosi bermaydi): HTML, CSS, JS, JSON, SVG.
 - Sayt `/authapi/` ga O'Z domenidan murojaat qiladi — `location /authapi/` sayt server{} blokida ham bo'lishi kerak (namunada bor).
 - Qo'llash: namunadan kerakli qatorlarni `/etc/nginx/sites-available/iqror` ga ko'chiring → `sudo nginx -t && sudo systemctl reload nginx`.
+  GoTrue bandlarini (0b va ikki joy) `server-1215.sh` o'zi qo'shadi (pastdagi bo'lim).
+
+## Deploy'dan keyingi server qadamlari — `server-1215.sh` (reliz 58, audit 2026-12-15)
+```bash
+bash ~/iqror-repo/deploy.sh                                   # avval deploy (baza relizi 58 bo'ladi)
+bash ~/iqror-repo/migration/deploy/server-1215.sh --check     # faqat tekshiradi — hech narsa o'zgarmaydi
+bash ~/iqror-repo/migration/deploy/server-1215.sh             # rejani ko'rsatadi, «ha» deyilsa bajaradi
+```
+sudo'SIZ ishga tushiriladi (kerakli joyda o'zi `sudo` so'raydi). Qadamlar (har biri mustaqil; qayta ishga tushirish xavfsiz —
+bajarilgani «allaqachon» deb o'tkaziladi):
+1. **auth `gotrueUrl`** — `config.json` → `"auth": {"gotrueUrl": "http://127.0.0.1:8000"}` (faqat Kong javob bersa), zaxira
+   `config.json.bak-1215-<vaqt>`, `iqror-auth` qayta ishga tushadi; `/health` javob bermasa — config qaytariladi.
+2. **nginx** — `nginx -T` (yuklangan sozlama) dan API (`supabaseUrl` xosti) server{} bloki topiladi; sayt fayli boshiga 0b bo'limi
+   (`geo` — 127.0.0.1, ::1, `hostname -I` va API xostining DNS manzillari — istisno), «location /auth/» oldiga ikki joy (proksi
+   sozlamalari aynan ko'chiriladi). Zaxira — `/etc/nginx/iqror-zaxira-1215/`; `nginx -t` → reload → API javoblari (health, token,
+   OPTIONS, rest) o'zgarishdan oldingisi bilan solishtiriladi — farq bo'lsa fayl qaytariladi. CDN / tashqi proksi ortida, fayl
+   tanilmasa (`^~ /auth/`, URI'li `proxy_pass`, bir nechta fayl …) — o'zgartirmaydi, «qo'lda» deydi (`nginx.conf.example` 0b).
+3. **GoTrue** — faqat 1-band amalda bo'lsa: compose loyiha papkasiga `docker-compose.override.yml`
+   (`GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For`) va FAQAT auth konteyneri qayta yaratiladi (`up -d --no-deps --pull never`).
+   Obraz versiyasi o'zgarmasligi tekshiriladi; IP o'zgarsa Kong qayta ishga tushiriladi (DNS keshi); GoTrue ishlamasa — override
+   olib tashlanib avvalgi holat qayta yaratiladi. Compose fayllari standart bo'lmasa yoki override bor bo'lsa — qo'lda (`auth/DEPLOY.md`).
+4. **Begona telefon qatorlari** — faqat o'qiydi (auth-server qoidasi: kanonik telefon faqat sintetik email egasiga); ro'yxat
+   `~/iqror-telefon-tekshiruv-<vaqt>.txt` (0600; `--check` faqat sanaydi, fayl yaratmaydi) — chatga yubormang; tozalash —
+   Direktor qarori bilan (`auth/README.md`).
+5. **Node va xizmatlar** — `node -v` (22+ kerak), `iqror-*` holati.
+
+Maxfiy qiymatlar ekranga chiqmaydi (anon kalit — 0600 vaqtinchalik faylda). Sinov: `node --test tests/server-1215.test.mjs`
+(yordamchi, `nginx -t`, jonli chegara va skript oxirigacha — soxta sudo/systemctl/docker bilan; orqaga qaytarish holatlari).
 
 ## Xizmat papkasi (WorkingDirectory) — deploy yangi server kodini ishga tushirishi uchun
 `deploy.sh` kodni **`~/iqror-repo`** da yangilaydi (git). Namuna unit'lar (`iqror-*.service`) esa

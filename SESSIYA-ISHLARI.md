@@ -4841,12 +4841,30 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   0 ERROR (yangi: test-telegram 13; o'zgargan: test-fin-bank 52, -transit 38, -cert 26, -gl-* , test-audit-11-maosh 79, test-fin-period 46 …),
   JS↔SQL moslik 615/615 + 4/4, test-auth-rls 4 variantda OK (24 qiymat, 7 kutilgan rad, 4 PASS), poyga 78/78 va 9/9, node — 23 .cjs va
   43 .mjs to'plami hammasi o'tdi; brauzer (tests/kassa-e2e run-all.sh) — 40 o'tish, hammasi rc=0, fail=0, direct=0.
-- **Server operatori (deploy bilan):** `bash ~/iqror-repo/deploy.sh` (zanjir + iqror-auth / iqror-pay qayta ishga tushadi). Qo'shimcha:
+- **Server operatori (deploy bilan):** `bash ~/iqror-repo/deploy.sh` (zanjir + iqror-auth / iqror-pay qayta ishga tushadi), so'ng
+  qo'shimcha qadamlar AVTOMATIK: `bash ~/iqror-repo/migration/deploy/server-1215.sh --check` → `bash ~/iqror-repo/migration/deploy/server-1215.sh`
+  (pastdagi «server-1215.sh» bandi; skript «qo'lda» degan holatda — quyidagilar). Qo'lda:
   (1) auth `config.json` → `"auth": {"gotrueUrl": "http://127.0.0.1:8000"}` va iqror-auth qayta ishga tushirish (nginx limitidan OLDIN);
   (2) `migration/deploy/nginx.conf.example` dagi yangi bloklar (geo, map, limit_req_zone, /auth/v1/token va signup/recover/otp joylari) →
   `sudo nginx -t && sudo systemctl reload nginx`; (3) Supabase docker-compose `auth` xizmatiga `GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For`,
   `docker compose up -d auth`; (4) `auth/README.md` dagi faqat o'qiydigan so'rov bilan begona telefonni egallagan qatorlarni topish —
   Direktor tasdiqlaganlarini tozalash; (5) `node -v` — supabase-js 2.119 Node 22+ kutadi (Node 20 bo'lsa — yangilash).
+- **server-1215.sh (qo'shimcha qadamlar avtomatik; bulut sessiyasidan serverga ulanib bo'lmaydi — operator bitta buyruq bilan
+  bajaradi):** `migration/deploy/server-1215.sh` + `server-1215-nginx.py` (nginx yuklangan sozlamasini `nginx -T` dan o'qiydi,
+  API server{} blokiga 0b bo'limi va ikki joyni proksi sozlamalarini aynan ko'chirib qo'shadi). Har qadam: tekshiruv → zaxira →
+  o'zgartirish → tekshiruv; xato bo'lsa o'sha qadam qaytariladi. Ishlab chiqishda topilib tuzatilgan xatarlar: Kong o'zi qo'yadigan
+  «Via: kong» sarlavhasi CDN deb olinardi (nginx qadami doim o'tkazilardi); GoTrue sarlavhasi 1-qadamsiz yoqilsa barcha telefon
+  loginlari bitta server IP'si deb cheklanardi (endi 1-qadam amalda bo'lsagina); auth konteyneri qayta yaratilib IP'si o'zgarsa
+  Kong eski manzilni keshlab 502 berardi (endi Kong qayta ishga tushiriladi); konteyner yiqilsa 60 s kutilmaydi; begona telefon
+  so'rovi kanonik bo'lmagan raqamlarni ham ko'rsatardi (endi auth-server qoidasi bilan bir xil — `auth/README.md` so'rovi ham);
+  `--check` telefon ro'yxati faylini yozardi (endi faqat sanaydi — hech narsa yaratmaydi; sinovdagi soniyaga bog'liq beqarorlik shundan).
+  Sinov `tests/server-1215.test.mjs` — 17/17: yordamchi (58 gacha fayl → natija `nginx.conf.example` bilan direktivama-direktiva
+  bir xil; certbot, eski «location /», ^~ / URI'li proxy_pass / bir satrli / ichki blok — «qo'lda»; boshqa faylda zona; server_name),
+  `nginx -t` (5 holat + ikki marta e'lon qilingan zona — xato), jonli nginx (parol 21 tadan keyin 429; yangilash, OPTIONS, boshqa
+  /auth/ — cheklanmaydi; server IP — istisno; xat yo'llari bitta zonada; Kong'ga URI / Host / X-Forwarded-For aynan), skript
+  oxirigacha (soxta sudo/systemctl/docker): --check hech narsani o'zgartirmaydi, bajarish, qayta ishga tushirish, auth / nginx /
+  GoTrue qaytarish holatlari, CDN, Kong qayta ishga tushishi, reliz 57 — to'xtaydi. Mutatsiya: 4 ta xato qaytarilganda (CDN, 1-qadam
+  sharti, Kong, javob solishtiruvi) tegishli sinov yiqildi.
 
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
