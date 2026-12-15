@@ -892,7 +892,7 @@ func|app.fin_gl_cf_code(p_cf text, p_counter text[])|70e0eb4806e006ad
 func|app.fin_gl_check(p_entry text)|dd640ce24099b5f6
 func|app.fin_gl_close_diff(p_m text, p_apply boolean, p_uid text)|1e4191020c7ad3d6
 func|app.fin_gl_close_guard()|f726b449ad9cf5df
-func|app.fin_gl_close_mc1(p_m text)|678ccc0744cededa
+func|app.fin_gl_close_mc1(p_m text)|bad1775c069478b4
 func|app.fin_gl_close_month(p_m text)|6e2059214ef6390b
 func|app.fin_gl_close_pair(p_kind text, p_ord text, p_dacc text, p_dart text, p_dan jsonb, p_cacc text, p_cart text, p_can jsonb, p_amt numeric)|0e598fa840af0b3e
 func|app.fin_gl_close_pstat(p_m text)|e0faee5417e8aa22
@@ -1004,7 +1004,7 @@ func|app.fin_lock_refunds()|0e6b9a922873511e
 func|app.fin_lock_rows()|ad57178b2be317b2
 func|app.fin_now()|af9b775fb20c9237
 func|app.fin_pos_article(p_type text, p_position text)|00e2fbd7e33b404a
-func|app.fin_ptax_calc(p_m text)|fdd220f88a6f053e
+func|app.fin_ptax_calc(p_m text)|cb17c91314145fc3
 func|app.fin_ptax_guard()|5a399f1c1d540426
 func|app.fin_ptax_month(p_m text)|fa3819a7b4f2b26d
 func|app.fin_ptax_rows(p_m text)|5114d0c385ba10df

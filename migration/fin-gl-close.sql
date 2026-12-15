@@ -180,6 +180,13 @@ begin
               else 0 end;
   v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'payroll', 'gate', 'run', 'n', v_n, 'status', v_pst,
     'level', case when v_n = 0 then 'ok' else 'error' end));
+  -- (audit 2026-12-15, A2-F9) HR / Moliya menejerining o'z maosh qatori Direktor tasdig'ini kutmoqda (yuborilgan / tasdiqlangan vedomostda):
+  --   davr qulflangach vedomost qatorlari o'zgarmaydi (fin-period.sql) — Direktor uni tasdiqlay olmaydi va bu maosh davr qayta ochilguncha
+  --   berilmaydi. Shuning uchun qulfdan oldin tasdiqlansin: xato, faqat qulfni to'xtatadi (yopish yozuvlariga ta'sir qilmaydi).
+  select count(*) into v_n from public.payroll_lines l join public.payroll_runs r on r.id = l."runId"
+   where l."runId" = p_m and r.status in ('submitted', 'approved') and l."needsDirector" and l."directorOkAt" is null;
+  v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'payrollDir', 'gate', 'lock', 'n', v_n,
+    'level', case when v_n = 0 then 'ok' else 'error' end));
   -- har haqiqiy kassa: oy oxiri ro'yxati (surat, qulf, limit, qaytarishlar — bu yerda emas) va raqam bo'shlig'i
   for d in select k.id from public.cash_desks k where not k."isTest" order by k.id loop
     for i in select x from jsonb_array_elements(public.kassa_month_check(d.id, p_m) -> 'items') x loop

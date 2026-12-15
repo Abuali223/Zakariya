@@ -1,7 +1,8 @@
 -- =====================================================================
 -- test-fin-gl-close.sql — moliya ish rejasi 4-bosqichi, F4.5 (fin-gl-close.sql) sinovi: oy yopish yordamchisi MC-1…MC-13 va oy qulfi.
 --   (A) oy tugamagan — yopilmaydi, qulflanmaydi; (B) MC-1: kanal oyi yopilmagan va pul jadvallari qulfi — xato, ishga tushirish va MC-1
---   tasdig'i rad, dryRun ishlaydi; (C) yopish: MC-2, MC-6 (+ 1-kuni teskarisi), MC-7 … MC-11, 9xxx = 0, natija; qayta bajarish — 0 o'zgarish;
+--   tasdig'i rad, dryRun ishlaydi [audit 2026-12-15 (A2-F9): B6 — Direktor tasdig'ini kutayotgan HR / MM o'z maosh qatori — qulf darvozasi
+--   xatosi]; (C) yopish: MC-2, MC-6 (+ 1-kuni teskarisi), MC-7 … MC-11, 9xxx = 0, natija; qayta bajarish — 0 o'zgarish;
 --   (D) kechikkan yozuv — yangi versiyalar (storno + v2), pul jadvallari kun qulfi ostida ham; (E) qulf: tasdiqlarsiz rad, buxgalter
 --   qulflay olmaydi, keyin Direktor qulflaydi; qulflangan oy — yopish va tasdiq rad; (G) ketma-ketlik, fevral, dekabr (8710 → 8720);
 --   (H) huquqlar va himoya; (I) qayta ochish va qayta yopish — 0 o'zgarish.
@@ -164,6 +165,22 @@ select zz.chk('B4 qadamlar holati (MC-1 to''xtagan, avtomatik qadamlar kutmoqda,
 select null from (select zz.raw($x$update public.fin_channels set active = false returning 1$x$)) x;
 select zz.chk('B5 MC-1: faqat pul jadvallari qulfi qoldi, ishga tushirish mumkin',
   zz.mc1() || ' ' || (zz.st() ->> 'canRun'), '^daylock=error true$');
+-- audit 2026-12-15 (A2-F9): HR / Moliya menejerining o'z maosh qatori Direktor tasdig'ini kutmoqda — MC-1 xatosi (faqat qulfni to'xtatadi):
+--   qulfdan keyin vedomost qatori o'zgarmaydi, Direktor tasdiqlay olmasdi va bu maosh davr qayta ochilguncha berilmasdi. Savepoint ichida.
+savepoint f9;
+set local session_replication_role = replica;
+insert into public.payroll_runs (id, status) values ('2027-01', 'approved');
+insert into public.payroll_lines (id, "runId", "personType", "personId", gross, payable, "needsDirector") values
+  ('2027-01__staff__S9', '2027-01', 'staff', 'S9', 1000000, 1000000, true);
+set local session_replication_role = origin;
+select coalesce((select (i ->> 'level') || ':' || (i ->> 'n') || ':' || (i ->> 'gate') from jsonb_array_elements(zz.st() -> 'mc1') i where i ->> 'code' = 'payrollDir'), '-') as f9a \gset
+set local session_replication_role = replica;
+update public.payroll_lines set "directorOkAt" = now(), "directorOkBy" = 'U_DIR' where id = '2027-01__staff__S9';
+set local session_replication_role = origin;
+select coalesce((select (i ->> 'level') || ':' || (i ->> 'n') from jsonb_array_elements(zz.st() -> 'mc1') i where i ->> 'code' = 'payrollDir'), '-') as f9b \gset
+rollback to savepoint f9;
+select zz.chk('B6 (A2-F9) Direktor tasdig''ini kutayotgan HR / MM o''z maosh qatori — MC-1 xatosi (faqat qulf darvozasi); Direktor tasdiqlagach — ok',
+  :'f9a' || ' ' || :'f9b', '^error:1:lock ok:0$');
 
 -- ---------- (C) yopish ----------
 select zz.chk('C1 yopish: 8 yozuv, natija (foyda) 900 000',

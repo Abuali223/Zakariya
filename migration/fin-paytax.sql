@@ -99,6 +99,7 @@ declare
   v_due date := ((p_m || '-01')::date + interval '1 month' + interval '14 day')::date; v_today date := app.fin_today();
   v_run public.payroll_runs%rowtype; v_tot jsonb; v_gl jsonb; v_rep public.fin_ptax_reports%rowtype; v_paid jsonb; v_e text;
   v_rates boolean; v_on boolean := app.fin_gl_pay_tax_on(p_m); v_probs jsonb := '[]'::jsonb; v_need6410 numeric; v_need6520 numeric;
+  v_wh numeric;
 begin
   v_rates := coalesce(nullif(v_cfg ->> 'pit', ''), nullif(v_cfg ->> 'social', '')) is not null;
   select * into v_run from public.payroll_runs pr where pr.id = p_m;
@@ -117,14 +118,22 @@ begin
       into v_gl from public.gl_lines l where l."entryId" = v_e;
   end if;
   -- muddatgacha o'tkazilgan (6410 / 6520 debeti, o'sha yozuvda pul hisobvarag'i krediti bilan)
+  --   (audit 2026-12-15, A2-F11) faqat ish haqi soliqlari to'lovi: debet qatorida statiya OP-12 (JShDS va INPS) / OP-13 (ijtimoiy soliq)
+  --   yoki soliq tahlili TX (JShDS / INPS / Ijtimoiy soliq). Avval 6410 / 6520 ga har qanday bank to'lovi (mol-mulk, yer solig'i, QQS —
+  --   OP-14 va h.k.) «maosh soliqlari to'langan» deb sanalib, kam to'langan JShDS ogohlantirishini yashirardi.
   select jsonb_build_object('p6410', coalesce(sum(l.debit) filter (where l.account = '6410'), 0),
                             'p6520', coalesce(sum(l.debit) filter (where l.account = '6520'), 0))
     into v_paid
     from public.gl_lines l join public.gl_entries e on e.id = l."entryId"
    where l.account in ('6410', '6520') and l.debit > 0 and e.day > v_end and e.day <= v_due
+     and (coalesce(l."articleId", '') in ('OP-12', 'OP-13') or coalesce(l.analytics ->> 'TX', '') in ('JShDS', 'INPS', 'Ijtimoiy soliq'))
      and coalesce(e."sourceType", '') <> 'payroll' and e."reversalOf" is null
      and not exists (select 1 from public.gl_entries z where z."reversalOf" = e.id)
      and exists (select 1 from public.gl_lines c where c."entryId" = e.id and c.account ~ '^5[01]' and c.credit > 0);
+  -- (audit 2026-12-15, A2-F2) vedomostda ish haqidan ushlab qolingan JShDS (payroll_lines.pit — payroll_submit muhrlagan) hisobdagi bilan
+  --   bir xilmi: soliq sozlamasi vedomost yuborilgandan keyin o'zgargan (yoki soliqlar tasdiqlangan oy uchun keyin yoqilgan) bo'lsa — xodimga
+  --   ushlanmagan (yoki ortiqcha ushlangan) soliq; vedomostni qayta ochib, qayta yuborish kerak.
+  select coalesce(sum(pl.pit), 0) into v_wh from public.payroll_lines pl where pl."runId" = p_m;
   v_need6410 := (v_tot ->> 'pit')::numeric - (v_tot ->> 'inps')::numeric;
   v_need6520 := (v_tot ->> 'inps')::numeric + (v_tot ->> 'social')::numeric;
   select * into v_rep from public.fin_ptax_reports r where r.month = p_m;
@@ -132,6 +141,9 @@ begin
   if not v_rates then v_probs := v_probs || jsonb_build_object('code', 'no_rates', 'level', 'error'); end if;
   if v_run.id is null then v_probs := v_probs || jsonb_build_object('code', 'no_run', 'level', 'error');
   elsif v_run.status is distinct from 'approved' then v_probs := v_probs || jsonb_build_object('code', 'run_draft', 'level', 'warn'); end if;
+  if v_on and v_run.status = 'approved' and v_wh <> (v_tot ->> 'pit')::numeric then
+    v_probs := v_probs || jsonb_build_object('code', 'pit_withheld', 'level', 'error');
+  end if;
   if v_on and v_end <= v_today and v_end >= app.fin_gl_start() and v_run.status = 'approved' then
     if v_gl is null then v_probs := v_probs || jsonb_build_object('code', 'gl_missing', 'level', 'warn');
     elsif (v_gl ->> 'pit')::numeric <> (v_tot ->> 'pit')::numeric or (v_gl ->> 'inps')::numeric <> (v_tot ->> 'inps')::numeric
@@ -157,6 +169,7 @@ begin
     'report', case when v_rep.month is null then null else jsonb_build_object('pit', v_rep.pit, 'inps', v_rep.inps, 'social', v_rep.social,
                 'filedOn', v_rep."filedOn", 'note', v_rep.note, 'byName', v_rep."byName", 'at', v_rep.at) end,
     'pay', jsonb_build_object('need6410', v_need6410, 'need6520', v_need6520, 'paid6410', v_paid -> 'p6410', 'paid6520', v_paid -> 'p6520'),
+    'withheld', v_wh,
     'problems', v_probs,
     'ok', jsonb_array_length(v_probs) = 0);
 end $$;

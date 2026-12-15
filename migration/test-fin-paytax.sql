@@ -3,7 +3,8 @@
 --   (A) huquq; (B) stavka kiritilmagan — xato belgisi, ismlar faqat Direktorga (FD-28); (C) stavkalar → xodim bo'yicha JShDS / INPS /
 --   ijtimoiy soliq, ozod xodim, bosh kitob bilan mos; (D) topshirilgan hisobot: tekshiruvlar, farq, mos; (E) stavka o'zgarsa — bosh kitob
 --   farqi, sverkadan keyin mos; (F) muddat (15-sana): hisobot yo'q / to'lov kam → to'lov yozuvi bilan yopiladi; (G) Direktor belgini
---   o'chiradi; himoya trigger; oylar ro'yxati.
+--   o'chiradi; himoya trigger; oylar ro'yxati. audit 2026-12-15: (E4) vedomostda ushlab qolingan JShDS hisobdan farq qilsa — pit_withheld
+--   (A2-F2); (F1b) boshqa soliq to'lovi (OP-14, statiyasiz 6520) maosh soliqlari to'loviga qo'shilmaydi (A2-F11).
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-paytax.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Sinov nomlari va summalari to'qima. Natija: har tekshiruv PASS/FAIL + JAMI.
@@ -94,13 +95,15 @@ insert into public.teachers (id, "teacherId", name) values ('t1', 'T001', 'Sinov
 insert into public.staff (id, "staffId", name, position) values ('s1', 'S001', 'Sinov Kassir Xodim', 'Kassir'),
   ('s2', 'S002', 'Sinov Qorovul', 'qorovul'), ('s3', 'S003', 'Sinov Yangi Lavozim', 'Sinovchi');
 insert into public.payroll_runs (id, status, "approvedBy", "approvedAt") values ('2027-01', 'approved', 'U_DIR', '2027-01-31 18:00+05');
-insert into public.payroll_lines (id, "runId", "personType", "personId", "refId", name, gross, deduction, "subBonus", advance, payable) values
-  ('2027-01__teacher__T001', '2027-01', 'teacher', 'T001', 't1', 'Sinov Ustoz Bir', 3000000, 100000, 50000, 0, 2950000),
-  ('2027-01__teacher__T002', '2027-01', 'teacher', 'T002', 't2', 'Sinov Ustoz Ikki', 2000000, 0, 0, 0, 2000000),
-  ('2027-01__staff__S001', '2027-01', 'staff', 'S001', 's1', 'Sinov Kassir Xodim', 1500000, 0, 0, 0, 1500000),
-  ('2027-01__staff__S002', '2027-01', 'staff', 'S002', 's2', 'Sinov Qorovul', 1000000, 1200000, 0, 0, 0),
-  ('2027-01__staff__S003', '2027-01', 'staff', 'S003', 's3', 'Sinov Yangi Lavozim', 800000, 0, 0, 0, 800000),
-  ('2027-01__staff__S009', '2027-01', 'staff', 'S009', null, 'Sinov Kartasiz', 500000, 0, 0, 0, 500000);
+-- pit — vedomostda ushlab qolingan JShDS (audit 2026-12-15, A2-F2: payroll_submit muhrlaydi; bu yerda — soliqlar yanvardan 12 % bilan
+--   yuborilgandek: t2 ozod, S002 hisoblangani 0); payable = hisoblangan − JShDS.
+insert into public.payroll_lines (id, "runId", "personType", "personId", "refId", name, gross, deduction, "subBonus", advance, payable, pit) values
+  ('2027-01__teacher__T001', '2027-01', 'teacher', 'T001', 't1', 'Sinov Ustoz Bir', 3000000, 100000, 50000, 0, 2596000, 354000),
+  ('2027-01__teacher__T002', '2027-01', 'teacher', 'T002', 't2', 'Sinov Ustoz Ikki', 2000000, 0, 0, 0, 2000000, 0),
+  ('2027-01__staff__S001', '2027-01', 'staff', 'S001', 's1', 'Sinov Kassir Xodim', 1500000, 0, 0, 0, 1320000, 180000),
+  ('2027-01__staff__S002', '2027-01', 'staff', 'S002', 's2', 'Sinov Qorovul', 1000000, 1200000, 0, 0, 0, 0),
+  ('2027-01__staff__S003', '2027-01', 'staff', 'S003', 's3', 'Sinov Yangi Lavozim', 800000, 0, 0, 0, 704000, 96000),
+  ('2027-01__staff__S009', '2027-01', 'staff', 'S009', null, 'Sinov Kartasiz', 500000, 0, 0, 0, 440000, 60000);
 update public.fin_channels set active = false;
 set local session_replication_role = origin;
 select zz.clock('2027-02-02 10:00+05');
@@ -162,11 +165,26 @@ select zz.chk('E2 sverkadan keyin bosh kitob mos (ijtimoiy 862 500), hisobot far
   zz.sync() || ' ' || (zz.st() -> 'gl' ->> 'social') || ' ' || zz.pr(), '^1/1/[0-9]+/0 862500 report_diff=error$');
 select zz.chk('E3 hisobot yangilandi — mos',
   zz.js(zz.rep('{"month":"2027-01","pit":690000,"inps":5750,"social":862500,"filedOn":"2027-02-02"}')) ->> 'ok', '^true$');
+-- audit 2026-12-15 (A2-F2): JShDS stavkasi vedomost tasdiqlangandan keyin o'zgardi (13 %) — vedomostda ushlab qolingani (690 000) hisobdan
+--   (747 500) farq qiladi: xodimlarga ushlanmagan soliq — pit_withheld xatosi (oyni qayta ochib, qayta yuborish kerak); qaytarilsa — mos.
+select zz.chk('E4 JShDS stavkasi tasdiqdan keyin o''zgardi — vedomostda ushlangani farq qiladi (pit_withheld), qaytarilgach mos',
+  (zz.js(zz.tax('{"from":"2027-01","pit":13,"inps":0.1,"social":15,"noPit":["teachers:t2"],"noSocial":["teachers:t2"]}')) #>> '{payTax,pit}') || ' '
+  || zz.pr() || ' ' || (zz.st() ->> 'withheld') || ' | '
+  || (zz.js(zz.tax('{"from":"2027-01","pit":12,"inps":0.1,"social":15,"noPit":["teachers:t2"],"noSocial":["teachers:t2"]}')) #>> '{payTax,pit}') || ' ' || zz.pr(),
+  '^13 gl_diff=error,pit_withheld=error,report_diff=error 690000 \| 12 -$');
 
 -- ---------- (F) muddat ----------
 select zz.clock('2027-02-20 10:00+05');
 select zz.chk('F1 15-fevraldan keyin, to''lov yo''q — paid_short ogohlantirish',
   zz.pr() || ' ' || (zz.st() -> 'pay' ->> 'paid6410') || ' ' || (zz.st() -> 'pay' ->> 'need6520'), '^paid_short=warn 0 868250$');
+-- audit 2026-12-15 (A2-F11): muddatgacha boshqa soliqlar (OP-14 — mol-mulk solig'i, statiyasiz 6520 debeti) to'langan — maosh soliqlari
+--   to'lovi hisoblanmaydi (avval 684 250 / 868 250 «to'langan» bo'lib, ogohlantirish yo'qolardi)
+select zz.chk('F1b boshqa soliq to''lovi (OP-14 → 6410; 6520 debeti statiyasiz / tahlilsiz) maosh soliqlari to''loviga qo''shilmaydi — paid_short qoladi',
+  (select count(*)::text from (values
+    (zz.man('2027-02-08', '[{"account":"6410","debit":684250,"articleId":"OP-14"},{"account":"5110","credit":684250,"articleId":"OP-14","analytics":{"B":"ba1"}}]')),
+    (zz.man('2027-02-08', '[{"account":"6520","debit":868250},{"account":"5110","credit":868250,"articleId":"OP-14","analytics":{"B":"ba1"}}]'))
+  ) v(id) where id ~ '^gl_') || ' ' || zz.pr() || ' ' || (zz.st() -> 'pay' ->> 'paid6410') || ' ' || (zz.st() -> 'pay' ->> 'paid6520'),
+  '^2 paid_short=warn 0 0$');
 select zz.chk('F2 bankdan 10-fevral to''lov (Dt 6410 / 6520 Kt 5110) — muammo yo''q',
   (select count(*)::text from (values
     (zz.man('2027-02-10', '[{"account":"6410","debit":684250,"analytics":{"TX":"JShDS"}},{"account":"5110","credit":684250,"articleId":"OP-12","analytics":{"B":"ba1"}}]')),

@@ -12,7 +12,8 @@ const ADM = readFileSync(new URL('../../admin.html', import.meta.url), 'utf8');
 const block = (() => { const a = ADM.indexOf('// PAY-CARRY:BEGIN'), b = ADM.indexOf('// PAY-CARRY:END'); return a >= 0 && b > a ? ADM.slice(a, b) : ''; })();
 const P = (() => {
   const ctx = vm.createContext({});
-  vm.runInContext(block + '\n;this.__p = { carryBalance, payrollCarryCtx, payMonthState, prStale, prDirPending, prWho };', ctx);
+  vm.runInContext(block + '\n;this.__p = { carryBalance, payrollCarryCtx, payMonthState, prStale, prDirPending, prWho,'
+    + ' payOtherPaid: typeof payOtherPaid === "function" ? payOtherPaid : null, payGateCap: typeof payGateCap === "function" ? payGateCap : null };', ctx);
   return ctx.__p;
 })();
 const row = (month, paid, gross, extra) => Object.assign({ teacherId: 'IQX-901', month, paid, gross, advance: 0, deduction: 0, subBonus: 0 }, extra || {});
@@ -82,6 +83,71 @@ test('o‘tish oyidan: avans — shu oy avanslari (hozirgi), o‘rinbosarlik qo�
   assert.equal(P.carryBalance([row('2026-09', 400000, 400000)], '2026-10', pr2), -400000);
   // o'tish oyidan oldingi oy — eski qoida bilan qo'shiladi
   assert.equal(P.carryBalance([row('2026-08', 600000, 1000000), row('2026-09', 1600000, 2000000)], '2026-10', pr), 400000 + 80000);
+});
+
+test('audit 2026-12-15 (A2-F3): tasdiqlangan oy, to‘lanadigan 0 va maosh yozuvi yo‘q — oyning o‘z summasi qoldiqqa kiradi (baza Q01 bilan bir xil)', () => {
+  // test-audit-11-maosh.sql Q01: IQX-904 ga o'tish oyidan (2026-09) oldin 300 000 ortiqcha berilgan; 2027-02 vedomostida maosh 100 000,
+  //   oldingi qoldiq −300 000, to'lanadigan 0 (maosh yozuvi yo'q). Baza app.salary_carry('IQX-904', '2027-03') = −200 000.
+  const pr = P.payrollCarryCtx('2026-09', [{ id: '2027-02', status: 'approved' }],
+    [{ runId: '2027-02', personId: 'IQX-904', gross: 100000, deduction: 0, subBonus: 0, carryIn: -300000, payable: 0 }], []);
+  const pays = [{ teacherId: 'IQX-904', month: '2026-08', paid: 1300000, gross: 1000000, advance: 0, deduction: 0, subBonus: 0, date: '2026-09-01' }];
+  assert.equal(P.carryBalance(pays, '2027-02', pr, 'IQX-904'), -300000, 'vedomostdagi oldingi qoldiq (payroll_submit)');
+  assert.equal(P.carryBalance(pays, '2027-03', pr, 'IQX-904'), -200000, 'avval −300 000: 100 000 o‘zlashtirilgani keyingi oyda yana ushlanardi');
+  assert.equal(P.carryBalance(pays, '2027-03', pr), -200000, 'kalit berilmasa — yozuvlardan');
+  // maosh berish oynasi (mart, maosh 1 000 000): hozirgi qarz = 1 000 000 + qoldiq — tasdiqlangan 800 000 ni beradi (avval 700 000 da to'xtardi)
+  assert.equal(1000000 + P.carryBalance(pays, '2027-03', pr, 'IQX-904'), 800000);
+  // maosh yozuvi umuman yo'q xodim: avans butun maoshni yopgan (to'lanadigan 0) — ortiqcha avans keyingi oydan ushlanadi (baza bilan bir xil)
+  const pr2 = P.payrollCarryCtx('2026-09', [{ id: '2026-10', status: 'approved' }, { id: '2026-11', status: 'submitted' }],
+    [{ runId: '2026-10', personId: 'IQX-905', gross: 500000, deduction: 0, subBonus: 0, payable: 0 },
+     { runId: '2026-11', personId: 'IQX-905', gross: 500000, deduction: 0, subBonus: 0, payable: 0 }],
+    [{ teacherId: 'IQX-905', month: '2026-10', amount: 600000 }]);
+  assert.equal(P.carryBalance([], '2026-11', pr2, 'IQX-905'), -100000);
+  assert.equal(P.carryBalance([], '2026-12', pr2, 'IQX-905'), -100000, 'tasdiqlanmagan oy (2026-11) — kirmaydi');
+  // boshqa xodimning qatori — e'tiborsiz
+  const pr3 = P.payrollCarryCtx('2026-09', [{ id: '2026-10', status: 'approved' }],
+    [{ runId: '2026-10', personId: 'IQX-906', gross: 500000, deduction: 0, subBonus: 0, payable: 0 }], []);
+  assert.equal(P.carryBalance([], '2026-11', pr3, 'IQX-905'), 0);
+});
+
+test('audit 2026-12-15 (A2-F5): to‘lanmagan tasdiqlangan oy qoldig‘i ikki marta sanalmaydi — qoldiqqa kiradi, to‘lov jami qoldiq bilan cheklanadi (baza F5 bilan bir xil)', () => {
+  assert.ok(P.payOtherPaid && P.payGateCap, 'admin.html: payOtherPaid / payGateCap yo‘q');
+  // mart: maosh 1 000 000, 600 000 berilgan; aprel tasdiqlangan (qoldiq 400 000 → 1 400 000), to'lanmagan; may — yuboriladi
+  const lines = [{ runId: '2027-03', personId: 'IQX-916', gross: 1000000, deduction: 0, subBonus: 0, payable: 1000000 },
+                 { runId: '2027-04', personId: 'IQX-916', gross: 1000000, deduction: 0, subBonus: 0, carryIn: 400000, payable: 1400000 }];
+  const runs = [{ id: '2027-03', status: 'approved' }, { id: '2027-04', status: 'approved' }];
+  const mar = { teacherId: 'IQX-916', month: '2027-03', paid: 600000, gross: 1000000, advance: 0, deduction: 0, subBonus: 0, date: '2027-04-05' };
+  const pr = P.payrollCarryCtx('2026-09', runs, lines, []);
+  assert.equal(P.carryBalance([mar], '2027-05', pr, 'IQX-916'), 1400000, 'may qoldig‘i: 400 000 + to‘lanmagan aprel 1 000 000 (avval 400 000 — aprel olgan qoldiq yana sanalardi)');
+  // may tasdiqlandi (to'lanadigan 2 400 000) va to'liq berildi — aprelga endi berilmaydi
+  const pr2 = P.payrollCarryCtx('2026-09', [...runs, { id: '2027-05', status: 'approved' }],
+    [...lines, { runId: '2027-05', personId: 'IQX-916', gross: 1000000, deduction: 0, subBonus: 0, carryIn: 1400000, payable: 2400000 }], []);
+  const may = { teacherId: 'IQX-916', month: '2027-05', paid: 2400000, gross: 1000000, advance: 0, deduction: 0, subBonus: 0, date: '2027-06-05' };
+  const pays = [mar, may];
+  const aprRaw = 1000000 + P.carryBalance(pays, '2027-04', pr2, 'IQX-916');   // aprel hozirgi qarzi: 1 000 000 + 400 000
+  assert.equal(aprRaw, 1400000);
+  assert.equal(P.payOtherPaid(pays, '2027-04', pr2), 2400000, 'keyingi oy (may) uchun berilgani');
+  assert.equal(P.payGateCap(pr2.lines['2027-04|IQX-916'], aprRaw, 0, P.payOtherPaid(pays, '2027-04', pr2)), 0, 'avval 1 400 000 (jami 3 400 000 berilardi)');
+  assert.equal(P.carryBalance(pays, '2027-06', pr2, 'IQX-916'), 0, 'jami berilgan 3 000 000 = ishlagani');
+  // oddiy tartib: aprel berilgan (1 400 000) — may chegarasi hozirgi qarz 1 000 000 (avvalgidek); oldingi oy to'lovi chegarani kamaytirmaydi
+  const apr = { teacherId: 'IQX-916', month: '2027-04', paid: 1400000, gross: 1000000, advance: 0, deduction: 0, subBonus: 0, date: '2027-05-05' };
+  const mayRaw = 1000000 + P.carryBalance([mar, apr], '2027-05', pr2, 'IQX-916');
+  assert.equal(P.payOtherPaid([mar, apr], '2027-05', pr2), 0);
+  assert.equal(P.payGateCap(pr2.lines['2027-05|IQX-916'], mayRaw, 0, 0), 1000000);
+  // qayta ochilgan (tasdiqlanmagan) oy uchun berilgani ham chegaradan ayiriladi; o'tish oyidan oldingi oy va shu oy — yo'q
+  const pr3 = P.payrollCarryCtx('2026-09', [{ id: '2027-03', status: 'approved' }, { id: '2027-04', status: 'returned' }, { id: '2027-05', status: 'approved' }], lines, []);
+  assert.equal(P.payOtherPaid([mar, apr, { teacherId: 'IQX-916', month: '2026-08', paid: 50000 }, { teacherId: 'IQX-916', month: '2027-05', paid: 7 }], '2027-05', pr3), 1400000);
+  assert.equal(P.payOtherPaid([apr], '2027-05', null), 0, 'tasdiq tartibi yo‘q — chegara yo‘q');
+  assert.equal(P.payGateCap({ payable: 900000 }, 1000000, 100000, 0), 800000, 'shu oy berilgani ayiriladi; tasdiqlangan summadan oshmaydi');
+});
+
+test('audit 2026-12-15 (A2-F2): muhrlangan JShDS — oy qarzidan ayiriladi (ushlangan soliq keyingi oyda xodimga qaytmaydi)', () => {
+  const pr = P.payrollCarryCtx('2026-09', [{ id: '2027-03', status: 'approved' }],
+    [{ runId: '2027-03', personId: 'IQX-917', gross: 2950000, deduction: 0, subBonus: 0, pit: 354000, payable: 2596000 }], []);
+  assert.equal(P.carryBalance([{ teacherId: 'IQX-917', month: '2027-03', paid: 2596000, gross: 2950000, date: '2027-04-05' }], '2027-04', pr), 0, 'avval +354 000');
+  assert.equal(P.carryBalance([], '2027-04', pr, 'IQX-917'), 2596000, 'to‘lanmagan oy — qo‘lga tegadigan summa');
+  // soliqsiz qator (pit yo'q) — avvalgidek
+  const pr0 = P.payrollCarryCtx('2026-09', [{ id: '2027-03', status: 'approved' }], [{ runId: '2027-03', personId: 'IQX-918', gross: 1000000, deduction: 0, subBonus: 0, payable: 1000000 }], []);
+  assert.equal(P.carryBalance([{ teacherId: 'IQX-918', month: '2027-03', paid: 1000000, gross: 1000000 }], '2027-04', pr0), 0);
 });
 
 test('payMonthState: tugagan / joriy / kelgusi oy (A5-03)', () => {

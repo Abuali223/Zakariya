@@ -251,6 +251,7 @@ declare
   n_sal    int := 0;
   n_adv    int := 0;
   n_ch     int := 0;
+  n_pl     int := 0;
 begin
   if not (app.is_admin() or app.is_hr()) then
     raise exception 'O''qituvchi/xodim ID''sini faqat direktor yoki HR tuzatadi' using errcode = '42501';
@@ -330,6 +331,12 @@ begin
     update public.staff set "staffId" = p_new where id = p_row;
   end if;
   if v_move then
+    -- (audit 2026-12-15, A2-F10) Vedomost qatorlari ham yangi kalitga — maosh yozuvlaridan OLDIN (maosh darvozasi va qoldiq qatorni kalit
+    --   bilan topadi; darvoza kalitning o'zi ko'chishini tekshirmaydi — payroll-approval.sql). Avval tasdiqlangan vedomost bo'yicha maosh
+    --   olgan xodimda ID tuzatish «vedomostda yo'q» bilan butunlay rad etilardi, tasdiqlangan qatorlar esa eski kalitda qolardi. Yopilgan
+    --   davr oyidagi qatorni davr qulfi (fin-period.sql) o'zgartirmaydi — butun amal rad etiladi (Direktor davrni qayta ochadi).
+    update public.payroll_lines set "personId" = p_new, id = "runId" || '__' || "personType" || '__' || p_new where "personId" = v_key;
+    get diagnostics n_pl = row_count;
     update public.salary_payments set "teacherId" = p_new where "teacherId" = v_key;
     get diagnostics n_sal = row_count;
     update public.staff_advances set "teacherId" = p_new where "teacherId" = v_key;
@@ -345,7 +352,7 @@ begin
   update public.users set "staffCode" = p_new
    where "staffRefId" = p_row and "staffRefType" = (case when p_coll = 'teachers' then 'teacher' else 'staff' end);
   return jsonb_build_object('moved', v_move, 'shared', not v_move, 'oldKey', v_key, 'newKey', p_new,
-                            'salary', n_sal, 'advances', n_adv, 'children', n_ch);
+                            'salary', n_sal, 'advances', n_adv, 'children', n_ch, 'payrollLines', n_pl);
 end $$;
 revoke all on function public.rekey_payroll_id(text, text, text, text) from public, anon;
 grant execute on function public.rekey_payroll_id(text, text, text, text) to authenticated, service_role;

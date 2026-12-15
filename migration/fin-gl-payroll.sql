@@ -64,6 +64,20 @@ language sql stable security definer set search_path = public, app, pg_temp as $
 $$;
 revoke all on function app.fin_gl_pay_tax_on(text) from public, anon, authenticated;
 
+-- (audit 2026-12-15, A2-F2) Xodimning shu oy JShDS'i — vedomostda ish haqidan USHLAB QOLINADI (payroll_submit muhrlaydi: payroll_lines.pit;
+--   to'lanadigan, to'lov chegarasi va keyingi oy qoldig'i shunchaga kam). Formula quyidagi app.fin_gl_pay_rows dagi soliq yozuvi (Dt 6710
+--   Kt 6410) bilan AYNAN bir xil: soliqlar avtomatik oyda, JShDS'dan ozod bo'lmagan xodimga, hisoblangan ish haqi > 0 dan — aks holda 0.
+--   O'zbekiston qoidasi (SK 381, F6.3 «qo'lga» ustuni): maosh hisoblangan (gross) summada kelishiladi, ish beruvchi JShDS'ni ushlab qoladi.
+create or replace function app.payroll_pit(p_m text, p_type text, p_ref text, p_gross numeric, p_ded numeric, p_sub numeric) returns numeric
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select case when app.fin_gl_pay_tax_on(p_m) and a.amt > 0
+                   and not ((case when jsonb_typeof(c.j -> 'noPit') = 'array' then c.j -> 'noPit' else '[]'::jsonb end)
+                            ? coalesce(app.fin_gl_pay_ref(p_type, p_ref), ''))
+              then round(a.amt * coalesce(nullif(c.j ->> 'pit', '')::numeric, 0) / 100) else 0 end
+    from (select app.fin_gl_pay_cfg() as j) c cross join (select app.fin_gl_pay_amt(p_gross, p_ded, p_sub) as amt) a
+$$;
+revoke all on function app.payroll_pit(text, text, text, numeric, numeric, numeric) from public, anon, authenticated;
+
 -- Oy vedomosti qatorlari → hisob (tasdiq holatidan qat'i nazar; chaqiruvchi tekshiradi).
 create or replace function app.fin_gl_pay_rows(p_m text)
 returns table (e text, ptype text, pid text, art text, acc text, amt numeric, pit numeric, inps numeric, soc numeric, guess boolean)

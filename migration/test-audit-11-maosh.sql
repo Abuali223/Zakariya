@@ -15,6 +15,10 @@
 --   (A5-06) «Direktor tasdig'i kerak» belgisi tasdiqlash paytida qayta tekshiriladi;
 --   (A5-08) vedomost ishtirokchilari ismi — maosh ko'radigan rollarga, faqat ishtirokchilar, buxgalterga yo'q;
 --   (r4) deploy ogohlantirishi: o'tish oyidan oldingi oylar qoldig'i bor xodimlar va oy tugamasdan yuborilgan vedomostlar.
+--   audit 2026-12-15: (A2-F5) to'lanmagan tasdiqlangan oy qoldig'i ikki marta sanalmaydi — keyingi oy qoldig'iga kiradi, to'lov jami
+--     qoldiq bilan cheklanadi (oddiy tartib, teskari tartib, qayta ochilgan oy); (A2-F2) soliqlar avtomatik oyda JShDS ish haqidan
+--     ushlab qolinadi (qatorda muhrlanadi, to'lov chegarasi va keyingi oy qoldig'i, bosh kitob bilan bir xil); (A2-F10) «Yangi noyob ID
+--     berish» tasdiqlangan vedomost bo'yicha maosh olgan xodimda ham (qatorlar ko'chadi); (A2-F8) HR o'z davomatiga yozuv kiritmaydi.
 --   Har chaqiruv haqiqiy rol bilan (authenticated + JWT sub) — RLS va GRANT haqiqiy. Sana — sinov soati (app.fin_clock; faqat
 --   fx_* / sinov / test nomli bazada): bugun 2026-12-10 (C-bo'limda 2026-12-20 dan 2027-02-01 gacha suriladi), o'tish oyi 2026-09.
 --   Sinov qoidalari (r4): (a) yozuv / RPC o'z so'rovida (\gset bilan), natija KEYINGI so'rovda o'qiladi — bitta so'rov ichidagi
@@ -29,7 +33,7 @@
 \pset format unaligned
 \pset tuples_only on
 -- yozilishi kerak bo'lgan tekshiruvlar soni (ZZ dan tashqari): yangi tekshiruv qo'shilsa — oshiriladi
-\set kutilgan 60
+\set kutilgan 78
 -- Bo'sh baza tekshiruvi — quyidagi ichki deploy seansidan (zz_deploy_out) OLDIN: aks holda u bo'sh bo'lmagan bazada ham yozib,
 --   audit-11-maosh.sql'ni ishga tushirardi (qaytarilsa ham — himoya chetlab o'tilardi). Tranzaksiya ichidagi tekshiruv ham qoladi.
 do $g0$ begin
@@ -413,6 +417,169 @@ select app.salary_carry('IQX-904', '2027-03')::text as q01e \gset
 rollback to savepoint q1;
 select zz.chk('Q01 oldingi ortiqcha oyni to''liq yopdi (to''lanadigan 0, maosh yozuvi yo''q) — keyingi oy qoldig''i −200 000, avvalgidek −300 000 emas',
   :'q01a' || '|' || :'q01b' || '|' || :'q01c' || '|' || :'q01d' || '|' || :'q01e', '^q_ov\|true\|approved\|-300000:0\|-200000$');
+
+-- ===== audit 2026-12-15 (A2-F5): tasdiqlangan, lekin to'lanmagan oy qoldig'i ikki marta sanalmaydi =====
+--   Yangi xodim IQX-916, sinov soati 2027-06-10 (2027-03…05 — tugagan, vedomostsiz oylar). Mart: maosh 1 000 000, 600 000 berildi;
+--   aprel: tasdiqlandi (oldingi qoldiq 400 000 → to'lanadigan 1 400 000), to'lanmagan; may: yuborildi. Avval may qoldig'i aprelni
+--   e'tiborsiz qoldirib yana 400 000 (1 400 000) chiqardi — may va aprel berilsa 3 400 000 (ishlagani 3 000 000). Endi may qoldig'i
+--   to'lanmagan aprelni ham o'z ichiga oladi (1 400 000 → 2 400 000), may berilgach aprelga jami qoldiq chegarasi berishni to'xtatadi.
+savepoint f5;
+set local session_replication_role = replica;
+insert into public.staff (id, "staffId", name) values ('s16', 'IQX-916', 'Sinov Xodim O''n Olti');
+set local session_replication_role = origin;
+update app.fin_clock set t = '2027-06-10 10:00+05' where id = 1;
+select zz.as('U_FM', $q$select public.payroll_submit('2027-03', '[{"personType":"staff","personId":"IQX-916","gross":1000000}]'::jsonb, null)->>'ok'$q$) || '|'
+  || zz.as('U_HR', $q$select public.payroll_decide('2027-03', true, null)->>'status'$q$) || '|'
+  || zz.as('U_KAS', zz.sp('f5_mar', 'IQX-916', '2027-03', 600000, 1000000, '2027-04-05')) || '|'
+  || zz.as('U_FM', $q$select public.payroll_submit('2027-04', '[{"personType":"staff","personId":"IQX-916","gross":1000000}]'::jsonb, null)->>'ok'$q$) || '|'
+  || zz.as('U_HR', $q$select public.payroll_decide('2027-04', true, null)->>'status'$q$) as f5a \gset
+select zz.as('U_FM', $q$select public.payroll_submit('2027-05', '[{"personType":"staff","personId":"IQX-916","gross":1000000}]'::jsonb, null)->>'ok'$q$) || '|'
+  || zz.as('U_HR', $q$select public.payroll_decide('2027-05', true, null)->>'status'$q$) as f5b \gset
+select coalesce((select trim_scale("carryIn") || ':' || trim_scale(payable) from public.payroll_lines where "runId" = '2027-04' and "personId" = 'IQX-916'), '-') || ' '
+    || coalesce((select trim_scale("carryIn") || ':' || trim_scale(payable) from public.payroll_lines where "runId" = '2027-05' and "personId" = 'IQX-916'), '-') as f5c \gset
+-- may — to'lanadigan summasi to'liq beriladi; keyin aprel — to'lanadigan summasi
+select coalesce((select trim_scale(payable)::text from public.payroll_lines where "runId" = '2027-05' and "personId" = 'IQX-916'), '0') as f5may,
+       coalesce((select trim_scale(payable)::text from public.payroll_lines where "runId" = '2027-04' and "personId" = 'IQX-916'), '0') as f5apr \gset
+select zz.as('U_KAS', zz.sp('f5_may', 'IQX-916', '2027-05', :'f5may', 1000000, '2027-06-05')) as f5d \gset
+select zz.as('U_KAS', zz.sp('f5_apr', 'IQX-916', '2027-04', :'f5apr', 1000000, '2027-06-06')) as f5e \gset
+select coalesce((select trim_scale(sum(paid))::text from public.salary_payments where "teacherId" = 'IQX-916'), '-') || ' ' || app.salary_carry('IQX-916', '2027-06') as f5f \gset
+rollback to savepoint f5;
+select zz.chk('F5a mart (600 000 berilgan) va aprel (to''lanmagan) tasdiqlandi; may yuborildi va tasdiqlandi',
+  :'f5a' || '|' || :'f5b', '^true\|approved\|f5_mar\|true\|approved\|true\|approved$');
+select zz.chk('F5b may qoldig''i to''lanmagan aprelni ham o''z ichiga oladi: 400 000 + 1 000 000 = 1 400 000 (avval 400 000 — aprel olgan qoldiq yana sanalardi)',
+  :'f5c', '^400000:1400000 1400000:2400000$');
+select zz.chk('F5c may to''liq berildi (2 400 000) — aprelga endi berilmaydi (jami qoldiq chegarasi, sabab ko''rsatiladi); jami berilgan 3 000 000 = ishlagani, qoldiq 0',
+  :'f5d' || ' | ' || :'f5e' || ' | ' || :'f5f',
+  '^f5_may \| ERR 23514 .*berish mumkin: 0 so''m\) — xodimga keyingi \(yoki qayta ochilgan\) oy uchun 2400000 so''m berilgan.* \| 3000000 0$');
+-- (A2-F5) oddiy tartib (aprel avval, keyin may) — avvalgidek: may hozirgi qarzi 1 000 000 bilan cheklanadi, jami 3 000 000
+savepoint f5o;
+set local session_replication_role = replica;
+insert into public.staff (id, "staffId", name) values ('s16', 'IQX-916', 'Sinov Xodim O''n Olti');
+set local session_replication_role = origin;
+update app.fin_clock set t = '2027-06-10 10:00+05' where id = 1;
+select zz.as('U_FM', $q$select public.payroll_submit('2027-03', '[{"personType":"staff","personId":"IQX-916","gross":1000000}]'::jsonb, null)->>'ok'$q$) || '|'
+  || zz.as('U_HR', $q$select public.payroll_decide('2027-03', true, null)->>'status'$q$) || '|'
+  || zz.as('U_KAS', zz.sp('f5o_mar', 'IQX-916', '2027-03', 600000, 1000000, '2027-04-05')) || '|'
+  || zz.as('U_FM', $q$select public.payroll_submit('2027-04', '[{"personType":"staff","personId":"IQX-916","gross":1000000}]'::jsonb, null)->>'ok'$q$) || '|'
+  || zz.as('U_HR', $q$select public.payroll_decide('2027-04', true, null)->>'status'$q$) || '|'
+  || zz.as('U_FM', $q$select public.payroll_submit('2027-05', '[{"personType":"staff","personId":"IQX-916","gross":1000000}]'::jsonb, null)->>'ok'$q$) || '|'
+  || zz.as('U_HR', $q$select public.payroll_decide('2027-05', true, null)->>'status'$q$) as f5o1 \gset
+select zz.as('U_KAS', zz.sp('f5o_apr', 'IQX-916', '2027-04', 1400000, 1000000, '2027-05-05')) as f5o2 \gset
+select zz.as('U_KAS', zz.sp('f5o_may1', 'IQX-916', '2027-05', 1000001, 1000000, '2027-06-05')) || ' / '
+  || zz.as('U_KAS', zz.sp('f5o_may2', 'IQX-916', '2027-05', 1000000, 1000000, '2027-06-05')) as f5o3 \gset
+select coalesce((select trim_scale(sum(paid))::text from public.salary_payments where "teacherId" = 'IQX-916'), '-') || ' ' || app.salary_carry('IQX-916', '2027-06') as f5o4 \gset
+rollback to savepoint f5o;
+select zz.chk('F5d oddiy tartib: aprel 1 400 000, may — hozirgi qarz 1 000 000 dan ortiq emas; jami 3 000 000, qoldiq 0',
+  :'f5o1' || ' | ' || :'f5o2' || ' | ' || :'f5o3' || ' | ' || :'f5o4',
+  '^true\|approved\|f5o_mar\|true\|approved\|true\|approved \| f5o_apr \| ERR 23514 .*berish mumkin: 1000000 so''m\) / f5o_may2 \| 3000000 0$');
+-- (A2-F5) aprel qayta ochilgan paytda may tasdiqlangan: may berilgach aprel qayta tasdiqlansa ham unga berilmaydi
+savepoint f5r;
+set local session_replication_role = replica;
+insert into public.staff (id, "staffId", name) values ('s16', 'IQX-916', 'Sinov Xodim O''n Olti');
+set local session_replication_role = origin;
+update app.fin_clock set t = '2027-06-10 10:00+05' where id = 1;
+select zz.as('U_FM', $q$select public.payroll_submit('2027-03', '[{"personType":"staff","personId":"IQX-916","gross":1000000}]'::jsonb, null)->>'ok'$q$) || '|'
+  || zz.as('U_HR', $q$select public.payroll_decide('2027-03', true, null)->>'status'$q$) || '|'
+  || zz.as('U_KAS', zz.sp('f5r_mar', 'IQX-916', '2027-03', 600000, 1000000, '2027-04-05')) || '|'
+  || zz.as('U_FM', $q$select public.payroll_submit('2027-04', '[{"personType":"staff","personId":"IQX-916","gross":1000000}]'::jsonb, null)->>'ok'$q$) || '|'
+  || zz.as('U_HR', $q$select public.payroll_decide('2027-04', true, null)->>'status'$q$) || '|'
+  || zz.as('U_FM', $q$select public.payroll_submit('2027-05', '[{"personType":"staff","personId":"IQX-916","gross":1000000}]'::jsonb, null)->>'ok'$q$) || '|'
+  || zz.as('U_HR', $q$select public.payroll_decide('2027-05', true, null)->>'status'$q$) as f5r1 \gset
+select coalesce((select trim_scale(payable)::text from public.payroll_lines where "runId" = '2027-05' and "personId" = 'IQX-916'), '0') as f5rmay \gset
+select zz.as('U_KAS', zz.sp('f5r_may', 'IQX-916', '2027-05', :'f5rmay', 1000000, '2027-06-05')) || '|'
+  || zz.as('U_DIR', $q$select public.payroll_reopen('2027-04', 'Sinov: qayta ochildi')->>'status'$q$) || '|'
+  || zz.as('U_FM', $q$select public.payroll_submit('2027-04', '[{"personType":"staff","personId":"IQX-916","gross":1000000}]'::jsonb, null)->>'payable'$q$) || '|'
+  || zz.as('U_HR', $q$select public.payroll_decide('2027-04', true, null)->>'status'$q$) as f5r2 \gset
+select coalesce((select trim_scale(payable)::text from public.payroll_lines where "runId" = '2027-04' and "personId" = 'IQX-916'), '0') as f5rapr \gset
+select zz.as('U_KAS', zz.sp('f5r_apr', 'IQX-916', '2027-04', :'f5rapr', 1000000, '2027-06-06')) as f5r3 \gset
+select coalesce((select trim_scale(sum(paid))::text from public.salary_payments where "teacherId" = 'IQX-916'), '-') as f5r4 \gset
+rollback to savepoint f5r;
+select zz.chk('F5e may berilgach aprel qayta ochilib qayta tasdiqlandi — aprelga berilmaydi (avval yana 1 400 000 berilardi); jami 3 000 000',
+  :'f5r1' || ' | ' || :'f5r2' || ' | ' || :'f5r3' || ' | ' || :'f5r4',
+  '^true\|approved\|f5r_mar\|true\|approved\|true\|approved \| f5r_may\|returned\|[0-9]+\|approved \| ERR 23514 .*berish mumkin: 0 .* \| 3000000$');
+
+-- ===== audit 2026-12-15 (A2-F2): JShDS ish haqidan ushlab qolinadi (soliqlar avtomatik oyda) =====
+--   Direktor 2027-03 dan soliqlarni yoqadi (JShDS 12 %, INPS 0,1 %, ijtimoiy 12 %); IQX-917 ozod emas, IQX-918 — JShDS'dan ozod.
+--   Mart: hisoblangan 2 950 000 → JShDS 354 000 → to'lanadigan 2 596 000 (avval 2 950 000 — kassir to'liq berib, 6710 −354 000 qolardi).
+savepoint f2;
+set local session_replication_role = replica;
+insert into public.staff (id, "staffId", name) values ('s17', 'IQX-917', 'Sinov Xodim O''n Yetti'), ('s18', 'IQX-918', 'Sinov Xodim O''n Sakkiz');
+set local session_replication_role = origin;
+update app.fin_clock set t = '2027-06-10 10:00+05' where id = 1;
+select zz.as('U_DIR', $q$select (public.fin_gl_payroll_tax_set('{"from":"2027-03","pit":12,"inps":0.1,"social":12,"noPit":["staff:s18"]}'::jsonb)->>'ok')$q$) || '|'
+  || zz.as('U_FM', $q$select (j->>'payable') || ':' || coalesce(j->>'pit', '-') from (select public.payroll_submit('2027-03',
+       '[{"personType":"staff","personId":"IQX-917","gross":2950000},{"personType":"staff","personId":"IQX-918","gross":1000000}]'::jsonb, null) as j) q$q$) || '|'
+  || zz.as('U_HR', $q$select public.payroll_decide('2027-03', true, null)->>'status'$q$) as f2a \gset
+select zz.q($q$select string_agg(l."personId" || '=' || trim_scale(l.pit) || ':' || trim_scale(l.payable), ' ' order by l."personId") from public.payroll_lines l where l."runId" = '2027-03'$q$) as f2b \gset
+select zz.as('U_KAS', zz.sp('f2_full', 'IQX-917', '2027-03', 2950000, 2950000, '2027-04-05')) || ' / '
+  || zz.as('U_KAS', zz.sp('f2_net', 'IQX-917', '2027-03', 2596000, 2950000, '2027-04-05')) || ' / '
+  || zz.as('U_KAS', zz.sp('f2_ex', 'IQX-918', '2027-03', 1000000, 1000000, '2027-04-05')) as f2c \gset
+select app.salary_carry('IQX-917', '2027-04') || ' ' || zz.row('f2_net') as f2d \gset
+-- bosh kitob soliq yozuvi bilan bir xil (app.fin_gl_pay_rows: Dt 6710 Kt 6410)
+select zz.q($q$select string_agg(r.pid || '=' || trim_scale(r.pit), ' ' order by r.pid) from app.fin_gl_pay_rows('2027-03') r$q$) as f2e \gset
+-- soliqlar yoqilmagan oy (2027-02 dan oldingi sozlama: «dan» 2027-03) — JShDS yo'q, avvalgidek
+select zz.q($q$select trim_scale(app.payroll_pit('2027-02', 'staff', 's17', 2950000, 0, 0)) || ' ' || trim_scale(app.payroll_pit('2027-03', 'staff', 's17', 2950000, 0, 0))$q$) as f2f \gset
+rollback to savepoint f2;
+select zz.chk('F2a soliqlar yoqildi; mart vedomosti: to''lanadigan jami 2 596 000 + 1 000 000, ushlangan JShDS 354 000; HR tasdiqladi',
+  :'f2a', '^true\|3596000:354000\|approved$');
+select zz.chk('F2b qatorlarda JShDS muhrlangan: IQX-917 — 354 000 (to''lanadigan 2 596 000), ozod IQX-918 — 0 (1 000 000)',
+  :'f2b', '^IQX-917=354000:2596000 IQX-918=0:1000000$');
+select zz.chk('F2c kassir hisoblangan summani (2 950 000) bera olmaydi — qo''lga 2 596 000; ozod xodimga — to''liq',
+  :'f2c', '^ERR 23514 .*berish mumkin: 2596000 so''m.* / f2_net / f2_ex$');
+select zz.chk('F2d keyingi oy qoldig''i 0 (avval +354 000 — ushlangan soliq keyingi oyda xodimga qaytib berilardi); yozuvda qoldiq 0',
+  :'f2d', '^0 2950000/0/0/0/2596000/0/0$');
+select zz.chk('F2e ushlangan JShDS = bosh kitob soliq yozuvi (Dt 6710 Kt 6410) — xodim bo''yicha', :'f2e', '^IQX-917=354000 IQX-918=0$');
+select zz.chk('F2f soliqlar avtomatik bo''lmagan oy — 0, yoqilgan oy — 12 %', :'f2f', '^0 354000$');
+
+-- ===== audit 2026-12-15 (A2-F10): «Yangi noyob ID berish» tasdiqlangan vedomost bo'yicha maosh olgan xodimda ham ishlaydi =====
+--   Kartada ID bo'sh (s19 — maosh kaliti qator id), mart: avans 200 000, maosh 1 000 000 (to'lanadigan 800 000), 500 000 berildi.
+--   Avval: avans qulfi (tasdiqlangan oy) yoki darvoza («vedomostida yo'q») ID tuzatishni butunlay rad etardi, qatorlar eski kalitda qolardi.
+savepoint f10;
+set local session_replication_role = replica;
+insert into public.staff (id, "staffId", name) values ('s19', '', 'Sinov Xodim O''n To''qqiz (ID bo''sh)');
+set local session_replication_role = origin;
+update app.fin_clock set t = '2027-06-10 10:00+05' where id = 1;
+select zz.as('U_FM', $q$with x as (insert into public.staff_advances (id, "teacherId", "teacherName", amount, month, date) values ('f10_adv','s19','Sinov',200000,'2027-03','2027-03-10') returning id) select id from x$q$) || '|'
+  || zz.as('U_FM', $q$select public.payroll_submit('2027-03', '[{"personType":"staff","personId":"s19","gross":1000000}]'::jsonb, null)->>'payable'$q$) || '|'
+  || zz.as('U_HR', $q$select public.payroll_decide('2027-03', true, null)->>'status'$q$) || '|'
+  || zz.as('U_KAS', zz.sp('f10_pay', 's19', '2027-03', 500000, 1000000, '2027-04-05')) as f10a \gset
+select zz.as('U_HR', $q$select public.payroll_id_state('staff', 's19')->>'next'$q$) as f10new \gset
+select zz.as('U_HR', format($q$select (j->>'salary') || ':' || (j->>'advances') || ':' || coalesce(j->>'payrollLines', '-') from (select public.rekey_payroll_id('staff', 's19', '', %L) as j) q$q$, :'f10new')) as f10b \gset
+select coalesce((select "personId" || ' ' || id from public.payroll_lines where "runId" = '2027-03' and "refId" = 's19'), '-') || ' | '
+  || app.salary_carry(:'f10new', '2027-04') || ' ' || app.salary_carry('s19', '2027-04') as f10c \gset
+select zz.as('U_KAS', zz.sp('f10_rest', :'f10new', '2027-03', 300000, 1000000, '2027-04-06')) || ' / '
+  || zz.as('U_KAS', zz.sp('f10_more', :'f10new', '2027-03', 1, 1000000, '2027-04-06')) as f10d \gset
+rollback to savepoint f10;
+select zz.chk('F10a ID''si bo''sh xodim: avans, vedomost (to''lanadigan 800 000), tasdiq, 500 000 berildi', :'f10a', '^f10_adv\|800000\|approved\|f10_pay$');
+select zz.chk('F10b HR yangi ID beradi — maosh yozuvi, avans va vedomost qatori ko''chadi (avval rad etilardi)', :'f10b', '^1:1:1$');
+select zz.chk('F10c vedomost qatori yangi kalitda (id ham), qoldiq yangi kalitda 300 000, eski kalitda 0',
+  :'f10c' || ' / ' || :'f10new', '^(IQX-[0-9]+) 2027-03__staff__\1 \| 300000 0 / \1$');
+select zz.chk('F10d yangi kalit bilan qolgan 300 000 beriladi, ortig''i — yo''q', :'f10d', '^f10_rest / ERR 23514 .*berish mumkin: 0');
+
+-- ===== audit 2026-12-15 (A2-F8): HR o'z davomatiga (ta'til, chiqib-kelish belgisi, o'rinbosarlik) yozuv kirita olmaydi =====
+--   U_HR — s20 kartasiga teskari havola (staff."userUid"), s21 kartasiga asosiy havola (users."staffRefType"/"staffRefId") bilan bog'langan.
+savepoint f8;
+set local session_replication_role = replica;
+insert into public.staff (id, "staffId", name, "userUid") values ('s20', 'IQX-920', 'Sinov Kadrlar Kartasi', 'U_HR'), ('s21', 'IQX-921', 'Sinov Kadrlar Ikkinchi', null);
+update public.users set "staffRefType" = 'staff', "staffRefId" = 's21' where id = 'U_HR';
+set local session_replication_role = origin;
+select zz.as('U_HR', $q$with x as (insert into public.staff_leaves (id, "refType", "refId", type, "startDay", "endDay") values ('f8_lv', 'staff', 's20', 'kasallik', '2027-03-02', '2027-03-03') returning id) select id from x$q$) || ' / '
+  || zz.as('U_HR', $q$with x as (insert into public.staff_break_marks (id, "refType", "refId", day, type, "awayMin") values ('f8_bm', 'staff', 's21', '2027-03-02', 'excused', 0) returning id) select id from x$q$) || ' / '
+  || zz.as('U_HR', $q$with x as (insert into public.staff_substitutions (id, day, month, "absentRefType", "absentRefId", "subRefType", "subRefId", lessons, "ratePerLesson") values ('f8_sb', '2027-03-02', '2027-03', 'teacher', 't1', 'staff', 's20', 2, 40000) returning id) select id from x$q$) || ' / '
+  || zz.as('U_HR', $q$with x as (insert into public.staff_substitutions (id, day, month, "absentRefType", "absentRefId", "subRefType", "subRefId", lessons, "ratePerLesson") values ('f8_sb2', '2027-03-02', '2027-03', 'staff', 's21', 'staff', 's1', 2, 40000) returning id) select id from x$q$) as f8a \gset
+select zz.as('U_HR', $q$with x as (insert into public.staff_leaves (id, "refType", "refId", type, "startDay", "endDay") values ('f8_ok', 'staff', 's1', 'kasallik', '2027-03-02', '2027-03-03') returning id) select id from x$q$) || ' / '
+  || zz.as('U_DIR', $q$with x as (insert into public.staff_leaves (id, "refType", "refId", type, "startDay", "endDay") values ('f8_dir', 'staff', 's20', 'kasallik', '2027-03-02', '2027-03-03') returning id) select id from x$q$) || ' / '
+  || zz.as('U_DIR', $q$with x as (insert into public.staff_break_marks (id, "refType", "refId", day, type, "awayMin") values ('f8_dbm', 'staff', 's21', '2027-03-04', 'personal', 30) returning id) select id from x$q$) as f8b \gset
+select zz.as('U_HR', $q$with x as (update public.staff_break_marks set type = 'excused', "awayMin" = 0 where id = 'f8_dbm' returning id) select id from x$q$) || ' / '
+  || zz.as('U_HR', $q$with x as (delete from public.staff_leaves where id = 'f8_dir' returning id) select id from x$q$) || ' / '
+  || zz.as('U_HR', $q$with x as (update public.staff_leaves set "refId" = 's20' where id = 'f8_ok' returning id) select id from x$q$) as f8c \gset
+select coalesce((select type || ':' || "awayMin" from public.staff_break_marks where id = 'f8_dbm'), '-') || ' ' || (select count(*) from public.staff_leaves where id in ('f8_dir', 'f8_ok')) as f8d \gset
+rollback to savepoint f8;
+select zz.chk('F8a HR o''z kartasiga (teskari va asosiy havola) ta''til, «Sababli» belgisi, o''rinbosarlik darslari (o''rinbosar ham, kelmagan ham) yoza olmaydi',
+  :'f8a', '^ERR 42501 O''z davomatingiz.* / ERR 42501 O''z davomatingiz.* / ERR 42501 O''z davomatingiz.* / ERR 42501 O''z davomatingiz.*$');
+select zz.chk('F8b boshqa xodimga — HR yozadi; HR kartasiga — Direktor yozadi', :'f8b', '^f8_ok / f8_dir / f8_dbm$');
+select zz.chk('F8c Direktor yozgan o''z yozuvini HR o''zgartira / o''chira olmaydi, boshqa xodim yozuvini o''ziga ko''chira olmaydi; yozuvlar joyida',
+  :'f8c' || ' | ' || :'f8d', '^ERR 42501 O''z davomatingiz.* / ERR 42501 O''z davomatingiz.* / ERR 42501 O''z davomatingiz.* \| personal:30 2$');
 
 -- ===== (A5-08) vedomost ishtirokchilari ismi =====
 select zz.chk('H01 HR: tayyorlagan / tasdiqlagan / qayta ochgan ismi va roli; ishtirok etmagan hisob (kassir) — yo''q',

@@ -12,6 +12,8 @@ test('xulosa va muammo matni', () => {
   assert.equal(ptaxSummary({ problems: [{ code: 'report_late', level: 'warn' }] }).tone, 'warn');
   assert.equal(ptaxProblem({ code: 'no_rates' }), PTAX_PROB.no_rates);
   assert.equal(ptaxProblem({ code: 'yangi' }), 'yangi');
+  // audit 2026-12-15 (A2-F2): vedomostda ushlangan JShDS hisobdan farq qiladi — tushunarli matn (kod emas), nima qilish kerakligi bilan
+  assert.match(ptaxProblem({ code: 'pit_withheld' }), /ushlab qolingan JShDS hisobdan farq qiladi.*qayta ochsin.*qayta yuborsin/);
 });
 
 test('solishtiruv va to‘lov', () => {

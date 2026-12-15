@@ -242,11 +242,11 @@ test('A3-F7: manbasiz avans — avvalgidek «Ortiqcha (soxta)»', async () => {
 const P = (() => {
   const T0 = '2026-11-18';
   const ctx = vm.createContext({ todayStr: () => T0, pidKey: v => String(v == null ? '' : v), computeSalary: () => ({ total: 0 }), db: {} });
-  const names = [...BASE, 'scanBreakMin', 'SA_NOT_ARRIVAL', 'saArrival', 'tzHMParts', 'saMin', 'attMetrics', 'leavePaidOf', 'leaveDayMap', 'dailyRateFor', 'dailyWorkMinFor',
+  const names = [...BASE, 'scanBreakMin', 'SA_NOT_ARRIVAL', 'saArrival', 'tzHMParts', 'saMin', 'saWallMs', 'saShiftScans', 'attMetrics', 'leavePaidOf', 'leaveDayMap', 'dailyRateFor', 'dailyWorkMinFor',
     'SUB_LESSON_RATE_DEFAULT', 'subCredit', 'carryBalance', 'salaryNum', 'CAMDOWN_MIN_RATIO', 'camDownDays', 'saAgg', 'saPresent', 'saBuildRoster', 'saExpandDays',
     'payrollComputeMonth', 'dv2Dow', 'dv2StaffToday'];
   vm.runInContext('let SA_HOLIDAYS=new Map(), SA_HOLIDAYS_OK=true, SALARY_RATES_OK=true;\n' + names.map(decl).join('\n') +
-    '\n;this.__p = { payrollComputeMonth, saAgg, attMetrics, dv2StaffToday, saPresent: typeof saPresent === "function" ? saPresent : null, set: o => Object.assign(this, o) };', ctx);
+    '\n;this.__p = { payrollComputeMonth, saAgg, attMetrics, dv2StaffToday, dailyWorkMinFor, saPresent: typeof saPresent === "function" ? saPresent : null, set: o => Object.assign(this, o) };', ctx);
   return ctx.__p;
 })();
 // Bitta xodim (Kamera ID C1), oktyabr 2026 (22 ish kuni, hammasi o'tgan): 4 kun skan bor — biri oddiy (kirish+chiqish), qolganlari
@@ -319,6 +319,7 @@ test('A2-06 (2-raund): oddiy kunlar (kirish → tanaffus → chiqish, avval chiq
     ...scanDay('2026-10-07', [['out', '17:01']]) ];                                                                 // faqat chiqish
   const dm = await monthDm(S);
   assert.equal(dm.late, 2); assert.equal(dm.lateMin, 35, 'kech kelish — birinchi \'in\' skanidan, avvalgidek');
+  assert.equal(dm.breakMin, 0, 'audit 2026-12-15 (A2-F1): 2026-10-02 dagi kelishdan OLDINGI 07:00 chiqish — tanaffus emas (avval 07:00–08:25 = 85 daq, 25 daq «oshiqcha tanaffus» kech kelish ustiga yana ushlanardi)');
   assert.deepEqual(['2026-10-01', '2026-10-02', '2026-10-05'].map(d => dash(S, d).late), [1, 1, 0], 'bosh sahifa — avvalgidek');
   for (const d of ['2026-10-06', '2026-10-07']) {
     const r = dash(S, d);
@@ -353,6 +354,85 @@ test('A2-06 (4-raund): oylik «O‘rt. kelish» — faqat haqiqiy kelish skanlar
   const o = r.bodyRows[0];
   assert.equal(o.avg, '08:00', 'avval 20:00 va 17:30 ham qo‘shilib o‘rtacha kelish 13:22 chiqardi (kech kelish esa 0)');
   assert.equal(o.present, 4, 'ishlagan kun — istalgan skan (o‘zgarmagan)');
+});
+
+// ---- A2-F1 (audit 2026-12-15): tanaffus — faqat ish kuni ichida (kelish..oxirgi ketish va shaxsiy ish vaqti oynasi) ----
+//   Ish 08:00–17:00, oylik 5 000 000, oktyabr 2026 (22 ish kuni × 480 daq): daqiqa stavkasi 5 000 000 / 10 560.
+const F1P = { _id: 'S1', staffId: 'IQX-001', name: 'Sinov Xodim', workStart: '08:00', workEnd: '17:00', salary: 5000000 };
+const f1Days = list => { const byDay = {}; list.forEach(([d, l]) => { byDay[d] = scanDay(d, l); }); return byDay; };
+test('A2-F1: ishdan oldin / keyin chiqib-kirish va kechagi yarim tundan keyingi chiqish «oshiqcha tanaffus» emas; ish vaqtidagisi — avvalgidek', () => {
+  const D = [
+    ['2026-10-12', [['in', '07:55'], ['out', '12:00'], ['in', '13:00']]],                                        // dushanba: kech qoldi, chiqish ertasi 00:30
+    ['2026-10-13', [['out', '00:30'], ['in', '07:58'], ['out', '12:00'], ['in', '13:00'], ['out', '17:05']]],    // seshanba: oddiy kun
+    ['2026-10-14', [['in', '08:00'], ['out', '12:00'], ['in', '12:55'], ['out', '17:00'], ['in', '17:20'], ['out', '17:25']]] ];   // ishdan keyin 5 daq qaytdi
+  const dm = plain(P.attMetrics(f1Days(D), null, '2026-10', 5000000, F1P, null, null, null));
+  assert.equal(dm.breakMin, 0, 'avval seshanba 448 daq (00:30–07:58) va chorshanba 15 daq (17:00–17:20 bilan 75 daq) «oshiqcha tanaffus»');
+  assert.equal(dm.partialAmt, 0, 'avval 219 223 so‘m (seshanbaning o‘zi 212 121) — to‘liq ishlagan kunlar uchun ushlanardi');
+  assert.equal(dm.lateMin, 0); assert.equal(dm.earlyMin, 0);
+  // kunlik ko'rinish (saAgg): seshanba tanaffusi 60 daq, ish vaqti 07:58–17:05 − 60 = 487 daq (avval 508 va 39 daq)
+  const a = plain(P.saAgg(f1Days(D)['2026-10-13']));
+  assert.equal(a.brkMin, 60); assert.equal(a.workMin, 487);
+  // ish vaqti ichidagi uzun tanaffus va ish tugashini kesib o'tgan chiqish — faqat oyna ichidagi qismi
+  const D2 = [
+    ['2026-10-15', [['in', '08:00'], ['out', '12:00'], ['in', '13:30'], ['out', '17:00']]],                       // 90 daq — 30 oshiqcha
+    ['2026-10-16', [['in', '07:50'], ['break_out', '12:00'], ['break_in', '12:40'], ['out', '16:30'], ['in', '17:30'], ['out', '18:00']]] ];   // 40 + 30 (16:30–17:00)
+  const dm2 = plain(P.attMetrics(f1Days(D2), null, '2026-10', 5000000, F1P, null, null, null));
+  assert.equal(dm2.breakMin, 30 + 10, 'ish ichidagi 90 daq → 30; 12:00–12:40 + 16:30–17:00 = 70 → 10 (17:00–17:30 hisobga kirmaydi)');
+  assert.equal(dm2.earlyMin, 0, 'oxirgi ketish 18:00 — erta ketish yo‘q (avvalgidek)');
+  assert.equal(dm2.partialAmt, Math.round(40 * 5000000 / 10560));
+});
+
+// ---- A2-F7 (audit 2026-12-15): tungi smena (tugashi boshlanishidan oldin — ertasi kun tugaydi) ----
+//   Qorovul 20:00–08:00, oylik 2 200 000, oktyabr 2026 (22 ish kuni, smena boshlangan kun — Dush–Juma): kunlik norma 12 soat − 60 daq = 660 daq.
+const NIGHT = { _id: 'S1', staffId: 'IQX-001', name: 'Sinov Qorovul', position: 'Qorovul', cameraId: 'C1', workStart: '20:00', workEnd: '08:00', salary: '2 200 000' };
+test('A2-F7: tungi smena — kech kelish, erta ketish va tanaffus ertasi kungi skanlar bilan hisoblanadi (avval norma 0, ushlanma 0)', () => {
+  const byDay = f1Days([
+    ['2026-10-12', [['in', '23:30']]],                                                          // dushanba: 23:30 da keldi — 200 daq kech
+    ['2026-10-13', [['out', '08:00'], ['in', '19:55']]],                                        // dushanba smenasi 08:00 da tugadi; seshanba 19:55 da keldi
+    ['2026-10-14', [['break_out', '02:00'], ['break_in', '03:30'], ['out', '07:30'], ['in', '20:00']]],   // 90 daq tanaffus (30 oshiqcha), 07:30 da ketdi (20 daq erta)
+    ['2026-10-15', [['out', '08:05']]] ]);                                                      // chorshanba smenasi — o'z vaqtida
+  const dm = plain(P.attMetrics(byDay, null, '2026-10', 2200000, NIGHT, null, null, null));
+  assert.equal(dm.monthlyMin, 22 * 660, 'norma 22 × 660 daq (avval 0 — hech qanday daqiqa ushlanmasdi)');
+  assert.equal(dm.lateMin, 200); assert.equal(dm.late, 1);
+  assert.equal(dm.earlyMin, 20, 'seshanba smenasi ertasi 07:30 da tugadi'); assert.equal(dm.early, 1);
+  assert.equal(dm.breakMin, 30, 'ish vaqtidagi (02:00–03:30) tanaffus; smenalar orasidagi 08:00–19:55 tanaffus emas');
+  assert.equal(dm.partialAmt, Math.round(250 * 2200000 / (22 * 660)), 'avval 0');
+  assert.equal(dm.absent, 19, 'smenasi yo‘q ish kunlari — yo‘qlama (ertalabki chiqish skani o‘sha kunni «keldi» qilmaydi)');
+  assert.equal(P.dailyWorkMinFor(NIGHT), 660);
+  // bitta vaqt bo'sh (20:00, tugashi — standart 17:00): tungi smena deb olinmaydi — avvalgidek norma 0
+  const half = plain(P.attMetrics(byDay, null, '2026-10', 2200000, Object.assign({}, NIGHT, { workEnd: '' }), null, null, null));
+  assert.equal(half.monthlyMin, 0);
+});
+test('A2-F7: oylik hisobot — oyning oxirgi smenasi keyingi oyning 1-kunidagi chiqish bilan; «Ishlagan kun» smenalar soni', async () => {
+  // sentyabr 2026: 30-sentyabr (chorshanba) smenasi 1-oktyabr 06:00 da tugadi (110 daq erta). getDocs kun chegarasini hisobga oladi.
+  const S = [
+    ...scanDay('2026-09-01', [['out', '08:00']]),                                               // avgust oxirgi smenasining chiqishi — sentyabrga kirmaydi
+    ...scanDay('2026-09-29', [['in', '20:00']]), ...scanDay('2026-09-30', [['out', '08:00'], ['in', '20:00']]),
+    ...scanDay('2026-10-01', [['out', '06:00']]), ...scanDay('2026-10-02', [['in', '20:00']]) ];
+  P.set({
+    loadCol: async n => (n === 'staff' ? [NIGHT] : []),
+    collection: (_db, name) => ({ name }), where: (...a) => a, query: (c, ...w) => ({ name: c.name, w }),
+    getDocs: async q => { const lo = (q.w.find(w => w[0] === 'day' && w[1] === '>=') || [])[2] || '', hi = (q.w.find(w => w[0] === 'day' && w[1] === '<=') || [])[2] || '9999';
+      return { docs: (q.name === 'staff_checkins' ? S.filter(x => x.day >= lo && x.day <= hi) : []).map((x, i) => ({ id: 'n' + i, data: () => ({ ...x }) })) }; },
+    loadSalaryRates: async () => ({}), loadSaRates: async () => true,
+  });
+  const r = await P.payrollComputeMonth('2026-09'); assert.equal(r.ok, true);
+  const o = r.bodyRows[0];
+  assert.equal(o.dm.earlyMin, 110, '30-sentyabr smenasi 1-oktyabr 06:00 da tugadi — erta ketish (avval keyingi oy skani o‘qilmasdi)');
+  assert.equal(o.dm.lateMin, 0);
+  assert.equal(o.present, 2, 'ikki smena (29 va 30-sentyabr); 1-sentyabrdagi avgust smenasi chiqishi va oktyabr skanlari sanalmaydi');
+  assert.equal(o.dm.absent, 22 - 2, 'sentyabr — 22 ish kuni');
+});
+test('A2-F8 (audit 2026-12-15): HR o‘z qatorida belgilash / o‘rinbosarlik tugmalarini ko‘rmaydi, o‘zini o‘rinbosar va ta’til ro‘yxatida tanlay olmaydi (baza ham rad etadi)', () => {
+  assert.match(ADM, /const canRow=canEdit && !isOwnCard\(r\.refType, r\.refId\);/);
+  assert.match(ADM, /const showSub = canRow && !came/);
+  assert.match(ADM, /\$\{canRow\?`<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">/);
+  assert.match(ADM, /const cands=roster\.filter\(x=>!\(x\.refType===absent\.refType && String\(x\.refId\)===String\(absent\.refId\)\) && !isOwnCard\(x\.refType, x\.refId\)\);/);
+  assert.match(ADM, /openStaffLeave\(buildRoster\(staff,teachers\)\.filter\(r=>!isOwnCard\(r\.refType, r\.refId, staff, teachers\)\)/);
+});
+test('A2-F7: ish vaqti formasi — ikkala vaqt kiritilgan tungi smena endi «hisoblay olmaydi» deb ogohlantirilmaydi', () => {
+  assert.ok(!ADM.includes('yarim tundan o‘tadigan smenani to‘g‘ri hisoblay olmaydi'), 'eski ogohlantirish qolmasin');
+  assert.match(ADM, /const night=\(ws0!=null && we0!=null && we<ws\);/);
 });
 
 test('A2-06 kunlik sarlavha «keldi / kelmadi» soni qatordagi «Keldi» qoidasi bilan (faqat \'in\' skan emas)', () => {

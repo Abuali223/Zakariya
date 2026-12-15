@@ -125,6 +125,8 @@ const STEP_LBL = { 'MC-1': 'To‘liqlik tekshiruvi', 'MC-2': 'Ish haqi avanslari
 const MC1_LBL = { sync: 'Bosh kitobga yozilmagan hodisalar (sverka)', syncProblems: 'Sverka xatolari', docs: 'Kassa hujjatlari bosh kitobga yozilmagan',
   gaps: 'Kassa hujjatlari raqamida bo‘shliq', ch5710: '5710: kanal oyi yopilmagan', bank: 'Bank qatorlari tasdiqlanmagan', daylock: 'Pul jadvallari oy oxirigacha qulflanmagan',
   payroll: 'Oy maosh vedomosti tasdiqlanmagan (yoki maosh / avans berilgan, vedomost yo‘q)',
+  // audit 2026-12-15 (A2-F9): qulfdan keyin vedomost qatori o'zgarmaydi — Direktor tasdig'i qulfdan oldin
+  payrollDir: 'HR / Moliya menejerining o‘z maosh qatori Direktor tasdig‘ini kutmoqda — davr qulflangach tasdiqlab (va to‘lab) bo‘lmaydi',
   recon: 'Hisob solishtiruvlarida farq (5010, 5710, 4230, 4010 − 6310) — «Solishtiruv» varag‘i',
   control: 'Nazorat hisobotlarida butunlik xatosi — «Nazorat» varag‘i' };
 // MC-1 topilmasi matni: «Kassa (main): ochiq kun — 2»

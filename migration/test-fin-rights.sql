@@ -191,9 +191,10 @@ select zz.chk('V6 refunds: sinflanmagan ustun yo''q', zz.unclassified('refunds',
 select zz.chk('V7 salary_payments_acc: byEmail yo''q, qator ko''rinadi',
   (zz.cols('salary_payments_acc') !~ 'byEmail')::text || '/' || zz.cnt('U_ACC', 'salary_payments_acc') || '/' || zz.cnt('U_ACC', 'salary_payments'), '^true/1/0$');
 select zz.chk('V8 salary_payments: sinflanmagan ustun yo''q', zz.unclassified('salary_payments', 'salary_payments_acc', array['byEmail']), '^$');
-select zz.chk('V9 payroll_lines_acc: davomat tafsiloti, workedMin, Direktor izohi yo''q; details — faqat camera',
+-- (audit 2026-12-15, A2-F2) pit — ish haqidan ushlab qolingan JShDS: buxgalterga ko'rinadi
+select zz.chk('V9 payroll_lines_acc: davomat tafsiloti, workedMin, Direktor izohi yo''q; details — faqat camera; ushlangan JShDS (pit) bor',
   zz.cols('payroll_lines_acc') || ' | ' || zz.as('U_ACC', $q$select details::text from public.payroll_lines_acc$q$) || ' | ' || zz.cnt('U_ACC', 'payroll_lines'),
-  '^id,runId,personType,personId,refId,name,gross,deduction,subBonus,advance,carryIn,payable,details,needsDirector,directorOkBy,directorOkAt \| \{"camera": true\} \| 0$');
+  '^id,runId,personType,personId,refId,name,gross,deduction,subBonus,advance,carryIn,payable,details,needsDirector,directorOkBy,directorOkAt,pit \| \{"camera": true\} \| 0$');
 select zz.chk('V10 payroll_lines: sinflanmagan ustun yo''q', zz.unclassified('payroll_lines', 'payroll_lines_acc', array['workedMin','directorNote']), '^$');
 select zz.chk('V11 «*_acc» ko''rinishlari boshqa rollarga bo''sh (Direktor / MM / kassir / o''qituvchi)',
   (select string_agg(zz.cnt(u, v), '' order by u, v) from unnest(array['U_DIR','U_FM','U_KAS','U_TCH']) u,

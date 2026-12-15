@@ -1126,7 +1126,11 @@ function hikEvents(raw){
   if(evs.length) return evs;
   try{ const o=JSON.parse(s); if(o && typeof o==='object') return [hikFields(o)]; }catch(_){}
   const g=t=>{ const m=s.match(new RegExp('<'+t+'>([^<]*)</'+t+'>','i')); return m?m[1].trim():''; };
-  return [{ personId:(g('employeeNoString')||g('employeeNo')).trim(), name:g('name'), status:hikMapStatus(g('attendanceStatus')), ts:g('dateTime')||g('time'), serial:g('serialNo')||g('serialNumber'), raw:{ xml:s.slice(0,2000) } }];
+  // (audit 2026-12-15, A2-F6) XML hodisada ham QURILMA (EventNotificationAlert: macAddress / ipAddress, bo'lmasa deviceID / deviceName) —
+  //   ID shu bilan nomlanadi (hikEventId). Avval XML'da qurilma o'qilmasdi: ikki terminalning bir xil serialNo'si «hik_dev_<serial>» bo'lib
+  //   to'qnashar, keyingi hodisa oldingi xodimning skani ustiga yozilardi.
+  return [{ personId:(g('employeeNoString')||g('employeeNo')).trim(), name:g('name'), status:hikMapStatus(g('attendanceStatus')), ts:g('dateTime')||g('time'), serial:g('serialNo')||g('serialNumber'),
+            device:g('macAddress')||g('ipAddress')||g('deviceID')||g('deviceName'), raw:{ xml:s.slice(0,2000) } }];
 }
 // Eski nom (test/moslik uchun) — bitta hodisa.
 function hikParse(raw){ return hikEvents(raw)[0] || { personId:'', name:'', status:'unknown', ts:'', serial:'', raw:null }; }
@@ -1142,11 +1146,30 @@ function toTashkent(raw){
   if(m) return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]||'00'}+05:00`;
   return null;
 }
+// (audit 2026-12-15, A2-F6) Skanni yozish — mavjud BOSHQA yozuv ustiga hech qachon yozilmaydi: avval ATOMIK create (id band bo'lsa xato);
+//   band bo'lsa o'qiladi — o'sha hodisaning o'zi (shaxs, vaqt, holat bir xil: terminal qayta yubordi) — idempotent, yozilmaydi; boshqa hodisa
+//   (qurilmasiz XML'da serial takrori va h.k.) — hodisa mazmunidan BARQAROR qo'shimchali yangi id (qayta yuborilganda ham o'sha id).
+//   Yozish xatosi — yuqoriga (handleHikEvent «failed»: javob 5xx, terminal hodisani qayta yuboradi). Avval set(merge) boshqa xodimning
+//   skanini jim almashtirardi.
+async function hikWrite(rec){
+  const col=db.collection('staff_checkins');
+  const same=x=>!!x && String(x.personId||'')===rec.personId && String(x.ts||'')===rec.ts && String(x.status||'')===rec.status;
+  const alt=rec.id+'_'+crypto.createHash('sha1').update(rec.personId+'|'+rec.ts+'|'+rec.status).digest('hex').slice(0,10);
+  for(const id of [rec.id, alt, alt+'_2']){
+    try{ await col.doc(id).create(Object.assign({}, rec, { id })); return { id, dup:false }; }
+    catch(e){
+      let snap; try{ snap=await col.doc(id).get(); }catch(_){ throw e; }
+      if(!snap || !snap.exists) throw e;              // id band emas — haqiqiy yozish xatosi
+      if(same(snap.data())) return { id, dup:true };  // o'sha hodisa qayta keldi
+    }
+  }
+  throw new Error('staff_checkins: id to\'qnashuvi hal bo\'lmadi ('+rec.id+')');
+}
 async function handleHikEvent(raw){
   const evs=hikEvents(raw);
   // RAW tana ataylab LOGLANMAYDI — Hik multipart ichida yuz-shabloni (biometrik) / ism bo'lishi mumkin.
   if(HIK.debug) console.error('[HIK-EVENT]', JSON.stringify(evs.map(e=>({pid:e.personId,status:e.status,ts:e.ts,serial:e.serial,device:e.device}))));
-  let written=0, skipped=0; const ids=[];
+  let written=0, skipped=0, failed=0, dups=0; const ids=[];
   for(const ev of evs){
     // FAQAT attributlanadigan davomat skani yoziladi: shaxs ID SHART.
     //   Eshik/tizim hodisalari va notanish yuz (employeeNo yo'q) -> o'tkazib yuboriladi.
@@ -1158,13 +1181,13 @@ async function handleHikEvent(raw){
     //   qurilma UTC yuborganda 07:37 -> 02:37 bo'lib ko'rinardi.)
     const tsStr = toTashkent(ev.ts) || toTashkent(new Date().toISOString());
     try{
-      await db.collection('staff_checkins').doc(id).set({
-        id, personId:ev.personId, name:ev.name, status:ev.status, ts:tsStr, day:hikDay(tsStr), raw:ev.raw, createdAt: FieldValue.serverTimestamp()
-      }, { merge:true });
-      written++; ids.push(id);
-    }catch(e){ console.error('[HIK] yozishda xato:', e.message); }
+      const w=await hikWrite({ id, personId:ev.personId, name:ev.name, status:ev.status, ts:tsStr, day:hikDay(tsStr), raw:ev.raw, createdAt: FieldValue.serverTimestamp() });
+      if(w.dup) dups++; else written++;
+      ids.push(w.id);
+    }catch(e){ failed++; console.error('[HIK] yozishda xato:', e.message); }
   }
-  return { ok:true, written, skipped, ids };
+  // (A2-F6) birorta skan yozilmasa — ok:false: HTTP javobi 5xx (terminal qayta yuboradi; avval 200 qaytib, skan jim yo'qolardi)
+  return { ok:failed===0, written, skipped, failed, dups, ids };
 }
 
 if(require.main === module){
@@ -1193,7 +1216,10 @@ if(require.main === module){
         //   (qurilma qo'shimcha auth yubora olmaydi). Hodisa RAW tanada (multipart/XML/JSON).
         const seg = (req.url.split('?')[0].split('/')[2] || '');
         if(!HIK.secret || !tseq(seg, HIK.secret)){ res.writeHead(404); return res.end('not found'); }
-        send(await handleHikEvent(raw));
+        // (audit 2026-12-15, A2-F6) yozilmagan skan bo'lsa — 503: terminal hodisani qayta yuboradi (qayta yozish idempotent — hikWrite)
+        const hr = await handleHikEvent(raw);
+        if(!hr.ok){ res.writeHead(503, { 'Content-Type':'application/json' }); return res.end(JSON.stringify(hr)); }
+        send(hr);
       }
       else { res.writeHead(404); res.end('not found'); }
     }catch(e){ console.error('Xatolik:', e.message); res.writeHead(500); res.end('xatolik'); }

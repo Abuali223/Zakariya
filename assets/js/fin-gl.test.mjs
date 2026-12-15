@@ -318,6 +318,8 @@ test('reconSummary: mos / farq, MC-1 matni', () => {
   assert.equal(reconSummary({ ...RC(), ok: true }).tone, 'ok');
   assert.equal(reconSummary(null).text, '');
   assert.match(mc1Label({ code: 'recon', n: 2 }), /^Hisob solishtiruvlarida farq .* — 2$/);
+  // audit 2026-12-15 (A2-F9): Direktor tasdig'ini kutayotgan HR / MM o'z maosh qatori — tushunarli matn (kod emas)
+  assert.match(mc1Label({ code: 'payrollDir', n: 1 }), /^HR \/ Moliya menejerining o‘z maosh qatori Direktor tasdig‘ini kutmoqda .* — 1$/);
 });
 test('reconSheet: bo‘limlar, sinov kassasi belgisi, jami qatorlari', () => {
   const sh = reconSheet(RC(), { org: 'Sinov' });

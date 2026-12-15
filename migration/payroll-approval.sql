@@ -17,6 +17,9 @@ do $iqror_guard$ begin raise exception 'iqror: payroll-approval.sql ALOHIDA ishg
 --     ochilgandan keyin — mumkin).
 --   * Xodim kartasining login havolasi (staff / teachers."userUid") — «o'z qatori» qoidasi unga tayanadi: faqat Direktor yoki server
 --     o'zgartiradi, HR o'zi bog'langan kartani o'chira olmaydi (7-bo'lim).
+--   * (audit 2026-12-15) Soliqlar avtomatik oyda JShDS ish haqidan ushlab qolinadi (payroll_lines.pit, A2-F2); oldingi qoldiq tasdiqlangan,
+--     lekin to'lanmagan oyni ham oladi, to'lov esa xodimning jami qoldig'i bilan cheklanadi (A2-F5); «Yangi noyob ID berish» vedomost
+--     qatorlarini ham ko'chiradi (A2-F10); HR o'z davomatiga ta'til / belgi / o'rinbosarlik kiritmaydi (5b, A2-F8).
 -- Idempotent — QAYTA ishga tushirishga xavfsiz.
 --   (ALOHIDA ishga tushirilmaydi — faqat butun zanjir ichida: bash deploy.sh yoki migration/chain.sh | psql)
 -- =====================================================================
@@ -86,6 +89,13 @@ create table if not exists public.payroll_lines (
   "needsDirector" boolean not null default false,        -- HR / Moliya menejerining o'z maoshi
   "directorOkBy"  text, "directorOkAt" timestamptz, "directorNote" text
 );
+-- (audit 2026-12-15, A2-F2) Ish haqidan USHLAB QOLINADIGAN JShDS: soliqlar avtomatik oyda (fin_org.extra.payTax, fin-gl-payroll.sql) bosh
+--   kitob xodim bo'yicha Dt 6710 Kt 6410 yozadi — xodim qo'liga hisoblangan ish haqi − JShDS oladi (SK 381: ish beruvchi soliq agenti,
+--   F6.3 «qo'lga» ustuni). payroll_submit bazadan hisoblaydi (app.payroll_pit — bosh kitob formulasi bilan bir xil) va muhrlaydi: to'lanadigan,
+--   to'lov chegarasi (app.salary_payment_gate) va keyingi oylar qoldig'i (app.salary_carry) shunchaga kam. Soliqlar o'chiq oyda — 0 (avvalgidek).
+--   Avval JShDS faqat bosh kitobda «ushlangan» edi, to'lanadigan va kassa chegarasi uni ayirmasdi: kassir to'liq hisoblangan summani berib,
+--   6710 har oy JShDS miqdorida manfiy qolardi.
+alter table public.payroll_lines add column if not exists pit numeric not null default 0;
 create index if not exists payroll_lines_run_idx on public.payroll_lines("runId");
 create unique index if not exists payroll_lines_person_uq on public.payroll_lines("runId", "personId");
 alter table public.payroll_runs enable row level security;
@@ -118,7 +128,13 @@ revoke all on function app.payroll_adv(text, text) from public, anon, authentica
 --     ortiqcha berilgani keyingi oyga MANFIY qoldiq bo'lib o'tadi (eski yozuvdagi eski ushlanma emas, yangi tasdiqlangan qator).
 --     Oy hozir tasdiqlanmagan bo'lsa (qayta ochilgan / qayta yuborilgan, HR hali tasdiqlamagan) — shu oy qoldiqqa kirmaydi (faqat HR
 --     tasdiqlagan qiymatlar), tasdiqlangach o'zi qo'shiladi; tasdiqlangan vedomostda qatori yo'q xodimga berilgani — butunlay ortiqcha.
---     Eski tartib kabi faqat maosh yozuvi bor oylar hisoblanadi.
+--   (audit 2026-12-15, A2-F2) Oyning qarzidan muhrlangan JShDS (payroll_lines.pit) ham ayiriladi — u xodimga emas, byudjetga.
+--   (audit 2026-12-15, A2-F5) Tasdiqlangan oy maosh yozuvi bo'lmasa ham (hali to'lanmagan) qoldiqqa KIRADI — tasdiqlangan qarzlarning haqiqiy
+--     qoldig'i. Avval «to'lanadigan > 0, hali to'lanmagan oy» chiqarib tashlanardi (ikki marta to'lanmasin deb), lekin o'sha oy o'ziga olgan
+--     oldingi qoldiq keyingi oyda YANA sanalardi: sentyabr 1 000 000 dan 600 000 berilgan, oktyabr (to'lanadigan 1 400 000) to'lanmagan, noyabr
+--     yana 400 000 qoldiq bilan 1 400 000 — ikkala oy berilsa 3 400 000 (ishlagani 3 000 000); noyabr oldin berilsa — oktyabr esa abadiy
+--     qolib ketardi. Ikki marta to'lashdan endi to'lov darvozasidagi JAMI qoldiq chegarasi saqlaydi (app.salary_payment_gate): keyingi oy
+--     to'lovi shu oy qarzini ham yopgan bo'lsa, shu oyga berilmaydi.
 create or replace function app.salary_carry(p_tid text, p_before text) returns numeric
 language sql stable security definer set search_path = public, app, pg_temp as $$
   with f as (select nullif(btrim(coalesce((select c."payrollApprovalFrom" from public.config c where c.id = 'finance'), '')), '') as v_from),
@@ -138,13 +154,13 @@ language sql stable security definer set search_path = public, app, pg_temp as $
         -- (audit, 5-raund) Tasdiqlangan oy, to'lanadigan 0 (oldingi ortiqcha yoki avans uni to'liq yopgan) va maosh yozuvi yo'q: oyning
         --   o'z summasi qoldiqqa kiradi. To'lanadigan 0 bo'lgani uchun hech kim 0 so'mlik yozuv kiritmaydi — avval bu oy o'zlashtirgan
         --   ortiqcha qism keyingi oyda yana ushlanardi (masalan 300 000 ortiqcha, dekabr 100 000 ni yopdi, yanvarda yana 300 000).
-        --   To'lanadigan > 0, lekin hali to'lanmagan oy — avvalgidek kiritilmaydi (ikki marta to'lanmasin).
+        --   (audit 2026-12-15, A2-F5) To'lanadigan > 0, lekin hali to'lanmagan tasdiqlangan oy ham (yuqoridagi izoh) — «payable <= 0» sharti yo'q.
         select l."runId", 0 from public.payroll_lines l
           join public.payroll_runs pr0 on pr0.id = l."runId" and pr0.status = 'approved'
           cross join f
-         where l."personId" = p_tid and f.v_from is not null and l."runId" >= f.v_from and l."runId" < p_before and l.payable <= 0
+         where l."personId" = p_tid and f.v_from is not null and l."runId" >= f.v_from and l."runId" < p_before
            and not exists (select 1 from r where r.gated and r.month = l."runId")),
-  gd as (select coalesce(l.gross - app.payroll_adv(p_tid, g.month) - l.deduction + l."subBonus", 0) - g.paid as bal
+  gd as (select coalesce(l.gross - app.payroll_adv(p_tid, g.month) - l.deduction + l."subBonus" - l.pit, 0) - g.paid as bal
            from g join public.payroll_runs pr on pr.id = g.month and pr.status = 'approved'
            left join public.payroll_lines l on l."runId" = g.month and l."personId" = p_tid)
   select coalesce(round(coalesce((select sum(d.due - p.paid) from d join p using (month)), 0) + coalesce((select sum(gd.bal) from gd), 0)), 0)
@@ -155,8 +171,8 @@ revoke all on function app.salary_carry(text, text) from public, anon, authentic
 create or replace function public.payroll_submit(p_month text, p_lines jsonb, p_note text default null) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare v_uid text := app.uid(); r public.payroll_runs%rowtype; x jsonb; v_type text; v_pid text; v_ref text; v_name text; v_link text;
-        v_g numeric; v_d numeric; v_s numeric; v_a numeric; v_c numeric; v_p numeric; v_w numeric; v_nd boolean;
-        n int := 0; t_g numeric := 0; t_d numeric := 0; t_p numeric := 0; v_ids text[] := '{}'; n_over int; s_over numeric;
+        v_g numeric; v_d numeric; v_s numeric; v_a numeric; v_c numeric; v_p numeric; v_w numeric; v_nd boolean; v_pit numeric;
+        n int := 0; t_g numeric := 0; t_d numeric := 0; t_p numeric := 0; t_pit numeric := 0; v_ids text[] := '{}'; n_over int; s_over numeric;
 begin
   if v_uid is null or not (app.has_role('finance_mgr') or app.has_role('director')) then
     raise exception 'Ruxsat yo''q: oylik vedomostni Moliya menejeri (yoki Direktor) tayyorlaydi' using errcode = '42501';
@@ -197,24 +213,27 @@ begin
     -- Avans va oldingi qoldiq — BAZADAN (mijoz qiymati emas).
     v_a := app.payroll_adv(v_pid, p_month);
     v_c := app.salary_carry(v_pid, p_month);
-    v_p := greatest(0, round(v_g - v_a - v_d + v_s + v_c));
+    -- (audit 2026-12-15, A2-F2) Ushlab qolinadigan JShDS — bazadan (soliqlar avtomatik oyda; bosh kitob soliq yozuvi bilan bir xil formula:
+    --   app.payroll_pit, fin-gl-payroll.sql — zanjirda keyinroq, plpgsql chaqiruv ishga tushganda aniqlanadi). Soliqlar o'chiq — 0.
+    v_pit := coalesce(app.payroll_pit(p_month, v_type, v_ref, v_g, v_d, v_s), 0);
+    v_p := greatest(0, round(v_g - v_a - v_d + v_s + v_c - v_pit));
     -- HR / Moliya menejerining o'z qatori — Direktor tasdig'ida. Xodim kartasi foydalanuvchiga ikki yo'l bilan bog'lanadi: asosiy havola
     --   (users."staffRefType" / "staffRefId") yoki teskari havola (staff / teachers."userUid", staff-user-link.sql — ikkinchi lavozim
     --   kartasi shu yo'l bilan bog'lanadi); ikkalasi ham tekshiriladi (kassa moduli app.kassa_user_cards bilan bir xil qoida).
     v_nd := exists (select 1 from public.users u where u.role in ('hr', 'finance_mgr')
                      and ((u."staffRefType" = v_type and u."staffRefId" = v_ref) or u.id = nullif(v_link, '')));
     insert into public.payroll_lines(id, "runId", "personType", "personId", "refId", name, gross, deduction, "subBonus", advance, "carryIn", payable,
-                                     "workedMin", details, "needsDirector")
+                                     "workedMin", details, "needsDirector", pit)
     values (p_month || '__' || v_type || '__' || v_pid, p_month, v_type, v_pid, v_ref, coalesce(nullif(btrim(coalesce(x->>'name', '')), ''), v_name),
-            v_g, v_d, v_s, v_a, v_c, v_p, v_w, case when jsonb_typeof(x->'details') = 'object' then x->'details' else '{}'::jsonb end, v_nd);
-    n := n + 1; t_g := t_g + v_g; t_d := t_d + v_d; t_p := t_p + v_p;
+            v_g, v_d, v_s, v_a, v_c, v_p, v_w, case when jsonb_typeof(x->'details') = 'object' then x->'details' else '{}'::jsonb end, v_nd, v_pit);
+    n := n + 1; t_g := t_g + v_g; t_d := t_d + v_d; t_p := t_p + v_p; t_pit := t_pit + v_pit;
   end loop;
   -- Yuborilgan vaqt — moliya soati (app.fin_now: jonli bazada now(), sinov bazasida test soati): payroll_decide shu vaqtni yuqoridagi
   --   «bugun» (app.fin_today) bilan bir soatda solishtiradi (oy tugamasdan yuborilganmi — audit-11 r4, A5-03).
   update public.payroll_runs
      set status = 'submitted', "preparedBy" = v_uid, "preparedAt" = app.fin_now(), "submittedAt" = app.fin_now(),
          "prepNote" = nullif(btrim(coalesce(p_note, '')), ''), "approvedBy" = null, "approvedAt" = null, "decisionNote" = null,
-         totals = jsonb_build_object('count', n, 'gross', t_g, 'deduction', t_d, 'payable', t_p), version = version + 1
+         totals = jsonb_build_object('count', n, 'gross', t_g, 'deduction', t_d, 'payable', t_p, 'pit', t_pit), version = version + 1
    where id = p_month;
   -- (audit-11, A5-02) Qayta ochilgan oy: shu oy allaqachon berilgani yangi to'lanadigandan ko'p bo'lsa — ortiqchasi yo'qolmaydi, keyingi
   --   oy vedomostida «oldingi qoldiq» (manfiy) bo'lib ushlanadi (app.salary_carry); Moliya menejeriga shu yerda ko'rsatiladi.
@@ -223,7 +242,7 @@ begin
                               where s."teacherId" = l."personId" and s.month = p_month) as paid
             from public.payroll_lines l where l."runId" = p_month) o
    where o.paid > o.payable + 0.5;
-  return jsonb_build_object('ok', true, 'count', n, 'payable', t_p, 'version', r.version + 1, 'overpaid', n_over, 'overpaidSum', s_over);
+  return jsonb_build_object('ok', true, 'count', n, 'payable', t_p, 'version', r.version + 1, 'overpaid', n_over, 'overpaidSum', s_over, 'pit', t_pit);
 end $$;
 revoke all on function public.payroll_submit(text, jsonb, text) from public, anon;
 grant execute on function public.payroll_submit(text, jsonb, text) to authenticated, service_role;
@@ -335,15 +354,23 @@ grant execute on function public.payroll_reopen(text, text) to authenticated, se
 --       bazadan yoziladi (mijoz yuborgani e'tiborsiz) — chek, hisobot va kassa qaytimi (oy hisob qiymatlari) shu qiymatni ko'radi.
 --   (audit-11, A5-02) Summa chegarasi faqat pul berilganda (paid > 0): oy qayta ochilib kamroq summa bilan qayta tasdiqlangan bo'lsa,
 --     0 so'mlik tuzatish yozuvi pul chiqarmaydi va rad etilmaydi (ortiqcha berilgani app.salary_carry bilan keyingi oyga o'tadi).
+--   (audit 2026-12-15, A2-F5) Oy chegarasidan tashqari JAMI qoldiq chegarasi: xodimga jami berilgan shu oygacha (shu oy bilan) tasdiqlangan
+--     qarzlardan oshmaydi — keyingi oylar va hozir tasdiqlanmagan (qayta ochilgan) oy uchun berilgani shu oy chegarasidan ayiriladi (ular
+--     app.salary_carry ga kirmaydi). Navbat — avvalgidek xodim-oy bo'yicha.
+--   (audit 2026-12-15, A2-F2) Hozirgi qarz va keyingi oyga qoldiq — muhrlangan JShDS (payroll_lines.pit) ayirilgan holda.
+--   (audit 2026-12-15, A2-F10) «Yangi noyob ID berish» (rekey_payroll_id, iqror.rekey) yoki server faqat kalitni ko'chirsa — tekshiruvsiz: summa
+--     va oy o'zgarmaydi, vedomost qatori ham shu amalda yangi kalitga ko'chadi. Avval tasdiqlangan vedomost bo'yicha maosh olgan xodimning
+--     yozuvlari «vedomostda yo'q» bo'lib, ID tuzatish butunlay rad etilardi.
 create or replace function app.salary_payment_gate() returns trigger
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare v_from text; v_st text; l public.payroll_lines%rowtype; v_paid numeric; v_live numeric; v_cap numeric;
-        v_adv numeric; v_carry numeric; v_moved boolean := false;
+        v_adv numeric; v_carry numeric; v_moved boolean := false; v_other numeric;
 begin
   if tg_op = 'INSERT' and coalesce(new.paid, 0) < 0 and coalesce(current_setting('iqror.kassa_rpc', true), '') = '1' then return new; end if;
   if tg_op = 'UPDATE' and new.paid is not distinct from old.paid and new.month is not distinct from old.month then
     if new."teacherId" is not distinct from old."teacherId" then return new; end if;
     v_moved := true;   -- faqat xodim kaliti o'zgardi (ID tuzatish) — summa va oy o'sha
+    if coalesce(current_setting('iqror.rekey', true), '') = '1' or app.is_system() then return new; end if;
   end if;
   if not v_moved and coalesce(new.paid, 0) < 0 then
     raise exception 'Maosh yozuvi: berilgan summa manfiy bo''lmaydi — xodim qaytargan pul faqat «Kassa» orqali (kirim orderi bilan) yoziladi'
@@ -373,16 +400,23 @@ begin
   -- Tasdiqlangan summa, lekin hozirgi haqiqiy qarzdan ko'p emas (tasdiqdan keyin oldingi oy ortiqcha to'langan bo'lsa).
   v_adv := app.payroll_adv(new."teacherId", new.month);
   v_carry := app.salary_carry(new."teacherId", new.month);
-  v_live := greatest(0, l.gross - v_adv - l.deduction + l."subBonus" + v_carry);
-  v_cap := least(l.payable, v_live) - v_paid;
+  v_live := greatest(0, l.gross - v_adv - l.deduction + l."subBonus" - l.pit + v_carry);
+  -- (A2-F5) qoldiqqa kirmagan boshqa oylar to'lovi: keyingi oylar uchun va hozir tasdiqlanmagan oy uchun berilgani
+  select coalesce(sum(coalesce(p.paid, 0)), 0) into v_other from public.salary_payments p
+   where p."teacherId" = new."teacherId" and p.id <> new.id and coalesce(p.month, '') >= v_from and p.month <> new.month
+     and (p.month > new.month or not exists (select 1 from public.payroll_runs r where r.id = p.month and r.status = 'approved'));
+  v_cap := least(l.payable, v_live - v_other) - v_paid;
   if coalesce(new.paid, 0) > 0 and new.paid > v_cap + 0.5 then
-    raise exception 'Maosh berilmaydi: tasdiqlangan summadan oshadi (berish mumkin: % so''m)', greatest(0, round(v_cap)) using errcode = '23514';
+    raise exception 'Maosh berilmaydi: tasdiqlangan summadan oshadi (berish mumkin: % so''m)%', greatest(0, round(v_cap)),
+      case when v_other > 0.5 and least(l.payable, v_live) - v_paid > v_cap + 0.5
+           then ' — xodimga keyingi (yoki qayta ochilgan) oy uchun ' || round(v_other) || ' so''m berilgan: shu oy qarzi o''sha to''lovda hisoblangan'
+           else '' end using errcode = '23514';
   end if;
   if not v_moved then
     new.gross := l.gross; new.deduction := l.deduction; new."subBonus" := l."subBonus"; new.advance := v_adv;
     new.net := greatest(0, l.gross - v_adv - l.deduction);
     new."carryIn" := v_carry;
-    new."carryOut" := round(l.gross - v_adv - l.deduction + l."subBonus" + v_carry - v_paid - coalesce(new.paid, 0));
+    new."carryOut" := round(l.gross - v_adv - l.deduction + l."subBonus" - l.pit + v_carry - v_paid - coalesce(new.paid, 0));
   end if;
   return new;
 end $$;
@@ -403,6 +437,13 @@ language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare j jsonb; a text; b text; m text;
 begin
   if app.is_system() then return coalesce(new, old); end if;
+  -- (audit 2026-12-15, A2-F10) «Yangi noyob ID berish» (rekey_payroll_id, iqror.rekey) avansni faqat yangi kalitga ko'chiradi — oy, sana va
+  --   summa o'sha: tasdiqlangan oyda ham o'tadi (avval tasdiqlangan oy avansi bor xodimning ID'sini tuzatib bo'lmasdi).
+  if tg_op = 'UPDATE' and tg_table_name = 'staff_advances' and coalesce(current_setting('iqror.rekey', true), '') = '1'
+     and (to_jsonb(new) ->> 'amount', to_jsonb(new) ->> 'month', to_jsonb(new) ->> 'date')
+         is not distinct from (to_jsonb(old) ->> 'amount', to_jsonb(old) ->> 'month', to_jsonb(old) ->> 'date') then
+    return new;
+  end if;
   foreach j in array array[case when tg_op <> 'INSERT' then to_jsonb(old) end, case when tg_op <> 'DELETE' then to_jsonb(new) end] loop
     if j is null then continue; end if;
     if tg_table_name = 'staff_leaves' then a := j->>'startDay'; b := coalesce(nullif(j->>'endDay', ''), j->>'startDay');
@@ -426,9 +467,50 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
+-- 5b) (audit 2026-12-15, A2-F8) O'z davomati kiritmalari: HR o'zi bog'langan xodim kartasiga (asosiy havola users."staffRefType" /
+--   "staffRefId" yoki teskari havola staff / teachers."userUid" — payroll_submit «o'z qatori» qoidasi bilan bir xil) ta'til, chiqib-kelish
+--   belgisi va o'rinbosarlik (o'rinbosar ham, kelmagan ham) yoza, o'zgartira va o'chira olmaydi — buni Direktor kiritadi (server — mustasno).
+--   Avval HR o'z yo'qlamasini «Sababli» qilib, o'ziga haqli ta'til va o'rinbosarlik darslari yozardi; Direktor HR'ning o'z maosh qatorini
+--   tasdiqlaganda faqat yakuniy summalarni ko'rardi. Yozish huquqi yo'q rollarni RLS rad etadi (bu yerda faqat HR tekshiriladi).
+create or replace function app.payroll_own_card(p_type text, p_ref text) returns boolean
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select app.uid() is not null and coalesce(p_ref, '') <> '' and (
+    exists (select 1 from public.users u where u.id = app.uid() and u."staffRefType" = p_type and u."staffRefId" = p_ref)
+    or (p_type = 'teacher' and exists (select 1 from public.teachers t where t.id = p_ref and t."userUid" = app.uid()))
+    or (p_type = 'staff' and exists (select 1 from public.staff s where s.id = p_ref and s."userUid" = app.uid())))
+$$;
+revoke all on function app.payroll_own_card(text, text) from public, anon, authenticated;
+create or replace function app.payroll_self_input_guard() returns trigger
+language plpgsql security definer set search_path = public, app, pg_temp as $$
+declare j jsonb; v_hit boolean := false;
+begin
+  if app.is_system() or app.is_admin() or not app.is_hr() then return coalesce(new, old); end if;
+  foreach j in array array[case when tg_op <> 'INSERT' then to_jsonb(old) end, case when tg_op <> 'DELETE' then to_jsonb(new) end] loop
+    if j is null then continue; end if;
+    if tg_table_name = 'staff_substitutions' then
+      v_hit := v_hit or app.payroll_own_card(j->>'subRefType', j->>'subRefId') or app.payroll_own_card(j->>'absentRefType', j->>'absentRefId');
+    else
+      v_hit := v_hit or app.payroll_own_card(j->>'refType', j->>'refId');
+    end if;
+  end loop;
+  if v_hit then
+    raise exception 'O''z davomatingiz bo''yicha yozuvni (ta''til, chiqib-kelish belgisi, o''rinbosarlik) o''zingiz kirita, o''zgartira yoki o''chira olmaysiz — uni Direktor kiritadi'
+      using errcode = '42501';
+  end if;
+  return coalesce(new, old);
+end $$;
+revoke all on function app.payroll_self_input_guard() from public, anon, authenticated;
+do $$ declare t text; begin
+  foreach t in array array['staff_leaves', 'staff_break_marks', 'staff_substitutions'] loop
+    if to_regclass('public.' || t) is null then continue; end if;
+    execute format('drop trigger if exists trg_payroll_self_input on public.%I', t);
+    execute format('create trigger trg_payroll_self_input before insert or update or delete on public.%I for each row execute function app.payroll_self_input_guard()', t);
+  end loop;
+end $$;
+
 -- 6) O'zgarishlar tarixi
 select app.chlog_attach('payroll_runs',  'status,preparedBy,prepNote,approvedBy,decisionNote,returnNote,reopenReason,totals,version');
-select app.chlog_attach('payroll_lines', 'runId,personId,gross,deduction,subBonus,advance,carryIn,payable,needsDirector,directorOkBy,directorNote');
+select app.chlog_attach('payroll_lines', 'runId,personId,gross,deduction,subBonus,advance,carryIn,payable,needsDirector,directorOkBy,directorNote,pit');
 select app.chlog_attach('config',        '!refundPin,sickRate,sickApprovalFrom,bonusApprovalFrom,discountApprovalFrom,invoiceCreators,referralAmount,payrollApprovalFrom,entryDeadlineDay,lessonRate,latePenalty,earlyPenalty,allowedBreakMin,breakPenaltyPerHour,clickServiceId,clickMerchantId,uzumUrlTemplate,flatAmount,perYear,monthsPerYear,tenureYears,yearsCap,degree,category,languages,russian,langLevel');
 
 -- 7) Xodim kartasining login havolasi (staff / teachers."userUid" — teskari havola, staff-user-link.sql) himoyasi.
