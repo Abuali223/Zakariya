@@ -1515,6 +1515,25 @@ select zz.chk('JS1 js-1: fiskal № takror bilan rad etilgan yozuv tuzatilib qay
   || ':' || (select count(*) from public.cash_docs where "businessDay" = '2027-04-29' and op in ('in_surplus', 'out_shortage')) || ':' || zz.kpend('2027-04-29'),
   '^ERR 22023 \[kassa:fiscal_dup\] .* \| 0:0 \| [0-9]+ \| -290000:out_shortage:1 \| 0:closed:0:0:0:0$');
 
+-- Audit 2026-12-15 (L1): kichik manfiy avans (−0,3) bilan NAQD o'quv to'lovi — kassa taqsimoti «avansdan» qismni manfiy hisoblab,
+--   payment_allocations ("fromCredit" >= 0) cheklovini buzardi: to'lov ham, KO-1 ham rad etilardi. Endi — bitta qator (fallback). Savepoint
+--   ichida (keyingi bandlarga ta'sir qilmaydi; natija psql o'zgaruvchisida — savepoint ortga qaytarilgach tekshiriladi).
+savepoint ln1;
+select zz.clock('2027-04-30 09:00+05');
+set local session_replication_role = replica;
+insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "order", pauses) values ('sln1','T-LN1','Sinov L',5,'A','uz','',90,'[]');
+insert into public.invoices (id, "studentId", "studentName", month, amount, "paidAmount", status) values ('iln1','T-LN1','Sinov L','2027-04',1000000,0,'pending');
+insert into public.student_credit (id, "studentId", credit) values ('T-LN1','T-LN1',-0.3);
+set local session_replication_role = origin;
+select zz.put('LN1', zz.pay('U_KAS', 'man_ln1_0001', 'T-LN1', 1000000, 'cash', '', null, '{"fiscalNo":"F-LN1"}'));
+select coalesce(zz.jd(zz.get('LN1'), 'ok', '-') || ' | ' || coalesce(zz.lines('man_ln1_0001'), '<yo''q>') || ' | '
+  || coalesce((select string_agg(trim_scale("fromCash") || '/' || trim_scale("fromCredit") || '@' || account, ',') from public.payment_allocations where "paymentId" = 'man_ln1_0001'), '<yo''q>')
+  || '#' || coalesce((select string_agg(l.analytics ->> 'allocation', ',') from public.cash_docs c join public.cash_doc_lines l on l."docId" = c.id where c."sourceId" = 'man_ln1_0001'), '-')
+  || ' | ' || (select trim_scale("paidAmount") || ':' || status from public.invoices where id = 'iln1') || ':' || (select trim_scale(credit)::text from public.student_credit where id = 'T-LN1'), '<null>') as ln1 \gset
+rollback to savepoint ln1;
+select zz.chk('LN1 (audit 2026-12-15, L1) avans −0,3: naqd to''lov o''tadi — KO-1 bitta qator (Kt 4010), taqsimot fallback, faktura yopiladi, avans 0', :'ln1',
+  '^true \| 5010>4010=1000000 \| 1000000/0@4010#fallback \| 999999.7:paid:0$');
+
 -- ---------- Natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else '  (olindi: ' || coalesce(left(got, 500), '<null>') || ' ; kutilgan: ' || pat || ')' end
   from zz.res order by n;

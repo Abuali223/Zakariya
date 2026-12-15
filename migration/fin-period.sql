@@ -190,12 +190,33 @@ drop trigger if exists trg_fin_zlock on public.payments;   -- nomi «z» bilan: 
 create trigger trg_fin_zlock before insert or update on public.payments for each row execute function app.fin_lock_payments();
 
 -- Xarajat, maosh to'lovi, xodim avansi: yopilgan davr sanasi bilan yangi yozuv ham, o'sha davr yozuvini o'zgartirish / o'chirish ham yo'q.
+--   Audit 2026-12-15 (KX-1): hisobotlar (bosh sahifa, A4, matritsa) xarajat va xodim avansini «month» ustuni bo'yicha guruhlaydi, qulf esa
+--   faqat «date»ni tekshirardi — {date:'2026-12-15', month:'2026-11'} (bank / karta) yopilgan noyabrni o'zgartirardi, mavjud dekabr yozuvining
+--   oyini noyabrga o'zgartirish ham; sanasiz yozuv (date bo'sh — 'payroll__2026-11' kabi) tekshiruvdan butunlay o'tardi. Endi (server / webhook
+--   — mustasno, app.is_system):
+--   • xarajat: sana to'g'ri bo'lsa oy sanadan olinadi (month := sananing oyi — barcha yozuvchilar shunday yozadi: sahifa, kassa, xarajat
+--     hujjati, oylik maosh hisobi qatori 'payroll__YYYY-MM' — sanasi oyning 1-kuni);
+--   • xarajat va xodim avansi: eski va yangi OY ham tekshiriladi — oyning oxirgi kuni yopilgan bo'lsa (oylik vedomost qoidasi,
+--     app.fin_lock_payroll bilan bir xil) rad. Sanasiz / noto'g'ri sanali yozuv shu tariqa oyi bo'yicha tekshiriladi (sanasiz NAQD yozuvni
+--     kassa himoyasi o'zi rad etadi — kassa:cash_date; bu yerda alohida talab qo'yilmaydi). Xodim avansining oyi — vedomost oyi (kassaga
+--     qaytgan avans keyingi oy sanasi bilan o'sha oyga yoziladi), shuning uchun sanadan olinmaydi. Maosh to'lovi — faqat sana (noyabr
+--     maoshi dekabrda beriladi).
 create or replace function app.fin_lock_rows() returns trigger
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare v_what text := case tg_table_name when 'expenses' then 'Xarajat' when 'salary_payments' then 'Maosh to‘lovi' else 'Xodim avansi' end;
+        v_nd date; v_m text;
 begin
+  if tg_op <> 'DELETE' then
+    v_nd := app.fin_text_day(new.date);
+    if tg_table_name = 'expenses' and v_nd is not null and not app.is_system() then new.month := to_char(v_nd, 'YYYY-MM'); end if;
+  end if;
   if tg_op <> 'INSERT' then perform app.fin_lock_check(app.fin_text_day(old.date), v_what); end if;
-  if tg_op <> 'DELETE' then perform app.fin_lock_check(app.fin_text_day(new.date), v_what); end if;
+  if tg_op <> 'DELETE' then perform app.fin_lock_check(v_nd, v_what); end if;
+  if tg_table_name in ('expenses', 'staff_advances') then
+    foreach v_m in array array[case when tg_op <> 'INSERT' then left(coalesce(old.month, ''), 7) end, case when tg_op <> 'DELETE' then left(coalesce(new.month, ''), 7) end] loop
+      perform app.fin_lock_check((app.fin_text_day(v_m || '-01') + interval '1 month' - interval '1 day')::date, v_what || ' (' || v_m || ' oyi)');
+    end loop;
+  end if;
   return coalesce(new, old);
 end $$;
 revoke all on function app.fin_lock_rows() from public, anon, authenticated;

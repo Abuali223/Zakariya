@@ -166,7 +166,10 @@ begin
   if p_apply_dup then
     v_mode := 'unknown';
   else
-    v_rem := v_c0;   -- eski avans avval sarflanadi (eng eski fakturadan)
+    -- eski avans avval sarflanadi (eng eski fakturadan). Audit 2026-12-15 (L1): 0 dan kam hisoblanmaydi — kichik manfiy avans (−0,5…0)
+    --   «avansdan» qismni manfiy qilib payment_allocations ("fromCredit" >= 0) cheklovini buzardi (naqd to'lov ham, KO-1 ham rad etilardi);
+    --   endi nazorat mos kelmaydi -> bitta qator (fallback).
+    v_rem := greatest(v_c0, 0);
     for v_inv in select x from jsonb_array_elements(p_before -> 'invoices') x loop
       select coalesce(i."paidAmount", 0) into v_paid from public.invoices i where i.id = v_inv ->> 'id';
       v_delta := coalesce(v_paid, 0) - (v_inv ->> 'paid')::numeric;

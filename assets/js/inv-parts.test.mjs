@@ -238,3 +238,57 @@ test('korpus migration/test-inv-parts.sql dagi bilan BIR XIL (baza shu fakturala
   const have = sqlText.slice(a + MARK_A.length, b);
   assert.equal(have, want, 'korpus eskirgan: computeTuition ataylab o‘zgargan bo‘lsa — INV_PARTS_WRITE=1 node --test assets/js/inv-parts.test.mjs');
 });
+
+// ---- Audit 2026-12-15 (A3-F3): 2 farzandli oilada aka-uka 10% «slot»i — to'langan faktura slotni USHLAYDI ----
+//   1-dekabr: A ning noyabr monitoringi hali tasdiqlanmagan (ball yo'q), B — 85 -> slot A ga (past ball), A 2 700 000 to'laydi. Keyin A
+//   ning monitoringi 88 bilan tasdiqlanadi -> «↻ Qayta hisoblash» slotni B ga berib, B ning kutilayotgan fakturasini ham 2 700 000 qilardi:
+//   A ning to'langan fakturasi tegilmaydi (narx oshsa qarz tiklanmaydi) -> oila ikki marta 10% (~300 000 ortiqcha), ogohlantirishsiz.
+const SIB = (() => {
+  const ctx = vm.createContext({ tkDay: d => String(d || '').slice(0, 10) });
+  const names = [...NAMES, 'pmNormPhone', 'pmValidPhone', 'pmSurnameStems', 'computeSiblingSet', 'sibSlotHeld'];
+  vm.runInContext(names.map(decl).join('\n') + '\n;this.__s = { computeTuition, computeSiblingSet, sibSlotHeld: typeof sibSlotHeld === "function" ? sibSlotHeld : null };', ctx);
+  return ctx.__s;
+})();
+const SA = { _id: 'IQ-0911', studentId: 'IQ-0911', name: 'Sinov Karimov Ali', grade: 5, classLetter: 'A', lang: 'uz', payStatus: '' };
+const SB = { _id: 'IQ-0912', studentId: 'IQ-0912', name: 'Sinov Karimova Laylo', grade: 5, classLetter: 'B', lang: 'uz', payStatus: '' };
+const SC = { _id: 'IQ-0913', studentId: 'IQ-0913', name: 'Sinov Karimov Vali', grade: 5, classLetter: 'A', lang: 'uz', payStatus: 'chiqdi', stopFrom: '2026-11-20' };
+const SIB_PRIV = { parentPhone: '+998 00 123 45 67', fatherName: 'Sinov Karimov Bobur' };
+const sibPriv = () => SIB_PRIV;
+// Qayta hisoblash (pmLoadCtx + recalc) kabi: oy fakturalaridan ushlangan slot -> oila slotlari -> har bolaning yangi narxi.
+function sibRecalc(studs, scores, invs) {
+  const held = SIB.sibSlotHeld ? SIB.sibSlotHeld(invs) : new Set();
+  const canBill = s => !SIB.computeTuition(s, {}, { month: '2026-12', priceMap: { 'uz-5': 3000000 } }).skip;
+  const r = SIB.computeSiblingSet(studs, sibPriv, s => (scores[s.studentId] ?? null), canBill, () => 0, held.size ? (sid => held.has(String(sid))) : null);
+  const ctx = { month: '2026-12', priceMap: { 'uz-5': 3000000 }, flatAmount: 0, sickRate: 40000, tenHolders: r.tenHolders, monScoreFn: sid => scores[sid] ?? null };
+  const net = {}; studs.forEach(s => { const t = SIB.computeTuition(s, SIB_PRIV, ctx); if (!t.skip) net[s.studentId] = t.net; });
+  return { holders: [...r.tenHolders].sort(), conflicts: [...r.conflicts], net };
+}
+const paidSib = (sid, paid) => ({ studentId: sid, status: paid >= 2700000 ? 'paid' : 'partial', amount: 2700000, paidAmount: paid, pctApplied: 0.1, discountInfo: 'Aka-uka · 10%', discountParts: { siblings: 300000 }, provider: 'click' });
+const pendFull = sid => ({ studentId: sid, status: 'pending', amount: 3000000, paidAmount: 0, pctApplied: 0, discountInfo: 'Chegirmasiz', discountParts: {}, provider: '' });
+
+test('A3-F3: aka-uka slot yordamchisi (sibSlotHeld) topildi', () => { assert.equal(typeof SIB.sibSlotHeld, 'function'); });
+test('A3-F3: 1-dekabr A (ball yo‘q) slotni oladi va 10% bilan TO‘LAYDI; keyin ball 88 — qayta hisoblash slotni B ga KO‘CHIRMAYDI (bitta 10%)', () => {
+  const d1 = sibRecalc([SA, SB], { 'IQ-0912': 85 }, []);   // 1-dekabr: avvalgidek — past ball (yo'q) A ga
+  assert.deepEqual(d1.holders, ['IQ-0911']);
+  assert.deepEqual(plain(d1.net), { 'IQ-0911': 2700000, 'IQ-0912': 3000000 });
+  const r = sibRecalc([SA, SB], { 'IQ-0911': 88, 'IQ-0912': 85 }, [paidSib('IQ-0911', 2700000), pendFull('IQ-0912')]);
+  assert.deepEqual(r.holders, ['IQ-0911'], 'slot to‘langan fakturada qoladi');
+  assert.equal(r.net['IQ-0912'], 3000000, 'B ning kutilayotgan fakturasi 10% olmaydi — oila ikki marta chegirma olmaydi');
+});
+test('A3-F3: qisman to‘langan (10% bilan) faktura ham slotni ushlaydi; to‘lanmagan (pending) — ushlamaydi (slot ko‘chadi, A qayta narxlanadi)', () => {
+  const p = sibRecalc([SA, SB], { 'IQ-0911': 88, 'IQ-0912': 85 }, [paidSib('IQ-0911', 1000000), pendFull('IQ-0912')]);
+  assert.deepEqual(p.holders, ['IQ-0911']);
+  const q = sibRecalc([SA, SB], { 'IQ-0911': 88, 'IQ-0912': 85 }, [Object.assign(paidSib('IQ-0911', 0), { status: 'pending' }), pendFull('IQ-0912')]);
+  assert.deepEqual(q.holders, ['IQ-0912'], 'pul tushmagan — oddiy qoida (past ball)');
+  assert.deepEqual(plain(q.net), { 'IQ-0911': 3000000, 'IQ-0912': 2700000 }, 'bitta 10%: A to‘liq narxga qaytadi');
+});
+test('A3-F3: 3 farzandli oila ikkiga tushdi, ikkalasi 10% bilan to‘lagan — avtomatik tuzatib bo‘lmaydi: bitta slot + ogohlantirish', () => {
+  const r = sibRecalc([SA, SB, SC], { 'IQ-0911': 88, 'IQ-0912': 85 }, [paidSib('IQ-0911', 2700000), paidSib('IQ-0912', 2700000)]);
+  assert.equal(r.holders.length, 1);
+  assert.ok(r.conflicts.some(c => /IQ-0911/.test(c) && /IQ-0912/.test(c) && /qo‘lda tekshiring/.test(c)), 'qo‘lda tekshirish eslatmasi: ' + r.conflicts.join(' | '));
+});
+test('A3-F3: generatsiya va qayta hisoblash ushlangan slotni pmLoadCtx ga uzatadi', () => {
+  assert.equal((ADM.match(/await pmLoadCtx\(month, students, amount, held\)/g) || []).length, 2);
+  assert.match(ADM, /^async function pmLoadCtx\(month, students, amount, held\)\{/m);
+  assert.match(ADM, /computeSiblingSet\(students, privOf, [^\n]*\(held && held\.size\) \? \(sid=>held\.has\(String\(sid\)\)\) : null\)/);
+});

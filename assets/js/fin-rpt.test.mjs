@@ -4,6 +4,7 @@
 //   A6-06: kassa hisoboti «Qaytarilgan (shu davrda)» — faktura VA avans qaytarishi (biriktirilmagan to'lov qaytarilishi — yo'q);
 //   A6-09: «Yillik prognoz» — o'rtacha ma'lumot bor oylar bo'yicha (tizim ishga tushishidan oldingi bo'sh oylar bo'luvchiga kirmaydi).
 //   A6-02 (2-raund): A4 hisobotida kassa boshqa daromadi — qisqa nom (IN-06 «kassa ortiqchasi»siz), «Kirim» izohi boshqa daromadni ham aytadi.
+//   KX-2 (audit 2026-12-15): A4 «Oylik maosh — naqd berilgan» faqat naqd (usuli '' / 'cash'); karta / bank va o'zaro hisob — alohida.
 //   A6-04 (2-raund, avvaldan bor): o'quvchi to'lov tarixida eski 'paid' faktura ("paidAmount" bo'sh) — «To‘langan» to'liq summa (haqiqiy
 //          openPayHistory, soxta getDocs bilan).
 //   Ma'lumotlar to'qima.
@@ -17,7 +18,7 @@ const block = (() => { const a = ADM.indexOf('// FIN-RPT:BEGIN'), b = ADM.indexO
 const PROV = (ADM.match(/^const PROV_LBL = \{.*\};$/m) || [''])[0];   // haqiqiy yorliqlar (blok PROV_LBL dan foydalanadi)
 const F = (() => {
   const ctx = vm.createContext({});
-  vm.runInContext(PROV + '\n' + block + '\n;this.__f = { PROV_LBL, DF_PMLAB, DF_PMCOL, finPmKey, cashRefundSums, finForecast, finOtherLbl: typeof finOtherLbl === "function" ? finOtherLbl : null };', ctx);
+  vm.runInContext(PROV + '\n' + block + '\n;this.__f = { PROV_LBL, DF_PMLAB, DF_PMCOL, finPmKey, cashRefundSums, finForecast, finOtherLbl: typeof finOtherLbl === "function" ? finOtherLbl : null, finSalMethod: typeof finSalMethod === "function" ? finSalMethod : null };', ctx);
   return ctx.__f;
 })();
 // Yuqori darajadagi e'lon (0-ustundan): function / async function / const — bir qatorli yoki tanasi surilgan ko'p qatorli.
@@ -145,4 +146,17 @@ test('A6-04 (2-raund): to‘lov tarixi — eski \'paid\' faktura ("paidAmount" b
   assert.match(row('2025-10'), /<td style="text-align:right">1000000<\/td><td style="text-align:right">400000<\/td>/);
   assert.match(row('2025-11'), /<td style="text-align:right">1000000<\/td><td style="text-align:right">0<\/td>/);
   assert.match(decl('openPayHistory'), /const invPaid=invs\.reduce\(\(s,i\)=>s\+invPaidOf\(i\),0\);/, 'diagnostika ham shu qoida bilan');
+});
+
+test('KX-2 (audit 2026-12-15): A4 «Oylik maosh — naqd berilgan» — faqat naqd; karta / bank va o‘zaro hisob alohida', () => {
+  assert.ok(F.finSalMethod, 'admin.html FIN-RPT: finSalMethod yo‘q');
+  assert.deepEqual(['', null, undefined, 'cash', ' CASH ', 'card', 'bank', 'offset', 'Offset'].map(F.finSalMethod),
+    ['cash', 'cash', 'cash', 'cash', 'cash', 'card', 'card', 'offset', 'offset']);
+  // Hisobot: naqd qatori — faqat naqd summasi; karta / o'zaro hisob — o'z qatorlari; bo'lim sarlavhasi — jami berilgan va tarkibi
+  assert.match(ADM, /row\('Oylik maosh — naqd berilgan',S\(salCash\),'#B45309'\)/);
+  assert.match(ADM, /salCard>0\?row\('Oylik maosh — karta \/ bank orqali',S\(salCard\),'#B45309'\):''/);
+  assert.match(ADM, /salOffset>0\?row\('Oylik maosh — o‘zaro hisob \(farzand o‘quv to‘lovi\)',S\(salOffset\),'#B45309'\):''/);
+  assert.ok(!ADM.includes("row('Oylik maosh — naqd berilgan',S(salPaid)"), 'jami (karta + o‘zaro hisob bilan) «naqd» deb ko‘rsatilmasin');
+  assert.match(ADM, /<h2>Oylik maosh — berilgan \$\{S\(salPaid\)\} \(naqd \$\{S\(salCash\)\}/);
+  assert.match(ADM, /g\.by\[finSalMethod\(x\.method\)\]\+=v;/);
 });

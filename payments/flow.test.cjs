@@ -175,6 +175,31 @@ function sign(p, isComplete) {
   ok(g4.error === -9 && state.invoices[INV9].status === 'pending' && Number(state.invoices[INV9].paidAmount) === 0, 'qayta bekor -> avtomatik qaytarildi');
   ok(state.payments['click_CT10'].raw.reversedApplied === true && state.payments['click_CT10'].raw.needsManualReverse === false && !state.payments['click_CT10'].raw.reverseNote, 'eski «qo\'lda qaytarish» belgisi tozalandi ★');
 
+  // 12) Audit 2026-12-15 (M1): erkin (biriktirilmagan) Click to'lovi -> 'unmatched'; Click javobimizni olmadi. Shu orada kassir pulni
+  //     aka-ukalarga bo'ldi ('split', bolalari click_<ct>:s:<sid>) / to'lovchiga qaytardi ('refunded') / Direktor «Bekor» qildi ('canceled').
+  //     Click AYNAN o'sha complete'ni qayta yuboradi -> holat 'unmatched'ga QAYTMASLIGI shart (aks holda «Biriktirish» butun summani
+  //     click_<ct> bilan yana qo'llardi / ikkinchi marta qaytarilardi). split / refunded — o'zgarishsiz muvaffaqiyat; canceled — -9.
+  for (const [ct, fin] of [['CT12S', 'split'], ['CT12R', 'refunded'], ['CT12C', 'canceled']]) {
+    const f0 = { click_trans_id: ct, service_id: '111', merchant_trans_id: 'Sinov Nomalum Ota', amount: '900000', action: '0', sign_time: 't12' };
+    f0.sign_string = sign(f0, false);
+    const fr = await handlePrepare(f0);
+    const f1 = { click_trans_id: ct, service_id: '111', merchant_trans_id: 'Sinov Nomalum Ota', merchant_prepare_id: fr.merchant_prepare_id, amount: '900000', action: '1', sign_time: 't12b', error: '0' };
+    f1.sign_string = sign(f1, true);
+    const fa = await handleComplete(f1);
+    ok(fa.error === 0 && state.payments['click_' + ct].status === 'unmatched', `${fin}: complete #1 -> «unmatched» (biriktirilmagan)`);
+    state.payments['click_' + ct].status = fin; if (fin === 'split') state.payments['click_' + ct].matched = true;   // kassir / Direktor amali
+    const fb = await handleComplete(f1);                                                                         // Click retry (javob yo'qolgan)
+    ok(state.payments['click_' + ct].status === fin, `${fin}: qayta kelgan complete holatni «unmatched»ga QAYTARMADI ★`);
+    ok(fin === 'canceled' ? fb.error === -9 : fb.error === 0, `${fin}: javob ${fin === 'canceled' ? '-9 (Transaction cancelled)' : 'muvaffaqiyat (pul allaqachon qabul qilingan — Click qaytarmasin)'}`);
+    ok(!Object.keys(state.applied_payments).some(k => k.startsWith(ct)), `${fin}: hech narsa qo'llanmadi (posbon yo'q)`);
+  }
+  // 12b) Kech kelgan BEKOR (error<0) bo'lingan to'lovni 'canceled' qilmaydi (paid / applied / unmatched kabi) — pul o'quvchilarga qo'llangan.
+  const s12 = state.payments['click_CT12S'];
+  const f2 = { click_trans_id: 'CT12S', service_id: '111', merchant_trans_id: 'Sinov Nomalum Ota', merchant_prepare_id: s12.merchant_prepare_id, amount: '900000', action: '1', sign_time: 't12c', error: '-1' };
+  f2.sign_string = sign(f2, true);
+  const fc = await handleComplete(f2);
+  ok(fc.error === 0 && state.payments['click_CT12S'].status === 'split', 'split: kech kelgan bekor holatni o\'zgartirmadi');
+
   fs.unlinkSync(CFGFILE);
   console.log('\n' + (fails ? ('❌ ' + fails + ' FAILED') : '✅ ALL PASS — to\'lov oqimi Supabase backend ustida ishlaydi'));
   process.exit(fails ? 1 : 0);

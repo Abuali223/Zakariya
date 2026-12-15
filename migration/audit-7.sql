@@ -65,6 +65,14 @@ begin
        or coalesce(current_setting('iqror.assign_rpc', true), '') = '1') then
     raise exception 'apply_payment: to''lov yozuvisiz (payments) pul qo''llanmaydi' using errcode = '42501';
   end if;
+  -- Audit 2026-12-15 (M2): summa 0 (faqat mavjud avansni qo'llash — admin «Hisob-fakturalar yaratish», app.credit_sweep) idempotentlik
+  --   kalitisiz. Kalit (p_pay_id) bilan 0 so'mlik chaqiruv — faqat server (service_role; apply-credit-sweep.sql). Aks holda kassir /
+  --   g'aznachi / moliya menejeri applied_payments'ga istalgan kalitni oldindan yozib qo'yardi: Click complete (click_trans_id) yoki Uzum
+  --   confirm (uzum_<transId>) «allaqachon qo'llangan» deb faktura to'lanmay qolardi, 'reverse:uzum_<transId>' keyingi qaytarishni jim
+  --   no-op qilardi, Direktorning «Qo'llash» kaliti (fix_<sid>_<summa>_<jami>) bloklanardi.
+  if p_amount = 0 and coalesce(p_pay_id, '') <> '' and coalesce(v_claims->>'role','') <> 'service_role' then
+    raise exception 'apply_payment: 0 so''mlik chaqiruvda to''lov kaliti (p_pay_id) berilmaydi' using errcode = '42501';
+  end if;
   -- Moliya rejasi 1a (state-4; kassa moduli o'rnatilgan bo'lsa — kassa-pay.sql app.kassa_live): kassa ishga tushgach NAQD pulni balansga
   --   faqat kassa yo'llari qo'llaydi — «💵 To'lov» (record_manual_payment — ichki pul RPC'si bayrog'i) yoki kassa funksiyasi (iqror.kassa_rpc).
   --   To'g'ridan-to'g'ri chaqiruv (kirim orderisiz, fiskal cheksiz; Direktor ham) — rad. Kassa moduli yo'q yoki ishga tushmagan — avvalgidek.

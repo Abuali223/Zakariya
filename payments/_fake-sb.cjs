@@ -78,6 +78,7 @@ function makeFake(state, nowFn) {
   // ---- apply_to_invoice (migration/audit-5.sql) — bitta invoice, ortig'i avansga ----
   const apply_to_invoice = p => {
     const amt = num(p.p_amount); if (amt < 0) return { ok: false, reason: 'neg' };
+    if (amt === 0) return { ok: false, reason: 'zero' };                     // audit 2026-12-15 (M2): 0 so'm — rad, posbondan OLDIN (SQL bilan bir xil)
     const provider = (p.p_provider && String(p.p_provider)) || 'click';
     const inv = (state.invoices || {})[p.p_invoice];
     if (!inv) return { ok: false, error: 'notfound' };                         // guard'dan OLDIN
@@ -131,10 +132,20 @@ function makeFake(state, nowFn) {
         eq(f, v) { filters.push([f, v]); return api; },
         in(f, vals) { filters.push([f, Array.from(vals || []), 'in']); return api; },
         gte(f, v) { filters.push([f, v, 'gte']); return api; },
-        maybeSingle() { const rows = Object.values(state[table] || {}).filter(r => match(r, filters)); return Promise.resolve({ data: rows[0] || null, error: null }); },
+        // O'qish — NUSXA (PostgREST har javobda yangi JSON beradi): avval jonli obyekt qaytardi va bir so'rov o'qigan qatorni boshqa so'rovning
+        //   yozuvi «orqasidan» o'zgartirardi (poyga sinovlari — audit 2026-12-15, M3 — real bo'lmagan natija berardi).
+        maybeSingle() { const rows = Object.values(state[table] || {}).filter(r => match(r, filters)); return Promise.resolve({ data: rows[0] ? JSON.parse(JSON.stringify(rows[0])) : null, error: null }); },
         upsert(obj) { const bc = badCol(table, obj); if (bc) return Promise.resolve({ error: bc }); tbl(table)[obj.id] = Object.assign({}, state[table][obj.id], obj); return Promise.resolve({ error: null }); },
         insert(obj) { const bc = badCol(table, obj); if (bc) return Promise.resolve({ error: bc }); if (tbl(table)[obj.id]) return Promise.resolve({ error: { message: 'dup' } }); state[table][obj.id] = obj; return Promise.resolve({ error: null }); },
-        update(obj) { const bc = badCol(table, obj); return { eq(f, v) { if (bc) return Promise.resolve({ error: bc }); for (const id in state[table] || {}) if (String(state[table][id][f]) === String(v)) Object.assign(state[table][id], obj); return Promise.resolve({ error: null }); } }; },
+        // update(obj).eq(..)[.eq(..)|.in(..)][.select()] — filtrlar zanjiri (shartli yangilash / compare-and-set: audit 2026-12-15, M3);
+        //   await qilinganda bajariladi, data — yangilangan qatorlar ({id}).
+        update(obj) { const bc = badCol(table, obj); const fl = [];
+          const run = () => { if (bc) return { data: null, error: bc }; const hit = [];
+            for (const id in state[table] || {}) if (match(state[table][id], fl)) { Object.assign(state[table][id], obj); hit.push({ id }); }
+            return { data: hit, error: null }; };
+          const b = { eq(f, v) { fl.push([f, v]); return b; }, in(f, vals) { fl.push([f, Array.from(vals || []), 'in']); return b; },
+                      select() { return b; }, then(res, rej) { return Promise.resolve(run()).then(res, rej); } };
+          return b; },
         delete() { return { eq(f, v) { for (const id in state[table] || {}) if (String(state[table][id][f]) === String(v)) delete state[table][id]; return Promise.resolve({ error: null }); } }; },
         // PostgREST max-rows (Supabase standarti 1000): range'siz so'rov ham 1000 qatordan ko'p qaytarmaydi (JIM kesiladi).
         //   state.__failTables — shu jadvallarni o'qish xato qaytaradi (bazaga ulanish uzilishi sinovi).

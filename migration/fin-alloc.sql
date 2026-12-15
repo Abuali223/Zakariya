@@ -61,7 +61,10 @@ declare
   v_sid text := p_snap ->> 'sid'; v_c0 numeric := coalesce((p_snap ->> 'credit')::numeric, 0); v_c1 numeric;
   v_month text := to_char(app.fin_today(), 'YYYY-MM');
   v_key text := btrim(p_pay_id); v_base text; v_pid text; v_prov text := lower(btrim(coalesce(p_provider, '')));
-  v_cash numeric := p_amount; v_rem numeric := v_c0; v_ok boolean := true;
+  -- Audit 2026-12-15 (L1): eski avans 0 dan kam hisoblanmaydi — kichik manfiy avans (−0,5…0, audit-8 ruxsat beradi) «avansdan» qismni
+  --   manfiy qilib, payment_allocations ("fromCredit" >= 0) cheklovini buzardi va shu o'quvchining har naqdsiz to'lovi xato bilan qaytardi;
+  --   endi nazorat (yangi avans = qoldiq + pul) mos kelmaydi -> bitta qator (fallback).
+  v_cash numeric := p_amount; v_rem numeric := greatest(v_c0, 0); v_ok boolean := true;
   v_inv jsonb; v_paid numeric; v_delta numeric; v_fc numeric; v_fk numeric; v_acct text;
   v_alloc jsonb := '[]'::jsonb; v_flag text;
 begin

@@ -270,6 +270,38 @@ select zz.chk('A17 Direktor ham holatni NULL qila olmaydi (UPDATE va upsert) —
   || zz.as('U_KAS', $q$select public.assign_payment('click_9900077', 'T-2') ->> 'reason'$q$) || ' | ' || zz.p('click_9900077'),
   '^ERR 42501 \[pay:direct\].* \| ERR 42501 \[pay:direct\].* \| not-unmatched \| prepared:click:400000:-$');
 
+-- ===== Audit 2026-12-15 (M2): 0 so'mlik chaqiruv bilan idempotentlik kalitini oldindan «yeyish» =====
+--   RF-04 faqat musbat summani tekshirardi: kassir / g'aznachi / moliya menejeri apply_payment(sid, 0, 'credit', '<kalit>') bilan
+--   applied_payments'ga istalgan kalitni yozib qo'ya olardi — keyin Click complete (click_trans_id) «allaqachon qo'llangan» deb faktura
+--   to'lanmay qolardi, Uzum (uzum_<transId>) ham; 'reverse:uzum_<transId>' keyingi qaytarishni jim no-op qilardi; Direktorning fix_ kaliti
+--   bloklanardi. apply_to_invoice(faktura, 0) esa to'lanmagan fakturani 0 to'lov bilan «partial» qilib, kanal / paidAt ni buzardi.
+set local session_replication_role = replica;
+insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "activeFrom", "stopFrom", "exitAt", pauses, "order") values
+  ('T-11','T-11','Sinov Onbir',6,'A','uz','',null,null,null,'[]',11);
+insert into public.invoices (id, "studentId", "studentName", month, amount, "baseAmount", "paidAmount", status, provider, "billedFrom", "billedTo") values
+  ('T-11__2026-10','T-11','Sinov Onbir','2026-10',2000000,2000000,0,'pending','',null,null);
+set local session_replication_role = origin;
+select zz.chk('A18 (M2) kassir / g''aznachi / moliya menejeri / Direktor 0 so''mlik apply_payment bilan to''lov kalitini yoza olmaydi (Click, Uzum, «reverse:», fix_)',
+  zz.as('U_KAS', $q$select public.apply_payment('T-11', 0, 'credit', '9900111')::text$q$) || ' | '
+  || zz.as('U_TRE', $q$select public.apply_payment('T-11', 0, 'credit', 'uzum_t18_0001')::text$q$) || ' | '
+  || zz.as('U_FM', $q$select public.apply_payment('T-11', 0, 'credit', 'reverse:uzum_t18_0001')::text$q$) || ' | '
+  || zz.as('U_KAS', $q$select public.apply_payment('T-11', null, 'credit', 'fix_T-11_2000000_0')::text$q$) || ' | '
+  || zz.as('U_DIR', $q$select public.apply_payment('T-11', 0, 'credit', 'uzum_t18_0002')::text$q$) || ' | '
+  || zz.q($q$select count(*) from public.applied_payments where id in ('9900111', 'uzum_t18_0001', 'reverse:uzum_t18_0001', 'fix_T-11_2000000_0', 'uzum_t18_0002')$q$),
+  '^ERR 42501 \[\] apply_payment: 0 so''mlik.* \| ERR 42501 .* \| ERR 42501 .* \| ERR 42501 .* \| ERR 42501 .* \| 0$');
+select zz.chk('A19 (M2) apply_to_invoice 0 so''m bilan — rad (server ham): faktura «partial» bo''lmaydi, kanal / paidAt o''zgarmaydi, kalit yozilmaydi',
+  zz.as('U_FM', $q$select public.apply_to_invoice('T-11__2026-10', 0, 'click', 'click_9900112')::text$q$) || ' | '
+  || zz.as('U_KAS', $q$select public.apply_to_invoice('T-11__2026-10', null, 'click', null)::text$q$) || ' | '
+  || zz.as('SYSTEM', $q$select public.apply_to_invoice('T-11__2026-10', 0, 'uzum', 'uzum_t19_0001')::text$q$) || ' | '
+  || zz.q($q$select id || '=' || status || ':' || trim_scale("paidAmount") || ':' || coalesce(nullif(provider, ''), '-') || ':' || coalesce("paidAt"::text, '-') from public.invoices where id = 'T-11__2026-10'$q$) || ' | '
+  || zz.q($q$select count(*) from public.applied_payments where id in ('click_9900112', 'uzum_t19_0001')$q$),
+  '^\{"ok": false, "reason": "zero"\} \| \{"ok": false, "reason": "zero"\} \| \{"ok": false, "reason": "zero"\} \| T-11__2026-10=pending:0:-:- \| 0$');
+select zz.chk('A20 (M2) 0 so''m kalitsiz (avansni qo''llash) — kassirga avvalgidek; server (service_role) kalit bilan ham (apply-credit-sweep.sql)',
+  zz.as('U_KAS', $q$select public.apply_payment('T-11', 0, 'credit', null) ->> 'ok'$q$) || ' | '
+  || zz.as('SYSTEM', $q$select public.apply_payment('T-11', 0, 'credit', 'sweep-T-11-t20') ->> 'ok'$q$) || ' | '
+  || zz.q($q$select count(*) from public.applied_payments where id = 'sweep-T-11-t20'$q$) || ' | ' || zz.inv('T-11__2026-10'),
+  '^true \| true \| 1 \| T-11__2026-10=pending:0/2000000$');
+
 select case when ok then 'PASS' else 'FAIL' end || ' | ' || name || case when ok then '' else ' | got=' || got || ' | want~' || pat end from zz.res order by n;
 select 'JAMI: ' || count(*) filter (where ok) || ' PASS / ' || count(*) filter (where not ok) || ' FAIL' from zz.res;
 rollback;

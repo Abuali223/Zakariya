@@ -8,7 +8,17 @@ const fs = require('fs'), path = require('path'), Module = require('module');
 const { makeFake } = require('./_fake-sb.cjs');
 const state = { invoices: {}, payments: {}, students: {}, student_credit: {}, applied_payments: {} };
 const orig = Module._load;
-Module._load = function (req) { if (req === '@supabase/supabase-js') return { createClient: () => makeFake(state) }; return orig.apply(this, arguments); };
+// Poyga sinovlari (audit 2026-12-15, M3) uchun ilgaklar:
+//   state.__beforeApply — keyingi apply_to_invoice RPC'si bajarilishidan OLDIN shu async funksiya ishlaydi (sekin RPC hali commit bo'lmagan:
+//     posbon va faktura o'zgarishi boshqa so'rovga ko'rinmaydi);
+//   state.__afterGuardReads = [n, fn] — applied_payments n marta o'qilgandan keyin fn ishlaydi (reverse posbonni o'qib bo'lgach, yozishdan oldin).
+const mkClient = () => { const f = makeFake(state); const r0 = f.rpc.bind(f), from0 = f.from.bind(f);
+  f.rpc = async (fn, p) => { if (fn === 'apply_to_invoice' && state.__beforeApply) { const h = state.__beforeApply; state.__beforeApply = null; await h(); } return r0(fn, p); };
+  f.from = t => { const api = from0(t); if (t !== 'applied_payments') return api; const ms = api.maybeSingle;
+    api.maybeSingle = async () => { const r = await ms(); const g = state.__afterGuardReads; if (g && --g[0] === 0) { state.__afterGuardReads = null; await g[1](); } return r; };
+    return api; };
+  return f; };
+Module._load = function (req) { if (req === '@supabase/supabase-js') return { createClient: mkClient }; return orig.apply(this, arguments); };
 
 // ---- vaqtinchalik config (backend=supabase, uzum kalitlari) ----
 const CFGFILE = path.join(__dirname, '_uzum-config.json');
@@ -121,6 +131,34 @@ const basic = (l, p) => ({ authorization: 'Basic ' + Buffer.from(l + ':' + p).to
   await handleUzum('create', { serviceId: SID, params: { invoice: 'S3__2026-10' }, transId: 'TX4', amount: 40000000 });
   const rv4 = await handleUzum('reverse', { serviceId: SID, transId: 'TX4' });
   ok(rv4.status === 'REVERSED' && state.invoices['S3__2026-10'].status === 'unpaid' && !state.invoices['S3__2026-10'].reversedAt, 'qo\'llanmagan tranzaksiya REVERSE -> faktura o\'zgarmadi');
+
+  // 5e) Audit 2026-12-15 (M3): confirm RPC'si sekin (hali commit bo'lmagan), Uzum vaqt chegarasidan keyin REVERSE yubordi: reverse 'created'ni
+  //     ko'rib (posbon hali ko'rinmaydi) 'reversed' yozib REVERSED javob berardi (to'lovchiga pul qaytadi), so'ng confirm commit bo'lib
+  //     'confirmed' yozardi — faktura to'langan qolardi. Endi: confirm holatni shartli yozadi, bo'lmasa qo'llangan pulni o'zi qaytaradi.
+  state.students['S5'] = { id: 'S5', studentId: 'S5', name: 'Sinov Besh' };
+  state.invoices['S5__2026-12'] = { id: 'S5__2026-12', amount: 500000, paidAmount: 0, status: 'pending', studentId: 'S5', month: '2026-12' };
+  await handleUzum('create', { serviceId: SID, params: { invoice: 'S5__2026-12' }, transId: 'TX5', amount: AMT });
+  let rv5 = null;
+  state.__beforeApply = async () => { rv5 = await handleUzum('reverse', { serviceId: SID, transId: 'TX5' }); };
+  const cf5 = await handleUzum('confirm', { serviceId: SID, transId: 'TX5' });
+  ok(rv5 && rv5.status === 'REVERSED', 'poyga 1: reverse (confirm RPC paytida) -> REVERSED (to\'lovchiga pul qaytadi)');
+  ok(cf5.status === 'FAILED' && cf5.errorCode === 10009, 'poyga 1: kechikkan confirm -> CANCELLED (10009), CONFIRMED emas');
+  ok(state.payments['uzum_TX5'].status === 'reversed', 'poyga 1: to\'lov «reversed» qoldi (confirmed bilan bosilmadi) ★');
+  ok(state.invoices['S5__2026-12'].status === 'pending' && Number(state.invoices['S5__2026-12'].paidAmount) === 0, 'poyga 1: qo\'llangan pul qaytarildi — faktura yana «pending» ★');
+  const rv5b = await handleUzum('reverse', { serviceId: SID, transId: 'TX5' });
+  ok(rv5b.status === 'REVERSED' && Number(state.invoices['S5__2026-12'].paidAmount) === 0, 'poyga 1: reverse qayta kelsa — ikki marta ayirilmaydi');
+
+  // 5f) Teskari tartib: reverse posbonni o'qidi (pul hali qo'llanmagan), shu orada confirm to'liq o'tdi ('confirmed'), keyin reverse yozadi —
+  //     avval shartsiz 'reversed' yozilib, faktura to'langan qolardi. Endi reverse holat o'zgarganini ko'rib, qo'llangan pulni qaytaradi.
+  state.students['S6'] = { id: 'S6', studentId: 'S6', name: 'Sinov Olti' };
+  state.invoices['S6__2026-12'] = { id: 'S6__2026-12', amount: 500000, paidAmount: 0, status: 'pending', studentId: 'S6', month: '2026-12' };
+  await handleUzum('create', { serviceId: SID, params: { invoice: 'S6__2026-12' }, transId: 'TX6', amount: AMT });
+  let cf6 = null;
+  state.__afterGuardReads = [2, async () => { cf6 = await handleUzum('confirm', { serviceId: SID, transId: 'TX6' }); }];
+  const rv6 = await handleUzum('reverse', { serviceId: SID, transId: 'TX6' });
+  ok(cf6 && cf6.status === 'CONFIRMED', 'poyga 2: confirm (reverse o\'qigandan keyin) -> CONFIRMED');
+  ok(rv6.status === 'REVERSED' && state.payments['uzum_TX6'].status === 'reversed', 'poyga 2: reverse -> REVERSED, to\'lov «reversed»');
+  ok(state.invoices['S6__2026-12'].status === 'pending' && Number(state.invoices['S6__2026-12'].paidAmount) === 0, 'poyga 2: confirm qo\'llagan pul qaytarildi — faktura to\'langan qolmadi ★');
 
   // 6) noma'lum operatsiya
   const un = await handleUzum('foo', { serviceId: SID });

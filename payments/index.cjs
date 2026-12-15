@@ -704,6 +704,11 @@ async function appliedGuard(ids){
 const withRaw = (pay, extra) => Object.assign({}, (pay && pay.raw && typeof pay.raw === 'object') ? pay.raw : {}, extra);
 // complete to'lovchi matnini YOZMAYDI: holat / summa / id va server o'zi tuzgan raw (mode, via, taqsimot, izoh) — so'rovdagi
 //   merchant_trans_id saqlanmaydi; biriktirish prepare'da saqlangan studentId bilan (matn qayta o'qilmaydi).
+// Yakuniy holatlar (audit 2026-12-15, M1): complete'ning o'zi yozadiganlari (paid / applied / unmatched) VA undan keyingi qayta ishlash
+//   holatlari — 'split' (kassir aka-ukalarga bo'lgan; bolalari click_<ct>:s:<sid>, split-payment.sql), 'refunded' (to'lovchiga
+//   qaytarilgan, refund-rpc.sql), 'reversed'. Qayta kelgan complete ularni 'unmatched'ga qaytarib, pulni IKKINCHI marta biriktirish
+//   («Biriktirish» butun summani click_<ct> bilan yana qo'llardi) yoki ikkinchi marta qaytarishga yo'l ochardi.
+const CLICK_DONE = new Set(['paid', 'applied', 'unmatched', 'split', 'refunded', 'reversed']);
 async function handleComplete(p){
   if(!clickReady(p)) return clickErr(p, -1, 'SIGN CHECK FAILED', true);
   if(!tseq(clickSign(p, true), String(p.sign_string||'').toLowerCase())) return clickErr(p, -1, 'SIGN CHECK FAILED', true);
@@ -711,10 +716,14 @@ async function handleComplete(p){
   const paySnap = await payRef.get(); const pay = paySnap.exists ? paySnap.data() : null;
   if(!pay || String(pay.merchant_prepare_id) !== String(p.merchant_prepare_id)) return clickErr(p, -6, 'Tranzaksiya topilmadi', true);
   const confirmId = String(Date.now());
-  // Idempotentlik AVVAL: yakuniy holatдаги (paid/applied/unmatched) to'lovni CANCEL/apply qilmaymiz
-  // (kech kelgan error<0 to'langan to'lovni 'canceled' qilib invoice bilan nomuvofiqlik yaratmasin).
-  if(pay.status === 'paid' || pay.status === 'applied' || pay.status === 'unmatched')
+  // Idempotentlik AVVAL: yakuniy holatдаги (CLICK_DONE: paid/applied/unmatched, split/refunded/reversed) to'lovni CANCEL/apply qilmaymiz
+  // (kech kelgan error<0 to'langan to'lovni 'canceled' qilib invoice bilan nomuvofiqlik yaratmasin) — o'zgartirmasdan muvaffaqiyat.
+  if(CLICK_DONE.has(String(pay.status || '')))
     return { click_trans_id:p.click_trans_id, merchant_trans_id:p.merchant_trans_id, merchant_confirm_id:String(pay.merchant_confirm_id||confirmId), error:0, error_note:'Success' };
+  // Audit 2026-12-15 (M1): bekor qilingan to'lov (Direktor «🚫 Bekor» — fin_pay_cancel, yoki Click avval bekor qilgan) muvaffaqiyatli
+  //   complete bilan 'unmatched'/'applied'ga qaytmaydi — Click semantikasi bo'yicha -9 (Transaction cancelled). Bekor (error<0) qayta
+  //   kelsa — pastdagi yo'l (avtomatik qaytarishni qayta urinadi, eski «qo'lda qaytarish» belgisini tozalaydi).
+  if(pay.status === 'canceled' && !(Number(p.error) < 0)) return clickErr(p, -9, 'Transaction cancelled', true);
   if(Number(p.error) < 0){
     // Click BEKOR qildi. Avvalgi urinishda pul ALLAQACHON qo'llangan bo'lsa (RPC commit bo'lib, status yozuvi/javob
     //   yo'qolgan — masalan restart), faktura «to'langan» qolib, pul esa to'lovchiga qaytardi. Shuning uchun posbonni
@@ -879,7 +888,9 @@ async function uzConfirm(b){
     //   oraliqda faktura bekor bo'lsa, ikkinchi urinish pulni '_cr' kaliti bilan o'quvchi balansiga YANA qo'shardi.
     const done = await appliedGuard(['uzum_'+b.transId, 'uzum_'+b.transId+'_cr']);
     if(done){
-      await uzPayRef(b.transId).set({ status:'confirmed', raw: await uzRaw(pay, { appliedTo: done.endsWith('_cr') ? 'balance' : 'invoice' }) }, { merge:true });
+      // Audit 2026-12-15 (M3): holat SHARTLI yoziladi (uzSetIf) — oraliqda kelgan reverse 'confirmed' bilan bosib ketilmasin.
+      const to = done.endsWith('_cr') ? 'balance' : 'invoice';
+      if(!(await uzSetIf(b.transId, pay.status, { status:'confirmed', raw: await uzRaw(pay, { appliedTo: to }) }))) return uzConfirmLost(b, pay, to);
       return { serviceId: UZUM.serviceId, transId: b.transId, status:'CONFIRMED', confirmTime: uzTs() };
     }
     // pay.amount endi SO'M da saqlanadi (uzCreate normallashtiradi) — to'g'ridan-to'g'ri qo'llaymiz.
@@ -895,11 +906,20 @@ async function uzConfirm(b){
       if(pay.studentId){ await applyPaymentToStudent(String(pay.studentId), Number(pay.amount)||0, 'uzum_'+b.transId+'_cr', 'uzum'); }
       else { note = 'invoice terminal, studentId yo‘q — qo‘lda biriktiring'; }
     }
-    await uzPayRef(b.transId).set({ status:'confirmed', raw: await uzRaw(pay, note ? { appliedTo, note } : { appliedTo }) }, { merge:true });
+    // Audit 2026-12-15 (M3): SHARTLI yozuv — RPC sekin bo'lib, shu orada Uzum reverse yuborgan va REVERSED olgan bo'lsa (holat 'reversed',
+    //   to'lovchiga pul qaytadi), 'confirmed' bilan bosib ketilmaydi: qo'llangan pul darhol qaytariladi (uzConfirmLost).
+    if(!(await uzSetIf(b.transId, pay.status, { status:'confirmed', raw: await uzRaw(pay, note ? { appliedTo, note } : { appliedTo }) })))
+      return uzConfirmLost(b, pay, appliedTo);
   }
   return { serviceId: UZUM.serviceId, transId: b.transId, status:'CONFIRMED', confirmTime: uzTs() };
 }
+// Audit 2026-12-15 (M3): reverse holatni o'qib bo'lgach, shartli yozuv o'tmasa (oraliqda confirm pulni qo'llab 'confirmed' yozgan) —
+//   qayta o'qib, qo'llangan yo'l bilan qaytariladi; holat o'zgarib tursa (juda kam) — xato, Uzum qayta yuboradi.
 async function uzReverse(b){
+  for(let i = 0; i < 3; i++){ const r = await uzReverseOnce(b); if(r !== UZ_RETRY) return r; }
+  throw new Error('uzum reverse: tranzaksiya holati o‘zgarib turibdi — qayta urinib ko‘ring');
+}
+async function uzReverseOnce(b){
   if(String(b.serviceId) !== String(UZUM.serviceId)) return uzFail(UZ.INVALID_SERVICE);
   const snap = await uzPayRef(b.transId).get(); const pay = snap.exists ? snap.data() : null;
   if(!pay) return uzFail(UZ.NOT_FOUND);
@@ -959,9 +979,52 @@ async function uzReverse(b){
         }
       }
     }
-    await uzPayRef(b.transId).set({ status:'reversed' }, { merge:true });
+    // Pul qaytarilgan (applied) — holat shartsiz. Audit 2026-12-15 (M3): pul QO'LLANMAGAN (posbon ko'rinmadi) — SHARTLI: shu orada confirm
+    //   pulni qo'llab 'confirmed' yozgan bo'lsa, holat jim 'reversed' bo'lib faktura to'langan qolardi (to'lovchiga esa pul qaytadi) ->
+    //   qayta o'qib (uzReverse), qo'llangan yo'l bilan qaytaramiz.
+    if(applied) await uzPayRef(b.transId).set({ status:'reversed' }, { merge:true });
+    else if(!(await uzSetIf(b.transId, pay.status, { status:'reversed' }))) return UZ_RETRY;
   }
   return { serviceId: UZUM.serviceId, transId: b.transId, status:'REVERSED', reverseTime: uzTs(), amount: (UZUM.amountUnit==='som'?Number(pay.amount)||0:(Number(pay.amount)||0)*100) };
+}
+// ---- Audit 2026-12-15 (M3): Uzum confirm / reverse poygasi ----
+//   Ikkalasi holatni JS'da o'qib, keyin SHARTSIZ yozardi: sekin confirm RPC'si + Uzum vaqt chegarasi -> reverse 'created'ni ko'rib 'reversed'
+//   yozib REVERSED javob berardi (to'lovchiga pul qaytdi), so'ng confirm commit bo'lib 'confirmed' yozardi — faktura to'langan qolardi.
+//   Endi holat SHARTLI yoziladi (compare-and-set, sms-worker.cjs dagi kabi): bitta UPDATE … WHERE id AND status = <o'qilgan holat>.
+const UZ_RETRY = Symbol('uz-retry');
+// true — yozildi; false — holat allaqachon boshqa so'rov bilan o'zgargan. Supabase mijozi yo'q / holat noma'lum — avvalgidek (shartsiz).
+async function uzSetIf(transId, fromStatus, data){
+  if(!db._sb || !fromStatus){ await uzPayRef(transId).set(data, { merge:true }); return true; }
+  const { data: rows, error } = await db._sb.from('payments').update(data).eq('id', 'uzum_' + String(transId)).eq('status', String(fromStatus)).select('id');
+  if(error) throw error;
+  return (rows || []).length > 0;
+}
+// confirm pulni qo'llagan, lekin holatni yoza olmadi. Qayta o'qiymiz: 'confirmed' — parallel confirm yakunlagan (pul bir marta — posbon);
+//   'reversed' / 'canceled' — Uzum qaytargan va REVERSED olgan (to'lovchiga pul qaytadi) -> qo'llangan pulni ham qaytaramiz: fakturaga —
+//   reverse_payment (atomik, idempotent kalit 'reverse:uzum_<id>': reverse o'zi qaytargan bo'lsa — dup, ikki marta ayirilmaydi); balansga —
+//   «qo'lda qaytarish» navbati. Boshqa holat (kutilmagan) — yana bir marta shartli yozib ko'riladi.
+async function uzConfirmLost(b, pay, appliedTo){
+  const ok = { serviceId: UZUM.serviceId, transId: b.transId, status:'CONFIRMED', confirmTime: uzTs() };
+  const snap = await uzPayRef(b.transId).get(); const cur = snap.exists ? snap.data() : null;
+  if(cur && cur.status === 'confirmed') return ok;
+  if(cur && cur.status !== 'reversed' && cur.status !== 'canceled'
+     && await uzSetIf(b.transId, cur.status, { status:'confirmed', raw: await uzRaw(cur, { appliedTo }) })) return ok;
+  const som = Number(pay.amount)||0;
+  let why = '';
+  if(appliedTo === 'balance') why = 'pul o‘quvchi balansiga qo‘llangan edi';
+  else if(db.rpc){
+    const a = { p_invoice:String(pay.invoiceId), p_amount:som, p_provider:'uzum', p_ref:'uzum_'+String(b.transId) };
+    let rv = null;
+    try{ rv = await db.rpc('reverse_payment', a); if(rv && rv.error === 'retry') rv = await db.rpc('reverse_payment', a); }
+    catch(e){ rv = { ok:false, error:String((e && (e.code||e.message)) || 'xato') }; }
+    const unrec = Number(rv && rv.unrecovered)||0;
+    if(rv && rv.ok === false) why = 'faktura '+String(pay.invoiceId)+' avtomatik qaytarilmadi ('+String(rv.error||rv.reason||'xato')+')';
+    else if(unrec > 0.5) why = 'avans allaqachon sarflangan — '+unrec+' so‘m qaytarib olinmadi';
+  }
+  await uzPayRef(b.transId).set({ status: (cur && cur.status === 'canceled') ? 'canceled' : 'reversed', raw: await uzRaw(cur || pay, why
+    ? { needsManualReverse:true, reverseNote:'Uzum qaytardi (confirm bilan bir vaqtda): '+why+' — QO‘LDA tuzating (som='+som+', studentId='+String(pay.studentId||'')+')' }
+    : { reversedApplied:true }) }, { merge:true });
+  return uzFail(UZ.CANCELLED);
 }
 async function uzStatus(b){
   if(String(b.serviceId) !== String(UZUM.serviceId)) return uzFail(UZ.INVALID_SERVICE);

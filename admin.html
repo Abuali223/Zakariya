@@ -2586,6 +2586,10 @@ function finOtherLbl(x){ x=x||{}; const id=String(x.articleId||''); return Objec
 // A8 (Direktor tekshiruvi): oy maoshi hali yozilmagan bo'lsa (shu oy xarajatlarida «Maosh» yo'q — vedomost HR tasdig'ida yoki berilmagan)
 //   foyda va marja haqiqiydan yuqori ko'rinadi — ogohlantirish kerak. mExp — shu oy xarajatlari.
 function finSalaryMissing(mExp){ return !(mExp||[]).some(e=>e && String(e.category||'').trim()==='Maosh' && (Number(e.amount)||0)>0); }
+// A4 «Oylik maosh» (audit 2026-12-15, KX-2): maosh to'lovi usuli — 'cash' (usuli '' yoki 'cash' — kassa orderi bilan / eski yozuv), 'offset'
+//   (o'zaro hisob — maosh xodim farzandining o'quv to'loviga, kassa-links.sql), 'card' (karta / bank va boshqa naqdsiz). Avval hammasi
+//   «naqd berilgan» deb ko'rsatilardi — karta va o'zaro hisob ham.
+function finSalMethod(m){ m=String(m==null?'':m).trim().toLowerCase(); return (m===''||m==='cash')?'cash':(m==='offset'?'offset':'card'); }
 // FIN-RPT:END
 // Kassadagi O'QUV TO'LOVIDAN TASHQARI daromad (A6-02; migration/audit-11-moliya.sql finance_other_income): { m:{'YYYY-MM':{sum, items}}, err }.
 //   «Forma va tovarlar», «Boshqa kirim» (IN-06) — ularning xaridi (KO-2 «Xarajat») «Buxgalteriya» chiqimiga ko'chadi, shuning uchun
@@ -2597,9 +2601,12 @@ async function finOtherIncome(){
 // Moliya hisob-kitobi (faqat o'qish) — bosh sahifadagi moliya bloklari uchun (kirim, chiqim, qarz, oqim, to'lov usullari).
 //   So'rovlar parallel (avval ketma-ket 4 ta edi; ishlatilmaydigan «refunds» o'qilmaydi).
 async function dashFinData(){
-  const [INV, EXP, CREDITS, payRes, OTH] = await Promise.all([
-    loadCol('invoices').catch(()=>[]), loadCol('expenses').catch(()=>[]), loadCol('student_credit').catch(()=>[]),
-    loadCol('payments').then(v=>({ v }), e=>({ v:[], err:String((e&&(e.code||e.message))||'xato') })), finOtherIncome() ]);
+  // Audit 2026-12-15 (KX-3): hisob-faktura, xarajat va avans ham to'lovlar kabi — o'qilmasa xato yoziladi (avval jim [] bo'lib, plitkada
+  //   «Chiqim 0 · kiritilmagan», «Kirim 0», «avans 0» ko'rinardi).
+  const res=p=>p.then(v=>({ v }), e=>({ v:[], err:String((e&&(e.code||e.message))||'xato') }));
+  const [invRes, expRes, crRes, payRes, OTH] = await Promise.all([
+    res(loadCol('invoices')), res(loadCol('expenses')), res(loadCol('student_credit')), res(loadCol('payments')), finOtherIncome() ]);
+  const INV=invRes.v||[], EXP=expRes.v||[], CREDITS=crRes.v||[], INVERR=invRes.err||'', EXPERR=expRes.err||'', CREDERR=crRes.err||'';
   const PAYS=payRes.v||[], PAYERR=payRes.err||'';   // o'qilmasa «0» EMAS — xato ko'rsatiladi
   // Hisob-kitob (renderAccounting bilan bir xil mantiq) — balans-aware.
   const paidAmt=i=>i.status==='paid'?(Number(i.amount)||0):((i.status==='reversed'||i.status==='canceled')?0:(Number(i.paidAmount)||0));
@@ -2628,7 +2635,7 @@ async function dashFinData(){
   const byPm=cashByMethod(PAYS, ...monthBounds(cur)).byPm;
   const pmKeys=Object.keys(byPm).sort((a,b)=>byPm[b]-byPm[a]);
   const pmTotal=pmKeys.reduce((s,k)=>s+byPm[k],0);
-  return { INV, EXP, CREDITS, PAYS, PAYERR, OTHERR, paidAmt, emonth, monthColl, otherOf, kirimOf, expOf, mLbl, fmtC, S, cur, months, flow, kirim, kirimTuition, kirimOther, chiqim, foyda, marja, avans, debt, byCat, catKeys, maxCat, byPm, pmKeys, pmTotal };
+  return { INV, EXP, CREDITS, PAYS, PAYERR, INVERR, EXPERR, CREDERR, OTHERR, paidAmt, emonth, monthColl, otherOf, kirimOf, expOf, mLbl, fmtC, S, cur, months, flow, kirim, kirimTuition, kirimOther, chiqim, foyda, marja, avans, debt, byCat, catKeys, maxCat, byPm, pmKeys, pmTotal };
 }
 
 /* ===================== YANGI DIZAYN (v2): Direktor bosh sahifasi («Statistika») =====================
@@ -2876,7 +2883,8 @@ async function renderDashboardV2(){
     if(AG && AG.old2n) row(DV2_IC.money,'red',`Qarz 2+ oy: ${dv2N(AG.old2n)} o‘quvchi`, esc(`${F.fmtC(AG.old2sum)} so‘m · muddati o‘tgan jami: ${F.fmtC(AG.b.m1.sum+AG.b.m2.sum+AG.b.m3.sum)}`), go('finance','Ro‘yxat'));
     // B11: «Qabul» bo'limidagi «Yangi» (ko'rib chiqilmagan) holati bilan aralashmasin — bu yerda so'nggi 7 kunda KELGANLAR, holatlar alohida
     if(enrNew) row(DV2_IC.inbox,'teal',`So‘nggi 7 kunda kelgan arizalar: ${dv2N(enrNew)}`, esc(`ko‘rib chiqilmagan («Yangi»): ${enrYangi} · ochiq (qabul / rad etilmagan): ${enrOpen}`), go('enrollments','Ochish'));
-    const errs=[apprFail?'tasdiqlash navbatlari':'', att.ok?'':'davomat', stx.ok?'':'xodimlar kelishi', fin.ok?'':'moliya'].filter(Boolean);
+    const errs=[apprFail?'tasdiqlash navbatlari':'', att.ok?'':'davomat', stx.ok?'':'xodimlar kelishi', fin.ok?'':'moliya',
+      F&&F.INVERR?'hisob-fakturalar':'', F&&F.EXPERR?'xarajatlar':'', F&&F.CREDERR?'avanslar':''].filter(Boolean);   // KX-3 (audit 2026-12-15)
     put('dv2-todo', `<div class="dv2-h"><h3>Bugun e’tibor talab qiladi</h3>${rows.length?`<span class="dv2-chip dark">${rows.length}</span>`:''}<span class="dv2-asof">${esc(new Date(Date.now()+5*3600e3).toISOString().slice(11,16))} holatiga</span></div>
       ${rows.length?`<div class="dv2-todo">${rows.join('')}</div>`:'<div class="dv2-ok">Hammasi joyida ✓ — bugun shoshilinch ish yo‘q</div>'}
       ${errs.length?`<div class="dv2-err">O‘qilmadi: ${esc(errs.join(', '))} — sahifani yangilang.</div>`:''}`); }
@@ -2913,6 +2921,7 @@ async function renderDashboardV2(){
   // KPI: To'lovlar — joriy oy (kirim va hisoblangan summa)
   { let body;
     if(!fin.ok) body=dv2Err('To‘lovlar', fin.e);
+    else if(F.INVERR) body=dv2Err('To‘lovlar', { message:'hisob-fakturalar — '+F.INVERR });   // KX-3: «0 / —%» emas
     else { const billed=F.INV.filter(i=>i.month===F.cur && i.status!=='canceled' && i.status!=='reversed').reduce((s,i)=>s+(Number(i.amount)||0),0);
       // yig'ilish — faqat o'quv to'lovlari / hisoblangan (kassadagi boshqa daromad — Kirim / Foyda'da, bu foizda emas)
       const rate=billed?Math.min(100,Math.round(F.kirimTuition/billed*100)):null, segs=40, on=rate==null?0:Math.round(segs*rate/100);
@@ -2925,6 +2934,7 @@ async function renderDashboardV2(){
   // Qarzdorlik (yoshi bo'yicha)
   { let body;
     if(!fin.ok) body=dv2Err('Qarzdorlik', fin.e);
+    else if(F.INVERR) body=dv2Err('Qarzdorlik', { message:'hisob-fakturalar — '+F.INVERR });   // KX-3: qarz 0 emas
     else { const B=AG.b, over=B.m1.sum+B.m2.sum+B.m3.sum, overIds=new Set([...B.m1.ids,...B.m2.ids,...B.m3.ids]), overN=overIds.size;
       // Qarz qoidasi ketgan / arxivdagi o'quvchilarning eski qarzini ham sanaydi (JORIY-ETISH-REJA «Qarz muddati») — ular alohida ko'rsatiladi,
       //   aks holda «361 o'quvchi» faol ro'yxatdagi 335 dan ko'p bo'lib, xato kabi ko'rinadi.
@@ -2936,7 +2946,7 @@ async function renderDashboardV2(){
         ${goneN>0?`<div class="dv2-sub">shundan <b>${dv2N(goneN)}</b> tasi — faol ro‘yxatda yo‘q (ketgan / arxivdagi o‘quvchining eski qarzi)</div>`:''}
         ${dv2Seg(parts,12)}
         <div class="dv2-cols4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${parts.map((p,i)=>`<div><span><i style="background:${p.c}"></i>${esc(p.t)}</span><b>${esc(p.lbl)}</b><em>${dv2N([B.m1,B.m2,B.m3][i].ids.size)} o‘quvchi</em></div>`).join('')}</div>
-        <div class="dv2-foot">${B.m0.sum>0?`Muddati kelmagan (${esc(payDueShort(F.cur))} gacha): <b>${esc(F.fmtC(B.m0.sum))}</b> (${dv2N(B.m0.ids.size)} o‘quvchi) · `:''}muddati o‘tgan jami: <b>${esc(F.fmtC(AG.total))}</b> — «Moliya → Qarzdorlar» bilan bir xil · avans: <b>${esc(F.fmtC(F.avans))}</b></div>`; }
+        <div class="dv2-foot">${B.m0.sum>0?`Muddati kelmagan (${esc(payDueShort(F.cur))} gacha): <b>${esc(F.fmtC(B.m0.sum))}</b> (${dv2N(B.m0.ids.size)} o‘quvchi) · `:''}muddati o‘tgan jami: <b>${esc(F.fmtC(AG.total))}</b> — «Moliya → Qarzdorlar» bilan bir xil · avans: <b>${F.CREDERR?'o‘qilmadi':esc(F.fmtC(F.avans))}</b></div>`; }
     put('dv2-debt', body); }
 
   // Moliya — joriy oy (dashFinData: moliya KPI'lari + xarajat va to'lov usuli taqsimoti)
@@ -2946,19 +2956,19 @@ async function renderDashboardV2(){
       const pms=F.pmKeys.map(k=>({ v:F.byPm[k], c:DF_PMCOL[k]||'#8A9691', t:DF_PMLAB[k]||k, lbl:`${F.fmtC(F.byPm[k])} · ${F.pmTotal?Math.round(F.byPm[k]/F.pmTotal*100):0}%` }));
       body=`<div class="dv2-h"><h3>Moliya — ${esc(F.mLbl(F.cur))} ${esc(F.cur.slice(0,4))}</h3>${go('accounting','Buxgalteriya')}</div>
         <div class="dv2-fin3">
-          <div><span>Kirim</span>${dv2Big(F.kirim,{money:true})}${F.kirimOther>0?`<em class="dv2-hint">shu jumladan boshqa daromad ${esc(F.fmtC(F.kirimOther))}</em>`:(F.OTHERR?'<em class="dv2-hint">kassa daromadi o‘qilmadi</em>':'')}</div>
-          <div><span>Chiqim</span>${dv2Big(F.chiqim,{money:true})}${!F.catKeys.length?'<em class="dv2-hint">kiritilmagan</em>':''}</div>
-          ${F.catKeys.length?`<div class="${F.foyda>=0?'pos':'neg'}"><span>${F.foyda>=0?'Sof foyda':'Sof zarar'}</span>${dv2Big(F.foyda,{money:true})}</div>`:`<div><span>Sof foyda</span><span class="dv2-bw"><b class="dv2-big">—</b></span><em class="dv2-hint">xarajat kiritilmaguncha hisoblanmaydi</em></div>`}
+          <div><span>Kirim</span>${F.INVERR?`<span class="dv2-bw"><b class="dv2-big">—</b></span><em class="dv2-hint">hisob-fakturalar o‘qilmadi</em>`:dv2Big(F.kirim,{money:true})}${F.INVERR?'':F.kirimOther>0?`<em class="dv2-hint">shu jumladan boshqa daromad ${esc(F.fmtC(F.kirimOther))}</em>`:(F.OTHERR?'<em class="dv2-hint">kassa daromadi o‘qilmadi</em>':'')}</div>
+          <div><span>Chiqim</span>${F.EXPERR?`<span class="dv2-bw"><b class="dv2-big">—</b></span><em class="dv2-hint">xarajatlar o‘qilmadi</em>`:(dv2Big(F.chiqim,{money:true})+(!F.catKeys.length?'<em class="dv2-hint">kiritilmagan</em>':''))}</div>
+          ${(F.INVERR||F.EXPERR)?`<div><span>Sof foyda</span><span class="dv2-bw"><b class="dv2-big">—</b></span><em class="dv2-hint">ma’lumot o‘qilmadi</em></div>`:F.catKeys.length?`<div class="${F.foyda>=0?'pos':'neg'}"><span>${F.foyda>=0?'Sof foyda':'Sof zarar'}</span>${dv2Big(F.foyda,{money:true})}</div>`:`<div><span>Sof foyda</span><span class="dv2-bw"><b class="dv2-big">—</b></span><em class="dv2-hint">xarajat kiritilmaguncha hisoblanmaydi</em></div>`}
         </div>
-        <div class="dv2-foot">Foyda marjasi: <b>${F.catKeys.length?dv2N(F.marja)+'%':'— (xarajat kiritilmagan)'}</b>${(F.catKeys.length && !((F.byCat||{})['Maosh']>0))?' · <b style="color:#B45309" title="Shu oy xarajatlarida «Maosh» yo‘q (vedomost HR tasdig‘ida yoki maosh hali berilmagan)">⚠️ maosh hali yozilmagan — foyda to‘liq emas</b>':''} · avans: <b>${esc(F.fmtC(F.avans))}</b> · shu oy to‘lanmagan${invOverdue(F.cur, today)?' (muddati o‘tgan)':` (muddat ${esc(payDueShort(F.cur))} gacha)`}: <b>${esc(F.fmtC(F.debt))}</b></div>
+        <div class="dv2-foot">Foyda marjasi: <b>${(F.INVERR||F.EXPERR)?'— (ma’lumot o‘qilmadi)':F.catKeys.length?dv2N(F.marja)+'%':'— (xarajat kiritilmagan)'}</b>${(!F.EXPERR && F.catKeys.length && !((F.byCat||{})['Maosh']>0))?' · <b style="color:#B45309" title="Shu oy xarajatlarida «Maosh» yo‘q (vedomost HR tasdig‘ida yoki maosh hali berilmagan)">⚠️ maosh hali yozilmagan — foyda to‘liq emas</b>':''} · avans: <b>${F.CREDERR?'o‘qilmadi':esc(F.fmtC(F.avans))}</b> · shu oy to‘lanmagan${invOverdue(F.cur, today)?' (muddati o‘tgan)':` (muddat ${esc(payDueShort(F.cur))} gacha)`}: <b>${esc(F.fmtC(F.debt))}</b></div>
         <div class="dv2-subh">Xarajat taqsimoti</div>
-        ${cats.length?`${dv2Seg(cats,10)}${dv2Leg(cats)}`:'<div class="dv2-sub">Bu oy xarajat kiritilmagan</div>'}
+        ${F.EXPERR?`<div class="dv2-err">Xarajatlar o‘qilmadi (${esc(F.EXPERR)})</div>`:cats.length?`${dv2Seg(cats,10)}${dv2Leg(cats)}`:'<div class="dv2-sub">Bu oy xarajat kiritilmagan</div>'}
         <div class="dv2-subh">To‘lov usuli bo‘yicha (shu oyda tushgan)</div>
         ${F.PAYERR?`<div class="dv2-err">To‘lov yozuvlari o‘qilmadi (${esc(F.PAYERR)})</div>`:(pms.length?`${dv2Seg(pms,10)}${dv2Leg(pms)}`:'<div class="dv2-sub">Bu oy to‘lov yo‘q</div>')}`; }
     put('dv2-fin', body); }
 
   // Moliyaviy oqim — 6 oy, almashtiriladigan: Kirim / Chiqim / Sof foyda (pill ustunlar)
-  if(!fin.ok) put('dv2-flow', dv2Err('Moliyaviy oqim', fin.e));
+  if(!fin.ok || F.INVERR || F.EXPERR) put('dv2-flow', dv2Err('Moliyaviy oqim', fin.ok ? { message:(F.INVERR?'hisob-fakturalar — '+F.INVERR:'xarajatlar — '+F.EXPERR) } : fin.e));   // KX-3
   else { const series={ inc:{ t:'Kirim', f:d=>d.inc }, exp:{ t:'Chiqim', f:d=>d.exp }, net:{ t:'Sof foyda', f:d=>d.inc-d.exp } };
     const draw=key=>{ const S=series[key], vals=F.flow.map(S.f), max=Math.max(1,...vals.map(v=>Math.abs(v)));
       return F.flow.map((d,i)=>{ const v=vals[i], h=Math.max(6,Math.round(Math.abs(v)/max*100)), cur=d.k===F.cur;
@@ -10880,13 +10890,15 @@ async function renderAccounting(){
     //   eng so'nggi yozuvdan. (Ilgari Σ net olinardi: har bo'lib berish yozuvi oyning TO'LIQ qoldig'ini
     //   saqlagani uchun summa ikki marta sanalar va haqiqiy berilgan naqd hisobga olinmasdi.)
     //   «Maosh» XARAJATI (hisoblangan majburiyat) alohida qator — ikkisi aralashtirilmaydi.
+    //   Audit 2026-12-15 (KX-2): usul bo'yicha ham (finSalMethod) — «naqd berilgan» faqat naqd; karta / bank va o'zaro hisob alohida.
     const salPaidOf=x=>(x.paid==null||x.paid==='')?((Number(x.net)||0)+(Number(x.subBonus)||0)):(Number(x.paid)||0);
     const salBy={}; SAL.filter(s=>String(s.month||'')===M).forEach(x=>{ const k=String(x.teacherId||'');
-      const g=salBy[k]=salBy[k]||{ name:x.teacherName||k, id:k, last:null, paid:0, n:0 };
-      g.paid+=salPaidOf(x); g.n++; if(!g.last || String(x.date||'')>=String(g.last.date||'')) g.last=x; });
+      const g=salBy[k]=salBy[k]||{ name:x.teacherName||k, id:k, last:null, paid:0, n:0, by:{ cash:0, card:0, offset:0 } };
+      const v=salPaidOf(x); g.paid+=v; g.by[finSalMethod(x.method)]+=v; g.n++; if(!g.last || String(x.date||'')>=String(g.last.date||'')) g.last=x; });
     const salMonth=Object.values(salBy).map(g=>({ teacherName:g.name, id:g.id, gross:Number(g.last.gross)||0, advance:Number(g.last.advance)||0,
-      deduction:Number(g.last.deduction)||0, subBonus:Number(g.last.subBonus)||0, paid:g.paid, n:g.n })).sort((a,b)=>b.paid-a.paid);
+      deduction:Number(g.last.deduction)||0, subBonus:Number(g.last.subBonus)||0, paid:g.paid, by:g.by, n:g.n })).sort((a,b)=>b.paid-a.paid);
     const salPaid=salMonth.reduce((s,x)=>s+x.paid,0);
+    const salCash=salMonth.reduce((s,x)=>s+x.by.cash,0), salCard=salMonth.reduce((s,x)=>s+x.by.card,0), salOffset=salMonth.reduce((s,x)=>s+x.by.offset,0);
     const salAdv=advOfMonth(M).reduce((s,a)=>s+(Number(a.amount)||0),0);
     const salFromExp=byCat['Maosh']||0;
     const emblem=`<svg style="width:46px;height:auto" viewBox="0 0 458.82 522.7"><rect x="0" y="0" width="458.82" height="115.76" fill="#1F9982"/><polygon points="118.69,411.72 0,288.91 0,175.52 458.82,175.52 458.82,289.07 341.08,410.90 230.28,296.26" fill="#F6C05E"/><polygon points="159.91,451.95 230.65,381.21 301.40,451.95 230.65,522.70" fill="#1F9982"/></svg>`;
@@ -10899,7 +10911,7 @@ async function renderAccounting(){
     const NM=fd28Named();
     const avRows=avList.length?avList.map((x,i)=>`<tr><td>${i+1}</td>${NM?`<td>${esc(nameC[x.sid]||x.sid)}</td>`:''}<td>${esc(x.sid)}</td><td style="text-align:right">${S(x.amt)}</td></tr>`).join(''):`<tr><td colspan="${NM?4:3}" style="color:#888">Avans yo‘q</td></tr>`;
     const debtRows=debtors.length?debtors.map((x,i)=>`<tr><td>${i+1}</td>${NM?`<td>${esc(x.name)}</td>`:''}<td>${esc(x.sid)}</td><td style="text-align:right">${S(x.d)}</td></tr>`).join(''):`<tr><td colspan="${NM?4:3}" style="color:#888">Qarzdorlik yo‘q</td></tr>`;
-    const salRows=salMonth.length?salMonth.map((x,i)=>`<tr><td>${i+1}</td><td>${esc((NM?x.teacherName:x.id)||'—')}${x.n>1?` <span class="muted">(${x.n} marta)</span>`:''}</td><td style="text-align:right">${S(x.gross)}</td><td style="text-align:right">${x.advance?('−'+S(x.advance)):'—'}</td><td style="text-align:right">${x.deduction?('−'+S(x.deduction)):'—'}</td><td style="text-align:right">${x.subBonus?('+'+S(x.subBonus)):'—'}</td><td style="text-align:right;font-weight:700">${S(x.paid)}</td></tr>`).join(''):'';
+    const salRows=salMonth.length?salMonth.map((x,i)=>`<tr><td>${i+1}</td><td>${esc((NM?x.teacherName:x.id)||'—')}${x.n>1?` <span class="muted">(${x.n} marta)</span>`:''}</td><td style="text-align:right">${S(x.gross)}</td><td style="text-align:right">${x.advance?('−'+S(x.advance)):'—'}</td><td style="text-align:right">${x.deduction?('−'+S(x.deduction)):'—'}</td><td style="text-align:right">${x.subBonus?('+'+S(x.subBonus)):'—'}</td><td style="text-align:right;font-weight:700">${S(x.paid)}${(x.by.card||x.by.offset)?`<div class="muted" style="font-weight:400;font-size:11px">naqd ${S(x.by.cash)}${x.by.card?` · karta / bank ${S(x.by.card)}`:''}${x.by.offset?` · o‘zaro hisob ${S(x.by.offset)}`:''}</div>`:''}</td></tr>`).join(''):'';
     const html=`<!doctype html><html><head><meta charset="utf-8"><title>Hisobot ${mLabel(M)} ${M.slice(0,4)}${NM?'':'-ismsiz'}</title>
       <style>@page{ size:A4; margin:16mm; } *{ box-sizing:border-box; } body{ font:13px/1.5 'Segoe UI',system-ui,sans-serif; color:#1a2e28; margin:0; }
       .hd{ display:flex; align-items:center; gap:14px; border-bottom:3px solid #1F9982; padding-bottom:12px; margin-bottom:16px; }
@@ -10914,12 +10926,12 @@ async function renderAccounting(){
       ${NM?'':`<div class="fd28">${esc(fd28Note('o‘quvchilar ID bilan, xodimlar maosh ID’si bilan'))}</div>`}
       <h2>Umumiy ko‘rsatkichlar</h2>
       ${finSalaryMissing(mExp)?`<div class="salmiss">⚠️ ${esc(mLabel(M))} maoshi hali yozilmagan (xarajatlarda «Maosh» yo‘q) — foyda va marja to‘liq emas, haqiqiydan yuqori.</div>`:''}
-      <table class="kpi big">${kirimO>0?row('Kirim (o‘quv to‘lovlari + boshqa daromad)',S(kirim),'#1F7A4D')+row('— o‘quv to‘lovlari (yig‘ilgan)',S(kirimT))+row('— boshqa daromad (kassa): '+othItems.map(x=>esc(finOtherLbl(x))+' '+S(x.sum)).join('; '),S(kirimO)):row('Kirim (yig‘ilgan to‘lovlar)',S(kirim),'#1F7A4D')}${OTH.err?row('Kassadagi boshqa daromad o‘qilmadi ('+esc(OTH.err)+') — kirim to‘liq emas','—','#B42318'):''}${row('Chiqim (xarajatlar)',S(chiqim),'#B42318')}${row((foyda>=0?'Foyda':'Zarar')+' (kirim − chiqim)',S(foyda),foyda>=0?'#1F7A4D':'#B42318')}${row('Foyda marjasi',marja+'%')}${qaytarilgan>0?row('Qaytarilgan (kirimdan ayirilgan)','−'+S(qaytarilgan),'#B42318'):''}${salFromExp>0?row('Oylik maosh — hisoblangan («Maosh» xarajati)',S(salFromExp),'#B45309'):''}${row('Oylik maosh — naqd berilgan',S(salPaid),'#B45309')}${salAdv>0?row('Xodim avanslari (shu oy berilgan)',S(salAdv),'#B45309'):''}${row('Qarzdorlik (shu oy)',S(debt),'#B42318')}${row('Avans (oldindan to‘langan, umumiy)',S(av),'#0891B2')}</table>
+      <table class="kpi big">${kirimO>0?row('Kirim (o‘quv to‘lovlari + boshqa daromad)',S(kirim),'#1F7A4D')+row('— o‘quv to‘lovlari (yig‘ilgan)',S(kirimT))+row('— boshqa daromad (kassa): '+othItems.map(x=>esc(finOtherLbl(x))+' '+S(x.sum)).join('; '),S(kirimO)):row('Kirim (yig‘ilgan to‘lovlar)',S(kirim),'#1F7A4D')}${OTH.err?row('Kassadagi boshqa daromad o‘qilmadi ('+esc(OTH.err)+') — kirim to‘liq emas','—','#B42318'):''}${row('Chiqim (xarajatlar)',S(chiqim),'#B42318')}${row((foyda>=0?'Foyda':'Zarar')+' (kirim − chiqim)',S(foyda),foyda>=0?'#1F7A4D':'#B42318')}${row('Foyda marjasi',marja+'%')}${qaytarilgan>0?row('Qaytarilgan (kirimdan ayirilgan)','−'+S(qaytarilgan),'#B42318'):''}${salFromExp>0?row('Oylik maosh — hisoblangan («Maosh» xarajati)',S(salFromExp),'#B45309'):''}${row('Oylik maosh — naqd berilgan',S(salCash),'#B45309')}${salCard>0?row('Oylik maosh — karta / bank orqali',S(salCard),'#B45309'):''}${salOffset>0?row('Oylik maosh — o‘zaro hisob (farzand o‘quv to‘lovi)',S(salOffset),'#B45309'):''}${salAdv>0?row('Xodim avanslari (shu oy berilgan)',S(salAdv),'#B45309'):''}${row('Qarzdorlik (shu oy)',S(debt),'#B42318')}${row('Avans (oldindan to‘langan, umumiy)',S(av),'#0891B2')}</table>
       <h2>Shu oyda tushgan to‘lovlar — usul bo‘yicha (${PAYERR?'—':S(cashM.total)})</h2><table><thead><tr><th>Usul</th><th style="text-align:right">Summa</th></tr></thead><tbody>${pmRows}</tbody></table>
       <div class="muted" style="font-size:11px;margin:-2px 0 6px">Kassa asosida (to‘lov vaqti, Toshkent). «Kirim» — shu oy hisob-fakturalariga to‘langan summa + kassadagi boshqa daromad (forma / tovar sotuvi, «Boshqa kirim»); avans/oldingi oy qarzi tufayli farq qilishi mumkin.</div>
       <h2>Xarajat toifalari</h2><table><thead><tr><th>Toifa</th><th style="text-align:right">Summa</th></tr></thead><tbody>${catRows}</tbody></table>
-      <h2>Oylik maosh — naqd berilgan ${S(salPaid)}${salMonth.length?` · ${salMonth.length} xodim`:''}${salFromExp>0?` · hisoblangan (xarajat) ${S(salFromExp)}`:''}</h2>
-      ${salMonth.length?`<table><thead><tr><th>№</th><th>${NM?'Xodim':'Xodim (maosh ID)'}</th><th style="text-align:right">Hisoblangan</th><th style="text-align:right">Avans</th><th style="text-align:right">Davomat ushlanmasi</th><th style="text-align:right">O‘rinbosarlik</th><th style="text-align:right">Naqd berilgan</th></tr></thead><tbody>${salRows}</tbody></table>`:`<table><tbody><tr><td class="muted">Bu oy «Maosh berish (xodimga)» yozuvi yo‘q.${salFromExp>0?` «Maosh» xarajati (hisoblangan): ${S(salFromExp)}.`:''}</td></tr></tbody></table>`}
+      <h2>Oylik maosh — berilgan ${S(salPaid)} (naqd ${S(salCash)}${salCard>0?` · karta / bank ${S(salCard)}`:''}${salOffset>0?` · o‘zaro hisob ${S(salOffset)}`:''})${salMonth.length?` · ${salMonth.length} xodim`:''}${salFromExp>0?` · hisoblangan (xarajat) ${S(salFromExp)}`:''}</h2>
+      ${salMonth.length?`<table><thead><tr><th>№</th><th>${NM?'Xodim':'Xodim (maosh ID)'}</th><th style="text-align:right">Hisoblangan</th><th style="text-align:right">Avans</th><th style="text-align:right">Davomat ushlanmasi</th><th style="text-align:right">O‘rinbosarlik</th><th style="text-align:right">Berilgan</th></tr></thead><tbody>${salRows}</tbody></table>`:`<table><tbody><tr><td class="muted">Bu oy «Maosh berish (xodimga)» yozuvi yo‘q.${salFromExp>0?` «Maosh» xarajati (hisoblangan): ${S(salFromExp)}.`:''}</td></tr></tbody></table>`}
       <h2>${invOverdue(M, tkDay(new Date()))?'Qarzdorlar':`To‘lanmaganlar (muddat ${esc(payDueShort(M))} gacha — hali qarz emas)`} — ${mLabel(M)} (${debtors.length} ta · ${S(debtSum)})</h2><table><thead><tr><th>№</th>${NM?'<th>O‘quvchi</th>':''}<th>ID</th><th style="text-align:right">Qarz</th></tr></thead><tbody>${debtRows}</tbody></table>
       <h2>Avans — kimlarda (${avList.length} o‘quvchi · ${S(av)})</h2><table><thead><tr><th>№</th>${NM?'<th>O‘quvchi</th>':''}<th>ID</th><th style="text-align:right">Avans</th></tr></thead><tbody>${avRows}</tbody></table>
       <div class="sign"><div>${NM?'Direktor':esc(ROLE_LABEL[SESSION.role]||'Mas’ul xodim')}: __________________ <span class="muted">(imzo)</span></div><div>Sana: ${dstr}</div></div>
@@ -11982,7 +11994,13 @@ async function openFinanceAudit(){
   //   partiyalar bor — avtomatik ko'chirish ularni ikki marta hisoblab, xavfli «Qo'llash» tugmasini chiqarardi);
   //   faqat izoh ko'rsatiladi.
   const reattrSrc=new Set(), reattrDst=new Set();
-  try{ const lg=await getDocs(collection(db,'credit_ledger')); lg.docs.forEach(d=>{ const x=d.data()||{}; if(String(x.reason||'').indexOf('reattribute-out')===0){ const s=canon(x.studentId); if(s) reattrSrc.add(s); } }); }catch(e){}
+  // Audit 2026-12-15 (A3-F7): kasal kunlar uchun avansga qaytarilgan pul (sick_note_refund — avans + credit_ledger 'sick_refund', to'lov /
+  //   refunds qatorisiz) — ma'lum, to'lovdan boshqa manba: P ga qo'shiladi. Aks holda qonuniy qaytarish «Ortiqcha (soxta) … daromadni oshirib
+  //   ko'rsatadi» deb chiqib, Direktorni qonuniy avansni olib tashlashga undardi. Jurnal o'qilmasa — ogohlantirish (jim emas).
+  let sickN=0, ledgerErr=false;
+  try{ const lg=await getDocs(collection(db,'credit_ledger')); lg.docs.forEach(d=>{ const x=d.data()||{}; const rs=String(x.reason||'');
+    if(rs.indexOf('reattribute-out')===0){ const s=canon(x.studentId); if(s) reattrSrc.add(s); }
+    else if(rs==='sick_refund'){ const s=canon(x.studentId), v=Number(x.delta)||0; if(s&&v){ P[s]=(P[s]||0)+v; sickN++; } } }); }catch(e){ ledgerErr=true; }
   try{ const ap=await getDocs(collection(db,'applied_payments')); ap.docs.forEach(d=>{ if(String(d.id).indexOf('reattr:')!==0) return; const s=canon((d.data()||{}).studentId); if(s) reattrDst.add(s); }); }catch(e){}
   const ids=new Set([...Object.keys(I),...Object.keys(C),...Object.keys(P)]);
   const rows=[];
@@ -12000,7 +12018,8 @@ async function openFinanceAudit(){
       + (under.length?`<br>ℹ️ <b>Qo‘llanmagan:</b> ${under.length} ta · jami <b>${fmtN(underSum)}</b> — pul tushgan, lekin hisob-faktura/avansda aks etmagan (biriktirilmagan to‘lov bo‘lishi mumkin).`:'')
       + `</div>`;
   }
-  const unmatchedLine = unmatchedN ? `<div class="small muted" style="margin:8px 0">📥 O‘quvchisi aniqlanmagan to‘lovlar: <b>${unmatchedN}</b> ta · <b>${fmtN(unmatchedSum)}</b> — «To‘lovlar» ro‘yxatidan tegishli o‘quvchiga biriktiring.</div>` : '';
+  const unmatchedLine = (unmatchedN ? `<div class="small muted" style="margin:8px 0">📥 O‘quvchisi aniqlanmagan to‘lovlar: <b>${unmatchedN}</b> ta · <b>${fmtN(unmatchedSum)}</b> — «To‘lovlar» ro‘yxatidan tegishli o‘quvchiga biriktiring.</div>` : '')
+    + (ledgerErr ? `<div class="small" style="margin:8px 0;color:#B54708">⚠️ Avans jurnali o‘qilmadi — kasal kunlar uchun avansga qaytarilgan summalar hisobga olinmadi: «Ortiqcha» qatorlarining bir qismi shu bo‘lishi mumkin. Qayta oching.</div>` : '');
   const rowH=rows.map(r=>{ const isOver=r.disc>0; const col=isOver?'#B42318':'#B54708';
     return `<tr>
       <td>${esc(r.name)}<div class="small muted">${esc(r.sid)}</div></td>
@@ -12015,7 +12034,7 @@ async function openFinanceAudit(){
     <thead><tr><th>O‘quvchi</th><th>Real to‘lov</th><th>H-faktura</th><th>Avans</th><th>Farq</th><th>Holat</th><th></th></tr></thead>
     <tbody>${rowH}</tbody></table></div>` : '';
   body.innerHTML=`
-    <div class="small muted" style="margin-bottom:8px">Qoida: har o‘quvchi uchun <b>real to‘lov</b> (Click/Uzum/naqd/bank/terminal) = <b>hisob-fakturaga qo‘llangan</b> + <b>joriy avans</b>. Tekshirildi: <b>${ids.size}</b> o‘quvchi.</div>
+    <div class="small muted" style="margin-bottom:8px">Qoida: har o‘quvchi uchun <b>real to‘lov</b> (Click/Uzum/naqd/bank/terminal; kasal kunlar uchun avansga qaytarilgan summa ham${sickN?` — ${sickN} ta`:''}) = <b>hisob-fakturaga qo‘llangan</b> + <b>joriy avans</b>. Tekshirildi: <b>${ids.size}</b> o‘quvchi.</div>
     ${head}
     ${unmatchedLine}
     ${table}`;
@@ -12386,7 +12405,20 @@ function pmSurnameStems(name, strict){
     .map(x=>x.replace(/x/g,'h').replace(/q/g,'k'))
     .filter(x=>x.length>=3))];
 }
-function computeSiblingSet(students, privOf, scoreFn, canBillFn, monPctFn){
+// Audit 2026-12-15 (A3-F3): shu oy fakturasi aka-uka 10% bilan TO'LANGAN yoki qisman to'langan (pul tushgan) o'quvchilar — oila «slot»ini
+//   USHLAYDI. Aks holda «↻ Qayta hisoblash» (masalan monitoring keyin tasdiqlanib, ball o'zgarsa) slotni ikkinchi bolaga berardi: to'langan
+//   faktura tegilmaydi (narx oshsa qarz tiklanmaydi), ikkinchisining kutilayotgan fakturasi ham 10% olib, 2 farzandli oila ikki marta chegirma
+//   olardi (ogohlantirishsiz). invs — shu oy fakturalari; to'langan summa — qayta hisoblashdagi cashPaidOf qoidasi.
+function sibSlotHeld(invs){
+  const held=new Set();
+  (invs||[]).forEach(x=>{ if(!x || !x.studentId) return; const st=x.status;
+    const cash=st==='paid' ? ((!x.isGrant && x.provider!=='grant' && (Number(x.amount)||0)>0) ? Math.max(Number(x.paidAmount)||0, Number(x.amount)||0) : (Number(x.paidAmount)||0))
+      : (st==='partial' ? (Number(x.paidAmount)||0) : 0);
+    if(cash>0 && (/Aka-uka/.test(String(x.discountInfo||'')) || (Number(invPartsNorm(x.discountParts).siblings)||0)>0)) held.add(String(x.studentId)); });
+  return held;
+}
+// heldFn(sid) — shu oy aka-uka slotini to'langan fakturasi bilan ushlab turgan bola (sibSlotHeld; audit 2026-12-15, A3-F3).
+function computeSiblingSet(students, privOf, scoreFn, canBillFn, monPctFn, heldFn){
   const EXCL=['teacher_child','olympiad','contract'];
   const getScore = scoreFn || (s=>pmNum(s.score));   // lag qo'llanganda — o'tgan oy monitoring balli
   // Har o'quvchi: to'g'ri telefon(lar) + familiya o'zaklari = FARZAND ismi + OTA + ONA (F.I.Sh) — BIRLASHMA.
@@ -12450,7 +12482,12 @@ function computeSiblingSet(students, privOf, scoreFn, canBillFn, monPctFn){
       elig.forEach(m=>tenHolders.add(m.sid));
     } else if(billCount===2 && elig.length){
       // 2 aka-uka -> bittasiga (past ballik) 10%.
-      const srt=elig.slice().sort(tiebreak); tenHolders.add(srt[0].sid);
+      // Audit 2026-12-15 (A3-F3): shu oy fakturasi 10% bilan to'langan (qisman ham) mos bola slotni ushlaydi — ball keyin o'zgarsa ham
+      //   slot ikkinchi bolaga ko'chmaydi. Ikkalasi ham 10% bilan to'lagan bo'lsa (3+ oila ikkiga tushgan) — avtomatik tuzatib bo'lmaydi
+      //   (to'langan faktura narxi oshirilmaydi): bitta slot qoladi va qo'lda tekshirish eslatmasi.
+      const held=heldFn ? elig.filter(m=>heldFn(m.sid)) : [];
+      const srt=(held.length?held:elig).slice().sort(tiebreak); tenHolders.add(srt[0].sid);
+      if(held.length>1) conflicts.push(`Aka-uka 10% ikki farzandning TO‘LANGAN fakturasida: ${held.map(m=>m.sid).join(', ')} — 2 farzandli oilada faqat bittasiga; avtomatik tuzatilmadi, qo‘lda tekshiring`);
     }
     // Qo'lda «Aka-uka chegirmasi = Ha» (admin override) — hajmdan qat'i nazar har bir MOS bola 10% oladi.
     ms.filter(m=>m.pv.siblingDiscount==='Ha').forEach(m=>{
@@ -12752,7 +12789,8 @@ function sickExemptCat(invs){
   return '';
 }
 const SICK_EXEMPT_LBL={ teacher_child:'xodim farzandi (50%)', contract:'kontrakt', olympiad:'grant (olimpiada / ijtimoiy)' };
-async function pmLoadCtx(month, students, amount){
+// held — shu oy aka-uka slotini to'langan fakturasi bilan ushlab turgan o'quvchilar (sibSlotHeld, Set; audit 2026-12-15, A3-F3).
+async function pmLoadCtx(month, students, amount, held){
   // KRITIK o'qishlar — xato bo'lsa TASHLAYDI (tashqi try/catch xatoni ko'rsatadi; jimgina noto'g'ri narx/chegirma yo'q).
   const privMap={}; { const ps=await getDocs(collection(db,'student_private')); ps.docs.forEach(d=>{ privMap[d.id]=d.data()||{}; }); }
   // MUHIM (chegirma nuqsoni tuzatildi): student_private hujjat id'si = o'quvchi hujjatining _id'si,
@@ -12877,7 +12915,7 @@ async function pmLoadCtx(month, students, amount){
     //   (o'z narxi topilmasa). Avval canBill faqat priceMap butunlay bo'sh bo'lsa billable derdi ->
     //   qisman to'ldirilган jadvalda zaxira-narxli aka-uka 10% ololmay qolardi. Endi computeTuity bilan bir xil.
     return (isFinite(Number(amount)) && Number(amount)>0); };
-  const { tenHolders, conflicts, famBill } = computeSiblingSet(students, privOf, s=>monScoreFn(s.studentId||s._id), canBill, s=>monPctOf(s.studentId||s._id));
+  const { tenHolders, conflicts, famBill } = computeSiblingSet(students, privOf, s=>monScoreFn(s.studentId||s._id), canBill, s=>monPctOf(s.studentId||s._id), (held && held.size) ? (sid=>held.has(String(sid))) : null);
   const ctx={ month, priceMap, flatAmount:amount, priceEmpty:!Object.keys(priceMap).length, sickRate, tenHolders, sickDaysFn:sid=>sickNewRule?((sickNote[sid]||{}).n||0):(sickMap[sid]||0),
     sickRefsFn:sid=>sickNewRule?((sickNote[sid]||{}).refs||{}):{}, sickNewRule, monScoreFn, monMonth, bonusNewRule, monFullFn, bonusFn };
   return { privOf, priceMap, sickRate, tenHolders, conflicts, famBill, ctx, ledger, monMonth, refOpts, discNewRule, priceEmpty:!Object.keys(priceMap).length };
@@ -13600,7 +13638,10 @@ async function renderPayments(){
     const btn=$('#pm-gen'); btn.disabled=true; btn.dataset.busy='1'; btn.textContent='Yaratilmoqda…';
     try{
       // --- Chegirma dvigateli konteksti (narx, maxfiy maydonlar, kasal kun, aka-uka, referral) ---
-      const { privOf, conflicts, ctx, ledger, priceEmpty, refOpts } = await pmLoadCtx(month, students, amount);
+      //   Aka-uka 10% bilan to'langan (mavjud) faktura oila slotini ushlaydi — yangi yaratiladigan aka-uka fakturasi ham 10% olmasin
+      //   (audit 2026-12-15, A3-F3). Mavjudlar ro'yxati (existing) pastda, yozishdan oldin alohida o'qiladi (avvalgidek).
+      const held=sibSlotHeld((await getDocs(query(collection(db,'invoices'), where('month','==',month)))).docs.map(d=>d.data()||{}));
+      const { privOf, conflicts, ctx, ledger, priceEmpty, refOpts } = await pmLoadCtx(month, students, amount, held);
       if(priceEmpty && amount<=0){ toast('Narx jadvali bo‘sh. «Narx jadvali»ni to‘ldiring yoki zaxira summani kiriting.',true); delete btn.dataset.busy; btn.disabled=finMonthLocked($('#pm-month').value); btn.textContent='Hisob-fakturalar yaratish'; return; }
       // Hali tasdiqlanmagan chegirma so'rovlari / to'langan tavsiyalar shu oy fakturasiga ta'sir qilishi mumkin (D1) — ogohlantiramiz.
       { const warn=await billingPendingWarn(month, students); if(warn && !confirm(warn)){ delete btn.dataset.busy; btn.disabled=finMonthLocked($('#pm-month').value); btn.textContent='Hisob-fakturalar yaratish'; return; } }
@@ -13685,10 +13726,12 @@ async function renderPayments(){
     if(!confirm('Bu oydagi KUTILAYOTGAN, QISMAN to‘langan va «Grant / 0 so‘m» (naqd kelmagan) hisob-fakturalar narx va chegirma (kasal kun, referral, monitoring, aka-uka…) bo‘yicha qayta hisoblanadi.\nHAQIQATAN to‘langan (naqd tushgan) hisoblar narxi oshsa tegilmaydi — qarz tiklanmaydi; narxi KAMAYGANlari alohida so‘raladi (farq avansga). Chegirma/grant olib tashlangan o‘quvchi to‘liq narxga qaytadi. Davom etilsinmi?')) return;
     const btn=$('#pm-recalc'); btn.disabled=true; btn.dataset.busy='1'; btn.textContent='Hisoblanmoqda…';
     try{
-      const { privOf, ctx, ledger, conflicts, famBill, refOpts } = await pmLoadCtx(month, students, amount);
+      // Oy fakturalari slotdan OLDIN o'qiladi: aka-uka 10% bilan to'langan faktura oila slotini ushlaydi (audit 2026-12-15, A3-F3).
+      const snap=await getDocs(query(collection(db,'invoices'), where('month','==',month)));
+      const held=sibSlotHeld(snap.docs.map(d=>d.data()||{}));
+      const { privOf, ctx, ledger, conflicts, famBill, refOpts } = await pmLoadCtx(month, students, amount, held);
       const { existRef, pendingRef, unit:refUnit } = pmReferralMaps(students, privOf, ledger, month, refOpts);
       const byId={}; students.forEach(s=>{ byId[s.studentId||s._id]=s; });
-      const snap=await getDocs(query(collection(db,'invoices'), where('month','==',month)));
       // KUTILAYOTGAN/QISMAN to'langan — qayta hisoblanadi. HAQIQATAN to'langan (paidAmount>0) tegilmaydi
       //   (qarz tiklanmasin). AMMO «grant/0 so'm» (summa 0 yoki provider='grant', naqd kelmagan:
       //   paidAmount<=0) hisoblar ham qayta hisoblanadi — chegirma (olimpiada/monitoring) olib

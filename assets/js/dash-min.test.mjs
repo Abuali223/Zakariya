@@ -79,3 +79,42 @@ test('finSalaryMissing: «Maosh» xarajati yo‘q yoki 0 — true', () => {
   assert.equal(M.finSalaryMissing([{ category: 'Ijara', amount: 500 }, { category: 'Maosh', amount: 1 }]), false);
   assert.equal(M.finSalaryMissing(null), true);
 });
+
+// ---- KX-3 (audit 2026-12-15): bosh sahifa — hisob-faktura / xarajat / avans o'qilmasa «0 · kiritilmagan» EMAS, xato ko'rsatiladi
+//   (to'lovlar kabi). Haqiqiy dashFinData (soxta loadCol bilan) va plitkalar matni.
+function declFn(name) {
+  const L = ADM.split('\n');
+  const i = L.findIndex(l => l.startsWith(`function ${name}(`) || l.startsWith(`async function ${name}(`));
+  if (i < 0) return '';
+  const out = [L[i]];
+  for (let j = i + 1; j < L.length; j++) { const l = L[j]; if (l === '' || /^\s/.test(l)) { out.push(l); continue; } if (l.startsWith('}')) out.push(l); break; }
+  return out.join('\n');
+}
+const DF = (() => {
+  const ctx = vm.createContext({});
+  vm.runInContext(declFn('dashFinData') + '\n;this.__d = { dashFinData, set: o => Object.assign(this, o) };', ctx);
+  return ctx.__d;
+})();
+async function finData(fail) {
+  const rows = { invoices: [{ studentId: 'A', month: '2026-12', amount: 1000, paidAmount: 0, status: 'pending' }], expenses: [{ month: '2026-12', amount: 300, category: 'Boshqa' }],
+    student_credit: [{ studentId: 'A', credit: 50 }], payments: [] };
+  DF.set({ loadCol: async n => { if (fail.includes(n)) { const e = new Error('o‘qilmadi'); e.code = 'PGRST000'; throw e; } return rows[n] || []; },
+    finOtherIncome: async () => ({ m: {}, err: '' }), curMonth: () => '2026-12', esc: s => String(s), monthBounds: () => [0, 1], cashByMethod: () => ({ byPm: {}, total: 0 }) });
+  return DF.dashFinData();
+}
+test('KX-3: dashFinData — hisob-faktura / xarajat / avans o‘qilmasa xato qaytaradi (jim bo‘sh ro‘yxat emas)', async () => {
+  const ok = await finData([]);
+  assert.equal(ok.INVERR, ''); assert.equal(ok.EXPERR, ''); assert.equal(ok.CREDERR, '');
+  assert.equal(ok.chiqim, 300); assert.equal(ok.avans, 50);
+  const bad = await finData(['invoices', 'expenses', 'student_credit']);
+  assert.equal(bad.INVERR, 'PGRST000'); assert.equal(bad.EXPERR, 'PGRST000'); assert.equal(bad.CREDERR, 'PGRST000');
+  assert.equal(bad.PAYERR, '', 'to‘lovlar o‘qilgan');
+});
+test('KX-3: plitkalar — xato bo‘lsa «0 · kiritilmagan» o‘rniga ogohlantirish', () => {
+  assert.match(ADM, /<div><span>Chiqim<\/span>\$\{F\.EXPERR\?/, 'Chiqim: xarajatlar o‘qilmasa');
+  assert.match(ADM, /F\.EXPERR\?`<div class="dv2-err">Xarajatlar o‘qilmadi/, 'xarajat taqsimoti');
+  assert.match(ADM, /else if\(F\.INVERR\) body=dv2Err\('To‘lovlar'/, 'To‘lovlar plitkasi');
+  assert.match(ADM, /else if\(F\.INVERR\) body=dv2Err\('Qarzdorlik'/, 'Qarzdorlik plitkasi');
+  assert.match(ADM, /if\(!fin\.ok \|\| F\.INVERR \|\| F\.EXPERR\) put\('dv2-flow'/, 'Moliyaviy oqim');
+  assert.match(ADM, /F\.CREDERR\?'o‘qilmadi'/, 'avans o‘qilmasa');
+});

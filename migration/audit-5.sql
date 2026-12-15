@@ -40,6 +40,10 @@ begin
   end if;
   p_amount := coalesce(p_amount, 0);
   if p_amount < 0 then return jsonb_build_object('ok', false, 'reason', 'neg'); end if;
+  -- Audit 2026-12-15 (M2): 0 so'm — rad (hech kimga, server ham; to'lov serveri faqat musbat summa yuboradi). Aks holda to'lanmagan faktura
+  --   0 to'lov bilan «partial» bo'lib, kanal (provider) va paidAt buzilar, idempotentlik kaliti (p_pay_id) esa oldindan yozilib — keyingi
+  --   haqiqiy Click / Uzum to'lovi «dup» bo'lib qolardi (kassir / moliya rollari chaqira oladi). Posbondan OLDIN.
+  if p_amount = 0 then return jsonb_build_object('ok', false, 'reason', 'zero'); end if;
   -- Moliya rejasi 0-bosqich (ko'rik): NaN / Infinity / bema'ni katta summa rad etiladi (apply_payment bilan bir xil).
   if p_amount = 'NaN'::numeric or p_amount >= 1e12 then return jsonb_build_object('ok', false, 'reason', 'bad-amount'); end if;
   -- RF-04: musbat summa — faqat to'lov serveri (service_role), Direktor yoki ichki pul RPC'si bilan (admin ilovasi bu funksiyani

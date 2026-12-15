@@ -241,6 +241,28 @@ select zz.chk('L3 maosh to''lovi va avans: yopilgan davr sanasi bilan — rad; j
   zz.as('U_FM', $q$with x as (insert into public.salary_payments (id, "teacherId", "payeeRef", "teacherName", month, paid, date) values ('sp_l2','IQT-T1','teachers:tch1','Sinov','2026-12',1000,'2027-01-02') returning id) select id from x$q$) || ' | ' ||
   zz.as('U_FM', $q$with x as (insert into public.staff_advances (id, "teacherId", "payeeRef", "teacherName", amount, month, date) values ('adv_l1','IQX-T1','staff:st1','Sinov',1000,'2027-01','2026-12-31') returning id) select id from x$q$),
   '^ERR 42501 \[fin:locked\] Maosh to‘lovi.* \| sp_l2 \| ERR 42501 \[fin:locked\] Xodim avansi');
+-- Audit 2026-12-15 (KX-1): hisobotlar xarajat va xodim avansini «month» bo'yicha guruhlaydi — qulf faqat «date»ni tekshirardi (sanasiz
+--   yozuv esa tekshiruvdan butunlay o'tardi): ochiq sana + yopilgan oy, mavjud yanvar yozuvining oyini dekabrga o'zgartirish, sanasiz
+--   'payroll__' qatori yopilgan dekabrni o'zgartirardi.
+select zz.put('L3b', zz.as('U_FM', $q$with x as (insert into public.expenses (id, date, month, category, amount, note, method) values ('ex_k1', '2027-01-02', '2026-12', 'Boshqa', 5000000, 'Sinov', 'bank') returning id) select id from x$q$) || ' | '
+  || zz.as('U_FM', $q$with x as (update public.expenses set month = '2026-12' where id = 'ex_l2' returning month) select month from x$q$));
+select zz.chk('L3b (KX-1) xarajat: oy sanadan olinadi — ochiq sana + yopilgan oy (bank) yanvarga yoziladi; mavjud yanvar yozuvining oyi dekabrga o''tmaydi',
+  zz.get('L3b') || ' | ' || (select string_agg(id || ':' || month, ',' order by id) from public.expenses where id in ('ex_k1', 'ex_l2')) || ' | '
+  || (select count(*)::text from public.expenses where month = '2026-12'),
+  '^ex_k1 \| 2027-01 \| ex_k1:2027-01,ex_l2:2027-01 \| 1$');
+select zz.put('L3c', zz.as('U_FM', $q$with x as (insert into public.expenses (id, date, month, category, amount, note) values ('payroll__2026-12', null, '2026-12', 'Maosh', 7000000, 'Sinov') returning id) select id from x$q$) || ' | '
+  || zz.as('U_DIR', $q$with x as (insert into public.expenses (id, date, month, category, amount, note, method) values ('ex_k2', '2026-13-45', '2026-12', 'Boshqa', 1000, 'Sinov', 'bank') returning id) select id from x$q$) || ' | '
+  || zz.as('U_FM', $q$with x as (update public.expenses set date = '', month = '2026-12' where id = 'ex_l2' returning id) select id from x$q$));
+select zz.chk('L3c (KX-1) sanasiz / noto''g''ri sanali xarajat yopilgan oyga (''payroll__'' hisoblash qatori ham) — oyi bo''yicha rad; mavjud yozuvni sanasiz qilib yopilgan oyga o''tkazish — rad',
+  zz.get('L3c') || ' | ' || (select count(*)::text from public.expenses where id in ('payroll__2026-12', 'ex_k2')) || ':' || (select date || '/' || month from public.expenses where id = 'ex_l2'),
+  '^ERR 42501 \[fin:locked\] Xarajat \(2026-12 oyi\).* \| ERR 42501 \[fin:locked\] Xarajat \(2026-12 oyi\).* \| ERR 42501 \[fin:locked\].* \| 0:2027-01-02/2027-01$');
+select zz.put('L3d', zz.as('U_FM', $q$with x as (insert into public.staff_advances (id, "teacherId", "payeeRef", "teacherName", amount, month, date) values ('adv_k1','IQX-T1','staff:st1','Sinov',1000,'2026-11','2027-01-02') returning id) select id from x$q$) || ' | '
+  || zz.as('U_FM', $q$with x as (insert into public.staff_advances (id, "teacherId", "payeeRef", "teacherName", amount, month, date) values ('adv_k2','IQX-T1','staff:st1','Sinov',1000,'2027-01','2027-01-02') returning id) select id from x$q$) || ' | '
+  || zz.as('U_DIR', $q$with x as (update public.staff_advances set month = '2026-11' where id = 'adv_k2' returning id) select id from x$q$) || ' | '
+  || zz.as('U_FM', $q$with x as (insert into public.staff_advances (id, "teacherId", "payeeRef", "teacherName", amount, month, date) values ('adv_k3','IQX-T1','staff:st1','Sinov',1000,'2026-11',null) returning id) select id from x$q$));
+select zz.chk('L3d (KX-1) xodim avansi (vedomost tasdig''idan oldingi noyabr): yopilgan oy (ochiq sana bilan) — rad; yanvar avansini noyabrga o''tkazish — rad; sanasiz (noyabr) — rad; yanvar — yoziladi',
+  zz.get('L3d') || ' | ' || (select string_agg(id || ':' || month, ',' order by id) from public.staff_advances where id like 'adv_k%'),
+  '^ERR 42501 \[fin:locked\] Xodim avansi \(2026-11 oyi\).* \| adv_k2 \| ERR 42501 \[fin:locked\].* \| ERR 42501 \[fin:locked\] Xodim avansi \(2026-11 oyi\).* \| adv_k2:2027-01$');
 select zz.chk('L4 qulfni faqat Direktor suradi; bugungi kun yopilmaydi',
   zz.as('U_FM', $q$select public.fin_period_lock('2027-01-01')::text$q$) || ' | ' || zz.as('U_DIR', $q$select public.fin_period_lock('2027-01-02')::text$q$), '^ERR 42501.* \| ERR 22023 \[fin:lock_day\]');
 select zz.chk('L4b oldinga surish — erkin (01.01.2027 gacha)', zz.as('U_DIR', $q$select public.fin_period_lock('2027-01-01')::text$q$), '"lockedThrough": "2027-01-01".*"previous": "2026-12-31"|"previous": "2026-12-31".*"lockedThrough": "2027-01-01"');

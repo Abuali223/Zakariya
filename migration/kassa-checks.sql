@@ -802,7 +802,7 @@ constraint|payment_allocations.payment_allocations_fromCredit_check|f5ed755876e7
 constraint|payment_allocations.payment_allocations_pkey|73a6946c22c2793d
 func|app.fin_acc_manual(p_acc text, p_from date, p_to date)|faa0aede9870c6ff
 func|app.fin_alloc_snap(p_sid text, p_amount numeric, p_provider text, p_pay_id text)|6abb3ef2de3a8ac9
-func|app.fin_alloc_write(p_pay_id text, p_amount numeric, p_provider text, p_snap jsonb, p_target text)|4b726cc2cb6ae09d
+func|app.fin_alloc_write(p_pay_id text, p_amount numeric, p_provider text, p_snap jsonb, p_target text)|4bb1d0d4cc8bdbe7
 func|app.fin_bank_art_fits(p_kind text, p_dir text)|2cc67b686c4bf0b7
 func|app.fin_bank_autorun(p_acc text, p_import text, p_line text)|eb5f4706bdf71088
 func|app.fin_bank_key(p_day date, p_dir text, p_amount numeric, p_doc text, p_pacc text, p_pstir text, p_purpose text)|c1bb078955f79b0b
@@ -1001,7 +1001,7 @@ func|app.fin_lock_payroll()|144e0cda2abfd125
 func|app.fin_lock_ready(p_through date)|d4ec95210b437e52
 func|app.fin_lock_receipt(p_day date)|5218ffb28599649f
 func|app.fin_lock_refunds()|0e6b9a922873511e
-func|app.fin_lock_rows()|b7e1d1bb89a9df7a
+func|app.fin_lock_rows()|ad57178b2be317b2
 func|app.fin_now()|af9b775fb20c9237
 func|app.fin_pos_article(p_type text, p_position text)|00e2fbd7e33b404a
 func|app.fin_ptax_calc(p_m text)|fdd220f88a6f053e
@@ -1113,7 +1113,7 @@ func|app.kassa_restart_adj(p_desk text, p_after date, p_to date)|00ca231ec05c1cf
 func|app.kassa_restart_stale(p_desk text)|b6274167f9a09762
 func|app.kassa_shortage_default(p_snap jsonb)|d43e6f7ea6b29333
 func|app.kassa_shortage_why(p_snap jsonb)|917aed96d5936108
-func|app.kassa_tuition_alloc(p_before jsonb, p_amount numeric, p_debit text, p_credit_lines boolean, p_apply_dup boolean, p_day date)|00ec9646f7fac63d
+func|app.kassa_tuition_alloc(p_before jsonb, p_amount numeric, p_debit text, p_credit_lines boolean, p_apply_dup boolean, p_day date)|15db213049c020fa
 func|app.kassa_tuition_before(p_sid text, p_day date, p_captured timestamp with time zone, p_asked text)|fa2088fc826b29ef
 func|app.kassa_tuition_info(p_pay_id text)|bc91bdae2f75c015
 func|app.kassa_tuition_post(p_pay_id text, p_amount numeric, p_payer_name text, p_captured timestamp with time zone, p_extra jsonb, p_before jsonb, p_apply_dup boolean)|13bcb0807603b2a5

@@ -189,6 +189,55 @@ test('G3 (2-raund): toifa o‘qilmasa — harakatli (tugma bor, baza tekshiradi)
   assert.match(e, /Kutilayotgan ma’lumotnoma yo‘q ✓/); assert.ok(!/<details|data-ref=/.test(e));
 });
 
+// ---- Audit 2026-12-15 (A3-F7): «🔍 Moliya tekshiruvi» — kasal kunlar uchun avansga qaytarilgan pul (sick_note_refund: avans + credit_ledger
+//   'sick_refund', to'lov / refunds qatorisiz) «Ortiqcha (soxta) … daromadni oshirib ko'rsatadi» deb ko'rsatilmaydi (haqiqiy openFinanceAudit,
+//   soxta getDocs bilan). Haqiqatan manbasiz avans esa avvalgidek «Ortiqcha».
+const FA = (() => {
+  const ctx = vm.createContext({});
+  vm.runInContext(decl('openFinanceAudit') + '\n;this.__f = { openFinanceAudit, set: o => Object.assign(this, o) };', ctx);
+  return ctx.__f;
+})();
+const FA_STU = [{ _id: 'IQ-0950', studentId: 'IQ-0950', name: 'Sinov Ketgan Bemor', payStatus: 'chiqdi' },
+  { _id: 'IQ-0951', studentId: 'IQ-0951', name: 'Sinov Soxta Avans', payStatus: '' }];
+async function finAudit(cols) {
+  const els = {}, el = () => ({ innerHTML: '', onclick: null, querySelectorAll: () => [], querySelector: () => null });
+  FA.set({
+    SESSION: { isAdmin: true }, cache: { students: FA_STU }, loadCol: async () => FA_STU, db: {},
+    $: sel => (els[sel] = els[sel] || el()), collection: (_db, name) => ({ name }),
+    getDocs: async c => { const rows = cols[c.name]; if (rows === 'ERR') throw new Error('o‘qilmadi'); return { docs: (rows || []).map(x => ({ id: x._id, data: () => ({ ...x }) })) }; },
+    openModal: () => {}, closeModal: () => {}, toast: () => {}, openPayHistory: () => {},
+    esc: s => String(s == null ? '' : s), fmtSom: n => String(Math.round(Number(n) || 0)),
+  });
+  await FA.openFinanceAudit();
+  return els['#fa-body'].innerHTML;
+}
+const FA_BASE = () => ({
+  invoices: [{ _id: 'IQ-0950__2026-11', studentId: 'IQ-0950', month: '2026-11', amount: 2000000, paidAmount: 2000000, status: 'paid' }],
+  payments: [{ _id: 'click_0950', studentId: 'IQ-0950', provider: 'click', amount: 2000000, status: 'paid' }],
+  student_credit: [{ _id: 'IQ-0950', studentId: 'IQ-0950', credit: 80000 }],   // 2 kasal kun × 40 000 — avansga qaytarildi
+  credit_ledger: [{ _id: 'cl_s1', studentId: 'IQ-0950', reason: 'sick_refund', provider: 'sick', delta: 80000, balanceAfter: 80000 }],
+  refunds: [], applied_payments: [] });
+
+test('A3-F7: kasal kun qaytarish (avansda) — «Ortiqcha (soxta)» emas, nomutanosiblik yo‘q', async () => {
+  const h = await finAudit(FA_BASE());
+  assert.ok(!/Ortiqcha/.test(h), 'qonuniy kasal kun qaytarishi soxta avans deb ko‘rsatilmasin: ' + h.replace(/\s+/g, ' ').slice(0, 300));
+  assert.match(h, /Nomutanosiblik topilmadi/);
+});
+test('A3-F7: kasal kun puli ochiq fakturaga o‘tgan (credit_sweep) — ham nomutanosiblik yo‘q', async () => {
+  const c = FA_BASE();
+  c.invoices.push({ _id: 'IQ-0950__2026-12', studentId: 'IQ-0950', month: '2026-12', amount: 2000000, paidAmount: 80000, status: 'partial' });
+  c.student_credit[0].credit = 0;
+  const h = await finAudit(c);
+  assert.ok(!/Ortiqcha/.test(h)); assert.match(h, /Nomutanosiblik topilmadi/);
+});
+test('A3-F7: manbasiz avans — avvalgidek «Ortiqcha (soxta)»', async () => {
+  const c = FA_BASE();
+  c.student_credit.push({ _id: 'IQ-0951', studentId: 'IQ-0951', credit: 50000 });
+  const h = await finAudit(c);
+  assert.match(h, /Ortiqcha \(soxta\):<\/b> 1 ta · jami <b>50000<\/b>/);
+  assert.match(h, /Sinov Soxta Avans/); assert.ok(!/Sinov Ketgan Bemor/.test(h), 'kasal kun qaytargan o‘quvchi ro‘yxatda emas');
+});
+
 // ---- A2-06: xodim «keldi» qoidasi ----
 const P = (() => {
   const T0 = '2026-11-18';

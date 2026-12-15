@@ -172,6 +172,22 @@ select zz.chk('B4 shu to''lovga taqsimot allaqachon bor — ikkinchi marta yozil
   || ' | ' || zz.al('click_0201'),
   '^ \| T-1__2027-01:600000/0@4010#click/exact$');
 
+-- Audit 2026-12-15 (L1): kichik manfiy avans (−0,5…0 — audit-8 ruxsat beradi, reattribute_avans yaxlitlashidan qolishi mumkin) — taqsimot
+--   «avansdan» qismni manfiy hisoblab, payment_allocations ("fromCredit" >= 0) cheklovini buzardi: shu o'quvchining HAR naqdsiz to'lovi
+--   (Click erkin / bank — apply_payment yo'li) xato bilan qaytardi. Endi eski avans 0 dan kam hisoblanmaydi; nazorat mos kelmasa — bitta qator (fallback).
+set local session_replication_role = replica;
+insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "activeFrom", "stopFrom", "exitAt", pauses, "order") values
+  ('T-6','T-6','Sinov Olti',7,'A','uz','',null,null,null,'[]',6);
+insert into public.invoices (id, "studentId", "studentName", month, amount, "baseAmount", "paidAmount", status, provider) values
+  ('T-6__2027-01','T-6','Sinov Olti','2027-01',1000000,1000000,0,'pending','');
+insert into public.student_credit (id, "studentId", credit, "updatedAt") values ('T-6', 'T-6', -0.3, now());
+insert into public.payments (id, "studentId", provider, amount, status, matched, raw, click_trans_id, "transId", "invoiceId") values
+  ('click_0206', 'T-6', 'click', 1000000, 'pending', true, '{"mode":"free"}', '0206', null, null);
+set local session_replication_role = origin;
+select zz.chk('B5 (L1) avans −0,3: Click erkin to''lov o''tadi (taqsimot — bitta qator, fallback), faktura yopiladi, avans 0',
+  (select case when r like '{%' then coalesce(r::jsonb ->> 'ok', '?') else r end from (select zz.bal('T-6', 1000000, 'click', '0206') r) z) || ' | ' || zz.al('click_0206') || ' | ' || zz.inv_st('T-6__2027-01') || ' ' || zz.cr('T-6'),
+  '^true \| -:1000000/0@4010#click/fallback \| 999999.7:paid 0$');
+
 -- ---------- (C) himoya va kassa tekshiruvi ----------
 select zz.chk('C1 jadval faqat qo''shiladi va to''g''ridan-to''g''ri yozilmaydi; ichki funksiyalar yopiq; Direktor ham',
   zz.as('U_DIR', $q$insert into public.payment_allocations (id, "paymentId", "studentId", "fromCash", account) values ('x1', 'click_0201', 'T-1', 1, '4010') returning id$q$) || ' | '
