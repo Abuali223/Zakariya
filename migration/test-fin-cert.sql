@@ -2,7 +2,9 @@
 -- test-fin-cert.sql — moliya ish rejasi 5-bosqichi, F5.4 (fin-cert.sql) sinovi: ota-ona ma'lumotnomasi (QR) va ish beruvchi dalolatnomasi.
 --   (A) huquq va kiritma; (B) ota-ona ma'lumotnomasi: to'lovlar, provayder qaytargani, kassadan qaytarilgan pul, tashkilot to'lagani alohida;
 --   raqam o'zgarmaydi (qayta chop etish), ma'lumot o'zgarsa — yangi raqam va eskisi almashtirilgan; QR tekshiruvi (ismsiz); (C) ish beruvchi
---   dalolatnomasi: hisoblangan / to'langan, farq; (D) jurnal, bekor qilish; (E) jadval faqat RPC orqali, o'chirilmaydi; raqamlar uzluksiz.
+--   dalolatnomasi: hisoblangan / to'langan, farq; (D) jurnal, bekor qilish; (E) jadval faqat RPC orqali, o'chirilmaydi; raqamlar uzluksiz;
+--   (F) audit 2026-12-15: KO-2 siz qaytarishlar (faktura, avans — bank), bo'lingan to'lov bolalari, avans ko'chirmasi (reattr), davom etayotgan
+--   davr raqami (ertasi kuni o'sha raqam / yangi to'lov — almashtirish), dalolatnoma qoldig'i (davr oylari fakturalari bo'yicha).
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-cert.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Sinov nomlari va summalari to'qima. Natija: har tekshiruv PASS/FAIL + JAMI.
@@ -182,6 +184,125 @@ select zz.chk('E3 raqamlar tur va yil bo''yicha uzluksiz; bitta amaldagi hujjat'
   || (select count(*) from public.fin_certs where status = 'active' and kind = 'parent'),
   '^employer:1,parent:1,parent:2,parent:3 1$');
 select zz.chk('E4 QR: noto''g''ri va noma''lum kalit — haqiqiy emas', (zz.vf('abc') ->> 'valid') || ' ' || (zz.vf(md5('yoq')) ->> 'valid'), '^false false$');
+
+-- ---------- F) audit 2026-12-15: KO-2 siz qaytarishlar, bo'lingan to'lov, avans ko'chirmasi, davom etayotgan davr raqami, dalolatnoma qoldig'i ----------
+--   (yuqoridagi jurnal / raqam tekshiruvlariga ta'sir qilmasin — urug' va berishlar shu bo'limda)
+set local session_replication_role = replica;
+insert into public.students (id, "studentId", name, grade, "classLetter") values
+  ('d3', 'st3', 'Sinov Uch', 4, 'A'), ('d4', 'st4', 'Sinov To''rt', 2, 'A'), ('d5', 'st5', 'Sinov Besh', 6, 'B'),
+  ('d7', 'st7', 'Sinov Yetti', 3, 'V'), ('d8', 'st8', 'Sinov Sakkiz', 1, 'V'),
+  ('d9', 'st9', 'Sinov To''qqiz', 8, 'A'), ('d10', 'st10', 'Sinov O''n', 9, 'A'), ('d11', 'st11', 'Sinov O''n bir', 10, 'A');
+insert into public.fin_counterparties (id, kind, name, stir, active, "createdAt", "contractNo", "contractDate") values
+  ('cpo2', 'org', 'Sinov Fabrika MChJ', '000000202', true, '2026-12-01 09:00+05', '3/27', '2027-01-04');
+insert into public.invoices (id, "studentId", "studentName", month, amount, "paidAmount", status, "createdAt") values
+  ('if5', 'st5', 'Sinov Besh', '2026-10', 3000000, 1400000, 'partial', '2026-10-01 08:00+05'),
+  ('if9a', 'st9', 'Sinov To''qqiz', '2027-01', 3000000, 3000000, 'paid', '2027-01-01 08:00+05'),
+  ('if9b', 'st9', 'Sinov To''qqiz', '2027-02', 3000000, 3000000, 'paid', '2027-02-01 08:00+05'),
+  ('if10', 'st10', 'Sinov O''n', '2027-02', 2000000, 2000000, 'paid', '2027-02-01 08:00+05'),
+  ('if11', 'st11', 'Sinov O''n bir', '2027-02', 1000000, 600000, 'partial', '2027-02-01 08:00+05');
+insert into public.payments (id, "studentId", "invoiceId", provider, amount, status, "payerName", "receivedAt", "reversedAt", "createdAt") values
+  -- F1: Click 3 000 000 (2026-10-02), keyin qaytarishlar (pastda)
+  ('pf1', 'st5', null, 'click', 3000000, 'applied', '', '2026-10-02 10:00+05', null, '2026-10-02 10:00+05'),
+  -- F2: bitta Click to'lovi 6 000 000 (2026-12-28, biriktirilmagan) aka-ukaga 3M / 3M bo'lingan — bo'lish keyingi yili (2027-01-05)
+  ('click_sp1', '', null, 'click', 6000000, 'split', 'Sinov Ota', '2026-12-28 10:00+05', null, '2026-12-28 10:00+05'),
+  ('click_sp1:s:st3', 'st3', null, 'click', 3000000, 'applied', 'Sinov Ota', null, null, '2027-01-05 09:00+05'),
+  ('click_sp1:s:st4', 'st4', null, 'click', 3000000, 'applied', 'Sinov Ota', null, null, '2027-01-05 09:00+05'),
+  --     ota qatori o'quvchi kodi bilan (1 000 000 → 600 000 / 400 000) — ota qator ikkinchi marta sanalmaydi
+  ('click_sp2', 'st3', null, 'click', 1000000, 'split', 'Sinov Ota', '2026-11-20 10:00+05', null, '2026-11-20 10:00+05'),
+  ('click_sp2:s:st3', 'st3', null, 'click', 600000, 'applied', 'Sinov Ota', null, null, '2026-11-21 09:00+05'),
+  ('click_sp2:s:st4', 'st4', null, 'click', 400000, 'applied', 'Sinov Ota', null, null, '2026-11-21 09:00+05'),
+  --     bo'lingandan keyin provayder qaytargan (2026-12-20) — bola qismi ham qaytarilgan kuni manfiy
+  ('click_sp3', '', null, 'click', 500000, 'reversed', 'Sinov Ota', '2026-12-05 10:00+05', '2026-12-20 10:00+05', '2026-12-05 10:00+05'),
+  ('click_sp3:s:st3', 'st3', null, 'click', 500000, 'applied', 'Sinov Ota', null, null, '2026-12-06 09:00+05'),
+  -- F3: st7 ga tushgan 1 000 000 dan 400 000 avans st8 ga ko'chirildi (reattribute_avans, 2026-06-01)
+  ('pf7', 'st7', null, 'click', 1000000, 'applied', '', '2026-05-10 10:00+05', null, '2026-05-10 10:00+05'),
+  ('reattr:mv1:out', 'st7', null, 'reattr', -400000, 'applied', 'Sinov Yetti', null, null, '2026-06-01 11:00+05'),
+  ('reattr:mv1:in', 'st8', null, 'reattr', 400000, 'applied', 'Sinov Yetti', null, null, '2026-06-01 11:00+05'),
+  -- F5: tashkilot cpo2 — yanvar va (2027-01-28 da oldindan) fevral; birgalikda to'lov (tashkilot + ota-ona); qisman to'langan faktura
+  ('pb1', 'st9', 'if9a', 'bank', 3000000, 'applied', '', '2027-01-05 09:00+05', null, '2027-01-05 09:00+05'),
+  ('pb2', 'st9', 'if9b', 'bank', 3000000, 'applied', '', '2027-01-28 09:00+05', null, '2027-01-28 09:00+05'),
+  ('pb3', 'st10', 'if10', 'bank', 1000000, 'applied', '', '2027-02-10 09:00+05', null, '2027-02-10 09:00+05'),
+  ('pc10', 'st10', 'if10', 'click', 1000000, 'applied', 'Sinov Ona', '2027-02-12 09:00+05', null, '2027-02-12 09:00+05'),
+  ('pb4', 'st11', 'if11', 'bank', 600000, 'applied', '', '2027-02-15 09:00+05', null, '2027-02-15 09:00+05');
+insert into public.fin_bank_lines (id, "accountId", "importId", day, dir, amount, "docNo", "partyName", "counterpartyId", hash, state,
+                                   "articleId", "linkSrc", "linkId", "decidedAt") values
+  ('bl3', 'ba1', 'imp2', '2027-01-05', 'in', 3000000, '03', 'Sinov Fabrika MChJ', 'cpo2', md5('bl3') || md5('bl3x'), 'done', 'IN-01', 'pay', 'pb1', '2027-01-06 09:00+05'),
+  ('bl4', 'ba1', 'imp2', '2027-01-28', 'in', 3000000, '04', 'Sinov Fabrika MChJ', 'cpo2', md5('bl4') || md5('bl4x'), 'done', 'IN-01', 'pay', 'pb2', '2027-01-29 09:00+05'),
+  ('bl5', 'ba1', 'imp2', '2027-02-10', 'in', 1000000, '05', 'Sinov Fabrika MChJ', 'cpo2', md5('bl5') || md5('bl5x'), 'done', 'IN-01', 'pay', 'pb3', '2027-02-11 09:00+05'),
+  ('bl6', 'ba1', 'imp2', '2027-02-15', 'in', 600000, '06', 'Sinov Fabrika MChJ', 'cpo2', md5('bl6') || md5('bl6x'), 'done', 'IN-01', 'pay', 'pb4', '2027-02-16 09:00+05');
+-- F1: qaytarishlar jurnali — faktura (Direktor «↩ Qaytarish», kassa ishga tushmagan — KO-2 yo'q), avansni bank orqali qaytarish
+--   (fin_refund_credit), KO-2 bilan berilgan (kd3 — bir marta ayiriladi), biriktirilmagan to'lov (o'quvchisiz), keyingi yil qaytarishi
+insert into public.refunds (id, target, "targetId", "studentId", "studentName", amount, reason, "byEmail", month, "createdAt", method, "cashDocId", payee) values
+  ('rf1', 'invoice', 'if5', 'st5', 'Sinov Besh', 1500000, 'Sinov: o''quvchi ketdi', '', '2026-10', '2026-11-15 12:00+05', null, null, null),
+  ('rf2', 'credit', 'st5', 'st5', 'Sinov Besh', 200000, 'Sinov: avans', '', '2026-12', '2026-12-01 12:00+05', 'bank', null, 'Sinov Ota Otaxonovich'),
+  ('rf3', 'invoice', 'if5', 'st5', 'Sinov Besh', 100000, 'Sinov: naqd', '', '', '2026-12-10 12:00+05', 'cash', 'kd3', null),
+  ('rf4', 'payment', 'px1', '', 'Sinov', 50000, 'Sinov: biriktirilmagan', '', '', '2026-12-11 12:00+05', null, null, null),
+  ('rf5', 'invoice', 'if5', 'st5', 'Sinov Besh', 70000, 'Sinov: keyingi yil', '', '', '2027-01-03 12:00+05', null, null, null);
+insert into public.cash_docs (id, desk, form, op, status, year, no, "businessDay", "dayId", "postedAt", amount, "clientRef", "sourceSnapshot") values
+  ('kd3', 'sinov', 'KO2', 'out_refund', 'posted', 2026, 1, '2026-12-10', 'day0', '2026-12-10 12:00+05', 100000, 'cr3', '{"studentId":"st5","target":"invoice"}');
+set local session_replication_role = origin;
+
+create temp table t_f1 as select zz.f('fin_cert_issue', '{"kind":"parent","sid":"st5"}') r;
+select zz.chk('F1 KO-2 siz qaytarishlar ham ayiriladi (faktura 1 500 000, avans bank orqali 200 000; KO-2 bilangisi bir marta): 2026 — 1 200 000; QR ham',
+  (select (v #>> '{data,total}') || ' ' || (v #>> '{data,months}') || ' '
+          || (select string_agg((x ->> 'kind') || ':' || (x ->> 'channel') || ':' || (x ->> 'amount'), ',') from jsonb_array_elements(v #> '{data,rows}') x)
+     from (select zz.pv('{"kind":"parent","sid":"st5"}') v) s) || ' | '
+  || (select coalesce((zz.js(r) ->> 'no') || ' ' || (zz.js(r) ->> 'total') || ' ' || (zz.vf(zz.js(r) ->> 'token') ->> 'total'), r) from t_f1),
+  '^1200000 \{"2026-10": 3000000, "2026-11": -1500000, "2026-12": -300000\} pay:click:3000000,refund:boshqa:-1500000,refund:bank:-200000,refund:cash:-100000 \| ОМ-2027/0004 1200000 1200000$');
+create temp table t_f2 as select zz.f('fin_cert_issue', '{"kind":"parent","sid":"st4"}') r;
+select zz.chk('F2 bo''lingan to''lov: har farzandga o''z qismi, ota qator tushgan kuni (bo''lish keyingi yili bo''lsa ham), ota qator sanalmaydi, provayder qaytargani — minus; yagona to''lov — ma''lumotnoma beriladi',
+  (select (v #>> '{data,total}') || ' ' || (v #>> '{data,months}') || ' ' || (v #>> '{data,byChannel}') || ' '
+          || (select string_agg((x ->> 'kind') || ':' || (x ->> 'day') || ':' || (x ->> 'amount'), ',') from jsonb_array_elements(v #> '{data,rows}') x)
+     from (select zz.pv('{"kind":"parent","sid":"st3","year":"2026"}') v) s) || ' | '
+  || (zz.pv('{"kind":"parent","sid":"st3","year":"2027"}') #>> '{data,total}') || ' | '
+  || (select coalesce((zz.js(r) ->> 'no') || ' ' || (zz.js(r) ->> 'total'), r) from t_f2),
+  '^3600000 \{"2026-11": 600000, "2026-12": 3000000\} \{"click": 3600000\} pay:2026-11-20:600000,pay:2026-12-05:500000,reversal:2026-12-20:-500000,pay:2026-12-28:3000000 \| 0 \| ОМ-2027/0005 3400000$');
+select zz.chk('F3 avans ko''chirmasi (reattr): manbada −400 000, qabul qiluvchida +400 000 (ko''chirilgan kuni)',
+  (select (v #>> '{data,total}') || ' ' || (v #>> '{data,months}') || ' '
+          || (select string_agg((x ->> 'kind') || ':' || (x ->> 'amount'), ',') from jsonb_array_elements(v #> '{data,rows}') x)
+     from (select zz.pv('{"kind":"parent","sid":"st7","year":"2026"}') v) s) || ' | '
+  || (zz.pv('{"kind":"parent","sid":"st8","year":"2026"}') #>> '{data,total}'),
+  '^600000 \{"2026-05": 1000000, "2026-06": -400000\} pay:1000000,reattr:-400000 \| 400000$');
+-- F4: davom etayotgan davr (2027 yil) — ertasi kuni ma'lumot o'zgarmagan bo'lsa o'sha raqam, o'zgarsa yangi raqam va eskisi almashtirilgan
+select zz.clock('2027-03-21 10:00+05');
+create temp table t_f4 as select zz.is('{"kind":"parent","sid":"st1","year":"2027","payer":"Karimov Anvar"}') v;
+select zz.chk('F4a davom etayotgan yil: ertasi kuni ma''lumot o''zgarmagan — o''sha raqam (sana — birinchi berilgani), bitta amaldagi hujjat',
+  (select (v ->> 'no') || ' ' || (v ->> 'reprint') || ' ' || (v ->> 'to') from t_f4) || ' | '
+  || (select count(*) from public.fin_certs where kind = 'parent' and subject = 'd1' and status = 'active')
+  || ' ' || (zz.pv('{"kind":"parent","sid":"st1","year":"2027","payer":"Karimov Anvar"}') #>> '{current,same}'),
+  '^ОМ-2027/0003 true 2027-03-20 \| 1 true$');
+set local session_replication_role = replica;
+insert into public.payments (id, "studentId", "invoiceId", provider, amount, status, "payerName", "receivedAt", "reversedAt", "createdAt") values
+  ('p8', 'st1', null, 'click', 30000, 'applied', '', '2027-03-21 09:00+05', null, '2027-03-21 09:00+05');
+set local session_replication_role = origin;
+create temp table t_f4b as select zz.is('{"kind":"parent","sid":"st1","year":"2027","payer":"Karimov Anvar"}') v;
+select zz.chk('F4b yangi to''lov — yangi raqam (sana — bugun), eskisi almashtirilgan; amaldagisi bitta',
+  (select (v ->> 'no') || ' ' || (v ->> 'reprint') || ' ' || (v ->> 'to') || ' ' || (v ->> 'replacedNo') from t_f4b) || ' | '
+  || (select status from public.fin_certs where no = 'ОМ-2027/0003') || ' '
+  || (select count(*) from public.fin_certs where kind = 'parent' and subject = 'd1' and status = 'active'),
+  '^ОМ-2027/0006 false 2027-03-21 ОМ-2027/0003 \| replaced 1$');
+-- F4c: ertasi kuni — ixtiyoriy kunlar (bugun tugaydi) alohida hujjat; keyin yangi to'lov bilan «2027 yil» — o'sha yilning hujjati ham, bugun
+--   tugaydigan (kaliti bir xil) hujjat ham almashtiriladi, xato yo'q; amaldagisi bitta
+select zz.clock('2027-03-22 10:00+05');
+create temp table t_f4c as select zz.is('{"kind":"parent","sid":"st1","from":"2027-01-01","to":"2027-03-22","payer":"Karimov Anvar"}') v;
+set local session_replication_role = replica;
+insert into public.payments (id, "studentId", "invoiceId", provider, amount, status, "payerName", "receivedAt", "reversedAt", "createdAt") values
+  ('p9', 'st1', null, 'click', 20000, 'applied', '', '2027-03-22 09:00+05', null, '2027-03-22 09:00+05');
+set local session_replication_role = origin;
+create temp table t_f4d as select zz.f('fin_cert_issue', '{"kind":"parent","sid":"st1","year":"2027","payer":"Karimov Anvar"}') r;
+select zz.chk('F4c bugun tugaydigan alohida hujjat va davom etayotgan yil — bir xil kalit: ikkalasi almashtiriladi, amaldagisi bitta',
+  (select (v ->> 'no') || ' ' || (v ->> 'reprint') from t_f4c) || ' | '
+  || (select coalesce((zz.js(r) ->> 'no') || ' ' || (zz.js(r) ->> 'replacedNo') || ' ' || (zz.js(r) ->> 'total'), r) from t_f4d) || ' | '
+  || (select string_agg(no || '=' || status || coalesce('>' || (select r.no from public.fin_certs r where r.id = c."replacedBy"), ''), ',' order by seq)
+        from public.fin_certs c where kind = 'parent' and subject = 'd1' and seq >= 6) || ' '
+  || (select count(*) from public.fin_certs where kind = 'parent' and subject = 'd1' and status = 'active'),
+  '^ОМ-2027/0007 false \| ОМ-2027/0008 ОМ-2027/0006 670000 \| ОМ-2027/0006=replaced>ОМ-2027/0008,ОМ-2027/0007=replaced>ОМ-2027/0008,ОМ-2027/0008=active 1$');
+select zz.chk('F5 dalolatnoma qoldig''i — davr oylari fakturalari bo''yicha (oldindan to''lov va ota-ona to''lovi hisobga olinadi): fevral 400 000, yanvar 0',
+  (select (v #>> '{data,charged}') || '/' || (v #>> '{data,paid}') || ' debt=' || (v #>> '{data,debt}') || ' '
+          || (select string_agg((x ->> 'sid') || ':' || (x ->> 'charged') || '/' || (x ->> 'paid') || '/' || (x ->> 'debt'), ',' order by x ->> 'sid') from jsonb_array_elements(v #> '{data,students}') x)
+     from (select zz.pv('{"kind":"employer","counterpartyId":"cpo2","month":"2027-02"}') v) s) || ' | '
+  || (select (v #>> '{data,charged}') || '/' || (v #>> '{data,paid}') || ' debt=' || (v #>> '{data,debt}') from (select zz.pv('{"kind":"employer","counterpartyId":"cpo2","month":"2027-01"}') v) s),
+  '^6000000/1600000 debt=400000 st10:2000000/1000000/0,st11:1000000/600000/400000,st9:3000000/0/0 \| 3000000/6000000 debt=0$');
 
 -- ---------- natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else E'\n     got: ' || coalesce(got, '<null>') || E'\n     pat: ' || pat end

@@ -79,3 +79,36 @@ test('ish beruvchi dalolatnomasi: tashkilot, shartnoma, o‘quvchilar jadvali, q
   assert.match(certHtml(employer({ data: { ...employer().data, diff: 0 } }), { W }), /Ҳисоб-китоблар тўлиқ/);
   assert.match(certHtml(employer({ data: { ...employer().data, diff: -20000 } }), { W }), /Ортиқча тўлов \(аванс\): 20 000=00/);
 });
+// audit 2026-12-15: avans ko'chirmasi ('reattr') qatori — qaytarish emas; dalolatnoma qoldig'i — davr oylari fakturalari bo'yicha (server: debt)
+test('avans ko‘chirmasi (reattr): alohida sanaladi va o‘z izohi bilan, «qaytarilgan» izohi chiqmaydi', () => {
+  const d = { ...parent().data, rows: [{ day: '2026-05-10', channel: 'click', amount: 1000000, kind: 'pay' }, { day: '2026-06-01', channel: 'reattr', amount: -400000, kind: 'reattr' }],
+    months: { '2026-05': 1000000, '2026-06': -400000 }, total: 600000, orgPaid: {} };
+  const s = certSummary({ data: d, current: null });
+  assert.ok(s.lines.includes('To‘lovlar: 1 ta, avans ko‘chirish: 1 ta'), s.lines.join(' | '));
+  const h = certHtml(parent({ data: d }), { W });
+  assert.match(h, /кўчирилган аванс ҳисобга олинган/); assert.doesNotMatch(h, /айириб ҳисобланган/);
+  assert.match(certHtml(parent({ data: d }), { lang: 'uz-latn', W }), /ko‘chirilgan avans hisobga olingan/);
+  assert.match(certHtml(parent({ data: d }), { lang: 'ru', W }), /перенесённый со счёта или на счёт другого ученика/);
+  const r = { ...d, rows: [...d.rows, { day: '2026-07-01', channel: 'boshqa', amount: -100000, kind: 'refund' }] };
+  assert.ok(certSummary({ data: r, current: null }).lines.includes('To‘lovlar: 1 ta, qaytarish / bekor: 1 ta, avans ko‘chirish: 1 ta'));
+  assert.match(certHtml(parent({ data: r }), { W }), /айириб ҳисобланган/);
+});
+test('dalolatnoma qoldig‘i: davr oylari fakturalari bo‘yicha hali to‘lanmagani (hujjat kuni holatiga), «hisoblangan − to‘langan» emas', () => {
+  const d = { ...employer().data, charged: 4000000, paid: 600000, total: 600000, diff: 3400000, debt: 400000,
+    students: [{ sid: 'st9', name: 'Sinov To‘qqiz', grade: 8, letter: 'A', charged: 3000000, paid: 0, debt: 0 },
+               { sid: 'st11', name: 'Sinov O‘n bir', grade: 10, letter: 'A', charged: 1000000, paid: 600000, debt: 400000 }] };
+  let s = certSummary({ data: d, current: null });
+  assert.ok(s.lines.includes('O‘quvchilar: 2 ta; hisoblangan 4 000 000 so‘m, tashkilot to‘lagani 600 000 so‘m'), s.lines.join(' | '));
+  assert.ok(s.lines.includes('To‘lanmagan qoldiq (davr oylari fakturalari, bugungi holat): 400 000 so‘m'), s.lines.join(' | '));
+  assert.ok(!s.lines.some(l => /3 400 000/.test(l)));
+  s = certSummary({ data: { ...d, debt: 0, diff: -2000000 }, current: null });
+  assert.ok(s.lines.includes('Davr oylari fakturalari to‘liq to‘langan')); assert.ok(!s.lines.some(l => /Ortiqcha|To‘lanmagan/.test(l)));
+  const h = certHtml(employer({ data: d }), { W });
+  assert.match(h, /<th style="width:28mm">Қолдиқ<\/th>/); assert.match(h, /<td class="r">400 000=00<\/td><\/tr>/);
+  assert.match(h, /Тўланмаган қолдиқ \(20\.03\.2027 ҳолатига\): 400 000=00/); assert.match(h, /жумладан ота-оналар тўловлари/);
+  assert.doesNotMatch(h, /3 400 000/);
+  const z = certHtml(employer({ data: { ...d, debt: 0, diff: -2000000 } }), { W });
+  assert.match(z, /Тўланмаган қолдиқ йўқ \(20\.03\.2027 ҳолатига\)/); assert.doesNotMatch(z, /Ортиқча/);
+  assert.match(certHtml(employer({ data: d }), { lang: 'ru', W }), /Неоплаченный остаток \(на 20\.03\.2027\): 400 000=00/);
+  assert.match(certHtml(employer({ data: d }), { lang: 'uz-latn', W }), /To‘lanmagan qoldiq \(20\.03\.2027 holatiga\): 400 000=00/);
+});

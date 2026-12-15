@@ -88,15 +88,19 @@ export function certSummary(prev) {
   const d = (prev && prev.data) || {}, cur = prev && prev.current;
   const out = { kind: d.kind, from: d.from, to: d.to, total: num(d.total), lines: [], canIssue: false, action: '' };
   if (d.kind === 'parent') {
-    const rows = d.rows || [], refunds = rows.filter(r => r.kind === 'refund' || r.kind === 'reversal');
-    out.lines.push(`To‘lovlar: ${rows.length - refunds.length} ta${refunds.length ? `, qaytarish / bekor: ${refunds.length} ta` : ''}`);
+    // audit 2026-12-15: avans ko'chirmasi ('reattr' — boshqa o'quvchidan / boshqa o'quvchiga) — to'lov ham, qaytarish ham emas
+    const rows = d.rows || [], refunds = rows.filter(r => r.kind === 'refund' || r.kind === 'reversal'), moves = rows.filter(r => r.kind === 'reattr');
+    out.lines.push(`To‘lovlar: ${rows.length - refunds.length - moves.length} ta${refunds.length ? `, qaytarish / bekor: ${refunds.length} ta` : ''}${moves.length ? `, avans ko‘chirish: ${moves.length} ta` : ''}`);
     const op = d.orgPaid || {};
     if (num(op.count)) out.lines.push(`Tashkilot to‘lagani (${op.count} ta, ${som(op.amount)}) — ma’lumotnomaga kirmaydi`);
     out.canIssue = out.total > 0;
   } else if (d.kind === 'employer') {
     const n = (d.students || []).length;
-    out.lines.push(`O‘quvchilar: ${n} ta; hisoblangan ${som(d.charged)}, to‘langan ${som(d.paid)}`);
-    if (num(d.diff) > 0) out.lines.push(`To‘lanmagan qoldiq: ${som(d.diff)}`);
+    out.lines.push(`O‘quvchilar: ${n} ta; hisoblangan ${som(d.charged)}, tashkilot to‘lagani ${som(d.paid)}`);
+    // audit 2026-12-15 (A3-F4): qoldiq — davr oylari fakturalari bo'yicha hali to'lanmagani (barcha to'lovchilar, bugungi holat; server: debt).
+    //   «hisoblangan − tashkilot to'lagani» qoldiq EMAS (oldindan to'lov, ota-ona ulushi) — faqat eski shakldagi ma'lumotda (debt yo'q).
+    if (d.debt != null) out.lines.push(num(d.debt) > 0 ? `To‘lanmagan qoldiq (davr oylari fakturalari, bugungi holat): ${som(d.debt)}` : 'Davr oylari fakturalari to‘liq to‘langan');
+    else if (num(d.diff) > 0) out.lines.push(`To‘lanmagan qoldiq: ${som(d.diff)}`);
     else if (num(d.diff) < 0) out.lines.push(`Ortiqcha to‘lov (avans): ${som(-num(d.diff))}`);
     out.canIssue = n > 0;
   }
@@ -120,9 +124,12 @@ const TX = {
     payer: 'Тўловчи', month: 'Ой', sum: 'Сумма, сўм', total: 'Жами тўланган', words: 'сўз билан',
     orgNote: (n, a) => `Иш берувчи (ташкилот) тўлаган ${n} та тўлов (${a} сўм) ушбу суммага кирмайди.`,
     refNote: 'Қайтарилган ва бекор қилинган тўловлар айириб ҳисобланган.',
+    movNote: 'Бошқа ўқувчи ҳисобидан ёки ҳисобига кўчирилган аванс ҳисобга олинган.',
     eT: 'ДАЛОЛАТНОМА', eS: 'иш берувчи тўлаган ўқув тўлови бўйича ҳисоб-китоблар ҳақида',
     party: 'Тўловчи ташкилот', contract: 'Шартнома', cols: ['№', 'Ўқувчи', 'Синф', 'Ҳисобланган', 'Тўланган'],
     charged: 'Ҳисобланган', paid: 'Тўланган', debt: 'Тўланмаган қолдиқ', over: 'Ортиқча тўлов (аванс)', even: 'Ҳисоб-китоблар тўлиқ',
+    colDebt: 'Қолдиқ', asOf: d => `${d} ҳолатига`, noDebt: 'Тўланмаган қолдиқ йўқ',
+    debtNote: 'Қолдиқ — давр ойлари ҳисоб-фактуралари бўйича ҳали тўланмаган сумма (барча тўловчилар, жумладан ота-оналар тўловлари ҳисобга олинган).',
     school: 'Мактаб', head: 'Директор', chief: 'Бош бухгалтер', orgHead: 'Раҳбар',
     qr: 'Ҳужжатни текшириш: QR кодни телефонда сканерланг', copies: n => `нусха: ${n}` },
   'uz-latn': { html: 'uz', stir: 'STIR', no: '№', date: 'Berilgan sana', per: (a, b) => `${a} — ${b}`, seal: 'M.O‘.', sign: 'imzo',
@@ -131,9 +138,12 @@ const TX = {
     payer: 'To‘lovchi', month: 'Oy', sum: 'Summa, so‘m', total: 'Jami to‘langan', words: 'so‘z bilan',
     orgNote: (n, a) => `Ish beruvchi (tashkilot) to‘lagan ${n} ta to‘lov (${a} so‘m) ushbu summaga kirmaydi.`,
     refNote: 'Qaytarilgan va bekor qilingan to‘lovlar ayirib hisoblangan.',
+    movNote: 'Boshqa o‘quvchi hisobidan yoki hisobiga ko‘chirilgan avans hisobga olingan.',
     eT: 'DALOLATNOMA', eS: 'ish beruvchi to‘lagan o‘quv to‘lovi bo‘yicha hisob-kitoblar haqida',
     party: 'To‘lovchi tashkilot', contract: 'Shartnoma', cols: ['№', 'O‘quvchi', 'Sinf', 'Hisoblangan', 'To‘langan'],
     charged: 'Hisoblangan', paid: 'To‘langan', debt: 'To‘lanmagan qoldiq', over: 'Ortiqcha to‘lov (avans)', even: 'Hisob-kitoblar to‘liq',
+    colDebt: 'Qoldiq', asOf: d => `${d} holatiga`, noDebt: 'To‘lanmagan qoldiq yo‘q',
+    debtNote: 'Qoldiq — davr oylari hisob-fakturalari bo‘yicha hali to‘lanmagan summa (barcha to‘lovchilar, jumladan ota-onalar to‘lovlari hisobga olingan).',
     school: 'Maktab', head: 'Direktor', chief: 'Bosh buxgalter', orgHead: 'Rahbar',
     qr: 'Hujjatni tekshirish: QR kodni telefonda skanerlang', copies: n => `nusxa: ${n}` },
   ru: { html: 'ru', stir: 'ИНН', no: '№', date: 'Дата выдачи', per: (a, b) => `${a} — ${b}`, seal: 'М.П.', sign: 'подпись',
@@ -142,9 +152,12 @@ const TX = {
     payer: 'Плательщик', month: 'Месяц', sum: 'Сумма, сум', total: 'Итого оплачено', words: 'прописью',
     orgNote: (n, a) => `Оплата работодателя (организации) — ${n} платеж(а) на ${a} сум — в эту сумму не входит.`,
     refNote: 'Возвраты и отменённые платежи вычтены.',
+    movNote: 'Учтён аванс, перенесённый со счёта или на счёт другого ученика.',
     eT: 'АКТ', eS: 'сверки расчётов по оплате обучения работодателем',
     party: 'Организация-плательщик', contract: 'Договор', cols: ['№', 'Ученик', 'Класс', 'Начислено', 'Оплачено'],
     charged: 'Начислено', paid: 'Оплачено', debt: 'Неоплаченный остаток', over: 'Переплата (аванс)', even: 'Расчёты завершены полностью',
+    colDebt: 'Остаток', asOf: d => `на ${d}`, noDebt: 'Неоплаченного остатка нет',
+    debtNote: 'Остаток — неоплаченная часть счетов за месяцы периода (с учётом оплат всех плательщиков, в том числе родителей).',
     school: 'Школа', head: 'Директор', chief: 'Главный бухгалтер', orgHead: 'Руководитель',
     qr: 'Проверка документа: отсканируйте QR-код телефоном', copies: n => `экз.: ${n}` },
 };
@@ -178,24 +191,31 @@ export function certHtml(cert, o) {
     const s = d.student || {}, g = s.grade != null && s.grade !== '' ? `${s.grade}${s.letter ? '-' + s.letter : ''}` : '';
     const months = Object.keys(d.months || {}).sort();
     const mrow = months.map(k => `<tr><td>${hx(MON[lang][Number(k.slice(5, 7)) - 1] || k)} ${hx(k.slice(0, 4))}</td><td class="r">${hx(money(d.months[k]))}</td></tr>`).join('');
-    const op = d.orgPaid || {}, hasRef = (d.rows || []).some(r => r.kind !== 'pay');
+    // audit 2026-12-15: avans ko'chirmasi ('reattr') qaytarish emas — o'z izohi (avval har «pay» bo'lmagan qator «qaytarilgan» deyilardi)
+    const op = d.orgPaid || {}, hasRef = (d.rows || []).some(r => r.kind === 'refund' || r.kind === 'reversal'), hasMove = (d.rows || []).some(r => r.kind === 'reattr');
     body = `<h1>${hx(t.pT)}</h1><div class="sub">${hx(t.pS)}</div><div class="no">${hx(t.no)} ${hx(cert.no || '')} · ${hx(t.date)}: ${hx(long(cert.issuedDay))}</div>
       <p>${hx(t.pBody(s.name || '', g, long(d.from), long(d.to), orgName))}</p>
       ${d.payer ? `<p>${hx(t.payer)}: <b>${hx(d.payer)}</b></p>` : ''}
       <table><thead><tr><th>${hx(t.month)}</th><th style="width:45mm">${hx(t.sum)}</th></tr></thead><tbody>${mrow}
         <tr class="tot"><td>${hx(t.total)}</td><td class="r">${hx(money(d.total))}</td></tr></tbody></table>
       ${W && W.sumWords ? `<p>${hx(t.total)} (${hx(t.words)}): <b>${hx(W.sumWords(d.total, lang))}</b></p>` : ''}
-      ${hasRef ? `<p class="sm">${hx(t.refNote)}</p>` : ''}${num(op.count) ? `<p class="sm">${hx(t.orgNote(op.count, money(op.amount)))}</p>` : ''}
+      ${hasRef ? `<p class="sm">${hx(t.refNote)}</p>` : ''}${hasMove ? `<p class="sm">${hx(t.movNote)}</p>` : ''}${num(op.count) ? `<p class="sm">${hx(t.orgNote(op.count, money(op.amount)))}</p>` : ''}
       <div class="sigs"><div>${sg(t.head, '')}${sg(t.chief, '')}<div class="sg">${hx(t.seal)}</div></div></div>`;
   } else {
     const p = d.party || {}, st = d.students || [], diff = num(d.diff);
-    const rows = st.map((x, i) => `<tr><td class="c">${i + 1}</td><td>${hx(x.name || x.sid)}</td><td class="c">${hx(x.grade != null ? `${x.grade}${x.letter ? '-' + x.letter : ''}` : '')}</td><td class="r">${hx(money(x.charged))}</td><td class="r">${hx(money(x.paid))}</td></tr>`).join('');
+    // audit 2026-12-15 (A3-F4): yangi shakl (server debt beradi) — «Qoldiq» ustuni va hujjat kuni holatidagi qoldiq (davr oylari fakturalari
+    //   bo'yicha hali to'lanmagani, barcha to'lovchilar); «hisoblangan − tashkilot to'lagani» endi qoldiq deb chop etilmaydi. Eski shakldagi
+    //   (debt yo'q) berilgan hujjat nusxasi — avvalgidek.
+    const nd = d.debt != null, cols = nd ? [...t.cols, t.colDebt] : t.cols, asOf = t.asOf ? t.asOf(dmy(cert.issuedDay || d.to)) : '';
+    const rows = st.map((x, i) => `<tr><td class="c">${i + 1}</td><td>${hx(x.name || x.sid)}</td><td class="c">${hx(x.grade != null ? `${x.grade}${x.letter ? '-' + x.letter : ''}` : '')}</td><td class="r">${hx(money(x.charged))}</td><td class="r">${hx(money(x.paid))}</td>${nd ? `<td class="r">${hx(money(x.debt))}</td>` : ''}</tr>`).join('');
+    const bottom = nd ? (num(d.debt) > 0 ? `${t.debt} (${asOf}): ${money(d.debt)}` : `${t.noDebt} (${asOf})`)
+      : diff > 0 ? `${t.debt}: ${money(diff)}` : diff < 0 ? `${t.over}: ${money(-diff)}` : t.even;
     body = `<h1>${hx(t.eT)}</h1><div class="sub">${hx(t.eS)}</div><div class="no">${hx(t.no)} ${hx(cert.no || '')} · ${hx(t.date)}: ${hx(long(cert.issuedDay))}</div>
       <p>${hx(t.party)}: <b>${hx(p.name || '')}</b>${p.stir ? `, ${hx(t.stir)} ${hx(p.stir)}` : ''}${p.contractNo ? `; ${hx(t.contract)} ${hx(t.no)} ${hx(p.contractNo)}${p.contractDate ? ` (${hx(dmy(p.contractDate))})` : ''}` : ''}</p>
       <p>${hx(per)}</p>
-      <table><thead><tr>${t.cols.map((c, i) => `<th${i === 0 ? ' style="width:8mm"' : i >= 3 ? ' style="width:32mm"' : ''}>${hx(c)}</th>`).join('')}</tr></thead><tbody>${rows}
-        <tr class="tot"><td></td><td colspan="2">${hx(lang === 'ru' ? 'Итого' : lang === 'uz-latn' ? 'Jami' : 'Жами')}</td><td class="r">${hx(money(d.charged))}</td><td class="r">${hx(money(d.paid))}</td></tr></tbody></table>
-      <p><b>${hx(diff > 0 ? `${t.debt}: ${money(diff)}` : diff < 0 ? `${t.over}: ${money(-diff)}` : t.even)}</b></p>
+      <table><thead><tr>${cols.map((c, i) => `<th${i === 0 ? ' style="width:8mm"' : i >= 3 ? ` style="width:${nd ? 28 : 32}mm"` : ''}>${hx(c)}</th>`).join('')}</tr></thead><tbody>${rows}
+        <tr class="tot"><td></td><td colspan="2">${hx(lang === 'ru' ? 'Итого' : lang === 'uz-latn' ? 'Jami' : 'Жами')}</td><td class="r">${hx(money(d.charged))}</td><td class="r">${hx(money(d.paid))}</td>${nd ? `<td class="r">${hx(money(d.debt))}</td>` : ''}</tr></tbody></table>
+      <p><b>${hx(bottom)}</b></p>${nd ? `<p class="sm">${hx(t.debtNote)}</p>` : ''}
       <div class="sigs"><div><b>${hx(t.school)}</b>${sg(t.head, '')}${sg(t.chief, '')}<div class="sg">${hx(t.seal)}</div></div>
         <div><b>${hx(p.name || '')}</b>${sg(t.orgHead, '')}${sg(t.chief, '')}<div class="sg">${hx(t.seal)}</div></div></div>`;
   }

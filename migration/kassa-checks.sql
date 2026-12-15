@@ -826,14 +826,14 @@ func|app.fin_card_days()|4bcbf3c10c2711df
 func|app.fin_card_line_guard()|5bd382cf691325a3
 func|app.fin_card_manual(p_from date, p_to date)|a0f646bc6ff11c35
 func|app.fin_card_open(p_acc text)|62af3b70d654561a
-func|app.fin_cert_build(p jsonb)|0f0a14c37398b467
-func|app.fin_cert_employer(p_cp text, p_from date, p_to date)|37d86b0956ae9e67
+func|app.fin_cert_build(p jsonb)|98177f0f5b4a9732
+func|app.fin_cert_employer(p_cp text, p_from date, p_to date)|d45c7d3da3ce42a1
 func|app.fin_cert_guard()|9abeb88bdf562093
 func|app.fin_cert_json(p_id text)|a7ef65ca6a5e86b5
 func|app.fin_cert_org()|3cb5fbeaeb0c08cc
 func|app.fin_cert_org_of(p_pid text)|14c5b7cf08641189
-func|app.fin_cert_parent(p_sid text, p_from date, p_to date, p_payer text)|43efc00247a8d848
-func|app.fin_cert_period(p jsonb)|cdee46705e5774e5
+func|app.fin_cert_parent(p_sid text, p_from date, p_to date, p_payer text)|e5d47e26962b2bdc
+func|app.fin_cert_period(p jsonb)|5ab73f7610a0e351
 func|app.fin_cert_rights()|4d33d029b97c8378
 func|app.fin_cert_student(p_sid text)|2ece89bd85f98307
 func|app.fin_ch_closed(p_ch text, p_month date)|bce335211bf3ac13
@@ -1141,9 +1141,9 @@ func|public.fin_cal_state(p jsonb)|f8bd08d9ec74e423
 func|public.fin_card_detail(p_account text)|c593d125f1ec07bf
 func|public.fin_card_state()|0672114b3cd2744f
 func|public.fin_cert_get(p jsonb)|facf68d109598010
-func|public.fin_cert_issue(p jsonb)|9994f51802044ecf
+func|public.fin_cert_issue(p jsonb)|2abcdb003987803c
 func|public.fin_cert_list(p jsonb)|67ecde711ae1d48a
-func|public.fin_cert_preview(p jsonb)|b7acfdf6d96e7bc9
+func|public.fin_cert_preview(p jsonb)|efe822c08c47dc7c
 func|public.fin_cert_revoke(p jsonb)|4d164033a6140356
 func|public.fin_ch_auto(p jsonb)|96020e216bb7bb1a
 func|public.fin_ch_cfg_save(p jsonb)|9060725b887ed623

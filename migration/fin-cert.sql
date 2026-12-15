@@ -9,15 +9,18 @@ do $iqror_guard$ begin raise exception 'iqror: fin-cert.sql ALOHIDA ishga tushir
 --   Reja: «Ota-ona ma'lumotnomasi (QR), ish beruvchi dalolatnomalari»; qabul mezoni: «Raqam o'zgarmaydi; jurnal».
 --
 --   Ota-ona ma'lumotnomasi (kind parent, «ОМ-2027/0001»): o'quvchi uchun davrda to'langan o'quv to'lovlari — barcha kanallar (kassa,
---   Click, Uzum, Payme, terminal, bank) app.fin_receipts ta'rifi bo'yicha (provayder qaytargani — minus), kassadan qaytarilgan pul
---   (o'tkazilgan out_refund) — minus. Tashkilot (ish beruvchi) bank orqali to'lagani ma'lumotnomaga KIRMAYDI (alohida ko'rsatiladi) —
---   ota-onaning o'zi to'lagan summa. Oylar va to'lov usullari bo'yicha jami.
+--   Click, Uzum, Payme, terminal, bank) app.fin_receipts ta'rifi bo'yicha (provayder qaytargani — minus), qaytarilgan pul — minus (o'tkazilgan
+--   out_refund va KO-2 siz qaytarishlar — refunds jurnali; audit 2026-12-15), bo'lingan to'lovning shu o'quvchidagi qismi va avans ko'chirmasi
+--   ('reattr', ishorasi bilan) — app.fin_cert_parent izohi. Tashkilot (ish beruvchi) bank orqali to'lagani ma'lumotnomaga KIRMAYDI (alohida
+--   ko'rsatiladi) — ota-onaning o'zi to'lagan summa. Oylar va to'lov usullari bo'yicha jami.
 --   Ish beruvchi dalolatnomasi (kind employer, «ИД-2027/0001»; FD-34): tashkilot (kontragent turi org) bank orqali to'lagan o'quvchilar —
---   har o'quvchi bo'yicha davr oylari uchun hisoblangan (faktura) va tashkilot to'lagan summa, jami va farq.
+--   har o'quvchi bo'yicha davr oylari uchun hisoblangan (faktura) va tashkilot to'lagan summa, jami va qoldiq (davr oylari fakturalari
+--   bo'yicha hali to'lanmagani, hujjat kuni holatiga — audit 2026-12-15).
 --
 --   Raqam o'zgarmaydi: bir xil hujjat (tur + o'quvchi / tashkilot + davr) ma'lumoti o'zgarmagan bo'lsa qayta chop etilganda o'sha raqam va
---   QR (nusxa soni oshadi). Ma'lumot o'zgargan bo'lsa (masalan, to'lov qaytarilgan) — yangi raqam, eski hujjat «almashtirilgan» bo'lib qoladi
---   (QR sahifasi yangi raqamni ko'rsatadi). Bekor qilish — sabab bilan; o'chirish yo'q. Raqamlar tur va yil bo'yicha uzluksiz.
+--   QR (nusxa soni oshadi); davom etayotgan davr — so'ralgan davr bo'yicha (bugungi sana kalitda emas; audit 2026-12-15). Ma'lumot o'zgargan
+--   bo'lsa (masalan, to'lov qaytarilgan) — yangi raqam, eski hujjat «almashtirilgan» bo'lib qoladi (QR sahifasi yangi raqamni ko'rsatadi).
+--   Bekor qilish — sabab bilan; o'chirish yo'q. Raqamlar tur va yil bo'yicha uzluksiz.
 --   Jurnal: fin_cert_list — berilgan hujjatlar (raqam, tur, kimga, davr, summa, holat, kim bergan, nusxa soni).
 --
 --   Huquq: Direktor, Moliya menejeri, buxgalter (app.fin_gl_reader()). QR tekshiruvi public.verify_cert — mehmon ham (faqat raqam, holat,
@@ -100,9 +103,11 @@ $$;
 revoke all on function app.fin_cert_org_of(text) from public, anon, authenticated;
 
 -- Davr kiritmasi: from / to (YYYY-MM-DD), yoki year (butun yil), yoki month (YYYY-MM). Bo'sh — o'tgan kalendar yili. Kelajak — bugungacha.
+--   Audit 2026-12-15 (A8-F10): davom etayotgan davr (oxiri bugundan keyin) — 'to' bugun (hujjat shu kun holatiga), 'end' — so'ralgan oxir:
+--   hujjat kaliti shu (fin_cert_issue / _preview), aks holda ertasi kuni o'sha «2027 yil» yangi raqam olib, eskisi ham amalda qolardi.
 create or replace function app.fin_cert_period(p jsonb) returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
-declare v_today date := app.fin_today(); v_from date; v_to date; v_y text := btrim(coalesce(p ->> 'year', ''));
+declare v_today date := app.fin_today(); v_from date; v_to date; v_y text := btrim(coalesce(p ->> 'year', '')); v_end date;
         v_m text := btrim(coalesce(p ->> 'month', '')); v_f text := btrim(coalesce(p ->> 'from', '')); v_t text := btrim(coalesce(p ->> 'to', ''));
 begin
   if v_f <> '' or v_t <> '' then
@@ -121,11 +126,12 @@ begin
     v_from := make_date(extract(year from v_today)::int - 1, 1, 1); v_to := make_date(extract(year from v_today)::int - 1, 12, 31);
   end if;
   if v_from > v_today then raise exception 'Davr hali boshlanmagan' using errcode = '22023', hint = 'fin:cert_future'; end if;
+  v_end := v_to;
   v_to := least(v_to, v_today);
   if v_from > v_to or v_to - v_from > 400 then
     raise exception 'Davr noto''g''ri (ko''pi bilan bir yil)' using errcode = '22023', hint = 'fin:bad_input';
   end if;
-  return jsonb_build_object('from', v_from, 'to', v_to);
+  return jsonb_build_object('from', v_from, 'to', v_to) || case when v_end > v_to then jsonb_build_object('end', v_end) else '{}'::jsonb end;
 end $$;
 revoke all on function app.fin_cert_period(jsonb) from public, anon, authenticated;
 
@@ -143,21 +149,53 @@ end $$;
 revoke all on function app.fin_cert_student(text) from public, anon, authenticated;
 
 -- Ota-ona ma'lumotnomasi ma'lumoti (saqlanmaydi; chaqiruvchi davrni tekshirgan).
+--   Audit 2026-12-15: o'quvchiga tegishli pul (app.fin_receipts umumiy tushumni sanaydi, o'quvchi bo'yicha emas — shu yerda to'ldiriladi):
+--   • bo'lingan to'lov (split_payment): ota qator ('split', odatda o'quvchisiz) o'rniga shu o'quvchidagi bola qatori (id «<ota>:s:<o'quvchi>»)
+--     — kun, kanal va ishora ota qatordan (fin_receipts: tushgan kuni; provayder qaytargan bo'lsa — qaytarilgan kuni manfiy). Avval bola
+--     qatorlar umuman kirmasdi (yagona to'lov bo'lsa — «Davrda to'lov yo'q»);
+--   • avans ko'chirmasi (reattribute_avans, provider 'reattr'): manbada −, qabul qiluvchida + — ko'chirilgan kuni (app.student_real_net va
+--     «P = I + C» kabi; yopilgan davr orqaga o'zgarmaydi — provayder qaytarishi kabi);
+--   • qaytarilgan pul: o'tkazilgan KO-2 (kassadan) va KO-2 SIZ qaytarishlar — refunds jurnali (faktura va avans: Direktor «↩ Qaytarish»
+--     kassa ishga tushmagan paytda yoki «Naqdsiz (bank / karta)» usulida, avansni bank / karta orqali qaytarish — fin_refund_credit).
+--     "cashDocId" to'ldirilgan qator — KO-2 bilan berilgan, u yuqorida bir marta ayiriladi; biriktirilmagan to'lov qaytarilishi
+--     ('payment') — yo'q: to'lov qatori 'refunded' bo'lib tushumdan o'zi chiqadi. Kun — refunds."createdAt" (server vaqti), Toshkent.
+--     Avval faqat KO-2 ayirilardi: kassa ishga tushmaguncha har qaytarish ma'lumotnomada (va QR tekshiruvida) to'liq summa bilan qolardi.
 create or replace function app.fin_cert_parent(p_sid text, p_from date, p_to date, p_payer text) returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
 declare v_s public.students%rowtype; v_keys text[]; v_rows jsonb; v_org jsonb; v_months jsonb; v_ch jsonb; v_tot numeric;
 begin
   v_s := app.fin_cert_student(p_sid);
   v_keys := array_remove(array[v_s.id, nullif(btrim(coalesce(v_s."studentId", '')), '')], null);
-  with r as (
+  with f as (select * from app.fin_receipts(p_from, p_to)),
+  r as (
     select f.day, f.provider as ch, f.amount, case when f.amount < 0 then 'reversal' else 'pay' end as k, f.id as ref,
            app.fin_cert_org_of(f.id) as org
-      from app.fin_receipts(p_from, p_to) f where f."studentId" = any (v_keys)
+      from f where f."studentId" = any (v_keys) and coalesce(f.status, '') <> 'split'   -- bo'lingan to'lov puli — bola qatorlarida (pastda)
+    union all
+    -- bo'lingan to'lovning shu o'quvchidagi qismi: ota qatorning kuni, kanali va ishorasi; tashkilot to'lagani — ota qator bo'yicha
+    select f.day, f.provider, sign(f.amount) * c.amount, case when f.amount < 0 then 'reversal' else 'pay' end, c.id, app.fin_cert_org_of(f.id)
+      from public.payments c join f on f.id = split_part(c.id, ':s:', 1)
+     where c."studentId" = any (v_keys) and strpos(c.id, ':s:') > 0
+       and app.counts_as_receipt(split_part(c.id, ':s:', 1), c.status, c.provider, c.amount)
+    union all
+    -- avans ko'chirmasi: ishorasi bilan, ko'chirilgan kuni
+    select app.pay_rday(p."createdAt", p."receivedAt", p.raw), 'reattr', p.amount, 'reattr', p.id, null
+      from public.payments p
+     where p."studentId" = any (v_keys) and p.provider = 'reattr' and coalesce(p.status, '') in ('applied', 'paid', 'confirmed')
+       and coalesce(p.amount, 0) <> 0 and p.amount <> 'NaN'::numeric
+       and app.pay_rday(p."createdAt", p."receivedAt", p.raw) between p_from and p_to
     union all
     select c."businessDay", 'cash', -c.amount, 'refund', c.id, null
       from public.cash_docs c
      where c.op = 'out_refund' and c.status = 'posted' and c."businessDay" between p_from and p_to
        and c."sourceSnapshot" ->> 'studentId' = any (v_keys)
+    union all
+    -- KO-2 siz qaytarishlar (faktura va avans); kanal — usul (bank / karta), noma'lum bo'lsa «boshqa»
+    select (x."createdAt" at time zone 'Asia/Tashkent')::date, coalesce(nullif(x.method, ''), 'boshqa'), -x.amount, 'refund', x.id, null
+      from public.refunds x
+     where x."studentId" = any (v_keys) and x.target in ('invoice', 'credit') and x."cashDocId" is null
+       and coalesce(x.amount, 0) > 0 and x.amount <> 'NaN'::numeric
+       and x."createdAt" >= (p_from::timestamp at time zone 'Asia/Tashkent') and x."createdAt" < ((p_to + 1)::timestamp at time zone 'Asia/Tashkent')
   ), own as (select * from r where org is null)
   select coalesce((select jsonb_agg(jsonb_build_object('day', o.day, 'channel', o.ch, 'amount', trim_scale(o.amount), 'kind', o.k)
                                     order by o.day, o.ref) from own o), '[]'::jsonb),
@@ -178,9 +216,14 @@ revoke all on function app.fin_cert_parent(text, date, date, text) from public, 
 
 -- Ish beruvchi dalolatnomasi ma'lumoti: tashkilot to'lagan o'quvchilar (davr yili boshidan davr oxirigacha to'lagan) — davr oylari
 --   fakturalari (hisoblangan) va davrda tashkilot to'lagani.
+--   Audit 2026-12-15 (A3-F4): qoldiq (debt) — davr oylari fakturalari bo'yicha HALI to'lanmagan summa (hujjat tuzilgan kun holatiga; to'langan
+--   summa — refund_invoice dagi qoida: 'paid' faktura — kamida faktura summasi): kim to'laganidan qat'i nazar (tashkilot, ota-ona) va qachon
+--   to'langanidan qat'i nazar (oldindan / kechikib). Avval chop etilgan «To'lanmagan qoldiq» = hisoblangan − davrda tashkilot to'lagani edi:
+--   yanvarda fevral uchun oldindan to'langan pul fevral dalolatnomasida «qarz», yanvarda «ortiqcha» bo'lib, birgalikda to'lashda (tashkilot +
+--   ota-ona) ota-ona ulushi tashkilotdan so'ralardi. diff (hisoblangan − tashkilot to'lagani) — ma'lumot sifatida qoladi (eski hujjatlar shakli).
 create or replace function app.fin_cert_employer(p_cp text, p_from date, p_to date) returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
-declare v_c public.fin_counterparties%rowtype; v_rows jsonb; v_ch numeric; v_pd numeric; v_y0 date := date_trunc('year', p_to)::date;
+declare v_c public.fin_counterparties%rowtype; v_rows jsonb; v_ch numeric; v_pd numeric; v_y0 date := date_trunc('year', p_to)::date; v_db numeric;
 begin
   select c.* into v_c from public.fin_counterparties c where c.id = btrim(coalesce(p_cp, ''));
   if v_c.id is null or v_c.kind <> 'org' then
@@ -195,20 +238,27 @@ begin
   ), studs as (select distinct sid from pays),
   rows as (
     select s.sid, t.id as doc, btrim(coalesce(t.name, '')) as name, t.grade, coalesce(t."classLetter", '') as letter,
-           coalesce((select sum(coalesce(i.amount, 0)) from public.invoices i
-                      where i."studentId" in (s.sid, t.id, t."studentId") and coalesce(i.status, '') not in ('canceled', 'cancelled', 'reversed')
-                        and i.month between to_char(p_from, 'YYYY-MM') and to_char(p_to, 'YYYY-MM')), 0) as charged,
+           coalesce(iv.charged, 0) as charged, coalesce(iv.debt, 0) as debt,
            coalesce((select sum(x.amount) from pays x where x.sid = s.sid and x.day between p_from and p_to), 0) as paid
       from studs s left join public.students t on t.id = s.sid or t."studentId" = s.sid
+      left join lateral (
+        select sum(coalesce(i.amount, 0)) as charged,
+               sum(greatest(coalesce(i.amount, 0) - case when i.status = 'paid' then greatest(coalesce(i."paidAmount", 0), coalesce(i.amount, 0))
+                                                         else coalesce(i."paidAmount", 0) end, 0)) as debt
+          from public.invoices i
+         where i."studentId" in (s.sid, t.id, t."studentId") and coalesce(i.status, '') not in ('canceled', 'cancelled', 'reversed')
+           and i.month between to_char(p_from, 'YYYY-MM') and to_char(p_to, 'YYYY-MM')) iv on true
   )
   select coalesce(jsonb_agg(jsonb_build_object('sid', r.sid, 'doc', r.doc, 'name', r.name, 'grade', r.grade, 'letter', r.letter,
-                                               'charged', trim_scale(r.charged), 'paid', trim_scale(r.paid)) order by r.grade nulls last, r.name, r.sid), '[]'::jsonb),
-         coalesce(sum(r.charged), 0), coalesce(sum(r.paid), 0)
-    into v_rows, v_ch, v_pd from rows r;
+                                               'charged', trim_scale(r.charged), 'paid', trim_scale(r.paid), 'debt', trim_scale(r.debt))
+                            order by r.grade nulls last, r.name, r.sid), '[]'::jsonb),
+         coalesce(sum(r.charged), 0), coalesce(sum(r.paid), 0), coalesce(sum(r.debt), 0)
+    into v_rows, v_ch, v_pd, v_db from rows r;
   return jsonb_build_object('kind', 'employer', 'from', p_from, 'to', p_to,
     'party', jsonb_build_object('id', v_c.id, 'name', v_c.name, 'stir', v_c.stir, 'contractNo', v_c."contractNo",
                                 'contractDate', v_c."contractDate"),
-    'students', v_rows, 'charged', trim_scale(v_ch), 'paid', trim_scale(v_pd), 'total', trim_scale(v_pd), 'diff', trim_scale(v_ch - v_pd));
+    'students', v_rows, 'charged', trim_scale(v_ch), 'paid', trim_scale(v_pd), 'total', trim_scale(v_pd), 'diff', trim_scale(v_ch - v_pd),
+    'debt', trim_scale(v_db));
 end $$;
 revoke all on function app.fin_cert_employer(text, date, date) from public, anon, authenticated;
 
@@ -221,16 +271,21 @@ begin
 end $$;
 revoke all on function app.fin_cert_rights() from public, anon, authenticated;
 
+-- Audit 2026-12-15 (A8-F10): davom etayotgan davrda ma'lumotga 'end' (so'ralgan davr oxiri) qo'shiladi — hujjat kaliti; 'to' — bugungi holat
+--   sanasi (chop etiladi). Yopilgan davr ma'lumoti avvalgidek (izi — fp — o'zgarmaydi).
 create or replace function app.fin_cert_build(p jsonb) returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
-declare v_kind text := btrim(coalesce(p ->> 'kind', '')); v_per jsonb;
+declare v_kind text := btrim(coalesce(p ->> 'kind', '')); v_per jsonb; v jsonb;
 begin
   if v_kind not in ('parent', 'employer') then raise exception 'Hujjat turi: parent yoki employer' using errcode = '22023', hint = 'fin:bad_input'; end if;
   v_per := app.fin_cert_period(p);
   if v_kind = 'parent' then
-    return app.fin_cert_parent(p ->> 'sid', (v_per ->> 'from')::date, (v_per ->> 'to')::date, p ->> 'payer');
+    v := app.fin_cert_parent(p ->> 'sid', (v_per ->> 'from')::date, (v_per ->> 'to')::date, p ->> 'payer');
+  else
+    v := app.fin_cert_employer(p ->> 'counterpartyId', (v_per ->> 'from')::date, (v_per ->> 'to')::date);
   end if;
-  return app.fin_cert_employer(p ->> 'counterpartyId', (v_per ->> 'from')::date, (v_per ->> 'to')::date);
+  if v_per ? 'end' then v := v || jsonb_build_object('end', v_per -> 'end'); end if;
+  return v;
 end $$;
 revoke all on function app.fin_cert_build(jsonb) from public, anon, authenticated;
 
@@ -260,17 +315,25 @@ declare v jsonb; v_cur public.fin_certs%rowtype;
 begin
   perform app.fin_cert_rights();
   v := app.fin_cert_build(coalesce(p, '{}'::jsonb));
+  -- amaldagi hujjat va iz — fin_cert_issue bilan bir xil qoida (audit 2026-12-15, A8-F10: davom etayotgan davr — so'ralgan oxir bo'yicha)
   select c.* into v_cur from public.fin_certs c
    where c.kind = v ->> 'kind' and c.subject = case when v ->> 'kind' = 'parent' then v #>> '{student,doc}' else v #>> '{party,id}' end
-     and c."dateFrom" = (v ->> 'from')::date and c."dateTo" = (v ->> 'to')::date and c.status = 'active';
+     and c."dateFrom" = (v ->> 'from')::date and c.status = 'active'
+     and (c."dateTo" = (v ->> 'to')::date or (v ? 'end' and c.data ->> 'end' = v ->> 'end'))
+   order by (c.data ->> 'end' is not distinct from v ->> 'end') desc, c."issuedAt" desc limit 1;
   return jsonb_build_object('data', v, 'org', app.fin_cert_org(),
     'current', case when v_cur.id is null then null
-                    else jsonb_build_object('id', v_cur.id, 'no', v_cur.no, 'same', v_cur.fp = md5(v::text), 'prints', v_cur.prints) end);
+                    else jsonb_build_object('id', v_cur.id, 'no', v_cur.no, 'prints', v_cur.prints,
+                           'same', v_cur.fp = md5((case when v ? 'end' then v || jsonb_build_object('to', v -> 'end') else v end)::text)) end);
 end $$;
 revoke all on function public.fin_cert_preview(jsonb) from public, anon;
 grant execute on function public.fin_cert_preview(jsonb) to authenticated;
 
 -- Berish / qayta chop etish. Bir xil ma'lumot — o'sha raqam (prints + 1); boshqacha — yangi raqam, eskisi almashtirilgan.
+--   Audit 2026-12-15 (A8-F10): davom etayotgan davr (ma'lumotda 'end') — amaldagi hujjat so'ralgan davr bo'yicha topiladi (oxiri bugunga
+--   qisqartirilgan "dateTo" emas), iz (fp) bugungi holat sanasisiz ('to' o'rniga 'end'): to'lovlar o'zgarmagan bo'lsa ertasi kuni ham o'sha
+--   raqam (chop etiladigan holat sanasi — birinchi berilgan kun), o'zgargan bo'lsa yangi raqam va eskisi «almashtirilgan». Avval kalitda
+--   bugungi sana bo'lgani uchun har kuni yangi raqam berilib, eskisi ham amalda qolardi. Yopilgan davr — avvalgidek (iz ham o'sha).
 create or replace function public.fin_cert_issue(p jsonb default '{}'::jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = public, app, pg_temp as $$
 declare v jsonb; v_kind text; v_subj text; v_from date; v_to date; v_fp text; v_cur public.fin_certs%rowtype; v_uid text := app.uid();
@@ -283,12 +346,14 @@ begin
   if (v ->> 'total')::numeric <= 0 and (v_kind = 'parent' or jsonb_array_length(v -> 'students') = 0) then
     raise exception 'Davrda to''lov yo''q — hujjat berilmaydi' using errcode = '22023', hint = 'fin:cert_empty';
   end if;
-  v_fp := md5(v::text);
+  v_fp := md5((case when v ? 'end' then v || jsonb_build_object('to', v -> 'end') else v end)::text);
   perform pg_advisory_xact_lock(hashtext('iqror_cert:' || v_kind || ':' || v_subj));
   v_prev := current_setting('iqror.fin_cert_rpc', true);
   perform set_config('iqror.fin_cert_rpc', '1', true);
   select c.* into v_cur from public.fin_certs c
-   where c.kind = v_kind and c.subject = v_subj and c."dateFrom" = v_from and c."dateTo" = v_to and c.status = 'active' for update;
+   where c.kind = v_kind and c.subject = v_subj and c."dateFrom" = v_from and c.status = 'active'
+     and (c."dateTo" = v_to or (v ? 'end' and c.data ->> 'end' = v ->> 'end'))
+   order by (c.data ->> 'end' is not distinct from v ->> 'end') desc, c."issuedAt" desc limit 1 for update;
   if v_cur.id is not null and v_cur.fp = v_fp then
     update public.fin_certs set prints = prints + 1, "lastPrintAt" = app.fin_now() where id = v_cur.id;
     perform set_config('iqror.fin_cert_rpc', coalesce(v_prev, ''), true);
@@ -298,9 +363,10 @@ begin
   select coalesce(max(c.seq), 0) + 1 into v_seq from public.fin_certs c where c.kind = v_kind and c.year = v_year;
   v_id := 'ct_' || replace(gen_random_uuid()::text, '-', '');
   v_no := case when v_kind = 'parent' then 'ОМ-' else 'ИД-' end || v_year || '/' || lpad(v_seq::text, 4, '0');
-  if v_cur.id is not null then   -- eski hujjat (boshqa ma'lumot) — almashtirilgan, QR sahifasi yangi raqamni ko'rsatadi
-    update public.fin_certs set status = 'replaced', "replacedBy" = v_id where id = v_cur.id;
-  end if;
+  -- eski hujjat (boshqa ma'lumot) — almashtirilgan, QR sahifasi yangi raqamni ko'rsatadi; o'sha kalitli ("dateTo" ham bugun) boshqa amaldagi
+  --   hujjat bo'lsa — u ham (fin_certs_active_uq)
+  update public.fin_certs set status = 'replaced', "replacedBy" = v_id
+   where kind = v_kind and subject = v_subj and "dateFrom" = v_from and status = 'active' and (id = v_cur.id or "dateTo" = v_to);
   insert into public.fin_certs (id, kind, year, seq, no, subject, "dateFrom", "dateTo", total, data, fp, token, "issuedBy", "issuedByName", "issuedAt", "lastPrintAt")
   values (v_id, v_kind, v_year, v_seq, v_no, v_subj, v_from, v_to, (v ->> 'total')::numeric, v, v_fp, replace(gen_random_uuid()::text, '-', ''),
           v_uid, app.fin_exp_who(v_uid), app.fin_now(), app.fin_now());
