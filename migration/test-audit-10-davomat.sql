@@ -238,6 +238,27 @@ select zz.chk('H04 tarix: tibbiy 3 ta (karta, murojaat, ma''lumotnoma) — Direk
   zz.as('U_DIR', $q$select (h ->> 'medical') || '|' || ((h ->> 'other')::int >= 1)::text || '|' || ((h ->> 'private')::int >= 1)::text from (select public.student_history('IQ-2160') h) x$q$), '^3\|true\|true$');
 select zz.chk('H04b boshqa xodim (o''qituvchi) — tibbiy yozuvlar soni ko''rinmaydi (null), «other»da tibbiyot faqat bor/yo''q (1)',
   zz.as('U_H7B', $q$select coalesce(h ->> 'medical', 'null') || '|' || (h ->> 'other') from (select public.student_history('IQ-2149') h) x$q$), '^null\|1$');
+-- audit 2026-12-15: sonlar va avans SUMMASI faqat Direktorga; boshqa xodimga har bir son — «bor / yo'q» (1 / 0).
+set local iqror.migrating = '1';
+set local session_replication_role = replica;
+insert into public.student_credit (id, "studentId", credit) values ('IQ-2149', 'IQ-2149', 350000);
+insert into public.invoices (id, "studentId", month, amount, "paidAmount", status) values
+  ('IQ-2149__2026-09', 'IQ-2149', '2026-09', 1900000, 1900000, 'paid'), ('IQ-2149__2026-10', 'IQ-2149', '2026-10', 1900000, 0, 'pending'),
+  ('IQ-2149__2026-11', 'IQ-2149', '2026-11', 1900000, 500000, 'partial');
+insert into public.payments (id, "studentId", provider, amount, status, matched) values
+  ('zz_h_p1', 'IQ-2149', 'cash', 1900000, 'applied', true), ('zz_h_p2', 'IQ-2149', 'cash', 500000, 'applied', true);
+set local session_replication_role = origin;
+set local iqror.migrating = '';
+select zz.chk('H04c Direktor — aniq sonlar va avans summasi (o''chirish oynasi uchun): invoices 3, paid 2, payments 2, credit 350000',
+  zz.as('U_DIR', $q$select concat_ws('|', h ->> 'invoices', h ->> 'paid', h ->> 'payments', h ->> 'credit') from (select public.student_history('IQ-2149') h) x$q$),
+  '^3\|2\|2\|350000$');
+select zz.chk('H04d o''qituvchi / qabulxona / O''IBDO'' — har bir son faqat bor/yo''q (1/0), avans summasi va to''lovlar soni ochilmaydi; tibbiyot null',
+  zz.as('U_H7B', $q$select concat_ws('|', h ->> 'invoices', h ->> 'paid', h ->> 'payments', h ->> 'credit', h ->> 'grades', coalesce(h ->> 'medical', 'null')) from (select public.student_history('IQ-2149') h) x$q$)
+  || ' ' || zz.as('U_REC', $q$select concat_ws('|', h ->> 'invoices', h ->> 'payments', h ->> 'credit', h ->> 'claims') from (select public.student_history('IQ-2149') h) x$q$)
+  || ' ' || zz.as('U_ZAV', $q$select concat_ws('|', h ->> 'credit', h ->> 'payments') from (select public.student_history('IQ-2149') h) x$q$),
+  '^1\|1\|1\|1\|0\|null 1\|1\|1\|0 1\|1$');
+select zz.chk('H04e tarixsiz ID — boshqa xodimga ham hammasi 0 (yangi ID tekshiruvi o''tkazadi)',
+  zz.as('U_REC', $q$select (select string_agg(e.value::text, '' order by e.key) from jsonb_each(public.student_history('IQ-9999')) e)$q$), '^0+null0+$');
 select zz.chk('H05 tarixsiz (xato yaratilgan) o''chirilgan o''quvchi — arxiv tufayli «private» ≥ 1 (ID qo''lda ham berilmaydi)',
   zz.as('U_DIR', $q$select ((public.student_history('IQ-2150') ->> 'private')::int >= 1)::text$q$), '^true$');
 -- har bir yangi manba alohida: raqam har safar kattaroq, har qo'shilgandan keyin funksiya (Direktor nomidan) shu raqamni qaytarishi kerak

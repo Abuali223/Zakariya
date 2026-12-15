@@ -201,9 +201,17 @@ grant execute on function public.student_id_high_water() to authenticated, servi
 --   bolaning tibbiy yozuvlari sonini bilmasin. 'other'da tibbiyot — faqat «bor / yo'q» (1 / 0), soni emas.
 --   'private' — maxfiy ma'lumot qatori + o'chirilganlar arxividagi (tiklanmagan) shu ID: o'chirilgan bolaning ID'si qo'lda ham
 --   yangi bolaga berilmasin (aks holda tiklash rad etilardi yoki ikki oila arxivi aralashardi).
+--   SONLAR va AVANS SUMMASI — faqat Direktorga (o'chirish oynasi «N hisob-faktura, avans X» deb ogohlantiradi; o'quvchini faqat u
+--   o'chiradi). Boshqa xodimga (qabulxona — yangi ID tekshiruvi; o'qituvchi, marketing… RPC'ni to'g'ridan-to'g'ri chaqirsa) har bir son
+--   faqat «bor / yo'q» (1 / 0): avval har qanday xodim istalgan bolaning ANIQ avans qoldig'i va to'lovlar sonini olardi, holbuki
+--   student_credit / payments jadvallari unga RLS bilan yopiq (audit 2026-12-15). admin.html yangi ID tekshiruvi faqat «> 0»ga qaraydi.
 create or replace function public.student_history(p_sid text)
 returns jsonb language sql stable security definer set search_path = public, app, pg_temp as $$
-  select case when app.is_staff() and coalesce(p_sid, '') <> '' then jsonb_build_object(
+  select case when h.j is null or app.is_admin() then h.j
+    else (select jsonb_object_agg(e.key, case when jsonb_typeof(e.value) = 'number'
+                                              then to_jsonb((e.value::text::numeric > 0)::int) else e.value end)
+            from jsonb_each(h.j) e) end
+  from (select case when app.is_staff() and coalesce(p_sid, '') <> '' then jsonb_build_object(
     'invoices',   (select count(*) from public.invoices   where "studentId" = p_sid),
     'paid',       (select count(*) from public.invoices   where "studentId" = p_sid and coalesce("paidAmount", 0) > 0),
     'payments',   (select count(*) from public.payments   where "studentId" = p_sid),
@@ -233,7 +241,7 @@ returns jsonb language sql stable security definer set search_path = public, app
                     where d."restoredAt" is null
                       and ((d.tbl in ('students', 'student_private', 'student_codes') and d."rowId" = p_sid)
                            or (d.tbl = 'students' and d.row ->> 'studentId' = p_sid)))
-  ) end
+  ) end as j) h
 $$;
 revoke all on function public.student_history(text) from public, anon;
 grant execute on function public.student_history(text) to authenticated, service_role;

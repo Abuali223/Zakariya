@@ -32,7 +32,7 @@ function env({ students = [], priv = [], classes = [], hw = 0 } = {}) {
     openImportPreview: (toWrite, warnings, skipped, toUpdate) => Object.assign(out, plain({ toWrite, warnings, skipped, toUpdate })),
     downloadCSV: (filename, headers, rows) => { out.csv = plain({ filename, headers, rows }); },
   });
-  const names = ['nextId', 'gradeName', 'normName', 'normGrp', 'parseCSV', 'classKeyOf', 'classLabelOf', 'classDocKey', 'loadDefinedClasses', 'exportStudents', 'buildAndPreviewImport'];
+  const names = ['nextId', 'gradeName', 'normName', 'normGrp', 'parseCSV', 'classKeyOf', 'classLabelOf', 'classDocKey', 'loadDefinedClasses', 'exportStudents', 'buildAndPreviewImport', 'trackOf', 'priceKeyOf'];
   vm.runInContext([block('STU-ARCH'), block('STU-IMP'), ...names.map(fn)].join('\n') + '\n;this.__api = { buildAndPreviewImport, parseCSV, exportStudents };', ctx);
   return { api: ctx.__api, out };
 }
@@ -464,4 +464,25 @@ test('A7-10 qoldig‘i: Sheets importi — kunlik chegara «ertaga», daqiqa oyn
   assert.deepEqual(plain(r.out.fetched), [{ u: 'https://ai.example.org/sheet', auth: 'Bearer tok-sinov' }], 'Direktor tokeni bilan');
   const ok = await sheetTry({ csv: 'Ism,Sinf\nSinov Bola,5\n' });
   assert.equal(ok.out.preview, 'Ism,Sinf\nSinov Bola,5\n', 'CSV oldindan ko‘rishga ketdi');
+});
+
+// ===== audit 2026-12-15: import narx / aka-uka kirishini o'zgartirsa — «↻ Qayta hisoblash» eslatmasi (forma bilan bir xil qoida) =====
+test('audit 12-15: yangilash nomzodida billing — sinf raqami / til / IT / ota-ona telefoni yoki F.I.Sh o‘zgarsa true; faqat harf (A→B), vasiy, JSHSHIR — false', async () => {
+  const one = async (students, priv, rows) => { const o = await imp({ students, priv, classes: [] }, rows); return (o.toUpdate || []).map(u => [u.id, u.billing]); };
+  const S = [{ _id: 'IQ-0001', studentId: 'IQ-0001', name: 'Sinov Alijon', grade: 5, classLetter: 'A', lang: 'uz', payStatus: '' }];
+  const P = [{ _id: 'IQ-0001', parentPhone: '+998 00 111 00 01', guardian: 'Sinov Vasiy', pinfl: '12345678901234' }];
+  const hdr = ['ID', 'F.I.Sh', 'Sinf', 'Ota-ona tel.', 'Vasiy', 'JSHSHIR'];
+  const row = (cls, ph, g, pin) => [hdr, ['IQ-0001', 'Sinov Alijon', cls, ph, g, pin]];
+  assert.deepEqual(await one(S, P, row('6-A', '+998 00 111 00 01', 'Sinov Vasiy', '12345678901234')), [['IQ-0001', true]], 'sinf raqami 5 → 6 — narx kaliti o‘zgaradi');
+  assert.deepEqual(await one(S, P, row('5-B', '+998 00 111 00 01', 'Sinov Vasiy', '12345678901234')), [['IQ-0001', false]], 'faqat guruh harfi — narx kaliti bir xil');
+  assert.deepEqual(await one(S, P, row('5-A', '+998 00 111 77 77', 'Sinov Vasiy', '12345678901234')), [['IQ-0001', true]], 'ota telefoni — aka-uka guruhlashi');
+  assert.deepEqual(await one(S, P, row('5-A', '+998 00 111 00 01', 'Sinov Boshqa Vasiy', '12345678901235')), [['IQ-0001', false]], 'vasiy va JSHSHIR — narxga ta’sir qilmaydi');
+});
+
+test('audit 12-15: saqlash — billing belgili yozuv yangilansa «↻ Qayta hisoblash» eslatmasi (manba tekshiruvi)', () => {
+  const s = src('openImportPreview');
+  assert.ok(s.length > 0);
+  assert.match(s, /if\(x\.billing\) billN\+\+/, 'faqat MUVAFFAQIYATLI yangilangan billing yozuvlari sanaladi');
+  assert.match(s, /if\(billN\) setTimeout\(\(\)=>alert\(`[^`]*↻ Qayta hisoblash[^`]*`\)/, 'eslatma');
+  assert.ok(s.indexOf('if(x.billing) billN++') > s.indexOf("updateDoc(doc(db,'students',x.id)"), 'sanash yozuvdan keyin');
 });

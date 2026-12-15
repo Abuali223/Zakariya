@@ -23,7 +23,7 @@ function fn(name) {
   return out.join('\n');
 }
 const topConst = name => AL.find(l => new RegExp(`^const ${name}\\s*=`).test(l)) || '';
-const SRC = [topConst('esc'), topConst('QUARTERS'), topConst('PROV_LBL'), ...['fmtSom', 'fmtWhen', 'gradeName', 'classKeyOf', 'supervisedClasses', 'stuHwHtml', 'openStudentReport'].map(fn)].join('\n');
+const SRC = [topConst('esc'), topConst('QUARTERS'), topConst('PROV_LBL'), topConst('maskPh'), topConst('SITE_HOST'), ...['fmtSom', 'fmtWhen', 'gradeName', 'classKeyOf', 'supervisedClasses', 'stuHwHtml', 'openStudentReport'].map(fn)].join('\n');
 
 const ROW = { _id: 'IQ-0701', studentId: 'IQ-0701', name: 'Sinov Yetti', grade: 7, classLetter: 'B', lang: 'uz', score: 88 };
 const PRIV = { birthDate: '2015-03-04', pinfl: '12345678901234', parentPhone: '998001112233', address: 'Sinov ko‘chasi 1' };
@@ -42,7 +42,7 @@ const CERT = {
 };
 
 function env({ role = 'reception', isAdmin = false, cert = CERT, certErr = null, rows = { invoices: INV }, roles = null, homeroom = [], assigned = [] } = {}) {
-  const els = {}, calls = { rpc: [], reads: [], printed: [], writes: [] };
+  const els = {}, calls = { rpc: [], reads: [], printed: [], writes: [], pay: [] };
   // innerHTML / appendChild bilan qo'shilgan id'lar $('#id') bilan topiladi (haqiqiy DOM kabi).
   const reg = h => { const re = /id="([^"]+)"/g; let m; while ((m = re.exec(h))) els['#' + m[1]] = mk(); };
   function mk() {
@@ -59,7 +59,7 @@ function env({ role = 'reception', isAdmin = false, cert = CERT, certErr = null,
     getDoc: async ref => { calls.reads.push(ref.c); return ref.c === 'student_private' ? { exists: () => true, data: () => ({ ...PRIV }) } : { exists: () => false, data: () => ({}) }; },
     getDocs: async q => { calls.reads.push(q.c); return { docs: (rows[q.c] || []).map((d, i) => ({ id: d.id || q.c + i, data: () => ({ ...d }) })) }; },
     rpc: async (name, args) => { calls.rpc.push([name, { ...args }]); if (certErr) throw certErr; return cert; },
-    printHTML: h => calls.printed.push(h), toast: () => {}, cache: {}, renderStudents: () => {}, openRecordPayment: () => {},
+    printHTML: h => calls.printed.push(h), toast: () => {}, cache: {}, renderStudents: () => {}, openRecordPayment: (list, re, o) => calls.pay.push(o),
     setDoc: async ref => { calls.writes.push('set:' + ref.id); }, deleteDoc: async ref => { calls.writes.push('del:' + ref.id); },
     serverTimestamp: () => 'TS', auth: { currentUser: { uid: 'U_T', displayName: 'Sinov Ustoz' } }, errMsg: e => String((e && e.message) || e),
   });
@@ -214,4 +214,56 @@ test('4-raund: shu foydalanuvchi 📝 bilan xulosa yozib, keyin o‘chirsa — �
   await E.els['#ts-save'].onclick();
   assert.match(E.els['#rep-ts-body'].innerHTML, /Yozuv yo‘q\./, 'avval «Qabulxona uchun ko‘rsatilmaydi (ma’lumot olinmadi)»');
   assert.deepEqual(E.calls.writes, ['set:IQ-0701__2026-11', 'del:IQ-0701__2026-11']);
+});
+
+// ===== audit 2026-12-15 =====
+test('audit 12-15: QAYTARILGAN (reversed, eski yo‘l) faktura qarz emas — «Qarz (kutilmoqda)» va «💵 To‘lov qilish» summasi 0, holati «Qaytarilgan (bekor)»', async () => {
+  const INV2 = [INV[0], { id: 'inv2', studentId: 'IQ-0701', month: '2026-11', amount: 1900000, paidAmount: 1900000, status: 'reversed', provider: 'click' },
+    { id: 'inv3', studentId: 'IQ-0701', month: '2026-12', amount: 1900000, status: 'canceled' }];
+  const E = env({ role: 'kassir', rows: { invoices: INV2 } });
+  await E.open();
+  const t = section(E.body(), 'To‘lovlar');
+  assert.match(t, /2026-11<\/td><td style="text-align:right">[^<]+<\/td><td>Qaytarilgan \(bekor\)<\/td>/);
+  assert.match(t, /<b>Qarz \(kutilmoqda\):<\/b> 0\b/, 'avval 1 900 000 qarz ko‘rsatardi');
+  E.els['#rep-pay'].onclick();
+  assert.equal(E.calls.pay.length, 1);
+  assert.equal(E.calls.pay[0].amount, 0, 'to‘lov oynasiga qarz summasi');
+  // kutilayotgan faktura qarz bo'lib qoladi (qoida buzilmagan)
+  const E2 = env({ role: 'kassir', rows: { invoices: [{ id: 'inv4', studentId: 'IQ-0701', month: '2026-11', amount: 1900000, paidAmount: 400000, status: 'partial' }] } });
+  await E2.open();
+  E2.els['#rep-pay'].onclick();
+  assert.equal(E2.calls.pay[0].amount, 1500000);
+});
+
+test('audit 12-15 (D7): ota-ona raqami — direktordan boshqasiga oynada ham, «🖨 Ichki hisobot»da ham niqobli; direktorga to‘liq', async () => {
+  for (const role of ['reception', 'zavuch', 'kassir']) {
+    const E = env({ role, cert: role === 'reception' ? CERT : null });
+    await E.open();
+    const h = E.body();
+    assert.match(h, /Telefon \(ota\)<\/td><td><b>\+998 00 \*\*\* \*\* 33<\/b>/, role + ': niqobli');
+    assert.match(h, /Telefon \(ona\)<\/td><td><b>—<\/b>/, role + ': bo‘sh raqam — «—»');
+    assert.doesNotMatch(h, /998001112233|111 ?22 ?33/, role + ': to‘liq raqam yo‘q');
+    E.els['#rep-print'].onclick();
+    assert.doesNotMatch(E.calls.printed[0] || '', /998001112233/, role + ': chop etishda ham');
+  }
+  const D = env({ role: 'director', isAdmin: true });
+  await D.open();
+  assert.match(D.body(), /Telefon \(ota\)<\/td><td><b>998001112233<\/b>/, 'direktor — to‘liq (o‘zgarmagan)');
+});
+
+test('audit 12-15 (D7): 🎓 rasmiy profil — direktordan boshqasida telefon qatorlari umuman yo‘q (niqobli raqam ham emas); sog‘liq — hech kimda', async () => {
+  const R = env({ role: 'reception' });
+  await R.open();
+  await R.els['#rep-prof'].onclick();
+  const p = R.calls.printed[0] || '';
+  assert.match(p, /O‘QUVCHI PROFILI — RASMIY MA’LUMOTNOMA/);
+  assert.doesNotMatch(p, /Telefon \(|998001112233|\*\*\*/, 'qabulxona profili — raqamsiz');
+  assert.doesNotMatch(p, /Sog‘liq holati/);
+  assert.match(p, /JSHSHIR<\/td><td><b>12345678901234<\/b>/, 'JSHSHIR qoladi (D8)');
+  const D = env({ role: 'director', isAdmin: true });
+  await D.open();
+  await D.els['#rep-prof'].onclick();
+  const q = D.calls.printed[0] || '';
+  assert.match(q, /Telefon \(ota\)<\/td><td><b>998001112233<\/b>/, 'direktor chop etganda — avvalgidek');
+  assert.doesNotMatch(q, /Sog‘liq holati/);
 });

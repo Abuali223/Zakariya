@@ -1239,7 +1239,8 @@ const SCHEMAS = {
       //   (Bazada attendance-sync.sql triggeri joriy davr davomat/baho yozuvlarini ham yangi kalitga o'tkazadi.)
       let keepOld=false, movedN=0;
       if(oldKey && oldKey!==newKey){
-        let studs=null; try{ studs=(await loadCol('students','order')).filter(s=>classKeyOf(s)===oldKey); }catch(e){ studs=null; }
+        //   Faqat FAOL o'quvchilar (classMoveList — arxivdagilar «oxirgi sinf»ida qoladi; tasdiq oynasidagi son ham shular).
+        let studs=null; try{ studs=classMoveList(await loadCol('students','order'), oldKey, classKeyOf); }catch(e){ studs=null; }
         if(studs===null){ keepOld=true; toast('O‘quvchilar ro‘yxati o‘qilmadi — o‘quvchilar ko‘chirilmadi; eski sinf rahbari saqlandi. Qayta urinib ko‘ring.',true); }
         else if(studs.length){
           if(confirm(`Bu sinfda ${studs.length} o‘quvchi bor («${oldKey}»).\nUlarni ham yangi sinfga («${newKey}») o‘tkazaymi?\n\nHa — o‘quvchilar sinfi yangilanadi (davomat yangi sinf rahbariga, fan o‘qituvchilari biriktiruvi — uy vazifalari, monitoring — yangi sinfga o‘tadi).\nYo‘q — o‘quvchilar eski sinfda qoladi (eski sinf rahbari ham saqlanadi).`)){
@@ -3271,6 +3272,8 @@ async function buildAndPreviewImport(rows){
   const knownKeys=new Set(defs.map(classDocKey).concat(act.map(classKeyOf))), knownCache={};
   const knownFor=(lang,g)=>{ const k=lang+'|'+g; return knownCache[k]||(knownCache[k]=impKnownLetters(lang, g, act, defs)); };
   const PRIV_LBL={parentPhone:'Ota tel.', parentPhone2:'Ona tel.', fatherName:'Ota F.I.Sh', motherName:'Ona F.I.Sh', guardian:'Vasiy', pinfl:'JSHSHIR'};
+  // Aka-uka chegirmasi guruhlashining kirishlari (o'quvchi formasidagi «narx/chegirma o'zgardi» eslatmasi bilan bir xil ro'yxat).
+  const BILL_PRIV=['fatherName','motherName','parentPhone','parentPhone2'];
   const samePriv=(k,a,b)=>(k==='parentPhone'||k==='parentPhone2') ? impPhoneKey(a)===impPhoneKey(b)
     : k==='pinfl' ? String(a||'').replace(/\D/g,'')===String(b||'').replace(/\D/g,'') : normName(a)===normName(b);
   const nameTk=x=>normName(x).split(' ').filter(w=>w.length>=3);
@@ -3377,9 +3380,12 @@ async function buildAndPreviewImport(rows){
       if(trackChanged) updData.track=track;
       if(ex.studentId==null || ex.studentId==='') updData.studentId=exId;
       updatedIds.add(exId);
+      // Narx kaliti (til-sinf-yo'nalish; IT/MED guruh harfidan ham) yoki aka-uka guruhlashi o'zgaradimi — saqlangandan keyin
+      //   «↻ Qayta hisoblash» eslatmasi (forma, sinf nomini o'zgartirish va holat oynasi bilan bir xil; audit 2026-12-15).
+      const billing=priceKeyOf(ex)!==priceKeyOf(Object.assign({}, ex, updData)) || privChanges.some(p=>BILL_PRIV.includes(p.k));
       toUpdate.push({ id:exId, sid:String(ex.studentId||exId), dbName:String(ex.name||''), name, how, weak:how==='name', st:String(ex.payStatus||''),
         data:updData, priv:privPatch, privChanges, oldLbl:classLabelOf(ex), newLbl:classLabelOf(tgt), classChanged, trackChanged,
-        oldTrack:String(ex.track||''), track, unknown:classChanged && !knownKeys.has(newK) });
+        oldTrack:String(ex.track||''), track, unknown:classChanged && !knownKeys.has(newK), billing });
       continue;
     }
     // YANGI o'quvchi
@@ -3518,7 +3524,7 @@ function openImportPreview(toWrite, warnings, skipped, toUpdate){
         if(x.priv && Object.keys(x.priv).length){ await setDoc(doc(db,'student_private',x.id), x.priv, {merge:true}); x.privDone=true; }
       }
       idSkip=toWrite.filter(x=>x.skip).length;
-      let updOk=0, gone=0;
+      let updOk=0, gone=0, billN=0;
       for(const x of sel){
         if(x.data && Object.keys(x.data).length){
           try{ await updateDoc(doc(db,'students',x.id), x.data, {mustExist:true}); }
@@ -3527,10 +3533,11 @@ function openImportPreview(toWrite, warnings, skipped, toUpdate){
           // Faqat maxfiy maydon o'zgaradi: o'quvchi shu orada o'chirilgan bo'lsa — «yetim» maxfiy qator yaratilmasin.
           const d=await getDoc(doc(db,'students',x.id)); if(!d.exists()){ gone++; continue; } }
         if(x.priv && Object.keys(x.priv).length) await setDoc(doc(db,'student_private',x.id), x.priv, {merge:true});
-        updOk++;
+        updOk++; if(x.billing) billN++;
       }
       const nmL=L=>L.slice(0,3).map(x=>`${x.data.name} — ${x.id}`).join(', ')+(L.length>3?` va yana ${L.length-3} ta`:'');
       toast(`${newOk} yangi${reId?` (${reId} tasiga yangi ID berildi — eski ID shu orada boshqa o‘quvchida: ${nmL(toWrite.filter(x=>x.done && x.reId))})`:''}${idSkip?` · ${idSkip} tasi o‘tkazildi (fayldagi ID shu orada boshqa o‘quvchida: ${nmL(toWrite.filter(x=>x.skip))})`:''}${sel.length?` · ${updOk} yangilandi`:''}${gone?` · ${gone} tasi bazada topilmadi (o‘chirilgan) — o‘tkazildi`:''} ✓`, !!(gone||idSkip)); closeModal(); renderStudents();
+      if(billN) setTimeout(()=>alert(`⚠️ Diqqat — ${billN} o‘quvchining narx/chegirmaga ta’sir qiluvchi maydoni (sinf / yo‘nalish / til / aka-uka: ota-ona F.I.Sh yoki telefon) o‘zgardi.\n\nMavjud (kutilayotgan) hisob-fakturalar AVTOMATIK yangilanmaydi! Yangi narx qo‘llanishi uchun:\n«To‘lovlar» → kerakli oyni tanlang → «↻ Qayta hisoblash».`), 60);
     }catch(e){ toast('Import xatosi: '+(e.code||e.message)+' — qayta «Saqlash» xavfsiz (yozilganlari takror yaratilmaydi)',true); btn.disabled=false; btn.textContent='Saqlash'; }
   };
 }
@@ -3619,6 +3626,10 @@ function stuExitDay(s){ if(!s) return ''; for(const v of [s.exitAt, s.stopFrom])
 function stuArchived(s, today){ if(!s || String(s.payStatus||'')!=='chiqdi') return false; const d=stuExitDay(s); return !d || d<=String(today||tkDay(new Date())); }
 function stuGraduate(s){ return !!s && String(s.exitReason||'')==='bitirdi'; }
 function activeRoster(list, today){ const t=String(today||tkDay(new Date())); return (list||[]).filter(s=>!stuArchived(s, t)); }
+// Sinf kaliti o'zgarganda (SCHEMAS.classes.afterSave: raqam / harf / til) KO'CHIRILADIGAN o'quvchilar — shu kalitdagi FAOL ro'yxat.
+//   Arxivdagi (chiqqan / bitirgan) o'quvchi «oxirgi sinf»ida qoladi: avval 9-A → 10-A qilinganda 9-sinfni bitirgan bola ham 10-A ga
+//   o'tib, 📨 ma'lumotnoma «10-sinfni tamomlagan» deb yozardi, arxiv filtri esa uni 10-sinfda ko'rsatardi (audit 2026-12-15).
+function classMoveList(list, key, keyOf, today){ return activeRoster((list||[]).filter(s=>keyOf(s)===key), today); }
 // Jurnal (baho / monitoring / xarakteristika) ro'yxati: arxivdagi o'quvchi faqat shu davrda o'qigan bo'lsa (chiqqan kuni davr
 //   boshidan keyin) yoki shu davrga yozuvi bo'lsa qoladi — o'tgan yillar bitiruvchilari yangi o'quv yili ro'yxatiga tushmaydi.
 function stuInPeriod(s, fromDay, hasData, today){ if(!stuArchived(s, today) || hasData) return true; const d=stuExitDay(s); return !!d && d>=String(fromDay||''); }
@@ -5831,14 +5842,19 @@ async function openStudentReport(sid, row, opts){
     const inv = invSnap.docs.map(d=>({_id:d.id,...d.data()})).sort((a,b)=>String(a.month||'').localeCompare(String(b.month||'')));
     const paidAmt=i=>i.status==='paid'?(Number(i.amount)||0):((i.status==='reversed'||i.status==='canceled')?0:(Number(i.paidAmount)||0));
     const paidSum = inv.reduce((x,i)=>x+paidAmt(i),0);
-    const dueSum  = inv.reduce((x,i)=>x+(i.status==='canceled'?0:Math.max(0,(Number(i.amount)||0)-paidAmt(i))),0);
+    // Qarz — bekor qilingan va QAYTARILGAN ('reversed', eski Firebase yo'li) faktura qarz emas (ro'yxat, arxiv, kabinet, «To'lovlar» bilan
+    //   bir xil). Avval 'reversed' butun summasi bilan «Qarz (kutilmoqda)»ga va «💵 To'lov qilish» summasiga qo'shilardi (audit 2026-12-15).
+    const dueSum  = inv.reduce((x,i)=>x+((i.status==='canceled'||i.status==='reversed')?0:Math.max(0,(Number(i.amount)||0)-paidAmt(i))),0);
     const provLbl=PROV_LBL;
-    const invRows = inv.map(i=>{ const st=i.status==='paid'?'To‘landi':i.status==='partial'?`Qisman (${fmtSom(paidAmt(i))})`:i.status==='canceled'?'Bekor':'Kutilmoqda'; return `<tr><td>${esc(i.month||'')}</td><td style="text-align:right">${fmtSom(i.amount)}</td><td>${esc(st)}</td><td>${esc(i.status==='paid'||i.status==='partial'?(provLbl[i.provider]||i.provider||'—'):'—')}</td><td>${esc(String(i.paidAt&&i.paidAt.toDate?i.paidAt.toDate().toISOString().slice(0,10):(i.paidAt||'')).slice(0,10)||'—')}</td></tr>`; }).join('');
+    const invRows = inv.map(i=>{ const st=i.status==='paid'?'To‘landi':i.status==='partial'?`Qisman (${fmtSom(paidAmt(i))})`:i.status==='canceled'?'Bekor':i.status==='reversed'?'Qaytarilgan (bekor)':'Kutilmoqda'; return `<tr><td>${esc(i.month||'')}</td><td style="text-align:right">${fmtSom(i.amount)}</td><td>${esc(st)}</td><td>${esc(i.status==='paid'||i.status==='partial'?(provLbl[i.provider]||i.provider||'—'):'—')}</td><td>${esc(String(i.paidAt&&i.paidAt.toDate?i.paidAt.toDate().toISOString().slice(0,10):(i.paidAt||'')).slice(0,10)||'—')}</td></tr>`; }).join('');
     const g=Number(s.grade)||0;
     const clsName=(gradeName(g))+' «'+(s.classLetter||s.track||'-')+'» · '+(s.lang==='ru'?'Rus':'O‘zbek');
     const P=(k)=>{ const v=privD[k]; return (v==null||v==='')?'':String(v); };
     const fmtBD=(v)=>{ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||''); return m?`${m[3]}.${m[2]}.${m[1]}`:(v||'—'); };
     const parentLine=(nm,wk)=>{ const a=[P(nm),P(wk)].filter(Boolean).join(' — '); return a||'—'; };
+    // D7: ota-ona raqami TO'LIQ faqat direktorga. Boshqalarga (qabulxona, O'IBDO', kassir…) oynada ham, «🖨 Ichki hisobot»da ham
+    //   NIQOBLI (maskPh) — chop etish / PDF raqamni qurilmaga saqlash yo'li edi (JORIY-ETISH-REJA D7 bandi; audit 2026-12-15).
+    const PH=k=>{ const v=P(k); return v ? (SESSION.isAdmin ? v : (maskPh(v)||'—')) : '—'; };
     // To'liq bio — barcha maydonlar student_private'dan (maxfiy, faqat admin/zavuch/ota-ona)
     const bioRows=[
       ['O‘quvchi ID',s.studentId||s._id],['Familiya, ism, sharif',s.name||'—'],
@@ -5847,7 +5863,7 @@ async function openStudentReport(sid, row, opts){
       ['Yashash manzili',P('address')||'—'],['Kim bilan yashaydi',P('livesWith')||'—'],['Sog‘liq holati',P('health')||'—'],
       ['Qiziqishlari',P('interests')||'—'],['To‘garaklar',P('clubs')||'—'],['Vasiy',P('guardian')||'—'],
       ['Ota',parentLine('fatherName','fatherWork')],['Ona',parentLine('motherName','motherWork')],
-      ['Telefon (ota)',P('parentPhone')||'—'],['Telefon (ona)',P('parentPhone2')||'—']
+      ['Telefon (ota)',PH('parentPhone')],['Telefon (ona)',PH('parentPhone2')]
     ];
     const info=[...bioRows,['Umumiy ball',s.score==null?'—':String(s.score)],['Davomat',attHide?'qabulxona uchun ko‘rsatilmaydi':(attPct==null?'—':attPct+'%')]];
     const emblem=`<svg width="40" viewBox="0 0 458.82 522.7"><rect x="0" y="0" width="458.82" height="115.76" fill="#1F9982"/><polygon points="118.69,411.72 0,288.91 0,175.52 458.82,175.52 458.82,289.07 341.08,410.90 230.28,296.26" fill="#F6C05E"/><polygon points="159.91,451.95 230.65,381.21 301.40,451.95 230.65,522.70" fill="#1F9982"/></svg>`;
@@ -5947,7 +5963,8 @@ async function openStudentReport(sid, row, opts){
       const verifyURL=okTok ? `${SITE_URL}/verify.html?t=${tok}` : '';
       let qrURL=''; try{ if(okTok && typeof qrcode!=='undefined'){ const q=qrcode(0,'M'); q.addData(verifyURL); q.make(); qrURL=q.createDataURL(4,10); } }catch(e){}
       // D8: universitetga beriladigan rasmiy profilda sog'liq ma'lumoti YO'Q (JSHSHIR qoladi). Ichki hisobotda (xodimlar uchun) qoladi.
-      const bio=bioRows.filter(x=>x[0]!=='Sog‘liq holati');
+      //   D7: ota-ona raqamlari — faqat direktor chop etganda; boshqalarda qatorlar umuman chiqmaydi (rasmiy hujjatda niqobli raqam emas).
+      const bio=bioRows.filter(x=>x[0]!=='Sog‘liq holati' && (SESSION.isAdmin || !/^Telefon \(/.test(x[0])));
       const profInner=`
         <div class="p-head">${emblem}
           <div><div class="p-name">IQROR ACADEMY</div><div class="p-sub">IT va tibbiyot yo‘nalishlari bo‘yicha xususiy maktab</div><div class="p-addr">${SITE_URL}</div></div>

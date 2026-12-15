@@ -13,7 +13,7 @@ const block = (() => { const a = ADM.indexOf('// STU-ARCH:BEGIN'), b = ADM.index
 const A = (() => {
   // tkDay — admin.html'dagi Toshkent kuni; sinovda doimiy kun (today berilmagan chaqiruvlar uchun).
   const ctx = vm.createContext({ tkDay: () => '2026-11-18' });
-  vm.runInContext(block + '\n;this.__a = { addDaysStr, stuExitDay, stuArchived, stuGraduate, activeRoster, stuInPeriod, stuExitPatch, STU_D };', ctx);
+  vm.runInContext(block + '\n;this.__a = { addDaysStr, stuExitDay, stuArchived, stuGraduate, activeRoster, classMoveList, stuInPeriod, stuExitPatch, STU_D };', ctx);
   return ctx.__a;
 })();
 const T = '2026-11-18';
@@ -119,4 +119,27 @@ test('admin.html: sonlar faol ro‘yxatdan; arxiv sahifasi va ma’lumotnoma ula
   assert.ok(tr.includes("rpc('student_certificate'") && tr.indexOf("rpc('student_certificate'") < tr.indexOf("rpc('issue_doc_token'"), 'o‘zlashtirish — server yig‘masidan, QR dan OLDIN');
   for (const k of ["P('parentPhone')", "P('parentPhone2')", "P('health')", 'invRows', 'paidSum', 'dueSum', 'arcReasonLbl', 'exitNote']) assert.ok(!tr.includes(k), 'ma’lumotnomada yo‘q: ' + k);
   assert.ok(tr.includes('(${esc(bd)} yilda tug‘ilgan)'), 'tug‘ilgan sana esc (erkin matn)');
+});
+
+// ===== audit 2026-12-15: sinf nomi o'zgarganda faqat FAOL o'quvchilar ko'chadi (arxivdagilar «oxirgi sinf»ida qoladi) =====
+test('classMoveList: shu kalitdagi faol o‘quvchilar; arxivdagi (chiqqan / bitirgan) — yo‘q; kelajak sanada chiqadigan — hali ko‘chadi', () => {
+  const key = s => `${s.lang || 'uz'}-${s.grade}-${s.classLetter}`;
+  const L = [
+    { _id: 'a', grade: 9, classLetter: 'A', payStatus: '' },
+    { _id: 'b', grade: 9, classLetter: 'A', payStatus: 'chiqdi', exitAt: '2026-06-01', exitReason: 'bitirdi' },
+    { _id: 'c', grade: 9, classLetter: 'A', payStatus: 'chiqdi', exitAt: '2026-11-18' },
+    { _id: 'd', grade: 9, classLetter: 'A', payStatus: 'chiqdi', exitAt: '2026-12-01' },
+    { _id: 'e', grade: 9, classLetter: 'A', payStatus: 'muzlatilgan', stopFrom: '2026-10-01' },
+    { _id: 'f', grade: 9, classLetter: 'B', payStatus: '' },
+  ];
+  assert.deepEqual(A.classMoveList(L, 'uz-9-A', key, T).map(s => s._id), ['a', 'd', 'e']);
+  assert.equal(A.classMoveList(null, 'uz-9-A', key, T).length, 0, 'ro‘yxat yo‘q — bo‘sh');
+});
+
+test('SCHEMAS.classes.afterSave: ko‘chiriladigan ro‘yxat classMoveList orqali (tasdiq oynasidagi son ham shu)', () => {
+  const i = ADM.indexOf('classes: {'), j = ADM.indexOf('afterSave:', i), k = ADM.indexOf('reconcileSupervisor(', j);
+  assert.ok(i > 0 && j > i && k > j, 'classes.afterSave topildi');
+  const body = ADM.slice(j, k);
+  assert.match(body, /studs=classMoveList\(await loadCol\('students','order'\), oldKey, classKeyOf\)/);
+  assert.doesNotMatch(body, /\.filter\(s=>classKeyOf\(s\)===oldKey\)/, 'arxivni hisobga olmaydigan eski filtr qolmagan');
 });
