@@ -4,6 +4,8 @@
 --   ota-ona — faqat ko'radi, ota-ona faqat o'z farzandini; yangi va mavjud belgi, REST'dagi to'g'ridan-to'g'ri UPDATE ham), qo'riqchi (kalit
 --   — server qo'yadi, sinf uy vazifasidan, o'quvchi shu sinfda, holat, o'zgarmas kalitlar), uy vazifasi o'chirilsa belgilari ham; homework —
 --   o'qituvchi faqat o'z sinfiga yozadi va faqat o'zi qo'shganini tahrirlaydi / o'chiradi (O'IBDO' / Direktor — istalganini), "createdBy".
+--   A9-F5 (audit 2026-12-15): FAN qoidasi — o'qituvchi faqat O'Z FANIGA vazifa qo'shadi (fanini boshqasiga o'zgartira olmaydi); belgini shu
+--   sinfning shu FAN o'qituvchisi yoki vazifa muallifi qo'yadi / o'zgartiradi / o'chiradi (boshqa fan o'qituvchisi — yo'q).
 --   Har chaqiruv haqiqiy rol bilan (anon yoki authenticated + JWT sub) — RLS va GRANT haqiqiy.
 --   Migratsiya EMAS (run-all.sql'da yo'q). FAQAT BO'SH sinov bazasida, kanonik zanjirdan keyin:
 --     bash migration/chain.sh --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-homework-marks.sql
@@ -24,9 +26,11 @@ insert into public.users (id, email, role, status) values
   ('U_T5','t5@example.org','teacher','active'), ('U_T7','t7@example.org','teacher','active'),
   ('U_K5','k5@example.org','kurator','active'), ('U_H5','h5@example.org','teacher','active'),
   ('U_KAS','kas@example.org','kassir','active'), ('U_REC','rec@example.org','reception','active'),
-  ('U_PA','pa@example.org','parent','active'), ('U_PB','pb@example.org','parent','active')
+  ('U_PA','pa@example.org','parent','active'), ('U_PB','pb@example.org','parent','active'),
+  ('U_F5','f5@example.org','teacher','active')
 on conflict (id) do update set role = excluded.role, status = excluded.status;
 update public.users set "assignedClasses" = '["uz-5-A"]', "assignedSubjects" = '["Matematika"]' where id = 'U_T5';
+update public.users set "assignedClasses" = '["uz-5-A"]', "assignedSubjects" = '["Fizika"]' where id = 'U_F5';     -- 5-A Fizika o'qituvchisi
 update public.users set "assignedClasses" = '["uz-7-B"]', "assignedSubjects" = '["Matematika"]' where id = 'U_T7';
 update public.users set "assignedClasses" = '["uz-5-A"]' where id = 'U_K5';        -- kurator
 update public.users set "homeroomClasses" = '["uz-5-A"]' where id = 'U_H5';        -- sinf rahbari (fan o'qituvchisi emas)
@@ -40,6 +44,8 @@ insert into public.child_claims (id, uid, "studentId", code, status) values
 insert into public.homework (id, "classKey", subject, text, "dueDate") values
   ('hw5','uz-5-A','Matematika','Sinov: 12-mashq','2026-12-02'), ('hw7','uz-7-B','Matematika','Sinov: 3-mashq','2026-12-02'),
   ('hw5b','uz-5-A','Fizika','Sinov: 4-mashq','2026-12-03');
+-- eski vazifa: fan qoidasidan oldin Matematika o'qituvchisi (U_T5) Fizika vazifasini qo'shgan (muallif — u)
+insert into public.homework (id, "classKey", subject, text, "dueDate", "createdBy") values ('hwL','uz-5-A','Fizika','Sinov: eski vazifa','2026-12-04','U_T5');
 set local iqror.migrating = '';
 
 create schema if not exists zz;
@@ -176,6 +182,32 @@ select zz.chk('D03 o''qituvchi o''zi qo''shgan vazifani o''chiradi',
   zz.as('U_T5', $q$with x as (delete from public.homework where id = 'hwT5' returning 1) select count(*)::text from x$q$), '^1$');
 select zz.chk('D04 O''IBDO'' boshqa xodim qo''shgan vazifani o''chiradi',
   zz.as('U_ZAV', $q$with x as (delete from public.homework where id = 'hwD' returning 1) select count(*)::text from x$q$), '^1$');
+
+-- ===== A9-F5 (audit 2026-12-15): FAN qoidasi (baholar / monitoring / fan izohidagi A3-02 bilan bir xil — app.teacher_has_subject) =====
+select zz.chk('F01 o''qituvchi faqat O''Z FANIGA vazifa qo''shadi: Matematika o''qituvchisi Fizika vazifasini qo''sha olmaydi; o''z fani — ha; Fizika o''qituvchisi — Fizika',
+  zz.as('U_T5', $q$insert into public.homework (id, "classKey", subject, text) values ('hwX5','uz-5-A','Fizika','Sinov') returning 1$q$) || '|' ||
+  zz.as('U_T5', $q$with x as (insert into public.homework (id, "classKey", subject, text) values ('hwM5','uz-5-A','Matematika','Sinov: 7-mashq') returning 1) select count(*)::text from x$q$) || '|' ||
+  zz.as('U_F5', $q$with x as (insert into public.homework (id, "classKey", subject, text) values ('hwF5','uz-5-A','Fizika','Sinov: 2-mashq') returning 1) select count(*)::text from x$q$),
+  '^ERR 42501.*\|1\|1$');
+select zz.chk('F02 o''qituvchi o''z vazifasining fanini o''ziga biriktirilmagan fanga o''zgartira olmaydi; matnini — o''zgartiradi',
+  zz.as('U_T5', $q$update public.homework set subject = 'Fizika' where id = 'hwM5' returning 1$q$) || '|' ||
+  zz.as('U_T5', $q$with x as (update public.homework set text = 'Sinov: 7–8-mashq' where id = 'hwM5' returning 1) select count(*)::text from x$q$) || '|' ||
+  zz.q($q$select subject || '/' || text from public.homework where id = 'hwM5'$q$),
+  '^ERR 42501.*\|1\|Matematika/Sinov: 7–8-mashq$');
+select zz.chk('F03 shu sinfning BOSHQA fan o''qituvchisi belgi qo''ya olmaydi (Matematika -> Fizika vazifasi, Fizika -> Matematika vazifasi)',
+  zz.as('U_T5', zz.mk('hw5b', 'IQ-0501', 'done')) || '|' || zz.as('U_F5', zz.mk('hwM5', 'IQ-0501', 'done')),
+  '^ERR 42501.*\|ERR 42501');
+select zz.chk('F04 shu FAN o''qituvchisi belgi qo''yadi (muallifsiz / boshqa xodim qo''shgan vazifaga ham); Direktor — ham',
+  zz.as('U_F5', zz.mk('hw5b', 'IQ-0501', 'not_done')) || '|' || zz.as('U_T5', zz.mk('hwM5', 'IQ-0502', 'done')) || '|' ||
+  zz.as('U_DIR', zz.mk('hw5b', 'IQ-0502', 'done')),
+  '^1\|1\|1$');
+select zz.chk('F05 boshqa fan o''qituvchisi mavjud belgini o''zgartira / o''chira olmaydi (to''g''ridan-to''g''ri UPDATE / DELETE ham)',
+  zz.as('U_T5', $q$with x as (update public.homework_marks set status = 'done' where id = 'hw5b__IQ-0501' returning 1) select count(*)::text from x$q$) || '|' ||
+  zz.as('U_T5', $q$with x as (delete from public.homework_marks where id = 'hw5b__IQ-0501' returning 1) select count(*)::text from x$q$) || '|' ||
+  zz.q($q$select status from public.homework_marks where id = 'hw5b__IQ-0501'$q$),
+  '^0\|0\|not_done$');
+select zz.chk('F06 vazifa muallifi o''z (eski, fani unga biriktirilmagan) vazifasiga belgi qo''yadi; shu fan o''qituvchisi ham',
+  zz.as('U_T5', zz.mk('hwL', 'IQ-0501', 'done')) || '|' || zz.as('U_F5', zz.mk('hwL', 'IQ-0502', 'not_done')), '^1\|1$');
 
 select case when ok then 'PASS' else 'FAIL' end || ' | ' || name || case when ok then '' else ' | got=' || got || ' | want~' || pat end from zz.res order by n;
 select 'JAMI: ' || count(*) filter (where ok) || ' PASS / ' || count(*) filter (where not ok) || ' FAIL' from zz.res;

@@ -131,6 +131,42 @@ async function withServer(mod, fn) {
     ok('exitAt stopFrom’dan ustun (muzlatilgandan keyin chiqarilgan)', A({ payStatus: 'chiqdi', stopFrom: '2026-09-15', exitAt: '2026-12-01' }, T) === false);
   }
 
+  sec('loadStudentData / studentDataText — «qarz» faqat muddati o‘tgan qoldiq (M oy — shu oyning 10-sanasigacha; A3-F6, audit 2026-12-15)');
+  {
+    // admin.html DEBT-RULE (invOverdue / debtAgingCalc) bilan bir xil: 10-sanagacha joriy oy — «kutilmoqda», kelgusi oy va oysiz faktura — qarz emas
+    DATA.invoices = [
+      { id: 'I1', studentId: 'IQ-0001', month: '2026-10', amount: 1000, paidAmount: 0, status: 'pending' },    // muddati o'tgan
+      { id: 'I2', studentId: 'IQ-0001', month: '2026-11', amount: 500, paidAmount: 200, status: 'partial' },  // muddati o'tgan, qisman — 300
+      { id: 'I3', studentId: 'IQ-0001', month: '2026-12', amount: 2000, paidAmount: 0, status: 'pending' },   // joriy oy
+      { id: 'I4', studentId: 'IQ-0001', month: '2027-01', amount: 3000, paidAmount: 0, status: 'pending' },   // oldindan yaratilgan kelgusi oy
+      { id: 'I5', studentId: 'IQ-0001', month: '2026-09', amount: 700, paidAmount: 0, status: 'canceled' },   // bekor — qarz emas
+      { id: 'I6', studentId: 'IQ-0001', month: '2026-08', amount: 900, paidAmount: 0, status: 'paid' },       // to'langan
+      { id: 'I7', studentId: 'IQ-0001', month: '', amount: 400, paidAmount: 0, status: 'pending' },           // oysiz — qarzga kirmaydi
+    ];
+    try {
+      const [d5, d10, d11] = [await M.loadStudentData('IQ-0001', '2026-12-05'), await M.loadStudentData('IQ-0001', '2026-12-10'), await M.loadStudentData('IQ-0001', '2026-12-11')];
+      const f = d => d && JSON.stringify({ due: d.due, pending: d.pending, paid: d.paid });
+      ok('5-dekabr: qarz — faqat o‘tgan oylar (1000 + 300); joriy oy — kutilmoqda (2000); kelgusi oy, bekor, oysiz — yo‘q', d5 && d5.due === 1300 && d5.pending === 2000, f(d5));
+      ok('10-dekabr (muddat kuni) — joriy oy hali qarz emas', d10 && d10.due === 1300 && d10.pending === 2000, f(d10));
+      ok('11-dekabr — joriy oy ham qarz (3300), kutilmoqda 0; kelgusi oy baribir qarz emas', d11 && d11.due === 3300 && d11.pending === 0, f(d11));
+      ok('to‘langan — avvalgidek (to‘langan 900 + qisman 200)', d5 && d5.paid === 1100, f(d5));
+      const t5 = d5 ? M.studentDataText(d5) : '', t11 = d11 ? M.studentDataText(d11) : '';
+      ok('matn (5-dekabr): «qarz 1 300 so‘m» va joriy oy to‘lovi 2 000 so‘m — «hali qarz emas»', /qarz\s1\s300\sso‘m/.test(t5) && /2\s000\sso‘m\s—\smuddati 10-sanagacha, hali qarz emas/.test(t5), t5);
+      ok('matn (11-dekabr): «qarz 3 300 so‘m», «kutilmoqda» qismi yo‘q', /qarz\s3\s300\sso‘m/.test(t11) && !/hali qarz emas/.test(t11), t11);
+      // admin.html DEBT-RULE bloki (kanonik qoida) bilan har oy × har kunda bir xil natija
+      const ADM = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+      const blk = ADM.slice(ADM.indexOf('// DEBT-RULE:BEGIN'), ADM.indexOf('// DEBT-RULE:END'));
+      const vm = require('vm'), ctx = vm.createContext({}); vm.runInContext(blk + '\n;this.f = invOverdue;', ctx);
+      const diff = [];
+      if (typeof M.invOverdue === 'function') {
+        for (const m of ['2026-10', '2026-11', '2026-12', '2027-01', '2025-12', '', 'x', '2026-13', null])
+          for (const mon of ['2026-11', '2026-12', '2027-01']) for (let dd = 1; dd <= 31; dd++) {
+            const t = `${mon}-${String(dd).padStart(2, '0')}`; if (ctx.f(m, t) !== M.invOverdue(m, t)) diff.push(`${m}@${t}`); }
+      }
+      ok('invOverdue — admin.html DEBT-RULE bloki bilan har oy × har kunda bir xil', blk.length > 0 && typeof M.invOverdue === 'function' && diff.length === 0, diff.slice(0, 5));
+    } finally { delete DATA.invoices; }
+  }
+
   sec('allowStudentData: true — yo‘llar qaytadi (kod o‘chirilmagan): avvalgidek ruxsat tekshiruvi');
   M = load({ allowStudentData: true });
   await withServer(M, async call => {

@@ -33,11 +33,12 @@ do $iqror_guard$ begin raise exception 'iqror: sheets-sync.sql ALOHIDA ishga tus
 --   jadvallarini ko'rmaydi. Xizmat: sheets/index.cjs (Google Sheets API; xizmat hisobi kaliti serverda). O'rnatish — sheets/README.md.
 --
 --   VARAQLAR (sheets/sync.cjs TABS bilan bir xil nomlar):
---     students — O'quvchilar: barcha kartalar (arxiv ham, holati bilan), ota-ona ismi va telefoni, shartnoma, joriy qarz, avans;
+--     students — O'quvchilar: barcha kartalar (arxiv ham, holati bilan), ota-ona ismi va telefoni, shartnoma, joriy (muddati o'tgan) qarz, avans;
 --     invoices — Oylik to'lovlar: har hisob-faktura (oy, asl summa, chegirma, hisoblangan, to'langan, qarz, holati) — kalitli;
 --     payments — To'lovlar: har to'lov yozuvi (kassa kuni, summa, usul, holati, tushumga kiradimi, oy, to'lovchi — maxfiy kod
 --                «[kod]» bo'lib saqlangan, payer-code-mask.sql) — kalitli;
---     debts    — Qarzdorlik: joriy oygacha qarzi bor har o'quvchi (qarzli oylar, jami, eng eski oy, ota-ona telefoni);
+--     debts    — Qarzdorlik: muddati o'tgan qarzi bor har o'quvchi (M oy — shu oyning 10-sanasidan keyin; qarzli oylar, jami, eng eski oy,
+--                ota-ona telefoni);
 --     monthly  — Oylik hisobot: har oy — hisoblangan, chegirma, to'langan, qarz, yig'im foizi, kirim, xarajat, foyda, qaytarilgan,
 --                kassaga tushgan pul usullar bo'yicha;
 --     expenses — Xarajatlar; refunds — Qaytarishlar.
@@ -261,14 +262,19 @@ revoke all on function app.sheets_num(numeric), app.sheets_skey(text, text), app
 --   Kassa moduli qo'shadigan ustunlar (payments."fiscalNo", expenses / refunds: method, "cashDocId" — kassa-pay.sql, kassa-links.sql;
 --   hozir --dev) to_jsonb(qator) orqali o'qiladi: jonli zanjirda ustun yo'q — katak bo'sh, funksiya yiqilmaydi.
 -- ---------------------------------------------------------------------
+-- A3-F6 (audit 2026-12-15): «Joriy qarz» / «Qarzli oylar» (va «Qarzdorlik» varag'i) — faqat MUDDATI O'TGAN oylar: egasi qarori 2026-11-30 —
+--   M oy to'lovi shu oyning 10-sanasigacha; 10-sanagacha joriy oy «kutilmoqda», oldindan yaratilgan kelgusi oylar — qarz emas. Shart
+--   app.kpi_debt_aging va admin.html DEBT-RULE invOverdue bilan AYNAN bir xil (kun — Toshkent, app.fin_today). Avval 1–10-sanalarda joriy oy
+--   ham qarz sanalardi (i.month <= joriy oy).
 create or replace function app.sheets_tab_students() returns jsonb
 language sql stable security definer set search_path = app, public, pg_temp as $$
-  with t as (select to_char(app.fin_today(), 'YYYY-MM-DD') as today, to_char(app.fin_today(), 'YYYY-MM') as mon),
+  with t as (select to_char(app.fin_today(), 'YYYY-MM-DD') as today, to_char(app.fin_today(), 'YYYY-MM') as mon,
+                    extract(day from app.fin_today())::int as dd),
   d as (
     select i."studentId" as sk, sum(app.sheets_inv_debt(i.status, i.amount, i."paidAmount")) as debt,
            count(*) filter (where app.sheets_inv_debt(i.status, i.amount, i."paidAmount") > 0) as n
       from public.invoices i, t
-     where i.month <= t.mon
+     where (i.month < t.mon or (i.month = t.mon and t.dd > 10))
      group by 1),
   c as (select sc.id as sk, sum(greatest(coalesce(app.sheets_num(sc.credit), 0), 0)) as credit from public.student_credit sc group by 1),
   s as (
@@ -344,11 +350,12 @@ $$;
 
 create or replace function app.sheets_tab_debts() returns jsonb
 language sql stable security definer set search_path = app, public, pg_temp as $$
-  with t as (select to_char(app.fin_today(), 'YYYY-MM-DD') as today, to_char(app.fin_today(), 'YYYY-MM') as mon),
+  with t as (select to_char(app.fin_today(), 'YYYY-MM-DD') as today, to_char(app.fin_today(), 'YYYY-MM') as mon,
+                    extract(day from app.fin_today())::int as dd),
   inv as (
     select i."studentId" as sk, i.month, i."studentName", i."classKey", app.sheets_inv_debt(i.status, i.amount, i."paidAmount") as debt
       from public.invoices i, t
-     where i.month <= t.mon),
+     where (i.month < t.mon or (i.month = t.mon and t.dd > 10))),   -- A3-F6: faqat muddati o'tgan oylar (sheets_tab_students izohi)
   d as (
     select sk, sum(debt) as debt, count(*) filter (where debt > 0) as n,
            string_agg(month, ', ' order by month) filter (where debt > 0) as months, min(month) filter (where debt > 0) as oldest,

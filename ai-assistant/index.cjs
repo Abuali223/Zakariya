@@ -38,6 +38,14 @@ const DISABLED_MSG = 'Bu xizmat vaqtincha o‘chirilgan';
 // null/'' = NOMA'LUM (Number(null) 0 bo'lib, davomati hali yo'q yangi o'quvchi «past davomat (0%)» deb belgilanardi).
 const num = v => { if (v == null || v === '') return null; const n = Number(v); return isNaN(n) ? null : n; };
 const fmtSom = n => (Number(n)||0).toLocaleString('ru-RU').replace(/,/g,' ') + ' so‘m';
+// To'lov muddati (egasi qarori 2026-11-30): M oy fakturasi SHU oyning 10-sanasigacha to'lanadi — 10-sanagacha qoldiq «kutilmoqda», 11-sanadan
+//   QARZ; oldindan yaratilgan kelgusi oylar va oysiz faktura — qarz emas. admin.html DEBT-RULE invOverdue bilan AYNAN bir xil (app.kpi_debt_aging,
+//   payments/sms-worker.cjs ham shu qoida). A3-F6 (audit 2026-12-15): avval «qarz»ga joriy oy (10-sanagacha) va kelgusi oylar ham kirardi.
+//   month — 'YYYY-MM', today — Toshkent kuni 'YYYY-MM-DD'.
+const PAY_DUE_DAY = 10;
+function invOverdue(month, today){ const m=String(month==null?'':month).slice(0,7), t=String(today==null?'':today);
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(m) || !/^\d{4}-\d{2}-\d{2}/.test(t)) return false;
+  const cur=t.slice(0,7); return m<cur || (m===cur && Number(t.slice(8,10))>PAY_DUE_DAY); }
 
 /* ---------------- Claude ---------------- */
 let _client = null, _key = null;
@@ -146,7 +154,7 @@ ${knowledge}`;
 }
 
 /* ---------------- Ma'lumot yuklash (Firestore) ---------------- */
-async function loadStudentData(sid){
+async function loadStudentData(sid, today){   // today — Toshkent kuni 'YYYY-MM-DD' (sinov uchun; standart — bugun)
   // sid — hujjat id yoki studentId (import qilingan bolada ular farq qiladi). AYNAN BITTA o'quvchi qatoriga mos kelsa — o'sha;
   //   to'qnash kalit (bir nechta qator — eski import) -> null: boshqa bolaning ma'lumoti aralashmasin (RLS bilan bir xil qoida).
   sid = String(sid||''); if(!sid) return null;
@@ -174,9 +182,13 @@ async function loadStudentData(sid){
   // Balans-aware: qisman to'lov (paidAmount) ham hisobga olinadi.
   const paidAmt = i => i.status==='paid' ? (Number(i.amount)||0) : ((i.status==='reversed'||i.status==='canceled')?0:(Number(i.paidAmount)||0));   // admin.html paidAmt bilan bir xil
   const paid = inv.reduce((x,i)=>x+paidAmt(i),0);
-  const due  = inv.reduce((x,i)=>x+((i.status==='canceled'||i.status==='reversed')?0:Math.max(0,(Number(i.amount)||0)-paidAmt(i))),0);
+  // A3-F6: qarz — faqat MUDDATI O'TGAN oylar qoldig'i; pending — joriy oyning muddati hali kelmagan qoldig'i (admin.html debtAgingCalc: m0).
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(today||'')) ? String(today) : new Date(Date.now()+5*3600e3).toISOString().slice(0,10);
+  const rem = i => (i.status==='canceled'||i.status==='reversed') ? 0 : Math.max(0,(Number(i.amount)||0)-paidAmt(i));
+  const due     = inv.reduce((x,i)=>x+((i.month && invOverdue(i.month, day)) ? rem(i) : 0),0);
+  const pending = inv.reduce((x,i)=>x+((i.month && !invOverdue(i.month, day) && String(i.month).slice(0,7)<=day.slice(0,7)) ? rem(i) : 0),0);
   let hwDone=0, hwNot=0; (hwSnap.docs||[]).forEach(d=>{ const st=(d.data()||{}).status; if(st==='done') hwDone++; else if(st==='not_done') hwNot++; });
-  return { s, attPct, present, late, absent, total, sick, excused, mon, paid, due, hwDone, hwNot };
+  return { s, attPct, present, late, absent, total, sick, excused, mon, paid, due, pending, hwDone, hwNot };
 }
 function studentDataText(d){
   const s=d.s; const g=Number(s.grade)||0;
@@ -186,7 +198,7 @@ function studentDataText(d){
   L.push(`Umumiy ball: ${s.score==null?'—':s.score}.`);
   if(d.mon.length) L.push('Monitoring (fan — ball): ' + d.mon.map(m=>`${m.subject} ${m.avg}`).join(', ') + '.');
   if(d.hwDone || d.hwNot) L.push(`Uy vazifalari: bajardi ${d.hwDone}, bajarmadi ${d.hwNot} (${Math.round(100*d.hwDone/(d.hwDone+d.hwNot))}%).`);
-  L.push(`To‘lov: to‘langan ${fmtSom(d.paid)}, qarz ${fmtSom(d.due)}.`);
+  L.push(`To‘lov: to‘langan ${fmtSom(d.paid)}, qarz ${fmtSom(d.due)}${d.pending ? `; joriy oy to‘lovi ${fmtSom(d.pending)} — muddati ${PAY_DUE_DAY}-sanagacha, hali qarz emas` : ''}.`);
   return L.join('\n');
 }
 
@@ -455,4 +467,4 @@ if(require.main === module){
   })().catch(e=>{ console.error('Xatolik:', e.stack||e.message); process.exit(1); });
 }
 
-module.exports = { makeAI, loadKnowledge, loadStudentData, studentDataText, assessRisk, isArchived, riskScan, handleChat, handleStudentSummary, handleRisk, handleSheet, parseSheetRef, makeRequestHandler, dropNonMonthly };
+module.exports = { makeAI, loadKnowledge, loadStudentData, studentDataText, assessRisk, isArchived, riskScan, handleChat, handleStudentSummary, handleRisk, handleSheet, parseSheetRef, makeRequestHandler, dropNonMonthly, invOverdue };

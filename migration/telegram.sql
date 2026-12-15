@@ -355,10 +355,15 @@ $$;
 
 -- 4) Navbat: to'lov qabul qilindi (to'lov yozuvi qo'llanganda) va yangi sinf e'loni. Navbatga yozib bo'lmasa ham to'lov
 --    / e'lon SAQLANADI (xato yutiladi — pul oqimi xabarnoma tufayli to'xtamaydi).
+--    A9-F3 (audit 2026-12-15): «to'lov qabul qilindi» — faqat o'quvchiga HAQIQIY pul kelganda. Avans ko'chirmasi (reattribute_avans —
+--    provider 'reattr': boshqa o'quvchining avansidan ko'chadi, yangi pul emas; tushum qoidasi app.counts_as_receipt ham uni hisoblamaydi)
+--    va bo'lingan to'lovning ota qatori ('split': puli bola qatorlarida — ':s:' bolalar har biri o'z o'quvchisiga xabar beradi) navbatga
+--    yozilmaydi. Avval ikkalasida ham «✅ … to'lov qabul qilindi» ketardi (ota qatorda taxminiy o'quvchi bo'lsa — butun summa bilan).
 create or replace function app.tg_queue_payment() returns trigger
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 begin
-  if coalesce(new.status, '') in ('applied', 'paid', 'confirmed', 'split') and coalesce(new."studentId", '') <> '' and coalesce(new.amount, 0) > 0
+  if coalesce(new.status, '') in ('applied', 'paid', 'confirmed') and coalesce(new.provider, '') <> 'reattr'
+     and coalesce(new."studentId", '') <> '' and coalesce(new.amount, 0) > 0
      and (tg_op = 'INSERT' or coalesce(old.status, '') not in ('applied', 'paid', 'confirmed', 'split') or coalesce(old."studentId", '') = '') then
     begin
       insert into public.notify_queue(id, type, ref, payload)
@@ -373,12 +378,21 @@ revoke all on function app.tg_queue_payment() from public, anon, authenticated;
 drop trigger if exists trg_tg_queue_payment on public.payments;
 create trigger trg_tg_queue_payment after insert or update of status, "studentId" on public.payments
   for each row execute function app.tg_queue_payment();
+-- A9-F3: shu tuzatishdan oldin navbatga tushgan, hali yuborilmagan avans ko'chirmasi va bo'lingan to'lov ota qatori yozuvlari — bekor
+--   (faqat 'pending'; har deployda xavfsiz).
+update public.notify_queue q
+   set status = 'skipped', error = 'avans ko''chirmasi / bo''lingan to''lov (ota qator) — yangi to''lov emas', "processedAt" = now()
+ where q.type = 'payment' and q.status = 'pending'
+   and (coalesce(q.payload ->> 'provider', '') = 'reattr'
+        or exists (select 1 from public.payments p where p.id = q.ref and coalesce(p.status, '') = 'split'));
+-- A9-F4 (audit 2026-12-15): nusxada e'lon muddati ham ("expiresAt") — ishchi (payments/sms-worker.cjs runQueue) muddati o'tgan e'lonni
+--   Telegram'da yubormaydi (kabinet uni app.ann_visible bilan yashiradi). Tahrirda nusxani audit-11-elon.sql tg_requeue_announce yangilaydi.
 create or replace function app.tg_queue_announce() returns trigger
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 begin
   begin
     insert into public.notify_queue(id, type, ref, payload)
-    values ('ann__' || new.id, 'announce', new.id, jsonb_build_object('classKeys', new."classKeys", 'title', new.title, 'body', new.body))
+    values ('ann__' || new.id, 'announce', new.id, jsonb_build_object('classKeys', new."classKeys", 'title', new.title, 'body', new.body, 'expiresAt', new."expiresAt"))
     on conflict (id) do nothing;
   exception when others then null;
   end;

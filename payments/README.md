@@ -251,7 +251,9 @@ command -v node        # masalan /usr/bin/node — pastdagi qatorlarda shu yo'l 
 
 ### 7.4.1 Telegram (PKG-10) — avval Telegram, keyin SMS
 Ota-ona botga ulangan va raqami kartadagi raqam bilan tasdiqlangan bo‘lsa (`auth/README.md` → «Telegram bot»), `auto` rejimi
-xabarni AVVAL Telegram orqali yuboradi; yetkazilmasa (bot bloklangan, xato) — odatdagi SMS qoidalari bilan SMS. `sms_log` —
+xabarni AVVAL Telegram orqali yuboradi; ANIQ yetkazilmasa (bot bloklangan, xato) — odatdagi SMS qoidalari bilan SMS. Telegram javobi
+noaniq bo'lsa (javob muddati / ulanish uzildi — xabar yetgan bo'lishi mumkin) — SMS ham, qayta urinish ham yo'q (`sms_log` holati `unknown`;
+audit 2026-12-15). Bir o'quvchiga kuniga bitta qarz eslatmasi — kanalidan qat'i nazar (kun ichida eng eski qarz oyi to'lansa ham). `sms_log` —
 bitta xabar uchun bitta qator (`channel`: `telegram` | `sms`; urinishlar ikki kanal bo‘yicha birga sanaladi). Navbat
 (`notify_queue`): «To‘lov qabul qilindi» (Telegram; SMS — faqat «Xabarnomalar»da faol SMS matni bo‘lsa) va sinf e’lonlari
 (faqat Telegram). Bot kaliti: shu `config.json`dagi `telegram` bloki yoki `../auth/config.json`dagisi; yo‘q bo‘lsa — faqat SMS.

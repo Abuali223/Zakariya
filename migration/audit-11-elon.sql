@@ -120,22 +120,31 @@ begin
 end $$;
 
 -- ---------- 2) E'lon tahrirlansa — Telegram navbatidagi nusxa ham ----------
--- Faqat sinflar / sarlavha / matn o'zgarganda (📌 qadash, muddat — Telegram matniga kirmaydi). Xato yutilmaydi: navbat yangilanmay
+-- Faqat sinflar / sarlavha / matn / muddat o'zgarganda (📌 qadash — Telegram'ga ta'sir qilmaydi). Xato yutilmaydi: navbat yangilanmay
 --   qolsa, eski matn eski auditoriyaga ketardi — undan ko'ra tahrir rad etilsin (bitta qatorli yangilash, amalda xato bermaydi).
+--   A9-F4 (audit 2026-12-15): muddat ("expiresAt") ham nusxada (telegram.sql tg_queue_announce) — ishchi muddati o'tgan e'lonni Telegram'da
+--   yubormaydi; muddat uzaytirilsa, qisqartirilsa yoki olib tashlansa — hali yuborilmagan nusxa ham yangilanadi.
 create or replace function app.tg_requeue_announce() returns trigger
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 begin
-  if new."classKeys" is distinct from old."classKeys" or new.title is distinct from old.title or new.body is distinct from old.body then
+  if new."classKeys" is distinct from old."classKeys" or new.title is distinct from old.title or new.body is distinct from old.body
+     or new."expiresAt" is distinct from old."expiresAt" then
     update public.notify_queue
-       set payload = coalesce(payload, '{}'::jsonb) || jsonb_build_object('classKeys', new."classKeys", 'title', new.title, 'body', new.body)
+       set payload = coalesce(payload, '{}'::jsonb)
+                     || jsonb_build_object('classKeys', new."classKeys", 'title', new.title, 'body', new.body, 'expiresAt', new."expiresAt")
      where id = 'ann__' || new.id and status = 'pending';
   end if;
   return null;
 end $$;
 revoke all on function app.tg_requeue_announce() from public, anon, authenticated;
 drop trigger if exists trg_tg_requeue_announce on public.class_announcements;
-create trigger trg_tg_requeue_announce after update of "classKeys", title, body on public.class_announcements
+create trigger trg_tg_requeue_announce after update of "classKeys", title, body, "expiresAt" on public.class_announcements
   for each row execute function app.tg_requeue_announce();
+-- A9-F4: shu tuzatishdan oldin navbatga tushgan, hali yuborilmagan e'lon nusxalariga muddat qo'shiladi (maydoni yo'qlariga; har deployda xavfsiz).
+update public.notify_queue q
+   set payload = coalesce(q.payload, '{}'::jsonb) || jsonb_build_object('expiresAt', a."expiresAt")
+  from public.class_announcements a
+ where q.type = 'announce' and q.status = 'pending' and q.ref = a.id and not (coalesce(q.payload, '{}'::jsonb) ? 'expiresAt');
 
 -- ---------- 3) Ishdan ketgan o'qituvchi ommaviy ro'yxatda yo'q ----------
 -- Ustunlar staff-access.sql dagi bilan AYNAN bir xil (ko'rinish ustuni o'chirilmaydi / o'zgarmaydi). Bugun — Toshkent kuni (anon uchun

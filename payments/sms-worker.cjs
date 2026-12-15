@@ -33,7 +33,9 @@
  * ⚠️ CRON yozuvlari ustma-ust tushmasin (bir vaqtda 2 nusxa ishlamasin) — flock ishlating.
  *
  * TELEGRAM (PKG-10, D4): ota-ona botga ulangan va raqami kartadagi raqam bilan tasdiqlangan bo'lsa (tg_recipients_bulk) —
- *   xabar AVVAL Telegram orqali; yetkazilmasa (bloklagan/xato) — SMS (faqat +998, tinch soat, kuniga 1 SMS — avvalgi qoidalar).
+ *   xabar AVVAL Telegram orqali; ANIQ yetkazilmasa (bloklagan/xato) — SMS (faqat +998, tinch soat, kuniga 1 SMS — avvalgi qoidalar).
+ *   Telegram natijasi NOANIQ bo'lsa (javob muddati / ulanishdan keyin uzilish — xabar yetgan bo'lishi mumkin) — SMS ham, qayta urinish ham
+ *   yo'q (A9-F1, audit 2026-12-15; deliverTg). Bir o'quvchiga kuniga bitta qarz eslatmasi — kanalidan qat'i nazar (A9-F2; runDebt).
  *   Bitta xabar id (sms_log) — qaysi kanal bilan ketsa ham bitta qator (kanal: channel). Ota-ona botdagi /sozlamalar'da turni
  *   o'chirgan bo'lsa — o'sha tur Telegram'da kelmaydi (SMS qoidasi avvalgidek).
  *   Navbat (notify_queue — baza trigger yozadi): «To'lov qabul qilindi» (Telegram; SMS faqat «Xabarnomalar»da faol SMS matni
@@ -101,6 +103,25 @@ async function loadLastDebtSms() {
       if (!data || data.length < 1000) break;
     }
   } catch (e) { log('⚠️ Oxirgi qarz SMS\'lari o\'qilmadi (' + ((e && e.message) || e) + ') — aka-uka navbati bugun eng eski oy bo\'yicha.'); }
+  return out;
+}
+// A9-F2 (audit 2026-12-15): BUGUN (Toshkent) qarz eslatmasi — avtomatik ('debt', qaysi kanal bo'lmasin) yoki qo'lda ('remind') — ketgan,
+//   ketayotgan yoki natijasi noaniq o'quvchilar (kanonik kalit). Avtomatik eslatma id'si eng eski qarz fakturasidan: kun ichida o'sha faktura
+//   to'lansa, keyingi run'da eng eski faktura boshqa -> id boshqa. SMS'da «telefonga kuniga 1 ta» cheklovi buni to'xtatardi, Telegram'da esa
+//   cheklov yo'q edi — ota-onaga bir kunda ikkinchi eslatma ketardi (Telegram buzilsa — SMS bilan). ANIQ yetkazilmagan ('failed') urinish
+//   sanalmaydi (eslatma o'sha kuni boshqa id bilan ketishi mumkin). O'qib bo'lmasa — null: cheklov faqat id bo'yicha (avvalgidek).
+async function loadDebtToday(day) {
+  const sb = db._sb; if (!sb) return null;
+  const out = new Set();
+  try {
+    for (let from = 0, page = 0; page < 20; page++, from += 1000) {
+      const { data, error } = await sb.from('sms_log').select('studentId').in('type', ['debt', 'remind']).in('status', ['sent', 'sending', 'unknown'])
+        .gte('createdAt', tashkentDayStartISO(day)).order('id', { ascending: true }).range(from, from + 999);
+      if (error) throw error;
+      (data || []).forEach(r => { const k = CANON[r.studentId] || r.studentId; if (k) out.add(String(k)); });
+      if (!data || data.length < 1000) break;
+    }
+  } catch (e) { log('⚠️ Bugungi qarz eslatmalari o\'qilmadi (' + ((e && e.message) || e) + ') — «o\'quvchiga kuniga 1 ta» cheklovi bugun faqat xabar id bo\'yicha.'); return null; }
   return out;
 }
 // Tinch soat: haqiqiy rejimda oyna tashqarisida yuborish to'xtaydi (xato emas). DRY — faqat ogohlantiradi.
@@ -193,17 +214,27 @@ async function sendOne(eskiz, id, phone, msg) {
   return Object.assign({}, r, { status });
 }
 // Telegram orqali yuborish — xabar id (sms_log) bitta: avval claim (kanal 'telegram'), kamida bitta chatga yetsa — 'sent'.
-//   Hech biriga yetmasa — qator 'failed' (REJ — aniq ketmagan) bo'ladi va chaqiruvchi SMS'ga o'tadi: claimSms o'sha qatorni
-//   qayta oladi (urinishlar ikki kanal bo'yicha birga sanaladi, MAXTRIES gacha). -> 'sent' | 'skip' | 'fallback'
+//   Hech biriga ANIQ yetmasa (bloklagan, Telegram 4xx/5xx, 429, ulanishdan OLDINGI tarmoq xatosi) — qator 'failed' (REJ — aniq ketmagan)
+//   bo'ladi va chaqiruvchi SMS'ga o'tadi: claimSms o'sha qatorni qayta oladi (urinishlar ikki kanal bo'yicha birga sanaladi, MAXTRIES gacha).
+//   A9-F1 (audit 2026-12-15): birorta chatda natija NOANIQ bo'lsa (server/telegram.cjs timeout:true — javob muddati, ulanishdan keyin
+//   uzilish, 2xx javobning tanasi o'qilmagan: Telegram xabarni yetkazgan bo'lishi mumkin) va hech biriga aniq yetmagan bo'lsa — qator
+//   'unknown' (REJ'siz: claimSms uni qayta olmaydi), SMS'ga o'tilmaydi, keyingi run'lar ham qayta yubormaydi (auth/tg-daily.cjs A6-05 bilan
+//   bir xil qoida). Avval noaniq javob ham 'failed' + REJ bo'lardi: Telegram yetkazgan xabar ustiga SMS ham ketardi (pul), +998 raqami
+//   yo'q oilaga esa har cron run'ida (15 daqiqa) Telegram qayta yuborilardi (MAXTRIES gacha). -> 'sent' | 'skip' | 'unknown' | 'fallback'
 async function deliverTg(id, rec, recips, textOf, dry) {
   if (dry) { recips.forEach(r => log(`[DRY tg ${rec.type}]`, 'chat …' + String(r.chat).slice(-3), '::', textOf(r.lang))); TGN++; return 'sent'; }
   if (!(await claimSms(id, Object.assign({}, rec, { phone: '', message: textOf('uz'), channel: 'telegram' })))) return 'skip';
-  let ok = 0; const errs = [];
+  let ok = 0, unsure = 0; const errs = [];
   for (const r of recips) {
     const res = await TG.sendMessage(r.chat, textOf(r.lang));
-    if (res.ok) ok++; else { errs.push(String(res.error || 'xato').slice(0, 120)); if (res.blocked) await tgBlocked(r.chat); }
+    if (res.ok) ok++; else { if (res.timeout) unsure++; errs.push(String(res.error || 'xato').slice(0, 120)); if (res.blocked) await tgBlocked(r.chat); }
   }
   if (ok) { await markSms(id, { status: 'sent', providerId: `tg:${ok}/${recips.length}`, error: errs.join('; ').slice(0, 300) }); TGN++; return 'sent'; }
+  if (unsure) {
+    await markSms(id, { status: 'unknown', providerId: `tg:?/${recips.length}`, error: 'telegram: natija noaniq (yetgan bo‘lishi mumkin): ' + errs.join('; ').slice(0, 230) });
+    log(`Telegram natijasi noaniq (${rec.type}) — xabar yetgan bo'lishi mumkin: SMS yuborilmaydi, qayta urinilmaydi:`, errs.join('; ').slice(0, 200));
+    return 'unknown';
+  }
   await markSms(id, { status: 'failed', error: REJ + 'telegram: ' + errs.join('; ').slice(0, 250) });
   log(`Telegram yetkazilmadi (${rec.type}) — SMS'ga o'tiladi:`, errs.join('; ').slice(0, 200));
   return 'fallback';
@@ -249,7 +280,7 @@ async function runNew(eskiz, phones, dry, o) {
       const v = { name: String(inv.studentName || '').trim() || 'o‘quvchi', month: fmtMonth(inv.month), amount: fmtSom(due), due: fmtSom(due) };
       const out = await deliverTg(id, { invoiceId: inv.id, studentId: inv.studentId || '', type: 'new', month: inv.month || '' }, tgr, lang => tgText(o.tgTemplate, 'new', lang, v), dry);
       if (out === 'sent') { sent++; continue; }
-      if (out === 'skip') { skip++; continue; }
+      if (out !== 'fallback') { skip++; continue; }                 // 'skip' | 'unknown' (A9-F1) — SMS'ga faqat ANIQ yetkazilmaganda
     }
     const phone = (phones[inv.studentId] || {}).phone;
     if (!phone) { skip++; continue; }
@@ -267,7 +298,8 @@ async function runNew(eskiz, phones, dry, o) {
 
 // (2) QARZDORLIK eslatmasi — 10-sanadan keyin to'lanmagan; faqat reminderDays kunlari.
 //   Har O'QUVCHI uchun bitta SMS: barcha qarz oylari (smsMonths) + jami qarz (qo'lda «Eslatma» bilan bir xil). sms_log id —
-//   eng eski qarz fakturasi: "<invoiceId>__debt__<sana>" (kuniga bitta; takror yo'q).
+//   eng eski qarz fakturasi: "<invoiceId>__debt__<sana>" (kuniga bitta; takror yo'q). Kun ichida eng eski faktura to'lansa ham — bugun
+//   shu o'quvchiga eslatma (avtomatik yoki qo'lda) ketgan bo'lsa, ikkinchisi yo'q (A9-F2, loadDebtToday).
 //   o (auto rejim): { days, dayOfMonth, template } — notify_settings'dan.
 async function runDebt(eskiz, phones, dry, force, o) {
   o = o || {};
@@ -301,6 +333,7 @@ async function runDebt(eskiz, phones, dry, force, o) {
     return { key: g.key, name: g.name, inv: first, id: first.id, month: first.month, due: g.items.reduce((s, x) => s + x.due, 0), months: [...new Set(g.items.map(x => String(x.inv.month)))] };
   });
   const lastSent = await loadLastDebtSms();
+  const debtToday = await loadDebtToday(today);
   const ordered = orderDebtCandidates(cands, lastSent);
   for (let i = 0; i < ordered.length; i++) {
     const c = ordered[i], inv = c.inv;
@@ -313,12 +346,14 @@ async function runDebt(eskiz, phones, dry, force, o) {
     //   bo'lsa (holati noaniq ham) — takrorlamaymiz (ota-onaga bir kunda 2 ta SMS ketmasin).
     const man = await getSms(`remind__${c.key}__${today}`);
     if (man && ['sent', 'sending', 'unknown'].includes(man.status)) { skip++; continue; }
+    // A9-F2: bugun shu o'quvchiga boshqa id bilan (kun ichida eng eski faktura to'langan) eslatma ketgan — Telegram'da ham, SMS'da ham takror yo'q.
+    if (debtToday && debtToday.has(String(c.key))) { skip++; continue; }
     const tgr = TG ? tgFor(inv.studentId, 'debt') : [];
     if (tgr.length) {
       const v = { name: String(c.name || inv.studentName || '').trim() || 'o‘quvchi', month: c.months.map(fmtMonth).join(', '), amount: fmtSom(c.due), due: fmtSom(c.due) };
       const out = await deliverTg(id, { invoiceId: inv.id, studentId: inv.studentId || '', type: 'debt', month: c.months[c.months.length - 1] || inv.month || '' }, tgr, lang => tgText(o.tgTemplate, 'debt', lang, v), dry);
       if (out === 'sent') { sent++; continue; }
-      if (out === 'skip') { skip++; continue; }
+      if (out !== 'fallback') { skip++; continue; }                 // 'skip' | 'unknown' (A9-F1) — SMS'ga faqat ANIQ yetkazilmaganda
     }
     const phone = (phones[inv.studentId] || {}).phone;
     if (!phone) { skip++; continue; }
@@ -357,6 +392,12 @@ async function runQueue(eskiz, phones, dry, plan, rows) {
     if (Date.now() - Date.parse(q.createdAt || 0) > 3 * 864e5) { if (!dry) await markQueue(q, 'skipped', 'eskirgan (3 kundan oshgan)'); skipN++; continue; }
     const pl = q.payload || {};
     if (q.type === 'announce') {
+      // A9-F4 (audit 2026-12-15): navbatdagi nusxadagi e'lon muddati (expiresAt — telegram.sql tg_queue_announce; tahrirda audit-11-elon.sql
+      //   tg_requeue_announce yangilaydi) o'tgan bo'lsa — yuborilmaydi: kabinet e'lonni muddati tugagach ko'rsatmaydi (app.ann_visible), avval
+      //   esa tinch soatda (masalan 20:30, muddati 23:59) yozilgan «Ertaga maktab yopiq» ertasi 09:00 da Telegram'da ketardi.
+      //   Muddatsiz (null) va eski nusxa (maydon yo'q) — avvalgidek yuboriladi.
+      const exp = pl.expiresAt ? Date.parse(pl.expiresAt) : NaN;
+      if (Number.isFinite(exp) && exp <= Date.now()) { if (!dry) await markQueue(q, 'skipped', 'e’lon muddati o‘tgan'); skipN++; continue; }
       if (!TG) { if (!dry) await markQueue(q, 'skipped', 'Telegram sozlanmagan'); skipN++; continue; }
       let rec = [];
       try { const { data, error } = await db._sb.rpc('tg_announce_recipients', { p_keys: pl.classKeys || [] }); if (error) throw error; rec = data || []; }
@@ -370,6 +411,10 @@ async function runQueue(eskiz, phones, dry, plan, rows) {
     }
     // payment
     const sid = String(pl.studentId || ''), amt = Number(pl.amount) || 0;
+    // A9-F3 (audit 2026-12-15): avans ko'chirmasi (reattribute_avans — provider 'reattr', id 'reattr:<ref>:in') yangi pul emas — «to'lov qabul
+    //   qilindi» yuborilmaydi (tushum qoidasi app.counts_as_receipt, director_daily ham uni hisoblamaydi). Baza triggeri endi uni navbatga
+    //   yozmaydi (telegram.sql tg_queue_payment) — bu himoya eski / qo'lda yozilgan navbat yozuvlari uchun.
+    if (String(pl.provider || '') === 'reattr' || /^reattr:/.test(String(q.ref || ''))) { if (!dry) await markQueue(q, 'skipped', 'avans ko‘chirmasi — yangi to‘lov emas'); skipN++; continue; }
     if (!sid || amt <= 0 || AMBIG.has(sid)) { if (!dry) await markQueue(q, 'skipped', AMBIG.has(sid) ? 'ID to‘qnashuvi' : 'o‘quvchi/summa yo‘q'); skipN++; continue; }
     const id = `pay__${q.ref || q.id}`;
     const dn = await smsDone(id);
@@ -381,7 +426,8 @@ async function runQueue(eskiz, phones, dry, plan, rows) {
     if (tgr.length) {
       out = await deliverTg(id, { studentId: sid, type: 'payment', month: '' }, tgr, lang => tgText(P.tgTemplate, 'payment', lang, v), dry);
       if (out === 'sent') { tg++; if (!dry) await markQueue(q, 'done', 'Telegram'); continue; }
-      if (out === 'skip') { if (!dry) await markQueue(q, 'done', 'avval yuborilgan'); continue; }
+      // 'skip' | 'unknown' (A9-F1: Telegram natijasi noaniq — yetgan bo'lishi mumkin) — SMS'ga faqat ANIQ yetkazilmaganda ('fallback')
+      if (out !== 'fallback') { if (!dry) await markQueue(q, 'done', out === 'unknown' ? 'Telegram: natija noaniq (yetgan bo‘lishi mumkin) — SMS yuborilmadi' : 'avval yuborilgan'); continue; }
     }
     const phone = (phones[sid] || {}).phone;
     if (!P.smsTemplate || !phone || !eskiz && !dry) { if (!dry) await markQueue(q, out === 'fallback' ? 'failed' : 'skipped', out === 'fallback' ? 'Telegram yetkazilmadi; SMS matni/raqami yo‘q' : (!P.smsTemplate ? 'Telegram ulanmagan; SMS matni yo‘q' : 'O‘zbekiston raqami yo‘q')); skipN++; continue; }

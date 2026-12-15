@@ -12,12 +12,12 @@
 --     bash migration/chain.sh --no-lock-timeout | psql -d fx_sinov -q && psql -d fx_sinov -X -f migration/test-sheets-sync.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Ma'lumot to'qima (telefonlar «+998 00 …», summalar shartli).
 --   (K) Kassa moduli bo'lsa (--dev) — oylik hisobotdagi kassadagi boshqa kirim (finance_other_income bilan bir xil).
---   Oxirida yozilgan tekshiruvlar soni kutilgan son bilan solishtiriladi (yo'qolgan tekshiruv — FAIL): --dev 58, jonli 56 (ZZ bilan).
+--   Oxirida yozilgan tekshiruvlar soni kutilgan son bilan solishtiriladi (yo'qolgan tekshiruv — FAIL): --dev 60, jonli 58 (ZZ bilan).
 -- =====================================================================
 \set ON_ERROR_STOP on
 \pset format unaligned
 \pset tuples_only on
--- kutilgan tekshiruvlar soni — (K) bo'limida: --dev zanjirda 57, jonli zanjirda 55
+-- kutilgan tekshiruvlar soni — (K) bo'limida: --dev zanjirda 59, jonli zanjirda 57
 begin;
 do $g$ begin
   if exists (select 1 from public.students) then
@@ -228,6 +228,22 @@ select zz.chk('D19 Qarzdorlik — qiymatlar (bekor / qaytarilgan faktura qarz em
   zz.cells('debts', 'IQ-9001', array['Qarzli oylar', 'Jami qarz', 'Otasining telefoni', 'Onasining telefoni']) || ' / ' ||
   zz.cells('debts', 'SH-3', array['Holati', 'Sinf', 'Qarzli oylar', 'Jami qarz']),
   '^Sinov Ikki\|5-B\|Muzlatilgan\|2026-11\|1\|1000\|2026-11\|150\|\+998 00 777 88 99 / Sinov Eski Karta\|4-B\|Kartasi yo''q\|2026-09\|700 / 2026-11\|600\|\+998 00 111 22 33\|\+998 00 444 55 66 / Chiqqan \(arxiv\)\|7-A\|2026-10\|500$');
+-- A3-F6 (audit 2026-12-15): to'lov muddati — har oyning 10-sanasi (Toshkent): 10-sanagacha joriy oy «kutilmoqda» (qarz emas), 11-sanadan — qarz
+--   (admin.html DEBT-RULE, app.kpi_debt_aging bilan bir xil). Soat vaqtincha o'zgartiriladi, keyin 2026-11-15 ga qaytariladi.
+insert into app.fin_clock (id, t) values (1, '2026-11-10 23:30+05') on conflict (id) do update set t = excluded.t;   -- Toshkent: 10-noyabr
+select zz.take('students_d10', $q$select public.sheets_tab('students')::text$q$);
+select zz.take('debts_d10', $q$select public.sheets_tab('debts')::text$q$);
+insert into app.fin_clock (id, t) values (1, '2026-11-11 00:30+05') on conflict (id) do update set t = excluded.t;   -- Toshkent: 11-noyabr (UTC'da hali 10-noyabr)
+select zz.take('students_d11', $q$select public.sheets_tab('students')::text$q$);
+select zz.take('debts_d11', $q$select public.sheets_tab('debts')::text$q$);
+insert into app.fin_clock (id, t) values (1, '2026-11-15 12:00+05') on conflict (id) do update set t = excluded.t;   -- qaytarildi: bugun 2026-11-15
+select zz.chk('D19b A3-F6: 10-noyabr (Toshkent) — noyabr fakturalari hali qarz emas: «Joriy qarz» / «Qarzli oylar» va «Qarzdorlik» varag''ida faqat muddati o''tgan oylar',
+  zz.cells('students_d10', 'IQ-9001', array['Joriy qarz', 'Qarzli oylar']) || ' / ' || zz.cell('students_d10', 'IQ-9002', 'Joriy qarz') || ' / ' ||
+  zz.keys('debts_d10') || ' / ' || zz.cells('debts_d10', 'SH-3', array['Qarzli oylar', 'Jami qarz']),
+  '^0\|0 / 0 / IQ-ESKI,SH-3 / 2026-10\|500$');
+select zz.chk('D19c A3-F6: 11-noyabr 00:30 (Toshkent; UTC''da hali 10-noyabr) — noyabr qoldig''i qarz (15-noyabrdagidek)',
+  zz.cells('students_d11', 'IQ-9001', array['Joriy qarz', 'Qarzli oylar']) || ' / ' || zz.cell('students_d11', 'IQ-9002', 'Joriy qarz') || ' / ' || zz.keys('debts_d11'),
+  '^600\|1 / 1000 / IQ-9002,IQ-ESKI,IQ-9001,SH-3$');
 
 select zz.chk('D20 Oylik hisobot — sarlavha (kassa ustuni faqat Kassa moduli bazada bo''lsa; tushum ustunlari — shu davrda bo''lgan usullar)',
   (select case when jsonb_agg(h.v order by h.o) filter (where h.v <> '"Boshqa kirim (kassa)"') = $j$["Oy", "O'quvchilar (hisob-faktura)", "Hisoblangan",
@@ -271,7 +287,7 @@ select zz.chk('D27 pul ustunlari (jadvalda «1 500 000» formatida) — faqat su
 -- ===== (K) navbat triggerlari ro'yxati; Kassa moduli bo'lsa (--dev zanjir) — oylik hisobotdagi «boshqa kirim» =====
 select case when to_regclass('public.cash_docs') is not null then 'true' else 'false' end as has_kassa \gset
 \if :has_kassa
-\set kutilgan 57
+\set kutilgan 59
 select zz.chk('K01 navbat triggeri — barcha kuzatiladigan jadvallarda, Kassa moduli jadvallarida ham (cash_docs, cash_doc_lines)',
   (select string_agg(distinct c.relname, ',' order by c.relname) from pg_trigger t join pg_class c on c.oid = t.tgrelid where t.tgname in ('trg_sheets_mark', 'trg_sheets_mark_u')),
   '^cash_doc_lines,cash_docs,expenses,invoices,payments,refunds,student_credit,student_private,students$');
@@ -308,7 +324,7 @@ select zz.chk('K03 boshqa kirim — Buxgalteriya hisobotidagi finance_other_inco
   zz.as('U_DIR', $q$select string_agg(k || ':' || (v->>'sum'), ',' order by k) from jsonb_each(public.finance_other_income()->'months') e(k, v)$q$),
   '^2027-01:280,2027-02:40$');
 \else
-\set kutilgan 55
+\set kutilgan 57
 select zz.chk('K00 navbat triggeri — barcha kuzatiladigan jadvallarda (jonli zanjirda Kassa moduli jadvallari yo''q)',
   (select string_agg(distinct c.relname, ',' order by c.relname) from pg_trigger t join pg_class c on c.oid = t.tgrelid where t.tgname in ('trg_sheets_mark', 'trg_sheets_mark_u')),
   '^expenses,invoices,payments,refunds,student_credit,student_private,students$');
