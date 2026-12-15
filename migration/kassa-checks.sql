@@ -878,7 +878,7 @@ func|app.fin_exp_kind()|622946ed5cbffea0
 func|app.fin_exp_legacy_check(p_row expenses)|349289c20c56f31b
 func|app.fin_exp_legacy_void(p_row expenses, p_uid text, p_reason text, p_by text)|1bb2a8c86fa4bb26
 func|app.fin_exp_who(p_uid text)|cb59e888121a1814
-func|app.fin_fiscal_calc(p_from date)|5fb4e76f25589623
+func|app.fin_fiscal_calc(p_from date)|46be58bbfe7b4195
 func|app.fin_fiscal_guard()|faddac29aaa39a70
 func|app.fin_fiscal_month(p_month text)|c2a26efa8f7dfdd5
 func|app.fin_fiscal_rights(p_what text)|f447e8a2b2d12f4b
@@ -887,7 +887,7 @@ func|app.fin_gl_append_only()|14fbb3240370d710
 func|app.fin_gl_art_acc(p_art text)|2f01633f59b35285
 func|app.fin_gl_backpost()|e9aa9f466251edc0
 func|app.fin_gl_balance_trg()|bcc51b2381110b52
-func|app.fin_gl_cf_calc(p_from date, p_to date)|12a4876111305e3d
+func|app.fin_gl_cf_calc(p_from date, p_to date)|ba1f118ddf013aeb
 func|app.fin_gl_cf_code(p_cf text, p_counter text[])|70e0eb4806e006ad
 func|app.fin_gl_check(p_entry text)|dd640ce24099b5f6
 func|app.fin_gl_close_diff(p_m text, p_apply boolean, p_uid text)|1e4191020c7ad3d6
@@ -904,7 +904,7 @@ func|app.fin_gl_close_tbal(p_to date)|b0ebebe50ef99823
 func|app.fin_gl_close_turn(p_re text, p_from date, p_to date, p_bal boolean)|0b96eeb908bc0c28
 func|app.fin_gl_close_want(p_m text)|63f7f0a15e751229
 func|app.fin_gl_close_xfer(p_kind text, p_re text, p_to text, p_keep_an boolean)|e1393aa1d0713596
-func|app.fin_gl_ctl_calc(p_m text)|0bef1984bcaaebdd
+func|app.fin_gl_ctl_calc(p_m text)|5e42a7747a23f862
 func|app.fin_gl_ctl_mc1(p_m text)|c280eb4029eb7b8c
 func|app.fin_gl_day_open(p_day date)|0844aac27e57974f
 func|app.fin_gl_doc_an(p_doc cash_docs, p_line cash_doc_lines, p_account text)|06cc45d4b63d4650
@@ -914,7 +914,7 @@ func|app.fin_gl_doc_post(p_doc_id text)|a32c84e4b9b128f1
 func|app.fin_gl_doc_trg()|7a5f677634c78687
 func|app.fin_gl_doc_void(p_doc_id text, p_day date)|46659b6fc195ec6a
 func|app.fin_gl_entry_norm(p_entry text)|508b92cf24eb5d15
-func|app.fin_gl_exp_pairs(p_f date, p_t date)|eebe339b39e87f8c
+func|app.fin_gl_exp_pairs(p_f date, p_t date)|d4a77334844465f4
 func|app.fin_gl_f1_line(p_acc text)|cbfdcf79e5beeb22
 func|app.fin_gl_f1_vals(p_y0 date, p_to date, p_start boolean)|028c05c0e64db830
 func|app.fin_gl_f2_270(p_from date, p_to date)|42d6d497c1db1141
@@ -986,8 +986,8 @@ func|app.fin_guard_brief()|fca7bc2ede70104e
 func|app.fin_guard_check()|a7484bcb2f8185f2
 func|app.fin_guard_on()|ef224a130ffc4032
 func|app.fin_guard_since()|f0500ffd740555d1
-func|app.fin_ko4_day(p_day_id text)|9ddb2791091312cb
-func|app.fin_ko4_eri_days()|7a4ac9435a77d00c
+func|app.fin_ko4_day(p_day_id text)|e7a3ca1927832c55
+func|app.fin_ko4_eri_days()|40c0cf4c5b92fb73
 func|app.fin_ko4_guard()|c01156bd69433196
 func|app.fin_ko4_mode()|fff148ad46d45982
 func|app.fin_ko4_payload(p_day_id text)|acb0a42807db5931
@@ -1171,9 +1171,9 @@ func|public.fin_fiscal_cfg_save(p jsonb)|d6c63ce316f47bb3
 func|public.fin_fiscal_mark(p jsonb)|267c9da6ee545fd3
 func|public.fin_fiscal_state(p jsonb)|6af42033cc0c2b34
 func|public.fin_gl_accrual(p jsonb)|8b2cb0a0599bc79e
-func|public.fin_gl_analysis(p jsonb)|5553e6be2a4e5ea7
+func|public.fin_gl_analysis(p jsonb)|b76e45480b061362
 func|public.fin_gl_backpost()|0d581d42837d0df9
-func|public.fin_gl_card(p jsonb)|f3abbdef5e11d86f
+func|public.fin_gl_card(p jsonb)|ac87327de5139ac1
 func|public.fin_gl_cf(p jsonb)|e01b06f38017a69c
 func|public.fin_gl_close_confirm(p jsonb)|047611af8e2d065f
 func|public.fin_gl_close_run(p jsonb)|f75e82e03cede109
@@ -1181,7 +1181,7 @@ func|public.fin_gl_close_state(p_period text)|0f17c7dd32cd33ae
 func|public.fin_gl_control(p jsonb)|99adf3ca296fc1e4
 func|public.fin_gl_doc_gaps()|30b03a9d20103828
 func|public.fin_gl_entry_get(p_id text)|548834505ac425d0
-func|public.fin_gl_export(p jsonb)|1a277ea32dec8dca
+func|public.fin_gl_export(p jsonb)|b83261957f2ffcf4
 func|public.fin_gl_forms(p jsonb)|7c35d1869dcedf8b
 func|public.fin_gl_journal(p jsonb)|24b6294ce4637d9d
 func|public.fin_gl_manual_post(p jsonb)|811382feb91c4245
@@ -1192,7 +1192,7 @@ func|public.fin_gl_opening_build(p jsonb)|698a4384ae866688
 func|public.fin_gl_opening_set(p jsonb)|f51a7aa7b38b9522
 func|public.fin_gl_opening_state()|03844647419d8608
 func|public.fin_gl_opening_void(p jsonb)|a7d07c06b7472a8e
-func|public.fin_gl_osv(p jsonb)|96af02e7afe17f5a
+func|public.fin_gl_osv(p jsonb)|8338a49c0132f192
 func|public.fin_gl_payroll_state(p jsonb)|d4409e5d649ba10e
 func|public.fin_gl_payroll_tax_set(p jsonb)|4c0235aa4bf7699b
 func|public.fin_gl_period_lock(p_period text, p_lock boolean, p_note text)|7a958f806d48c402

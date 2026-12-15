@@ -11,6 +11,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-fiscal.sql ALOHIDA ishga tush
 --   Bu qism tashqi tizimga hech narsa yubormaydi. U har oy bo'yicha qaysi tushum fiskal chek bilan yopilganini ko'rsatadi:
 --     naqd    — KO-1: fiskal chek № bor / Direktor istisnosi / talab qilinmaydi (xodim, kontragent) — mavjud ma'lumotdan (CT-21);
 --     terminal — kassa kuni bo'yicha NKM Z-hisoboti (F1.26: kiritilgan va karta summasi tizim bilan teng) — FD-29: terminal shu NKM da;
+--       Z yo'q / farqli kun — shu kunning hamma terminal to'lovi chek raqami yoki istisno bilan belgilansa yopiladi (audit 2026-12-15);
 --     Click / Uzum / Payme — kanal usuli (fin_fiscal_cfg): «provider» — chekni to'lov tizimi beradi (VM 943, 1a-ilova; har to'lov yopilgan
 --       deb hisoblanadi), «manual» — har to'lovga chek raqami qo'lda kiritiladi (fin_fiscal_marks) yoki Direktor istisnosi, bo'sh —
 --       sozlanmagan (hamma to'lov «ochiq» deb ko'rinadi). Usulni Direktor yoki Moliya menejeri tanlaydi (maktab ma'lumoti, F0.5 / G1).
@@ -119,18 +120,27 @@ begin
     into v_cash
     from public.cash_docs c join public.cash_desks k on k.id = c.desk
    where c.form = 'KO1' and c.status = 'posted' and c."businessDay" between p_from and v_to and not coalesce(k."isTest", false);
-  -- terminal: kassa kunlari bo'yicha Z-hisobot
-  with z as (select d.day, app.kassa_z_state(d.id) s from public.cash_days d join public.cash_desks k on k.id = d.desk
-              where d.day between p_from and v_to and not coalesce(k."isTest", false))
-  select jsonb_build_object('days', count(*) filter (where coalesce((s ->> 'expCard')::numeric, 0) > 0),
-           'amount', coalesce(sum((s ->> 'expCard')::numeric), 0), 'count', coalesce(sum((s ->> 'nCard')::int), 0),
-           'ok', count(*) filter (where coalesce((s ->> 'expCard')::numeric, 0) > 0 and (s ->> 'recorded')::boolean and not (s ->> 'missing')::boolean and (s ->> 'diffCard')::numeric = 0),
-           'noZ', count(*) filter (where coalesce((s ->> 'expCard')::numeric, 0) > 0 and not ((s ->> 'recorded')::boolean and not (s ->> 'missing')::boolean)),
-           'diff', count(*) filter (where coalesce((s ->> 'expCard')::numeric, 0) > 0 and (s ->> 'recorded')::boolean and not (s ->> 'missing')::boolean and (s ->> 'diffCard')::numeric <> 0),
-           'badDays', coalesce(jsonb_agg(jsonb_build_object('day', day, 'card', (s ->> 'expCard')::numeric, 'z', (s ->> 'card')::numeric,
-                                                            'state', case when (s ->> 'recorded')::boolean and not (s ->> 'missing')::boolean then 'diff' else 'noZ' end) order by day)
-                        filter (where coalesce((s ->> 'expCard')::numeric, 0) > 0 and not ((s ->> 'recorded')::boolean and not (s ->> 'missing')::boolean and (s ->> 'diffCard')::numeric = 0)), '[]'::jsonb))
-    into v_term from z;
+  -- terminal: kun bo'yicha — shu kunning terminal to'lovlari (app.fin_receipts; kassa_z_state ham karta summasini shu qoida bilan oladi)
+  --   va kassa kunlari (sinov kassasisiz) Z-hisoboti: mos (kiritilgan, karta summasi teng) / farq / Z yo'q.
+  --   audit 2026-12-15 (A8-F8): Z yo'q yoki farqli kun shu kunning HAMMA terminal to'lovi chek raqami yoki Direktor istisnosi bilan
+  --   belgilangan bo'lsa yopilgan (marked — «Har naqd/POS fiskal yoki belgilangan»); kassa kuni ochilmagan kundagi terminal to'lovi —
+  --   Z yo'q kun (ilgari hech qayerda ko'rinmasdi). Z holati (noZ / diff) o'zgarmaydi — u fakt; bo'shliqqa belgilanmagan kunlar kiradi.
+  with t as (select x.day, count(*) n, sum(x.amount) amt, count(m.kind) nm
+               from app.fin_receipts(p_from, v_to) x left join public.fin_fiscal_marks m on m."paymentId" = x.id
+              where x.amount > 0 and x.provider = 'terminal' group by x.day),
+       z as (select d.day, app.kassa_z_state(d.id) s from public.cash_days d join public.cash_desks k on k.id = d.desk
+              where d.day between p_from and v_to and not coalesce(k."isTest", false)),
+       dz as (select t.day, t.n, t.amt, t.nm, max((z.s ->> 'card')::numeric) zcard,
+                     coalesce(bool_or((z.s ->> 'recorded')::boolean and not (z.s ->> 'missing')::boolean and (z.s ->> 'diffCard')::numeric = 0), false) zok,
+                     coalesce(bool_or((z.s ->> 'recorded')::boolean and not (z.s ->> 'missing')::boolean), false) zrec
+                from t left join z on z.day = t.day group by t.day, t.n, t.amt, t.nm),
+       ds as (select dz.*, case when zok then 'ok' when zrec then 'diff' else 'noZ' end st from dz)
+  select jsonb_build_object('days', count(*), 'amount', coalesce(sum(amt), 0), 'count', coalesce(sum(n), 0),
+           'ok', count(*) filter (where st = 'ok'), 'noZ', count(*) filter (where st = 'noZ'), 'diff', count(*) filter (where st = 'diff'),
+           'marked', count(*) filter (where st <> 'ok' and nm = n),
+           'badDays', coalesce(jsonb_agg(jsonb_build_object('day', day, 'card', amt, 'z', zcard, 'state', st, 'n', n, 'open', n - nm, 'marked', nm = n)
+                                         order by day) filter (where st <> 'ok'), '[]'::jsonb))
+    into v_term from ds;
   -- onlayn kanallar
   with r as (select x.id, x.provider ch, x.amount, x.day, x."studentId" from app.fin_receipts(p_from, v_to) x
               where x.amount > 0 and x.provider in ('click', 'uzum', 'payme')),
@@ -145,7 +155,8 @@ begin
                                          'openAmount', coalesce(sum(j.amount) filter (where j.st = 'open'), 0))
                                     from j where j.ch = c.ch)), '{}'::jsonb)
     into v_on from (values ('click'), ('uzum'), ('payme')) c(ch);
-  -- ochiq to'lovlar ro'yxati (qo'lda usul yoki sozlanmagan kanal), terminal ham — Z farqi bo'lgan kunlar uchun chek № kiritish mumkin
+  -- ochiq to'lovlar ro'yxati (qo'lda usul yoki sozlanmagan kanal), terminal ham — Z yo'q / farqli kun to'lovlari (chek № yoki istisno
+  --   kiritish uchun; audit 2026-12-15 A8-F8: ilgari faqat allaqachon belgilangani chiqardi) va belgilangan har terminal to'lovi
   with r as (select x.id, x.provider ch, x.amount, x.day, x."studentId" from app.fin_receipts(p_from, v_to) x
               where x.amount > 0 and x.provider in ('click', 'uzum', 'payme', 'terminal'))
   select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'channel', r.ch, 'amount', r.amount, 'day', r.day,
@@ -154,8 +165,11 @@ begin
                             order by r.day, r.id), '[]'::jsonb)
     into v_open
     from r left join public.fin_fiscal_marks m on m."paymentId" = r.id left join public.fin_fiscal_cfg cf on cf.channel = r.ch
-   where (r.ch = 'terminal' and m.kind is not null) or (r.ch <> 'terminal' and coalesce(cf.mode, '') <> 'provider');
-  v_gaps := (select coalesce(sum((v -> 'open')::int), 0) from jsonb_each(v_on) e(k, v)) + (v_term ->> 'noZ')::int + (v_term ->> 'diff')::int;
+   where (r.ch = 'terminal' and (m.kind is not null
+                                 or r.day in (select (b ->> 'day')::date from jsonb_array_elements(v_term -> 'badDays') b)))
+      or (r.ch <> 'terminal' and coalesce(cf.mode, '') <> 'provider');
+  v_gaps := (select coalesce(sum((v -> 'open')::int), 0) from jsonb_each(v_on) e(k, v))
+            + (v_term ->> 'noZ')::int + (v_term ->> 'diff')::int - (v_term ->> 'marked')::int;
   return jsonb_build_object('month', to_char(p_from, 'YYYY-MM'), 'from', p_from, 'to', v_to, 'cash', v_cash, 'terminal', v_term, 'online', v_on,
                             'payments', v_open, 'gaps', v_gaps, 'ok', v_gaps = 0);
 end $$;

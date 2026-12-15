@@ -18,6 +18,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-export.sql ALOHIDA ishga t
 --   Storno (manfiy summa) — juftlar ham manfiy (1C «красное сторно»). Bir yozuvda musbat va manfiy qatorlar aralash bo'lsa — har ishora
 --   guruhi alohida juftlanadi; guruh o'zi balanslanmasa (amalda bo'lmaydi) — ishora tomonga aylantiriladi (manfiy Dt → Kt) va
 --   juft `norm` belgisini oladi (aylanma emas, qoldiq mos keladi; check da sanog'i).
+--   audit 2026-12-15: balansdan tashqari (BT: 001/006/007/014) qator juftlashmaydi — bir tomonlama provodka (faqat Dt yoki faqat Kt,
+--   ikkinchi tomoni null; 1C dagi kabi); boshlang'ich qoldiq yozuvi (va uning stornosi) provodkalarga kirmaydi — E6 OSV «Boshi» ustunlarida
+--   (1C da «Ввод начальных остатков»).
 --   FD-28: ism faqat Direktorga (names); boshqalarga ID, «O» — «—», avtomatik yozuv asosi ismsiz (fin-gl-report.sql qoidalari).
 -- RPC: fin_gl_export({month}) — o'qish huquqi (Direktor, Moliya menejeri, buxgalter).
 -- =====================================================================================================================
@@ -27,25 +30,36 @@ create or replace function app.fin_gl_exp_pairs(p_f date, p_t date)
 returns table (eid text, seq int, dline text, kline text, amount numeric, norm boolean)
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
 declare
-  e record; g int; v_d text[]; v_da numeric[]; v_k text[]; v_ka numeric[]; i int; j int; m numeric; v_seq int; v_ok boolean;
+  e record; g int; v_d text[]; v_da numeric[]; v_k text[]; v_ka numeric[]; i int; j int; m numeric; v_seq int; v_ok boolean; i_bt record;
 begin
-  for e in select x.id from public.gl_entries x where x.day between p_f and p_t order by x.day, x.year, x.no loop
+  -- audit 2026-12-15 (A8-F6): boshlang'ich qoldiq yozuvi (va uning stornosi) provodka emas — OSV da davr boshi qoldig'i (E6 «Boshi»
+  --   ustunlari; 1C da «Ввод начальных остатков»), shuning uchun juftlarga (E5, E7, E8, 1C) kirmaydi
+  for e in select x.id from public.gl_entries x left join public.gl_entries o on o.id = x."reversalOf"
+            where x.day between p_f and p_t and x.kind <> 'opening' and coalesce(o.kind, '') <> 'opening'
+            order by x.day, x.year, x.no loop
     v_seq := 0;
     -- ishora guruhlari balanslanadimi?
+    -- audit 2026-12-15 (A8-F5): balansdan tashqari (BT) qatorlar bir tomonlama (app.fin_gl_check ularsiz balanslaydi) — juftlashga
+    --   va balans tekshiruviga kirmaydi; pastda bir tomonlama provodka (faqat Dt yoki faqat Kt — 1C dagi kabi) bo'lib chiqadi
     select bool_and(s.ok) into v_ok from (
       select sign(l.debit + l.credit) sg, sum(l.debit) = sum(l.credit) ok
-        from public.gl_lines l where l."entryId" = e.id group by 1) s;
+        from public.gl_lines l join public.gl_accounts a on a.code = l.account
+       where l."entryId" = e.id and a.kind <> 'BT' group by 1) s;
     foreach g in array case when coalesce(v_ok, false) then array[1, -1] else array[0] end loop
       if g = 0 then        -- aylantirish: musbat Dt va manfiy Kt — Dt tomoni; musbat Kt va manfiy Dt — Kt tomoni (summalar musbat)
         select array_agg(l.id order by l."lineNo"), array_agg(abs(l.debit + l.credit) order by l."lineNo") into v_d, v_da
-          from public.gl_lines l where l."entryId" = e.id and (l.debit > 0 or l.credit < 0);
+          from public.gl_lines l join public.gl_accounts a on a.code = l.account
+         where l."entryId" = e.id and a.kind <> 'BT' and (l.debit > 0 or l.credit < 0);
         select array_agg(l.id order by l."lineNo"), array_agg(abs(l.debit + l.credit) order by l."lineNo") into v_k, v_ka
-          from public.gl_lines l where l."entryId" = e.id and (l.credit > 0 or l.debit < 0);
+          from public.gl_lines l join public.gl_accounts a on a.code = l.account
+         where l."entryId" = e.id and a.kind <> 'BT' and (l.credit > 0 or l.debit < 0);
       else
         select array_agg(l.id order by l."lineNo"), array_agg(abs(l.debit) order by l."lineNo") into v_d, v_da
-          from public.gl_lines l where l."entryId" = e.id and l.debit <> 0 and sign(l.debit) = g;
+          from public.gl_lines l join public.gl_accounts a on a.code = l.account
+         where l."entryId" = e.id and a.kind <> 'BT' and l.debit <> 0 and sign(l.debit) = g;
         select array_agg(l.id order by l."lineNo"), array_agg(abs(l.credit) order by l."lineNo") into v_k, v_ka
-          from public.gl_lines l where l."entryId" = e.id and l.credit <> 0 and sign(l.credit) = g;
+          from public.gl_lines l join public.gl_accounts a on a.code = l.account
+         where l."entryId" = e.id and a.kind <> 'BT' and l.credit <> 0 and sign(l.credit) = g;
       end if;
       if v_d is null or v_k is null then continue; end if;
       i := 1; j := 1;
@@ -60,6 +74,14 @@ begin
         if v_da[i] = 0 then i := i + 1; end if;
         if v_ka[j] = 0 then j := j + 1; end if;
       end loop;
+    end loop;
+    -- audit 2026-12-15 (A8-F5): BT qatorlari — bir tomonlama provodka (ikkinchi tomoni null; storno — manfiy summa)
+    for i_bt in select l.id, l.debit, l.credit from public.gl_lines l join public.gl_accounts a on a.code = l.account
+                 where l."entryId" = e.id and a.kind = 'BT' order by l."lineNo" loop
+      v_seq := v_seq + 1;
+      eid := e.id; seq := v_seq; dline := case when i_bt.debit <> 0 then i_bt.id end; kline := case when i_bt.debit <> 0 then null else i_bt.id end;
+      amount := i_bt.debit + i_bt.credit; norm := false;
+      return next;
     end loop;
   end loop;
 end $$;
@@ -91,15 +113,15 @@ begin
   insert into gl_exp select * from app.fin_gl_exp_pairs(v_f, v_t);
   select count(*), count(*) filter (where x.norm) into v_n, v_norm from gl_exp x;
 
-  -- juftlar (yozuv tartibida)
+  -- juftlar (yozuv tartibida); audit 2026-12-15 (A8-F5): balansdan tashqari qator — bir tomonlama (d yoki k null)
   select coalesce(jsonb_agg(jsonb_build_object(
-           'e', x.eid, 'n', x.seq, 'd', dl.account, 'dAn', app.fin_gl_rep_an(dl.analytics, v_dir), 'dArt', dl."articleId",
-           'k', kl.account, 'kAn', app.fin_gl_rep_an(kl.analytics, v_dir), 'kArt', kl."articleId", 'amount', x.amount)
+           'e', x.eid, 'n', x.seq, 'd', dl.account, 'dAn', case when dl.id is not null then app.fin_gl_rep_an(dl.analytics, v_dir) end, 'dArt', dl."articleId",
+           'k', kl.account, 'kAn', case when kl.id is not null then app.fin_gl_rep_an(kl.analytics, v_dir) end, 'kArt', kl."articleId", 'amount', x.amount)
            || case when x.norm then jsonb_build_object('norm', true) else '{}'::jsonb end
            order by e.day, e.year, e.no, x.seq), '[]'::jsonb)
     into v_rows
     from gl_exp x join public.gl_entries e on e.id = x.eid
-    join public.gl_lines dl on dl.id = x.dline join public.gl_lines kl on kl.id = x.kline;
+    left join public.gl_lines dl on dl.id = x.dline left join public.gl_lines kl on kl.id = x.kline;
 
   -- yozuvlar (sarlavha ma'lumoti bir marta)
   select coalesce(jsonb_object_agg(e.id, jsonb_build_object('no', e.no, 'year', e.year, 'day', e.day, 'kind', e.kind, 'basis', b ->> 'basis',

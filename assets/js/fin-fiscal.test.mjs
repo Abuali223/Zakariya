@@ -17,6 +17,12 @@ test('xulosa va naqd / terminal qatorlari', () => {
   assert.equal(fiscalTermLine({}), 'Terminal to‘lovi yo‘q');
 });
 
+test('terminal qatori: Z yo‘q / farqli kun hamma to‘lovi belgilangan (audit 2026-12-15, A8-F8)', () => {
+  assert.equal(fiscalTermLine({ days: 4, count: 4, amount: 650000, ok: 1, noZ: 2, diff: 1, marked: 1 }),
+    '4 kun, 4 ta to‘lov, 650 000 so‘m: Z bilan mos 1 kun; 2 kunda Z-hisobot yo‘q, 1 kunda Z bilan farq; 1 kunda hamma to‘lov chek № yoki istisno bilan belgilangan');
+  assert.equal(fiscalTermLine({ days: 1, count: 1, amount: 5, ok: 1, noZ: 0, diff: 0, marked: 0 }), '1 kun, 1 ta to‘lov, 5 so‘m: Z bilan mos 1 kun');
+});
+
 test('onlayn kanal qatori: usulga qarab', () => {
   assert.equal(fiscalOnlineLine('click', { count: 0 }), 'Click: to‘lov yo‘q');
   assert.equal(fiscalOnlineLine('click', { mode: 'provider', count: 2, amount: 300000 }), 'Click: 2 ta, 300 000 so‘m — chekni to‘lov tizimi beradi');

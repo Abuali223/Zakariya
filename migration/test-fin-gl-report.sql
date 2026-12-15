@@ -232,6 +232,56 @@ select zz.chk('V1 davr, hisobvaraq, kesim xatolari',
 select zz.chk('V2 standart davr — joriy oy (fevral)',
   (zz.r('U_ACC', 'fin_gl_osv', '{}') ->> 'from') || '/' || (zz.r('U_ACC', 'fin_gl_osv', '{}') ->> 'to'), '^2027-02-01/2027-02-28$');
 
+-- ---------- (P) audit 2026-12-15: boshlang'ich qoldiq (A8-F6) va balansdan tashqari hisobvaraqlar (A8-F5) ----------
+--   Boshlang'ich qoldiq yozuvi bosh kitob boshlanish kuni (01.01.2027) bilan — OSV / kartochka / tahlilda davr boshi qoldig'i (yanvar
+--   aylanmasi emas), uning teskari yozuvi ham (1-shakl / 4-shakl kabi). BT (001/006/007/014) — bir tomonlama: OSV jamisi va balans
+--   tengligiga kirmaydi (offBalance), tahlilda muxbir emas.
+savepoint p1;
+select zz.clock('2027-03-20 10:00+05');
+select null from (values
+  (app.fin_gl_insert('opening', '2027-01-01', 'Sinov boshlang''ich qoldiq', '[{"account":"0130","debit":5000000},{"account":"8330","credit":5000000}]'::jsonb, null, null, 'U_ACC') ->> 'id'),
+  (app.fin_gl_insert('opening', '2027-01-01', 'Sinov boshlang''ich qoldiq (balansdan tashqari)', '[{"account":"001","debit":2000000}]'::jsonb, null, null, 'U_ACC') ->> 'id'),
+  (app.fin_gl_insert('manual', '2027-03-05', 'Sinov PR-18', '[{"account":"007","debit":150000,"analytics":{"S":"st2"}},{"account":"9430","debit":150000,"articleId":"EX-45","analytics":{"S":"st2"}},{"account":"4010","credit":150000,"analytics":{"S":"st2"}}]'::jsonb, null, null, 'U_ACC') ->> 'id')
+) v(x);
+select null from (values (app.fin_gl_insert('opening', '2027-01-01', 'Sinov boshlang''ich qoldiq (xato)', '[{"account":"0130","debit":100},{"account":"8330","credit":100}]'::jsonb, null, null, 'U_ACC') ->> 'id')) v(x);
+select null from (values (app.fin_gl_reverse((select id from public.gl_entries where kind = 'opening' and amount = 100), '2027-02-10', 'Sinov qoldiq xatosi', 'U_ACC') ->> 'kind')) v(x);
+select zz.chk('P1 yanvar OSV: boshlang''ich qoldiq — davr boshi (aylanma emas); jami va balans 001 siz (offBalance — alohida)',
+  zz.osv('U_ACC', '{"from":"2027-01-01","to":"2027-01-31","account":"0130"}') || ' | '
+  || (select concat_ws('/', trim_scale((t ->> 'oDt')::numeric), trim_scale((t ->> 'oKt')::numeric), trim_scale((t ->> 'tDt')::numeric),
+                       trim_scale((t ->> 'tKt')::numeric), trim_scale((t ->> 'cDt')::numeric), trim_scale((t ->> 'cKt')::numeric))
+            || ' ' || (v ->> 'balanced') || ' ' || coalesce(trim_scale((v #>> '{offBalance,oDt}')::numeric)::text, '-')
+            || ' ' || (select string_agg(x ->> 'account', ',') from jsonb_array_elements(v -> 'rows') x where x ->> 'kind' = 'BT')
+        from (select zz.r('U_ACC', 'fin_gl_osv', '{"from":"2027-01-01","to":"2027-01-31"}') v) z, lateral (select v -> 'totals' t) tt),
+  '^0130=5000100/0/0/0/5000100/0 \| 5000100/5000100/2800000/2800000/6700100/6700100 true 2000000 001$');
+select zz.chk('P2 fevral OSV: boshlang''ich qoldiqning teskari yozuvi (10.02) ham davr boshiga — aylanmada yo''q',
+  zz.osv('U_ACC', '{"from":"2027-02-01","to":"2027-02-28","account":"0130"}') || ' | ' || (zz.r('U_ACC', 'fin_gl_osv', '{"from":"2027-02-01","to":"2027-02-28"}') ->> 'balanced'),
+  '^0130=5000000/0/0/0/5000000/0 \| true$');
+select zz.chk('P3 kartochka va tahlil (0130, yanvar): davr boshi 5 000 100, qator / aylanma / muxbir yo''q',
+  (select concat_ws(' ', v ->> 'count', trim_scale((v ->> 'opening')::numeric), trim_scale((v ->> 'tDt')::numeric), trim_scale((v ->> 'closing')::numeric))
+     from (select zz.r('U_ACC', 'fin_gl_card', '{"account":"0130","from":"2027-01-01","to":"2027-01-31"}') v) z) || ' | '
+  || (select concat_ws(' ', trim_scale((v ->> 'opening')::numeric), trim_scale((v ->> 'tDt')::numeric), (v -> 'debit')::text, trim_scale((v ->> 'closing')::numeric))
+        from (select zz.r('U_ACC', 'fin_gl_analysis', '{"account":"0130","from":"2027-01-01","to":"2027-01-31"}') v) z),
+  '^0 5000100 0 5000100 \| 5000100 0 \[\] 5000100$');
+select zz.chk('P4 mart OSV: PR-18 dagi 007 qatori jamiga kirmaydi — balans teng; offBalance: 001 qoldig''i va 007 aylanmasi',
+  (select concat_ws('/', trim_scale((v #>> '{totals,tDt}')::numeric), trim_scale((v #>> '{totals,tKt}')::numeric)) || ' ' || (v ->> 'balanced') || ' '
+          || concat_ws('/', trim_scale((v #>> '{offBalance,oDt}')::numeric), trim_scale((v #>> '{offBalance,tDt}')::numeric), trim_scale((v #>> '{offBalance,cDt}')::numeric))
+     from (select zz.r('U_ACC', 'fin_gl_osv', '{"from":"2027-03-01","to":"2027-03-31"}') v) z),
+  '^150000/150000 true 2000000/150000/2150000$');
+select zz.chk('P5 mart tahlili: 4010 Kt aylanmasi to''liq 9430 ga (007 ga ulush yo''q); 007 — muxbirsiz',
+  (select (select string_agg((x ->> 'account') || '=' || trim_scale((x ->> 'amount')::numeric), ',') from jsonb_array_elements(v -> 'credit') x) || ' ' || trim_scale((v ->> 'tKt')::numeric)
+     from (select zz.r('U_ACC', 'fin_gl_analysis', '{"account":"4010","from":"2027-03-01","to":"2027-03-31"}') v) z) || ' | '
+  || (select (v -> 'debit')::text || ' ' || trim_scale((v ->> 'tDt')::numeric)
+        from (select zz.r('U_ACC', 'fin_gl_analysis', '{"account":"007","from":"2027-03-01","to":"2027-03-31"}') v) z),
+  '^9430=150000 150000 \| \[\] 150000$');
+select zz.chk('P6 bitta hisobvaraq (007) tanlansa — jami o''sha qatorlar (balans tengligi tekshirilmaydi)',
+  (select concat_ws('/', trim_scale((v #>> '{totals,oDt}')::numeric), trim_scale((v #>> '{totals,tDt}')::numeric)) || ' ' || coalesce(v ->> 'balanced', '-') || ' ' || coalesce(v ->> 'offBalance', '-')
+     from (select zz.r('U_ACC', 'fin_gl_osv', '{"from":"2027-03-01","to":"2027-03-31","account":"007"}') v) z),
+  '^0/150000 - -$');
+-- natijalar savepoint orqaga qaytarilganda yo'qolmasin
+select coalesce(jsonb_agg(to_jsonb(r) order by n), '[]'::jsonb) as zzkeep from zz.res r \gset
+rollback to savepoint p1;
+truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
+
 -- ---------- Natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else E'\n     got: ' || coalesce(got, '<null>') || E'\n     pat: ' || pat end
   from zz.res order by n;

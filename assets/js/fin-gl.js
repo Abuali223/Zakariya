@@ -16,7 +16,7 @@
 //   fin-gl-accrual.sql — fin_gl_accrual (F5.3, «Hisoblash matritsasi» varag'i: statiya × oy, = 2-shakl 270; relizi ≥ 48 — o.accrual).
 //   fin-gl-control.sql — fin_gl_control (F5.5, «Nazorat» varag'i: butunlik, qoldiqlar, ko'rib chiqish; relizi ≥ 50 — o.control).
 //   Kirish:  openGL(ctx, o) — o: { today, isDir, payroll, manual, export, recon, target, forms, cf, accrual, control }
-//            Sof funksiyalar (fin-gl.test.mjs): monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journalSheet,
+//            Sof funksiyalar (fin-gl.test.mjs): monthRange, anText, sourceLabel, kindLabel, osvSheet, osvDrill, cardSheet, journalSheet,
 //            analysisSheet, fileName, stepLabel, mc1Label, closeSummary, payWho, paySummary, taxPayload, payrollSheet,
 //            parseAn, anStr, parseAmt, tplLines, manualPayload, reclassPayload, manualSummary, mcCounts,
 //            subconto, regroup, packCheck, onecSheet, packJournalSheet, packCardsSheet, packAnalysisSheet, packCover, packSheets, packFileName,
@@ -27,7 +27,7 @@
 
 let C = null;
 let O = {};
-const SEL = { tab: 'osv', from: '', to: '', account: '', by: '', key: '', value: '', kind: '', q: '', month: '' };
+const SEL = { tab: 'osv', from: '', to: '', account: '', by: '', key: '', value: '', article: '', kind: '', q: '', month: '' };
 const FLD = 'padding:10px 12px;border:1px solid var(--border);border-radius:10px;font:inherit;width:100%;background:#fff';
 const $ = s => C.$(s);
 const esc = s => C.esc(s);
@@ -74,19 +74,31 @@ const keyText = (by, key, names) => !by ? '' : by === 'article' ? (key || '(stat
   : key + (names && names[by] && names[by][key] ? ' — ' + names[by][key] : '');
 const head = (title, R, org) => [[org || 'Iqro Academy'], [title], [`Davr: ${dmy(R.from)} — ${dmy(R.to)}`],
   [R.masked ? 'Ismsiz nusxa (FD-28): o‘quvchi, xodim va kontragent — ID bilan' : 'To‘liq nusxa (Direktor)'], []];
+// audit 2026-12-15 (A8-F5): to'liq OSV da balansdan tashqari (BT) hisobvaraqlar jamiga kirmaydi (server totals ularsiz) — jamidan keyin alohida
+const osvOff = (R, x) => !(R && R.account) && !!x && x.kind === 'BT';
+// OSV qatoridan kartochkaga: tahlil kesimi — kalit va qiymat; statiya kesimi — statiya filtri («-» — statiyasiz qatorlar, fin_gl_card)
+//   audit 2026-12-15 (A8-F11): statiya kesimi qatoridan kartochka shu statiya bilan ochiladi (avval butun hisobvaraq ochilardi)
+export function osvDrill(R, x) {
+  const by = (R && R.by) || '', art = by === 'article';
+  return { account: x.account, key: by && !art ? by : '', value: by && !art ? (x.key || '') : '', article: art ? (x.key || '-') : '' };
+}
+const artText = a => (a === '-' ? 'statiyasiz' : `statiya ${a}`);
 export function osvSheet(R, o = {}) {
   const t = R.totals || {}, rows = [...head('Aylanma-saldo vedomosti (OSV)' + (R.account ? ` — ${R.account}` : ''), R, o.org)];
   rows.push(['Hisobvaraq', 'Nomi', ...(R.by ? [R.by === 'article' ? 'Statiya' : (KEY_LBL[R.by] || R.by)] : []),
              'Boshi Dt', 'Boshi Kt', 'Aylanma Dt', 'Aylanma Kt', 'Oxiri Dt', 'Oxiri Kt']);
-  for (const x of R.rows || []) rows.push([x.account, x.name || '', ...(R.by ? [keyText(R.by, x.key, R.names)] : []),
-    r2(x.oDt), r2(x.oKt), r2(x.tDt), r2(x.tKt), r2(x.cDt), r2(x.cKt)]);
+  const line = x => [x.account, x.name || '', ...(R.by ? [keyText(R.by, x.key, R.names)] : []),
+    r2(x.oDt), r2(x.oKt), r2(x.tDt), r2(x.tKt), r2(x.cDt), r2(x.cKt)];
+  for (const x of R.rows || []) if (!osvOff(R, x)) rows.push(line(x));
   rows.push(['Jami', '', ...(R.by ? [''] : []), r2(t.oDt), r2(t.oKt), r2(t.tDt), r2(t.tKt), r2(t.cDt), r2(t.cKt)]);
+  const off = (R.rows || []).filter(x => osvOff(R, x));
+  if (off.length) { rows.push([], ['Balansdan tashqari hisobvaraqlar (jamiga kirmaydi)']); for (const x of off) rows.push(line(x)); }
   if (R.balanced != null) rows.push([], ['Balans (Σ Dt = Σ Kt)', R.balanced ? 'mos' : 'MOS EMAS']);
   return { name: 'OSV', rows, cols: [10, 40, ...(R.by ? [26] : []), 15, 15, 15, 15, 15, 15].map(w => ({ wch: w })) };
 }
 export function cardSheet(R, o = {}) {
   const rows = [...head(`Hisobvaraq kartochkasi: ${R.account} ${R.name || ''}` + (R.key ? ` (${KEY_LBL[R.key] || R.key}: ${R.value})` : '')
-                             + (R.article ? ` (statiya ${R.article})` : ''), R, o.org)];
+                             + (R.article ? ` (${artText(R.article)})` : ''), R, o.org)];
   rows.push(['Davr boshi qoldig‘i', '', '', '', '', '', '', r2(R.opening)]);
   rows.push(['Sana', 'Yozuv №', 'Asos', 'Hujjat', 'Muxbir', 'Dt', 'Kt', 'Qoldiq', 'Statiya', 'Tahlil', 'Izoh']);
   for (const x of R.lines || []) rows.push([dmy(x.day), `${x.no}/${x.year}`, x.basis || '', sourceLabel(x), (x.corr || []).join(', '),
@@ -536,9 +548,11 @@ const xlDay = d => { const s = String(d || '').slice(0, 10); if (!/^\d{4}-\d{2}-
 const xlSum = v => ({ t: 'n', v: r2(v), z: '#,##0.00' });
 const entOf = (X, p) => (X.entries || {})[p.e] || {};
 const eNo = e => e.no ? `${e.no}/${e.year}` : '';
+const accTxt = a => (a == null ? '' : String(a));   // audit 2026-12-15 (A8-F5): bir tomonlama provodkaning bo'sh tomoni — «null» emas, bo'sh
 // juftlarni hisobvaraq bo'yicha qayta yig'ish (qabul mezoni — OSV aylanmasi bilan solishtiriladi)
+//   audit 2026-12-15 (A8-F5): balansdan tashqari qator — bir tomonlama provodka (d yoki k null): bo'sh tomon yig'ilmaydi
 export function regroup(X) {
-  const m = new Map(), add = (a, k, v) => { const o = m.get(a) || { dt: 0, kt: 0 }; o[k] = r2(o[k] + num(v)); m.set(a, o); };
+  const m = new Map(), add = (a, k, v) => { if (a == null || a === '') return; const o = m.get(a) || { dt: 0, kt: 0 }; o[k] = r2(o[k] + num(v)); m.set(a, o); };
   for (const p of X.postings || []) { add(p.d, 'dt', p.amount); add(p.k, 'kt', p.amount); }
   return m;
 }
@@ -558,13 +572,14 @@ export function onecSheet(X) {
   const P = X.postings || [];
   for (const p of P) {
     const e = entOf(X, p), d = subconto(p.dAn, X.names), k = subconto(p.kAn, X.names);
-    rows.push([xlDay(e.day), eNo(e), String(p.d), String(p.k), xlSum(p.amount), p.dArt || p.kArt || '', d.kinds, ...d.vals, k.kinds, ...k.vals, e.basis || '', p.e]);
+    rows.push([xlDay(e.day), eNo(e), accTxt(p.d), accTxt(p.k), xlSum(p.amount), p.dArt || p.kArt || '', d.kinds, ...d.vals, k.kinds, ...k.vals, e.basis || '', p.e]);
   }
   if (!P.length) rows.push(['Shu oyda provodka yo‘q']);
   rows.push([], ['Jami', '', '', '', xlSum(P.reduce((s, p) => s + num(p.amount), 0))],
     [], ['1C: «Загрузка данных из табличного документа» — 1-qator — ustun nomlari; yuklash oralig‘i — birinchi bo‘sh qatorgacha.'],
     ['Ko‘p qatorli yozuv Dt — Kt juftlariga bo‘lingan (summa ulushlanmaydi); storno — manfiy summa (qizil storno).'],
-    ['Boshlang‘ich qoldiq yozuvlari (0000 bilan) 1C da «Ввод начальных остатков» orqali kiritiladi — yuklashda ularni olib tashlang.'],
+    ['Balansdan tashqari hisobvaraq (001, 006, 007, 014) qatori — bir tomonlama provodka: faqat Dt yoki faqat Kt (1C dagi kabi).'],
+    ['Boshlang‘ich qoldiq yozuvlari (0000 bilan) provodkalarga kirmaydi — 1C da «Ввод начальных остатков» orqali E6 OSV «Boshi» ustunlaridan kiritiladi.'],
     [X.masked ? 'Ismsiz nusxa (FD-28): subkonto — ID; to‘liq nusxa (ismlar bilan) — Direktorda' : 'To‘liq nusxa (Direktor): subkonto — nomi, bo‘lmasa ID']);
   return { name: '1C Provodkalar', rows, cols: [11, 10, 9, 9, 16, 9, 18, 22, 18, 12, 18, 22, 18, 12, 50, 26].map(w => ({ wch: w })) };
 }
@@ -573,7 +588,7 @@ export function packJournalSheet(X, o = {}) {
   rows.push(['Sana', 'Yozuv №', 'Tur', 'Dt', 'Dt tahlil', 'Kt', 'Kt tahlil', 'Summa', 'Statiya', 'Asos', 'Hujjat']);
   for (const p of X.postings || []) {
     const e = entOf(X, p);
-    rows.push([dmy(e.day), eNo(e), kindLabel(e.kind), p.d, anText(p.dAn, X.names), p.k, anText(p.kAn, X.names), r2(p.amount), p.dArt || p.kArt || '', e.basis || '', sourceLabel(e)]);
+    rows.push([dmy(e.day), eNo(e), kindLabel(e.kind), accTxt(p.d), anText(p.dAn, X.names), accTxt(p.k), anText(p.kAn, X.names), r2(p.amount), p.dArt || p.kArt || '', e.basis || '', sourceLabel(e)]);
   }
   rows.push([], ['Provodkalar', (X.postings || []).length, '', '', '', '', 'Jami', r2((X.postings || []).reduce((s, p) => s + num(p.amount), 0))]);
   return { name: 'E5 Jurnal', rows, cols: [11, 10, 12, 8, 30, 8, 30, 15, 9, 46, 26].map(w => ({ wch: w })) };
@@ -586,8 +601,8 @@ export function packCardsSheet(X, o = {}) {
     rows.push([], [`${r.account} ${r.name || ''}`], ['Davr boshi', '', '', '', '', '', '', bal]);
     for (const p of X.postings || []) {
       const e = entOf(X, p);
-      if (p.d === r.account) { bal = r2(bal + num(p.amount)); rows.push([dmy(e.day), eNo(e), e.basis || '', p.k, anText(p.dAn, X.names), r2(p.amount), '', bal]); }
-      if (p.k === r.account) { bal = r2(bal - num(p.amount)); rows.push([dmy(e.day), eNo(e), e.basis || '', p.d, anText(p.kAn, X.names), '', r2(p.amount), bal]); }
+      if (p.d === r.account) { bal = r2(bal + num(p.amount)); rows.push([dmy(e.day), eNo(e), e.basis || '', accTxt(p.k), anText(p.dAn, X.names), r2(p.amount), '', bal]); }
+      if (p.k === r.account) { bal = r2(bal - num(p.amount)); rows.push([dmy(e.day), eNo(e), e.basis || '', accTxt(p.d), anText(p.kAn, X.names), '', r2(p.amount), bal]); }
     }
     rows.push(['Aylanma', '', '', '', '', r2(r.tDt), r2(r.tKt), ''], ['Davr oxiri', '', '', '', '', '', '', r2(num(r.cDt) - num(r.cKt))]);
   }
@@ -596,17 +611,19 @@ export function packCardsSheet(X, o = {}) {
 export function packAnalysisSheet(X, o = {}) {
   const rows = [...head(`E8 Hisob tahlillari — ${X.month || ''}`, X, o.org)];
   const nm = new Map(((X.osv && X.osv.rows) || []).map(r => [r.account, r.name || '']));
+  // audit 2026-12-15 (A8-F5): bir tomonlama (balansdan tashqari) provodkaning muxbiri yo'q
+  const corr = c => c === '' ? '(muxbirsiz — balansdan tashqari)' : `${c} ${nm.get(c) || ''}`.trim();
   for (const r of (X.osv && X.osv.rows) || []) {
     if (!num(r.tDt) && !num(r.tKt)) continue;
     const dt = new Map(), kt = new Map();
     for (const p of X.postings || []) {
-      if (p.d === r.account) dt.set(p.k, r2((dt.get(p.k) || 0) + num(p.amount)));
-      if (p.k === r.account) kt.set(p.d, r2((kt.get(p.d) || 0) + num(p.amount)));
+      if (p.d === r.account) dt.set(accTxt(p.k), r2((dt.get(accTxt(p.k)) || 0) + num(p.amount)));
+      if (p.k === r.account) kt.set(accTxt(p.d), r2((kt.get(accTxt(p.d)) || 0) + num(p.amount)));
     }
     rows.push([`${r.account} ${r.name || ''}`, 'Dt aylanma — muxbir Kt', '', 'Kt aylanma — muxbir Dt', '']);
     const a = [...dt.entries()].sort(), b = [...kt.entries()].sort();
     for (let i = 0; i < Math.max(a.length, b.length); i++)
-      rows.push(['', a[i] ? `${a[i][0]} ${nm.get(a[i][0]) || ''}`.trim() : '', a[i] ? a[i][1] : '', b[i] ? `${b[i][0]} ${nm.get(b[i][0]) || ''}`.trim() : '', b[i] ? b[i][1] : '']);
+      rows.push(['', a[i] ? corr(a[i][0]) : '', a[i] ? a[i][1] : '', b[i] ? corr(b[i][0]) : '', b[i] ? b[i][1] : '']);
     rows.push(['', 'Jami Dt', r2(r.tDt), 'Jami Kt', r2(r.tKt)], []);
   }
   return { name: 'E8 Tahlillar', rows, cols: [34, 36, 16, 36, 16].map(w => ({ wch: w })) };
@@ -660,7 +677,8 @@ function filters(today) {
   if (t === 'osv') F.innerHTML = per + acc(false) + lbl('Kesim (hisobvaraq bilan)', `<select id="gl-by" style="${FLD}">${opt('', '— yo‘q —', SEL.by)}${opt('article', 'Statiya', SEL.by)}${
     Object.keys(KEY_LBL).map(k => opt(k, KEY_LBL[k], SEL.by)).join('')}</select>`);
   else if (t === 'card') F.innerHTML = per + acc(true) + lbl('Tahlil kaliti (ixtiyoriy)', `<select id="gl-key" style="${FLD}">${opt('', '— hammasi —', SEL.key)}${
-    Object.keys(KEY_LBL).map(k => opt(k, KEY_LBL[k], SEL.key)).join('')}</select>`) + lbl('Qiymati (ID)', `<input id="gl-val" value="${esc(SEL.value)}" style="${FLD}">`);
+    Object.keys(KEY_LBL).map(k => opt(k, KEY_LBL[k], SEL.key)).join('')}</select>`) + lbl('Qiymati (ID)', `<input id="gl-val" value="${esc(SEL.value)}" style="${FLD}">`)
+    + lbl('Statiya (ixtiyoriy; «-» — statiyasiz)', `<input id="gl-art" value="${esc(SEL.article)}" maxlength="12" placeholder="masalan EX-10" style="${FLD}">`);
   else if (t === 'journal') F.innerHTML = per + acc(false) + lbl('Tur', `<select id="gl-kind" style="${FLD}">${opt('', '— hammasi —', SEL.kind)}${
     Object.keys(KIND_LBL).map(k => opt(k, KIND_LBL[k], SEL.kind)).join('')}</select>`) + lbl('Yozuv № yoki hujjat ID', `<input id="gl-q" value="${esc(SEL.q)}" style="${FLD}">`);
   else if (t === 'analysis') F.innerHTML = per + acc(true);
@@ -671,14 +689,14 @@ function filters(today) {
 function readFilters() {
   const v = id => { const el = $('#' + id); return el ? String(el.value || '').trim() : null; };
   for (const [k, id] of [['from', 'gl-from'], ['to', 'gl-to'], ['account', 'gl-acc'], ['by', 'gl-by'], ['key', 'gl-key'], ['value', 'gl-val'],
-                         ['kind', 'gl-kind'], ['q', 'gl-q'], ['month', 'gl-month']]) { const x = v(id); if (x !== null) SEL[k] = x; }
+                         ['article', 'gl-art'], ['kind', 'gl-kind'], ['q', 'gl-q'], ['month', 'gl-month']]) { const x = v(id); if (x !== null) SEL[k] = x; }
 }
 
 let R = null, busy = false;
 async function call(limit) {
   const p = { from: SEL.from, to: SEL.to };
   if (SEL.tab === 'osv') return C.rpc('fin_gl_osv', { p: { ...p, account: SEL.account || null, by: SEL.account ? (SEL.by || null) : null } });
-  if (SEL.tab === 'card') return C.rpc('fin_gl_card', { p: { ...p, account: SEL.account, key: SEL.key || null, value: SEL.key ? SEL.value : null, limit } });
+  if (SEL.tab === 'card') return C.rpc('fin_gl_card', { p: { ...p, account: SEL.account, key: SEL.key || null, value: SEL.key ? SEL.value : null, article: SEL.article || null, limit } });
   if (SEL.tab === 'journal') return C.rpc('fin_gl_journal', { p: { ...p, account: SEL.account || null, kind: SEL.kind || null, q: SEL.q || null, limit } });
   if (SEL.tab === 'analysis') return C.rpc('fin_gl_analysis', { p: { ...p, account: SEL.account } });
   if (SEL.tab === 'payroll') return C.rpc('fin_gl_payroll_state', { p: SEL.month ? { month: SEL.month } : {} });
@@ -744,7 +762,9 @@ async function exportPack() {
   } catch (e) { C.toast('To‘plam tuzilmadi: ' + errText(e), true); }
   finally { if (b) b.disabled = false; }
 }
-const goCard = (acc, key, value) => { Object.assign(SEL, { tab: 'card', account: acc, key: key || '', value: value || '' }); openGL(C, O); };
+const osvTr = (x, i, by) => `<tr data-i="${i}" style="cursor:pointer"><td data-label="Hisob"><b>${esc(x.account)}</b></td><td data-label="Nomi">${esc(x.name || '')}</td>${by ? `<td data-label="Kesim">${esc(keyText(by, x.key, R.names))}</td>` : ''}
+          ${td(x.oDt)}${td(x.oKt)}${td(x.tDt)}${td(x.tKt)}${td(x.cDt, 1)}${td(x.cKt, 1)}</tr>`;
+const goCard = d => { Object.assign(SEL, { tab: 'card', account: d.account, key: d.key || '', value: d.value || '', article: d.article || '' }); openGL(C, O); };
 const maskNote = () => R && R.masked ? `<div class="small muted" style="margin-top:4px">Ismsiz ko‘rinish (FD-28): o‘quvchi, xodim va kontragent — ID bilan; ismlar faqat Direktorda.</div>` : '';
 
 function draw() {
@@ -756,14 +776,14 @@ function draw() {
         <div class="small muted">Qatorni bosing — kartochka.</div></div>
       ${(R.rows || []).length ? `<div class="tablewrap" style="max-height:440px;overflow:auto;margin-top:8px"><table id="gl-osv"><thead><tr><th>Hisob</th><th>Nomi</th>${by ? '<th>Kesim</th>' : ''}
         <th style="text-align:right">Boshi Dt</th><th style="text-align:right">Boshi Kt</th><th style="text-align:right">Aylanma Dt</th><th style="text-align:right">Aylanma Kt</th><th style="text-align:right">Oxiri Dt</th><th style="text-align:right">Oxiri Kt</th></tr></thead><tbody>
-        ${R.rows.map((x, i) => `<tr data-i="${i}" style="cursor:pointer"><td data-label="Hisob"><b>${esc(x.account)}</b></td><td data-label="Nomi">${esc(x.name || '')}</td>${by ? `<td data-label="Kesim">${esc(keyText(by, x.key, R.names))}</td>` : ''}
-          ${td(x.oDt)}${td(x.oKt)}${td(x.tDt)}${td(x.tKt)}${td(x.cDt, 1)}${td(x.cKt, 1)}</tr>`).join('')}
-        <tr><td><b>Jami</b></td><td></td>${by ? '<td></td>' : ''}${td(T.oDt, 1)}${td(T.oKt, 1)}${td(T.tDt, 1)}${td(T.tKt, 1)}${td(T.cDt, 1)}${td(T.cKt, 1)}</tr></tbody></table></div>`
+        ${R.rows.map((x, i) => osvOff(R, x) ? '' : osvTr(x, i, by)).join('')}
+        <tr><td><b>Jami</b></td><td></td>${by ? '<td></td>' : ''}${td(T.oDt, 1)}${td(T.oKt, 1)}${td(T.tDt, 1)}${td(T.tKt, 1)}${td(T.cDt, 1)}${td(T.cKt, 1)}</tr>
+        ${R.rows.some(x => osvOff(R, x)) ? `<tr><td colspan="${by ? 9 : 8}" class="small muted">Balansdan tashqari hisobvaraqlar (jamiga kirmaydi)</td></tr>${R.rows.map((x, i) => osvOff(R, x) ? osvTr(x, i, by) : '').join('')}` : ''}</tbody></table></div>`
       : '<div class="empty" style="margin-top:8px">Bu davrda harakat va qoldiq yo‘q.</div>'}`;
     const tb = $('#gl-osv'); if (tb) tb.onclick = ev => { const tr = ev.target.closest('tr[data-i]'); if (!tr) return; const x = R.rows[+tr.dataset.i];
-      goCard(x.account, by && by !== 'article' ? by : '', by && by !== 'article' ? x.key : ''); };
+      goCard(osvDrill(R, x)); };
   } else if (t === 'card') {
-    B.innerHTML = `<div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px"><b>${esc(R.account)} ${esc(R.name || '')}</b>${R.key ? ` · ${esc(KEY_LBL[R.key] || R.key)}: ${esc(keyText(R.key, R.value || '', R.names))}` : ''}
+    B.innerHTML = `<div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px"><b>${esc(R.account)} ${esc(R.name || '')}</b>${R.key ? ` · ${esc(KEY_LBL[R.key] || R.key)}: ${esc(keyText(R.key, R.value || '', R.names))}` : ''}${R.article ? ` · ${esc(artText(R.article))}` : ''}
         <br>Davr boshi: <b>${esc(som(R.opening))}</b> · aylanma Dt ${esc(som(R.tDt))}, Kt ${esc(som(R.tKt))} · davr oxiri: <b>${esc(som(R.closing))}</b> · qatorlar: ${num(R.count)}${R.truncated ? ` (ekranda ${(R.lines || []).length})` : ''}
         ${maskNote()}<div class="small muted">Qatorni bosing — yozuv (hujjat).</div></div>
       ${(R.lines || []).length ? `<div class="tablewrap" style="max-height:440px;overflow:auto;margin-top:8px"><table id="gl-card"><thead><tr><th>Sana</th><th>№</th><th>Asos</th><th>Muxbir</th>

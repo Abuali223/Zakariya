@@ -7,7 +7,7 @@
 //   Ma'lumotlar to'qima.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { monthRange, anText, sourceLabel, kindLabel, osvSheet, cardSheet, journalSheet, analysisSheet, fileName, stepLabel, mc1Label, closeSummary, som, payWho, paySummary, taxPayload, payrollSheet, runLabel,
+import { monthRange, anText, sourceLabel, kindLabel, osvSheet, osvDrill, cardSheet, journalSheet, analysisSheet, fileName, stepLabel, mc1Label, closeSummary, som, payWho, paySummary, taxPayload, payrollSheet, runLabel,
   parseAn, anStr, parseAmt, tplLines, manualPayload, reclassPayload, manualSummary, mcCounts, newReqId,
   subconto, regroup, packCheck, onecSheet, packJournalSheet, packCardsSheet, packAnalysisSheet, packCover, packSheets, packFileName,
   reconKey, reconSummary, reconSheet, RECON_SEC, targetPayload, targetCheckText, targetSummary, targetSheet,
@@ -64,6 +64,28 @@ test('osvSheet: kesim ustuni va Direktor ismi', () => {
   assert.equal(sh.rows[h + 2][2], '(tahlilsiz)');
   assert.match(sh.rows[3][0], /To‘liq/);
   assert.ok(!sh.rows.some(r => r[0] === 'Balans (Σ Dt = Σ Kt)'));
+});
+
+test('osvSheet: balansdan tashqari (BT) qatorlar jamidan keyin, alohida; bitta hisobvaraq — oddiy (audit 2026-12-15, A8-F5)', () => {
+  const bt = { account: '007', name: 'Hisobdan chiqarilgan qarz', kind: 'BT', key: '', oDt: 0, oKt: 0, tDt: 150000, tKt: 0, cDt: 150000, cKt: 0 };
+  const R = { ...OSV, rows: [...OSV.rows, bt], offBalance: { oDt: 0, oKt: 0, tDt: 150000, tKt: 0, cDt: 150000, cKt: 0 } };
+  const sh = osvSheet(R), j = sh.rows.findIndex(r => r[0] === 'Jami'), b = sh.rows.findIndex(r => r[0] === '007');
+  assert.ok(b > j, 'BT qatori jamidan keyin');
+  assert.match(sh.rows[b - 1][0], /Balansdan tashqari/);
+  assert.deepEqual(sh.rows[j], ['Jami', '', 0, 0, 1500000, 2600000, 400000, 1500000]);
+  assert.deepEqual(sh.rows.at(-1), ['Balans (Σ Dt = Σ Kt)', 'mos']);
+  const one = osvSheet({ ...R, account: '007', balanced: null, rows: [bt], totals: { tDt: 150000, cDt: 150000 } });
+  assert.ok(one.rows.findIndex(r => r[0] === '007') < one.rows.findIndex(r => r[0] === 'Jami'));
+  assert.ok(!one.rows.some(r => /Balansdan tashqari/.test(r[0] || '')));
+});
+
+test('osvDrill: statiya kesimi qatoridan kartochka shu statiya bilan («-» — statiyasiz); tahlil kesimi — kalit (audit 2026-12-15, A8-F11)', () => {
+  assert.deepEqual(osvDrill({ by: 'article', account: '5110' }, { account: '5110', key: 'EX-10' }), { account: '5110', key: '', value: '', article: 'EX-10' });
+  assert.deepEqual(osvDrill({ by: 'article', account: '5110' }, { account: '5110', key: '' }), { account: '5110', key: '', value: '', article: '-' });
+  assert.deepEqual(osvDrill({ by: 'S', account: '4010' }, { account: '4010', key: 'st1' }), { account: '4010', key: 'S', value: 'st1', article: '' });
+  assert.deepEqual(osvDrill({ by: null }, { account: '9030', key: '' }), { account: '9030', key: '', value: '', article: '' });
+  assert.match(cardSheet({ from: '2027-01-01', to: '2027-01-31', account: '5110', name: 'Bank', article: '-', lines: [] }).rows[1][0], /\(statiyasiz\)$/);
+  assert.match(cardSheet({ from: '2027-01-01', to: '2027-01-31', account: '5110', name: 'Bank', article: 'EX-10', lines: [] }).rows[1][0], /\(statiya EX-10\)$/);
 });
 
 test('cardSheet: davr boshi, qatorlar (muxbir, qoldiq), oxiri, truncated', () => {
@@ -294,6 +316,24 @@ test('packAnalysisSheet / packJournalSheet / packCover / packSheets: varaqlar va
   assert.deepEqual(packSheets(PX()).map(s => s.name), ['Mundarija', 'E5 Jurnal', 'E6 OSV', 'E7 Kartochkalar', 'E8 Tahlillar', '1C Provodkalar']);
   assert.equal(packFileName(PX()), 'bosh-kitob-toplam-2027-01-ismsiz.xlsx');
   assert.ok(packSheets(PX()).every(s => s.name.length <= 31 && !/[\\/?*:[\]]/.test(s.name)));
+});
+test('oylik to‘plam: balansdan tashqari qator — bir tomonlama provodka (Kt bo‘sh), OSV ga qayta yig‘iladi (audit 2026-12-15, A8-F5)', () => {
+  const X = PX();
+  X.postings.push({ e: 'e3', n: 1, d: '007', dAn: { S: 'st2' }, dArt: null, k: null, kAn: null, kArt: null, amount: 150000 });
+  X.entries.e3 = { no: 3, year: 2027, day: '2027-01-20', kind: 'manual', basis: 'Sinov PR-18' };
+  X.osv.rows.push({ account: '007', name: 'Hisobdan chiqarilgan qarz', kind: 'BT', oDt: 0, oKt: 0, tDt: 150000, tKt: 0, cDt: 150000, cKt: 0 });
+  assert.deepEqual(regroup(X).get('007'), { dt: 150000, kt: 0 });
+  assert.ok(!regroup(X).has(null));
+  assert.deepEqual(packCheck(X), { ok: true, bad: [] });
+  const r = onecSheet(X).rows[4];
+  assert.deepEqual([r[2], r[3], r[4].v, r[6], r[7], r[10]], ['007', '', 150000, 'O‘quvchi', 'st2', '']);
+  assert.ok(onecSheet(X).rows.some(x => /bir tomonlama/.test(x[0] || '')));
+  assert.ok(onecSheet(X).rows.some(x => /provodkalarga kirmaydi/.test(x[0] || '')));
+  assert.equal(packJournalSheet(X).rows.find(x => x[3] === '007')[5], '');
+  const cs = packCardsSheet(X).rows, i = cs.findIndex(x => x[0] === '007 Hisobdan chiqarilgan qarz');
+  assert.deepEqual([cs[i + 2][3], cs[i + 2][5], cs[i + 2][7]], ['', 150000, 150000]);
+  const an = packAnalysisSheet(X).rows, k = an.findIndex(x => x[0] === '007 Hisobdan chiqarilgan qarz');
+  assert.deepEqual([an[k + 1][1], an[k + 1][2]], ['(muxbirsiz — balansdan tashqari)', 150000]);
 });
 
 // ---------------------------------------------------------------- solishtiruv (F4.10)

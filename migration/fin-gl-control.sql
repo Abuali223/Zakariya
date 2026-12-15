@@ -10,7 +10,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-control.sql ALOHIDA ishga 
 -- =====================================================================================================================
 
 -- Bitta oy bo'yicha nazorat hisobotlari (bosh kitob boshlangan oydan; o'qish — Direktor, Moliya menejeri, buxgalter):
---   1) Butunlik (xato bo'lsa — oy qulflanmaydi, MC-1 «control» bandi): aylanma Dt = Kt (oy va boshidan); 1-shakl 400 = 780, 0000 qoldig'i,
+--   1) Butunlik (xato bo'lsa — oy qulflanmaydi, MC-1 «control» bandi): aylanma Dt = Kt (oy va boshidan; balansdan tashqari BT qatorlarsiz —
+--      audit 2026-12-15); 1-shakl 400 = 780, 0000 qoldig'i,
 --      xaritasiz hisob (fin_gl_forms); 4-shakl 230 + 220 + 221 = 240, CF belgisiz pul qatorlari, ichki o'tkazmalar sof 0 (fin_gl_cf);
 --      hisoblash matritsasi = 2-shakl 270 (fin_gl_accrual). 9xxx oy oxirida 0 — oy yopilgan / qulflangan bo'lsa (yopilmaganda — ma'lumot;
 --      qulf sharti app.fin_gl_close_ready da avvaldan bor).
@@ -18,7 +19,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-control.sql ALOHIDA ishga 
 --      tashqari); 6390 aniqlanmagan to'lovlar; 5910 qarorsiz kamomad; 4230 hisobdor qoldig'i 30 kundan ortiq harakatsiz.
 --   3) Ko'rib chiqish: qo'lda yozuvlar, storno / teskari yozuvlar (ma'lumot); kech kiritilgan yozuvlar — oy kunlik, lekin oy tugaganidan
 --      5 kundan keyin yozilgan (ogohlantirish; oy yopish va boshlang'ich qoldiq yozuvlaridan tashqari); eng katta 10 yozuv (ma'lumot).
---   Ismlar (4230 hisobdorlari) — faqat Direktorga (FD-28), boshqalarga ID.
+--   Ismlar (4230 hisobdorlari) — faqat Direktorga (FD-28), boshqalarga ID. Ro'yxatlardagi yozuv asosi — app.fin_gl_rep_basis
+--   (audit 2026-12-15: avtomatik yozuv asosi Direktor bo'lmaganga ismsiz, jurnal / kartochka / eksport kabi).
 -- RPC: fin_gl_control({period: 'YYYY-MM'}) — bo'sh: o'tgan oy (bosh kitob boshlanmagan bo'lsa — notStarted).
 
 create or replace function app.fin_gl_ctl_calc(p_m text) returns jsonb
@@ -26,15 +28,19 @@ language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
   v_from date := app.fin_gl_close_month(p_m); v_to date; v_st text := app.fin_gl_close_pstat(p_m); v_items jsonb := '[]'::jsonb;
   v_x jsonb; v_y jsonb; v_n int; v_s numeric; v_a numeric; v_b numeric; v_rows jsonb; v_lvl text; v_late date;
+  v_dir boolean := app.is_admin();   -- audit 2026-12-15 (A8-F3): asos ismi faqat Direktorga (FD-28)
 begin
   v_to := (v_from + interval '1 month' - interval '1 day')::date;
   v_late := v_to + 5;
 
   -- 1) butunlik
+  -- audit 2026-12-15 (A8-F2): balansdan tashqari (BT: 001/006/007/014) qatorlar bir tomonlama — yozuv ularsiz balanslanadi
+  --   (app.fin_gl_check), shuning uchun Dt = Kt tekshiruviga kirmaydi (aks holda bitta 007 qatori ham har oy qulfini to'sardi)
   select coalesce(sum(l.debit) filter (where e.day between v_from and v_to), 0) - coalesce(sum(l.credit) filter (where e.day between v_from and v_to), 0),
          coalesce(sum(l.debit - l.credit), 0)
     into v_a, v_b
-    from public.gl_lines l join public.gl_entries e on e.id = l."entryId" where e.day <= v_to;
+    from public.gl_lines l join public.gl_entries e on e.id = l."entryId" join public.gl_accounts a on a.code = l.account
+   where e.day <= v_to and a.kind <> 'BT';
   v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'tb', 'group', 'integrity', 'month', v_a, 'total', v_b,
     'n', (v_a <> 0)::int + (v_b <> 0)::int, 'level', case when v_a = 0 and v_b = 0 then 'ok' else 'error' end));
 
@@ -96,30 +102,33 @@ begin
     'level', case when v_n = 0 then 'ok' else 'warn' end));
 
   -- 3) ko'rib chiqish
+  -- audit 2026-12-15 (A8-F3): asos — app.fin_gl_rep_basis (jurnal / kartochka / eksport qoidasi): avtomatik yozuv (va uning stornosi)
+  --   asosida o'quvchi / to'lovchi / kontragent ismi bo'ladi — Direktor bo'lmaganga manba turi va ID; qo'lda yozuv asosi o'zgarmaydi
   select count(*), coalesce(sum(e.amount), 0),
-         coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'no', e.no, 'day', e.day, 'basis', e.basis, 'amount', e.amount, 'by', e."createdByName")
+         coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'no', e.no, 'day', e.day, 'basis', app.fin_gl_rep_basis(e.g, v_dir) ->> 'basis',
+                                               'amount', e.amount, 'by', e."createdByName")
                             order by e.day, e.no) filter (where e.rn <= 200), '[]'::jsonb)
     into v_n, v_s, v_rows
-    from (select x.*, row_number() over (order by x.day, x.no) as rn from public.gl_entries x
+    from (select x.*, x as g, row_number() over (order by x.day, x.no) as rn from public.gl_entries x
            where x.day between v_from and v_to and x.kind = 'manual') e;
   v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'manual', 'group', 'review', 'n', v_n, 'sum', v_s, 'rows', v_rows,
     'level', case when v_n = 0 then 'ok' else 'info' end));
 
   select count(*), coalesce(sum(e.amount), 0),
-         coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'no', e.no, 'day', e.day, 'kind', e.kind, 'basis', e.basis, 'amount', e.amount,
-                                               'of', (select r.no from public.gl_entries r where r.id = e."reversalOf")) order by e.day, e.no)
+         coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'no', e.no, 'day', e.day, 'kind', e.kind, 'basis', app.fin_gl_rep_basis(e.g, v_dir) ->> 'basis',
+                                               'amount', e.amount, 'of', (select r.no from public.gl_entries r where r.id = e."reversalOf")) order by e.day, e.no)
                   filter (where e.rn <= 100), '[]'::jsonb)
     into v_n, v_s, v_rows
-    from (select x.*, row_number() over (order by x.day, x.no) as rn from public.gl_entries x
+    from (select x.*, x as g, row_number() over (order by x.day, x.no) as rn from public.gl_entries x
            where x.day between v_from and v_to and x.kind in ('storno', 'reverse')) e;
   v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'storno', 'group', 'review', 'n', v_n, 'sum', v_s, 'rows', v_rows,
     'level', case when v_n = 0 then 'ok' else 'info' end));
 
   select count(*), coalesce(sum(e.amount), 0),
-         coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'no', e.no, 'day', e.day, 'kind', e.kind, 'basis', e.basis, 'amount', e.amount,
-                                               'createdDay', e.cd, 'by', e."createdByName") order by e.cd, e.no) filter (where e.rn <= 100), '[]'::jsonb)
+         coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'no', e.no, 'day', e.day, 'kind', e.kind, 'basis', app.fin_gl_rep_basis(e.g, v_dir) ->> 'basis',
+                                               'amount', e.amount, 'createdDay', e.cd, 'by', e."createdByName") order by e.cd, e.no) filter (where e.rn <= 100), '[]'::jsonb)
     into v_n, v_s, v_rows
-    from (select x.*, (x."createdAt" at time zone 'Asia/Tashkent')::date as cd,
+    from (select x.*, x as g, (x."createdAt" at time zone 'Asia/Tashkent')::date as cd,
                  row_number() over (order by x."createdAt", x.no) as rn
             from public.gl_entries x
            where x.day between v_from and v_to and x.kind not in ('close', 'opening')
@@ -127,9 +136,10 @@ begin
   v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'late', 'group', 'review', 'n', v_n, 'sum', v_s, 'rows', v_rows, 'after', v_late,
     'level', case when v_n = 0 then 'ok' else 'warn' end));
 
-  select coalesce(jsonb_agg(jsonb_build_object('id', z.id, 'no', z.no, 'day', z.day, 'kind', z.kind, 'basis', z.basis, 'amount', z.amount)
+  select coalesce(jsonb_agg(jsonb_build_object('id', z.id, 'no', z.no, 'day', z.day, 'kind', z.kind, 'basis', app.fin_gl_rep_basis(z.g, v_dir) ->> 'basis',
+                                               'amount', z.amount)
                             order by z.amount desc, z.no), '[]'::jsonb) into v_rows
-    from (select e.* from public.gl_entries e where e.day between v_from and v_to and e.kind not in ('close', 'opening')
+    from (select e.*, e as g from public.gl_entries e where e.day between v_from and v_to and e.kind not in ('close', 'opening')
            order by e.amount desc, e.no limit 10) z;
   v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'big', 'group', 'review', 'n', jsonb_array_length(v_rows), 'rows', v_rows,
     'level', 'info'));

@@ -45,7 +45,9 @@ export function fiscalTermLine(t) {
   t = t || {};
   if (!num(t.days)) return 'Terminal to‘lovi yo‘q';
   const bad = [num(t.noZ) ? `${num(t.noZ)} kunda Z-hisobot yo‘q` : '', num(t.diff) ? `${num(t.diff)} kunda Z bilan farq` : ''].filter(Boolean);
-  return `${num(t.days)} kun, ${num(t.count)} ta to‘lov, ${som(t.amount)}: Z bilan mos ${num(t.ok)} kun` + (bad.length ? `; ${bad.join(', ')}` : '');
+  // audit 2026-12-15 (A8-F8): Z yo'q / farqli kun hamma to'lovi chek № yoki istisno bilan belgilangan bo'lsa — yopilgan
+  return `${num(t.days)} kun, ${num(t.count)} ta to‘lov, ${som(t.amount)}: Z bilan mos ${num(t.ok)} kun` + (bad.length ? `; ${bad.join(', ')}` : '')
+    + (num(t.marked) ? `; ${num(t.marked)} kunda hamma to‘lov chek № yoki istisno bilan belgilangan` : '');
 }
 export function fiscalOnlineLine(ch, o) {
   o = o || {};
@@ -90,7 +92,8 @@ function draw() {
       : `<span class="small muted">${esc(FISCAL_MODE[x.mode || ''])}</span>`;
     return `<div class="small" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><span style="flex:1 1 260px">${esc(fiscalOnlineLine(ch, x))}${x.note ? `<div class="muted">${esc(x.note)}</div>` : ''}</span>${sel}</div>`;
   }).join('');
-  const bad = ((S.terminal || {}).badDays || []).map(b => `<div class="small muted">${esc(dmy(b.day))}: terminal ${esc(som(b.card))}${b.state === 'diff' ? `, Z ${esc(som(b.z))}` : ', Z-hisobot kiritilmagan'}</div>`).join('');
+  const bad = ((S.terminal || {}).badDays || []).map(b => `<div class="small muted">${esc(dmy(b.day))}: terminal ${esc(som(b.card))}${b.state === 'diff' ? `, Z ${esc(som(b.z))}` : ', Z-hisobot kiritilmagan'}${
+    b.marked ? ' — hamma to‘lov belgilangan' : num(b.open) ? ` — belgilanmagan to‘lov: ${num(b.open)} (pastdagi ro‘yxatda chek № kiriting)` : ''}</div>`).join('');
   const list = rows.length ? `<div class="tablewrap"><table><thead><tr><th>Sana</th><th>Kanal</th><th>O‘quvchi</th><th style="text-align:right">Summa</th><th>Chek</th><th></th></tr></thead><tbody>
     ${rows.map(r => `<tr><td class="small">${esc(dmy(r.day))}</td><td>${esc(r.chName)}</td><td class="small">${esc(r.student)}</td><td style="text-align:right;white-space:nowrap">${esc(som(r.amount))}</td>
       <td class="small">${r.state === 'receipt' ? `№ ${esc(r.receiptNo)}` : r.state === 'exempt' ? `Istisno: ${esc(r.reason)}` : '<b style="color:#991b1b">ochiq</b>'}${r.by ? `<div class="muted">${esc(r.by)}</div>` : ''}</td>

@@ -19,6 +19,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-report.sql ALOHIDA ishga t
 --     fin_gl_analysis({account, from, to}) — hisob tahlili: Dt aylanma muxbir Kt hisobvaraqlar bo'yicha, Kt aylanma muxbir Dt bo'yicha
 --          (ko'p qatorli yozuvda summa qarama-qarshi tomon qatorlari ulushida taqsimlanadi, tiyin farqi oxirgi qatorga).
 --     «Hujjat» — kartochka qatoridan fin_gl_entry_get (F4.1) va manba ID; sahifa (assets/js/fin-gl.js) shu zanjirni ko'rsatadi.
+--   audit 2026-12-15: boshlang'ich qoldiq yozuvi (kind 'opening') va uning stornosi — hamma hisobotda davr boshi qoldig'i (aylanma emas;
+--     1-shakl / 4-shakl qoidasi). Balansdan tashqari (BT: 001/006/007/014) hisobvaraqlar bir tomonlama: to'liq OSV jamisi va balans
+--     tengligiga kirmaydi (alohida — offBalance), hisob tahlilida muxbir bo'lmaydi.
 --
 --   FD-28 (ismlar): ism faqat Direktorga. Direktor javobida names — {S: {id: ism}, E: …, C / F / B: …} (o'quvchi, xodim, kontragent);
 --     Moliya menejeri va buxgalterga names yo'q (masked = true): tahlil qiymatlari — ID; «O» (boshqa shaxs) qiymati — «—»; avtomatik
@@ -151,7 +154,7 @@ create or replace function public.fin_gl_osv(p jsonb) returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
 declare
   v_f date; v_t date; v_acc text; v_by text := nullif(btrim(coalesce(p ->> 'by', '')), ''); v_dir boolean := app.is_admin();
-  v_rows jsonb; v_tot jsonb;
+  v_rows jsonb; v_tot jsonb; v_off jsonb;
 begin
   perform app.fin_gl_rep_rights();
   select f, t into v_f, v_t from app.fin_gl_rep_period(p);
@@ -160,30 +163,42 @@ begin
     raise exception 'Kesim noto''g''ri (tahlil kaliti yoki article)' using errcode = '22023', hint = 'fin:gl_rep_by';
   end if;
   with l as (
+    -- audit 2026-12-15 (A8-F6): boshlang'ich qoldiq yozuvi (va uning stornosi) — davr boshi qoldig'i, aylanma emas
+    --   (1-shakl app.fin_gl_f1_vals va 4-shakl kabi; yozuv bosh kitob boshlanish kuni bilan, aks holda yanvar aylanmasiga tushardi)
     select l.account, e.day, l.debit, l.credit,
+           e.day < v_f or e.kind = 'opening' or coalesce(o.kind, '') = 'opening' as op,
            case when v_by is null then ''
                 when v_by = 'article' then coalesce(l."articleId", '')
                 when v_by = 'O' and not v_dir then case when l.analytics ? 'O' then '—' else '' end
                 else coalesce(l.analytics ->> v_by, '') end as g
       from public.gl_lines l join public.gl_entries e on e.id = l."entryId"
+      left join public.gl_entries o on o.id = e."reversalOf"
      where e.day <= v_t and (v_acc is null or l.account = v_acc)),
   s as (
-    select account, g, sum(case when day < v_f then debit - credit else 0 end) o,
-           sum(case when day >= v_f then debit else 0 end) td, sum(case when day >= v_f then credit else 0 end) tk
+    select account, g, sum(case when op then debit - credit else 0 end) o,
+           sum(case when op then 0 else debit end) td, sum(case when op then 0 else credit end) tk
       from l group by account, g),
   r as (
     select s.account, s.g, a."nameUz", a.kind, a."sortOrder",
            greatest(s.o, 0) odt, greatest(-s.o, 0) okt, s.td, s.tk,
-           greatest(s.o + s.td - s.tk, 0) cdt, greatest(-(s.o + s.td - s.tk), 0) ckt
+           greatest(s.o + s.td - s.tk, 0) cdt, greatest(-(s.o + s.td - s.tk), 0) ckt,
+           -- audit 2026-12-15 (A8-F5): balansdan tashqari (BT) hisobvaraqlar bir tomonlama — to'liq OSV jamisi va balans tengligiga
+           --   kirmaydi (1C dagi kabi jamidan keyin alohida: offBalance); bitta hisobvaraq tanlansa — jami o'sha qatorlar
+           v_acc is not null or a.kind <> 'BT' as inb
       from s join public.gl_accounts a on a.code = s.account
      where s.o <> 0 or s.td <> 0 or s.tk <> 0)
   select coalesce(jsonb_agg(jsonb_build_object('account', account, 'name', "nameUz", 'kind', kind, 'key', g,
                                                'oDt', odt, 'oKt', okt, 'tDt', td, 'tKt', tk, 'cDt', cdt, 'cKt', ckt)
                             order by "sortOrder", account, g), '[]'::jsonb),
-         jsonb_build_object('oDt', coalesce(sum(odt), 0), 'oKt', coalesce(sum(okt), 0), 'tDt', coalesce(sum(td), 0), 'tKt', coalesce(sum(tk), 0),
-                            'cDt', coalesce(sum(cdt), 0), 'cKt', coalesce(sum(ckt), 0))
-    into v_rows, v_tot from r;
-  return jsonb_build_object('from', v_f, 'to', v_t, 'account', v_acc, 'by', v_by, 'rows', v_rows, 'totals', v_tot,
+         jsonb_build_object('oDt', coalesce(sum(odt) filter (where inb), 0), 'oKt', coalesce(sum(okt) filter (where inb), 0),
+                            'tDt', coalesce(sum(td) filter (where inb), 0), 'tKt', coalesce(sum(tk) filter (where inb), 0),
+                            'cDt', coalesce(sum(cdt) filter (where inb), 0), 'cKt', coalesce(sum(ckt) filter (where inb), 0)),
+         case when bool_or(not inb) then
+           jsonb_build_object('oDt', coalesce(sum(odt) filter (where not inb), 0), 'oKt', coalesce(sum(okt) filter (where not inb), 0),
+                              'tDt', coalesce(sum(td) filter (where not inb), 0), 'tKt', coalesce(sum(tk) filter (where not inb), 0),
+                              'cDt', coalesce(sum(cdt) filter (where not inb), 0), 'cKt', coalesce(sum(ckt) filter (where not inb), 0)) end
+    into v_rows, v_tot, v_off from r;
+  return jsonb_build_object('from', v_f, 'to', v_t, 'account', v_acc, 'by', v_by, 'rows', v_rows, 'totals', v_tot, 'offBalance', v_off,
     'balanced', case when v_acc is null then (v_tot ->> 'oDt')::numeric = (v_tot ->> 'oKt')::numeric
                                          and (v_tot ->> 'tDt')::numeric = (v_tot ->> 'tKt')::numeric
                                          and (v_tot ->> 'cDt')::numeric = (v_tot ->> 'cKt')::numeric end,
@@ -219,10 +234,12 @@ begin
     create temp table gl_rep_card (eid text, lid text, year int, no int, day date, line int, debit numeric, credit numeric, bal numeric, ord int) on commit drop;
   end if;
   truncate gl_rep_card;
-  select coalesce(sum(case when e.day < v_f then l.debit - l.credit else 0 end), 0),
-         coalesce(sum(case when e.day >= v_f then l.debit else 0 end), 0), coalesce(sum(case when e.day >= v_f then l.credit else 0 end), 0)
+  -- audit 2026-12-15 (A8-F6): boshlang'ich qoldiq yozuvi (va uning stornosi) — davr boshi qoldig'iga, kartochka qatoriga emas (OSV kabi)
+  select coalesce(sum(case when e.day < v_f or e.kind = 'opening' or coalesce(o.kind, '') = 'opening' then l.debit - l.credit else 0 end), 0),
+         coalesce(sum(case when e.day < v_f or e.kind = 'opening' or coalesce(o.kind, '') = 'opening' then 0 else l.debit end), 0),
+         coalesce(sum(case when e.day < v_f or e.kind = 'opening' or coalesce(o.kind, '') = 'opening' then 0 else l.credit end), 0)
     into v_open, v_td, v_tk
-    from public.gl_lines l join public.gl_entries e on e.id = l."entryId"
+    from public.gl_lines l join public.gl_entries e on e.id = l."entryId" left join public.gl_entries o on o.id = e."reversalOf"
    where l.account = v_acc and e.day <= v_t
      and (v_key is null or coalesce(l.analytics ->> v_key, '') = coalesce(v_val, ''))
      and (v_art is null or l."articleId" is not distinct from nullif(v_art, '-'));
@@ -230,8 +247,8 @@ begin
   select e.id, l.id, e.year, e.no, e.day, l."lineNo", l.debit, l.credit,
          v_open + sum(l.debit - l.credit) over (order by e.day, e.year, e.no, l."lineNo" rows unbounded preceding),
          row_number() over (order by e.day, e.year, e.no, l."lineNo")
-    from public.gl_lines l join public.gl_entries e on e.id = l."entryId"
-   where l.account = v_acc and e.day between v_f and v_t
+    from public.gl_lines l join public.gl_entries e on e.id = l."entryId" left join public.gl_entries o on o.id = e."reversalOf"
+   where l.account = v_acc and e.day between v_f and v_t and e.kind <> 'opening' and coalesce(o.kind, '') <> 'opening'
      and (v_key is null or coalesce(l.analytics ->> v_key, '') = coalesce(v_val, ''))
      and (v_art is null or l."articleId" is not distinct from nullif(v_art, '-'));
   select count(*) into v_n from gl_rep_card;
@@ -311,16 +328,22 @@ begin
   select f, t into v_f, v_t from app.fin_gl_rep_period(p);
   v_acc := app.fin_gl_rep_account(p ->> 'account', true);
   select * into v_a from public.gl_accounts a where a.code = v_acc;
-  select coalesce(sum(case when e.day < v_f then l.debit - l.credit else 0 end), 0),
-         coalesce(sum(case when e.day >= v_f then l.debit else 0 end), 0), coalesce(sum(case when e.day >= v_f then l.credit else 0 end), 0)
+  -- audit 2026-12-15 (A8-F6): boshlang'ich qoldiq yozuvi (va uning stornosi) — davr boshi qoldig'i, aylanma emas (OSV kabi)
+  select coalesce(sum(case when e.day < v_f or e.kind = 'opening' or coalesce(rv.kind, '') = 'opening' then l.debit - l.credit else 0 end), 0),
+         coalesce(sum(case when e.day < v_f or e.kind = 'opening' or coalesce(rv.kind, '') = 'opening' then 0 else l.debit end), 0),
+         coalesce(sum(case when e.day < v_f or e.kind = 'opening' or coalesce(rv.kind, '') = 'opening' then 0 else l.credit end), 0)
     into v_open, v_td, v_tk
-    from public.gl_lines l join public.gl_entries e on e.id = l."entryId" where l.account = v_acc and e.day <= v_t;
+    from public.gl_lines l join public.gl_entries e on e.id = l."entryId" left join public.gl_entries rv on rv.id = e."reversalOf"
+   where l.account = v_acc and e.day <= v_t;
+  -- audit 2026-12-15 (A8-F5): balansdan tashqari (BT) qatorlar bir tomonlama — muxbir bo'lmaydi: BT hisobvaraq tahlilida muxbir yo'q,
+  --   balansdagi hisobvaraq tahlilida BT qatorlari qarama-qarshi tomonga kirmaydi (PR-18: 4010 Kt — 9430 ga to'liq, 007 ga emas)
   with m as (     -- shu hisobvaraq qatorlari va har biriga qarama-qarshi tomon qatorlari
     select l.id lid, (l.debit <> 0) as dside, l.debit + l.credit a, o.account corr, o."lineNo" ono, o.debit + o.credit oa,
            sum(o.debit + o.credit) over (partition by l.id) ot
-      from public.gl_lines l join public.gl_entries e on e.id = l."entryId"
+      from public.gl_lines l join public.gl_entries e on e.id = l."entryId" left join public.gl_entries rv on rv.id = e."reversalOf"
       join public.gl_lines o on o."entryId" = l."entryId" and (o.debit <> 0) <> (l.debit <> 0)
-     where l.account = v_acc and e.day between v_f and v_t),
+      join public.gl_accounts oa on oa.code = o.account and oa.kind <> 'BT'
+     where l.account = v_acc and v_a.kind <> 'BT' and e.day between v_f and v_t and e.kind <> 'opening' and coalesce(rv.kind, '') <> 'opening'),
   q as (
     select lid, dside, a, corr, case when ot = 0 then null else round(a * oa / ot, 2) end r,
            row_number() over (partition by lid order by ono) rn, count(*) over (partition by lid) cnt

@@ -74,9 +74,9 @@ create or replace function zz.p(p_day text, p_req text, p_lines text) returns js
 -- eksport javobi
 create or replace function zz.ex(p_m text default null, p_uid text default 'U_ACC') returns jsonb language sql as $$
   select zz.js(zz.as(p_uid, format('select public.fin_gl_export(%L)::text', case when p_m is null then '{}'::jsonb else jsonb_build_object('month', p_m) end))) $$;
--- juftlar qisqachasi: Dt/Kt/summa[*] ; …
+-- juftlar qisqachasi: Dt/Kt/summa[*] ; … (bir tomonlama provodkada bo'sh tomon — bo'sh matn)
 create or replace function zz.pairs(x jsonb) returns text language sql as $$
-  select coalesce(string_agg((r ->> 'd') || '/' || (r ->> 'k') || '/' || trim_scale((r ->> 'amount')::numeric) || case when r ? 'norm' then '*' else '' end, ';' order by o), '-')
+  select coalesce(string_agg(coalesce(r ->> 'd', '') || '/' || coalesce(r ->> 'k', '') || '/' || trim_scale((r ->> 'amount')::numeric) || case when r ? 'norm' then '*' else '' end, ';' order by o), '-')
     from jsonb_array_elements(x -> 'postings') with ordinality t(r, o) $$;
 
 -- ---------- Urug' ----------
@@ -160,6 +160,26 @@ select zz.chk('D1 aralash ishorali yozuv: aylantiriladi (belgi *), check — mos
   '^4210/2010/30\*;4210/6710/70\* \| false 2 2010 1$');
 select zz.chk('D2 bo''sh oy: juft yo''q, check mos',
   zz.pairs(zz.ex('2027-05')) || ' ' || (zz.ex('2027-05') #>> '{check,ok}') || ' ' || (zz.ex('2027-05') #>> '{check,pairs}'), '^- true 0$');
+
+-- ---------- (E) audit 2026-12-15: boshlang'ich qoldiq (A8-F6) va balansdan tashqari qator (A8-F5) ----------
+select null from (values
+  (app.fin_gl_insert('opening', '2027-01-01', 'Sinov boshlang''ich qoldiq', '[{"account":"0130","debit":5000000},{"account":"8330","credit":5000000}]'::jsonb, null, null, 'U_ACC') ->> 'id'),
+  (app.fin_gl_insert('opening', '2027-01-01', 'Sinov boshlang''ich qoldiq (balansdan tashqari)', '[{"account":"001","debit":2000000}]'::jsonb, null, null, 'U_ACC') ->> 'id')
+) v(x);
+select zz.chk('E1 boshlang''ich qoldiq yozuvlari provodka emas (E6 OSV «Boshi» ustunida, 1C da «Ввод начальных остатков»): yanvar juftlari o''sha, check mos',
+  zz.pairs(zz.ex('2027-01')) || ' | ' || (select (c ->> 'ok') || ' ' || (c ->> 'pairs') || ' ' || jsonb_array_length(c -> 'diffs') from (select zz.ex('2027-01') -> 'check' c) x)
+  || ' | ' || (select string_agg((r ->> 'account') || '=' || trim_scale((r ->> 'oDt')::numeric) || '/' || trim_scale((r ->> 'tDt')::numeric), ',' order by r ->> 'account')
+                 from jsonb_array_elements(zz.ex('2027-01') #> '{osv,rows}') r where r ->> 'account' in ('0130', '001')),
+  '^4210/5110/1500000;4010/9390/700000;4010/6310/300000;2010/5110/300000;4210/5110/100000;4210/6710/100000;6310/9390/50000;6310/9390/-50000;2010/5110/1 \| true 9 0 \| 001=2000000/0,0130=5000000/0$');
+select zz.clock('2027-04-10 10:00+05');
+select null from (values (app.fin_gl_insert('manual', '2027-04-05', 'Sinov PR-18',
+  '[{"account":"007","debit":150000,"analytics":{"S":"st2"}},{"account":"9430","debit":150000,"articleId":"EX-45","analytics":{"S":"st2"}},{"account":"4010","credit":150000,"analytics":{"S":"st2"}}]'::jsonb,
+  null, null, 'U_ACC') ->> 'id')) v(x);
+select zz.chk('E2 balansdan tashqari 007 qatori (PR-18) juftlashmaydi: 9430/4010 to''liq, 007 — bir tomonlama (Kt bo''sh); aylantirish yo''q, check mos, OSV balansi teng',
+  zz.pairs(zz.ex('2027-04')) || ' | ' || (select (c ->> 'ok') || ' ' || (c ->> 'pairs') || ' ' || (c ->> 'normalized') || ' ' || jsonb_array_length(c -> 'diffs') from (select zz.ex('2027-04') -> 'check' c) x)
+  || ' | ' || (zz.ex('2027-04') #>> '{osv,balanced}')
+  || ' | ' || (select (r -> 'dAn')::text || ' ' || coalesce(r ->> 'kAn', 'null') || ' ' || coalesce(r ->> 'k', 'null') from jsonb_array_elements(zz.ex('2027-04') -> 'postings') r where r ->> 'd' = '007'),
+  '^9430/4010/150000;007//150000 \| true 2 0 0 \| true \| \{"S": "st2"\} null null$');
 
 -- ---------- Natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else E'\n   got: ' || coalesce(got, '<null>') || E'\n   pat: ' || pat end

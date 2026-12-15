@@ -15,7 +15,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-ko4sign.sql ALOHIDA ishga tus
 --     eri   — E-IMZO bilan imzolangan PKCS#7 (brauzerda yaratiladi, server saqlaydi). Imzolanadigan matn:
 --             «IQROR KO-4|<kassa>|<YYYY-MM-DD>|v<nusxa>|<iz>»; server PKCS#7 ichida aynan shu matn borligini tekshiradi
 --             (imzo shu varaqqa tegishli), sertifikat muddatini tekshiradi. Kriptografik tekshiruv (sertifikat zanjiri, OCSP) — E-IMZO
---             serveri ulanganda; hozircha imzo «server tekshirmagan» deb saqlanadi (verified = null).
+--             serveri ulanganda; hozircha imzo «server tekshirmagan» deb saqlanadi (verified = null). audit 2026-12-15: tekshirilmagan
+--             ERI imzosi varaqni to'liq imzolangan qilmaydi (qog'oz usulida — asl nusxa chop etilgan bo'lsa, qog'oz belgisi kabi) va
+--             ERI sinov davriga sanalmaydi — ERI usuli va «qog'oz to'xtashi» E-IMZO serveri tekshiruvi ulangach ishlaydi.
 --   Usul (fin_ko4_cfg): «paper» (FD-43: hozir) yoki «eri». ERI ga o'tish — faqat Direktor, kamida 3 ta kun ikki ERI imzosi bilan
 --   (sinov davri) va izoh bilan; shundan keyin qog'oz imzosi talab qilinmaydi (qog'oz belgisi qabul qilinadi, lekin varaq to'liq imzolangan hisoblanmaydi). Qaytish — Direktor
 --   yoki MM. Bir kishi bitta varaqni ikki rolda imzolamaydi. Imzoni olib tashlash — faqat Direktor (izoh bilan, o'zgarishlar jurnalida).
@@ -97,20 +99,26 @@ $$;
 revoke all on function app.fin_ko4_payload(text) from public, anon, authenticated;
 
 -- Kunning joriy nusxasidagi imzo holati: 'done' (ikki rol, usulga mos), 'partial', 'none'.
+--   audit 2026-12-15 (A8-F9): server kriptografik tekshirmagan ERI imzosi (verified = null — hozir hammasi shunday: server faqat PKCS#7
+--   ichida matn borligini tekshiradi, sertifikat ma'lumotini mijoz beradi) haqiqiy ERI hisoblanmaydi — qog'oz belgisi kabi: faqat qog'oz
+--   usulida va varaqning asl nusxasi chop etilgan bo'lsa (CL-05: «ERI yoki har kuni imzolangan nusxa»); ERI usulida va sinov davrida
+--   (app.fin_ko4_eri_days) faqat tekshirilgan (verified = true) imzo; verified = false — hech qachon.
 create or replace function app.fin_ko4_day(p_day_id text) returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
 declare v_d public.cash_days%rowtype; v_mode text := app.fin_ko4_mode(); v_signs jsonb; v_ok int; v_any int; v_orig boolean; v_old int;
 begin
   select * into v_d from public.cash_days d where d.id = p_day_id;
   if not found then return null; end if;
+  v_orig := exists (select 1 from public.cash_prints x where x."dayId" = v_d.id and x.kind = 'book' and x.version = v_d."reopenCount" and x.mode <> 'copy');
   select coalesce(jsonb_object_agg(s.role, jsonb_build_object('method', s.method, 'byId', s."byId", 'byName', s."byName", 'at', s.at,
                     'certName', s."certName", 'certTo', s."certTo", 'verified', s.verified, 'stale', s."dayHash" is distinct from v_d.hash)), '{}'::jsonb),
-         count(*) filter (where s."dayHash" = v_d.hash and (v_mode = 'paper' or s.method = 'eri')),
+         count(*) filter (where s."dayHash" = v_d.hash
+                            and ((s.method = 'eri' and s.verified is true)
+                                 or (v_mode = 'paper' and (s.method = 'paper' or (s.method = 'eri' and s.verified is null and v_orig))))),
          count(*)
     into v_signs, v_ok, v_any
     from public.fin_ko4_signs s where s."dayId" = v_d.id and s.version = v_d."reopenCount";
   select count(*) into v_old from public.fin_ko4_signs s where s."dayId" = v_d.id and s.version < v_d."reopenCount";
-  v_orig := exists (select 1 from public.cash_prints x where x."dayId" = v_d.id and x.kind = 'book' and x.version = v_d."reopenCount" and x.mode <> 'copy');
   return jsonb_build_object('dayId', v_d.id, 'desk', v_d.desk, 'day', v_d.day, 'status', v_d.status, 'version', v_d."reopenCount",
     'printed', v_orig, 'signs', v_signs, 'replaced', v_old,
     'state', case when v_d.status = 'open' then 'open' when v_ok >= 2 then 'done' when v_any > 0 then 'partial' else 'none' end,
@@ -119,12 +127,13 @@ end $$;
 revoke all on function app.fin_ko4_day(text) from public, anon, authenticated;
 
 -- ERI sinov davri: joriy nusxasi ikki ERI imzosi (iz mos) bilan yopilgan kunlar soni (sinov kassalari hisobga olinmaydi).
+--   audit 2026-12-15 (A8-F9): faqat server tekshirgan (verified = true) imzolar — tekshirilmagan PKCS#7 ni istalgan matn bilan yasash mumkin
 create or replace function app.fin_ko4_eri_days() returns int
 language sql stable security definer set search_path = public, app, pg_temp as $$
   select count(*)::int from public.cash_days d join public.cash_desks k on k.id = d.desk
    where d.status <> 'open' and not coalesce(k."isTest", false)
      and (select count(*) from public.fin_ko4_signs s
-           where s."dayId" = d.id and s.version = d."reopenCount" and s.method = 'eri' and s."dayHash" = d.hash) >= 2
+           where s."dayId" = d.id and s.version = d."reopenCount" and s.method = 'eri' and s.verified is true and s."dayHash" = d.hash) >= 2
 $$;
 revoke all on function app.fin_ko4_eri_days() from public, anon, authenticated;
 

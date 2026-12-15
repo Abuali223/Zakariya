@@ -232,12 +232,33 @@ rollback to savepoint e1;
 truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
 savepoint e2;
 select null from (values (zz.man('2027-01-17', '[{"account":"5110","debit":7000,"articleId":"OP-04"},{"account":"4890","credit":7000}]'))) v(x);
-select zz.chk('E2 sof 0 bo''lmagan «ichki» yozuv — ro''yxatda, farq −7 000, holat «xato»',
+-- audit 2026-12-15 (A8-F1): qarshi (pul bo'lmagan) qatorda statiya yo'q — «ichki» qoldig'ini tushuntiradigan statiya yo'q, xato qoladi
+select zz.chk('E2 sof 0 bo''lmagan «ichki» yozuv (qarshi qatorda statiya yo''q) — ro''yxatda, farq −7 000, holat «xato»',
   zz.cc(zz.c()) || ' || ' || (select (e ->> 'day') || ' ' || (e ->> 'net') from jsonb_array_elements(zz.c() #> '{checks,internal,entries}') e),
   '^error \| false 1100000 1665000 40000 2805000 2812000 -7000 \| - \| 7000 1 \| \["2027-01"\] \|\| 2027-01-17 7000(\.00)?$');
 -- natijalar savepoint orqaga qaytarilganda yo'qolmasin
 select coalesce(jsonb_agg(to_jsonb(r) order by n), '[]'::jsonb) as zzkeep from zz.res r \gset
 rollback to savepoint e2;
+truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
+-- audit 2026-12-15 (A8-F1): kanal hisob-kitobi komissiya bilan — bosh kitob sinxroni (fin-gl-sync, PR-12) shunday yozadi:
+--   Dt 5110 sof [OP-03] + Dt 9430 komissiya [EX-41] / Kt 5710 yalpi [OP-03]. Ikkala pul qatori «ichki», sof = −komissiya (haqiqiy chiqim).
+savepoint e3;
+select null from (values
+  (zz.man('2027-01-17', '[{"account":"5710","debit":100000,"articleId":"IN-01"},{"account":"4010","credit":100000,"analytics":{"S":"st_sinov"}}]')),
+  (zz.man('2027-01-18', '[{"account":"5110","debit":99000,"articleId":"OP-03"},{"account":"9430","debit":1000,"articleId":"EX-41"},{"account":"5710","credit":100000,"articleId":"OP-03"}]'))
+) v(x);
+select zz.chk('E3 kanal hisob-kitobi komissiya bilan: «ichki» sof −1 000 komissiya statiyasi (EX-41) bo''yicha 040 ga; 230 + 220 + 221 = 240, ichki sof 0 — xato emas',
+  zz.f4(zz.c(), '010 040 050 220 240') || ' || ' || zz.cc(zz.c()) || ' || ' || zz.ba(zz.c(), '^(EX-41|OP-03)$')
+  || ' || ' || (select x ->> 'count' from jsonb_array_elements(zz.c() -> 'byArticle') x where x ->> 'articleId' = 'OP-03'),
+  '^010=1850000/- 040=19000/- 050=869000/- 220=1764000/- 240=2904000/- \|\| draft \| true 1100000 1764000 40000 2904000 2904000 0 \| - \| 0 0 \| \["2027-01"\] \|\| 040:EX-41=-1000 ichki:OP-03=0 \|\| 2$');
+-- storno (qizil, o'sha kunga) — komissiya ham qaytadi
+select zz.chk('E4 hisob-kitob stornosi: 040 qaytadi (20 000), xato yo''q',
+  coalesce(zz.js(zz.mr((select id from public.gl_entries where kind = 'manual' and day = '2027-01-18'))) ->> 'kind', 'ERR') || ' || '
+  || zz.f4(zz.c(), '040 220') || ' || ' || zz.cc(zz.c()),
+  '^storno \|\| 040=20000/- 220=1765000/- \|\| draft \| true 1100000 1765000 40000 2905000 2905000 0 \| - \| 0 0 \| \["2027-01"\]$');
+-- natijalar savepoint orqaga qaytarilganda yo'qolmasin
+select coalesce(jsonb_agg(to_jsonb(r) order by n), '[]'::jsonb) as zzkeep from zz.res r \gset
+rollback to savepoint e3;
 truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
 
 -- ---------- (D) qulf ----------

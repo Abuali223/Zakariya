@@ -18,6 +18,10 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-cf.sql ALOHIDA ishga tushi
 --     F·130/120       — qarshi hisob 66xx (dividend) → 120, aks holda 130 (ustav hissasi);
 --     F·110; 221      — qarshi hisob 9540 / 9620 (kurs farqi) → 221, aks holda 110 (foizlar);
 --     ichki           — yozuvda 9540 / 9620 bo'lsa (valyuta ayirboshlash farqi) → 221, aks holda oqimga kirmaydi (sof 0 bo'lishi shart).
+--   audit 2026-12-15 (A8-F1): pul qatorlari faqat «ichki» bo'lgan yozuvning sof qoldig'i (kanal hisob-kitobi PR-12: Dt 5110 sof [OP-03]
+--     + Dt 9430 komissiya [EX-41] / Kt 5710 yalpi [OP-03] — sof = −komissiya) haqiqiy pul oqimi: u yozuvning statiyali, pul bo'lmagan
+--     (balansdagi) qatorlariga o'z summasi bilan (Kt − Dt) o'sha statiya satriga o'tadi (EX-41 → 040), «ichki» dan shuncha ayiriladi.
+--     Qarshi qatorda statiya bo'lmasa — qoldiq «ichki» da qoladi (sof 0 emas — xato, tushuntirilmagan).
 --   Satr kodlari — reja katalogidagi raqamlar (O·010 … Tax·200); 4-shakl satrlari va nomlari QORALAMA, buxgalter hisob siyosati
 --   to'plamida tasdiqlaydi (§1.4).
 --
@@ -120,10 +124,11 @@ create or replace function app.fin_gl_cf_calc(p_from date, p_to date) returns js
 language plpgsql volatile security definer set search_path = public, app, pg_temp as $$
 declare v_vals jsonb; v_art jsonb; v_un jsonb; v_int jsonb; v_inet numeric; v_start numeric; v_end numeric;
 begin
-  create temp table if not exists fin_gl_cf_t (code text, "articleId" text, cf text, amount numeric, "entryId" text) on commit drop;
+  -- n — qator sanog'i (1 — pul qatori yoki qoldiqni olgan qarshi qator; 0 — «ichki» dan ayirish, audit 2026-12-15 A8-F1)
+  create temp table if not exists fin_gl_cf_t (code text, "articleId" text, cf text, amount numeric, "entryId" text, n int) on commit drop;
   truncate pg_temp.fin_gl_cf_t;
   insert into pg_temp.fin_gl_cf_t
-  select app.fin_gl_cf_code(f."cfLine", c.acc), coalesce(l."articleId", fa.id), f."cfLine", l.debit - l.credit, e.id
+  select app.fin_gl_cf_code(f."cfLine", c.acc), coalesce(l."articleId", fa.id), f."cfLine", l.debit - l.credit, e.id, 1
     from public.gl_lines l
     join public.gl_entries e on e.id = l."entryId"
     left join lateral (select l2."articleId" as id from public.gl_lines l2
@@ -135,16 +140,34 @@ begin
      and e.kind <> 'opening'
      and not exists (select 1 from public.gl_entries o where o.id = e."reversalOf" and o.kind = 'opening');
 
+  -- audit 2026-12-15 (A8-F1): pul qatorlari faqat «ichki» va sof 0 emas (kanal hisob-kitobi komissiyasi) — qoldiq statiyali qarshi
+  --   (pul bo'lmagan, balansdagi) qatorlarga o'z summasi bilan; «ichki» dan shu yig'indi ayiriladi (yozuvning birinchi «ichki» statiyasida).
+  insert into pg_temp.fin_gl_cf_t
+  with r as (
+    select t."entryId" as eid, min(t."articleId") as aid, min(t.cf) as cf from pg_temp.fin_gl_cf_t t
+     group by 1 having count(*) filter (where t.code is distinct from 'ichki') = 0 and sum(t.amount) <> 0),
+  x as (
+    select app.fin_gl_cf_code(f."cfLine", c.acc) as code, l."articleId" as aid, f."cfLine" as cf, l.credit - l.debit as amount, r.eid
+      from r join public.gl_lines l on l."entryId" = r.eid
+      join public.gl_accounts a on a.code = l.account
+      left join public.fin_articles f on f.id = l."articleId"
+      cross join lateral (select coalesce(array_agg(distinct l3.account), '{}'::text[]) as acc from public.gl_lines l3
+                           where l3."entryId" = r.eid and not app.fin_gl_is_cash(l3.account)) c
+     where not app.fin_gl_is_cash(l.account) and a.kind <> 'BT' and l."articleId" is not null and l.credit - l.debit <> 0)
+  select x.code, x.aid, x.cf, x.amount, x.eid, 1 from x
+  union all
+  select 'ichki', r.aid, r.cf, -sum(x.amount), r.eid, 0 from x join r on r.eid = x.eid group by r.eid, r.aid, r.cf;
+
   select coalesce(jsonb_object_agg(x.code, x.s), '{}'::jsonb) into v_vals
     from (select code, sum(amount) as s from pg_temp.fin_gl_cf_t where code is not null and code <> 'ichki' group by 1) x;
   select coalesce(jsonb_agg(jsonb_build_object('code', x.code, 'articleId', x.aid, 'name', coalesce(fa."nameUz", ''),
                             'cfLine', coalesce(x.cf, ''), 'amount', x.s, 'count', x.n) order by x.code, x.aid), '[]'::jsonb) into v_art
-    from (select code, "articleId" as aid, cf, sum(amount) as s, count(*) as n from pg_temp.fin_gl_cf_t
+    from (select code, "articleId" as aid, cf, sum(amount) as s, sum(n) as n from pg_temp.fin_gl_cf_t
            where code is not null group by 1, 2, 3 having sum(amount) <> 0 or count(*) > 0) x
     left join public.fin_articles fa on fa.id = x.aid;
   select coalesce(jsonb_agg(jsonb_build_object('articleId', x.aid, 'name', coalesce(fa."nameUz", ''), 'cfLine', coalesce(x.cf, ''),
                             'amount', x.s, 'count', x.n) order by x.aid nulls first), '[]'::jsonb) into v_un
-    from (select "articleId" as aid, cf, sum(amount) as s, count(*) as n from pg_temp.fin_gl_cf_t where code is null group by 1, 2) x
+    from (select "articleId" as aid, cf, sum(amount) as s, sum(n) as n from pg_temp.fin_gl_cf_t where code is null group by 1, 2) x
     left join public.fin_articles fa on fa.id = x.aid;
   select coalesce(sum(amount), 0) into v_inet from pg_temp.fin_gl_cf_t where code = 'ichki';
   select coalesce(jsonb_agg(jsonb_build_object('no', x.no, 'year', x.year, 'day', x.day, 'net', x.s) order by x.day, x.year, x.no), '[]'::jsonb)

@@ -228,6 +228,59 @@ rollback to savepoint e1;
 truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
 select zz.chk('E3 tuzatilgach — yana ok, sabab yo''q', zz.mcc() || ' | ' || (zz.rsn() ~ 'control')::text, '^ok 0 \[\] 0 lock \| false$');
 
+-- audit 2026-12-15 (A8-F2): balansdan tashqari (BT: 001/006/007/014) qatorlar bir tomonlama (fin_gl_check ularsiz balanslaydi) —
+--   aylanma Dt = Kt tekshiruviga kirmaydi: boshlang'ich qoldiq 001 da va PR-18 shabloni (007 qatori bilan)
+savepoint e4;
+select null from (values
+  (zz.man('2027-01-01', '[{"account":"001","debit":2000000}]', 'opening')),
+  (zz.man('2027-01-17', '[{"account":"9430","debit":150000,"articleId":"EX-45","analytics":{"S":"st2"}},{"account":"4010","credit":150000,"analytics":{"S":"st2"}},{"account":"007","debit":150000,"analytics":{"S":"st2"}}]'))
+) v(x);
+select zz.chk('E4 balansdan tashqari qatorlar (001 boshlang''ich qoldig''i, PR-18 dagi 007) — tb ok (0 / 0), MC-1 «control» ok, qulf sababi emas',
+  (select (zz.it(c, 'tb') ->> 'level') || ' ' || (zz.it(c, 'tb') ->> 'month') || ' ' || (zz.it(c, 'tb') ->> 'total') from zz.c() c)
+  || ' | ' || zz.mcc() || ' | ' || (zz.rsn() ~ 'control')::text,
+  '^ok 0 0 \| ok 0 \[\] [0-9]+ lock \| false$');
+-- natijalar savepoint orqaga qaytarilganda yo'qolmasin
+select coalesce(jsonb_agg(to_jsonb(r) order by n), '[]'::jsonb) as zzkeep from zz.res r \gset
+rollback to savepoint e4;
+truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
+
+-- audit 2026-12-15 (A8-F3): ro'yxatlardagi asos (FD-28) — avtomatik yozuv asosida ism bo'ladi (to'lovchi, o'quvchi, kontragent):
+--   buxgalter va Moliya menejeriga ismsiz (app.fin_gl_rep_basis, jurnal / kartochka / eksport kabi), Direktorga to'liq
+savepoint e5;
+select null from (values (app.fin_gl_insert('auto', '2027-01-21', 'To''lov: Sinov Bola Bir (to''lov pay1)',
+  '[{"account":"5110","debit":9000000,"articleId":"IN-01","analytics":{"B":"ba1"}},{"account":"4890","credit":9000000}]'::jsonb,
+  '{"type":"payment","id":"pay1","kind":"recv","ver":1}'::jsonb, null, 'U_ACC') ->> 'id')) v(x);
+select null from (values (app.fin_gl_reverse((select id from public.gl_entries where "sourceId" = 'pay1'), null, 'Sinov Bola Bir to''lovi xato', 'U_ACC') ->> 'id')) v(x);
+select null from zz.raw($x$update public.gl_entries set "createdAt" = '2027-02-12 10:00+05' where "sourceId" = 'pay1' and kind = 'auto' returning 1$x$);
+select zz.chk('E5 nazorat ro''yxatlarida asos: buxgalter / Moliya menejeriga ismsiz (kech kiritilgan, storno, eng katta), Direktorga to''liq',
+  (select concat_ws(' ~ ', zz.it(c, 'late') #>> '{rows,0,basis}', zz.it(c, 'storno') #>> '{rows,0,basis}', zz.it(c, 'big') #>> '{rows,0,basis}') from zz.c('2027-01', 'U_ACC') c)
+  || ' | ' || (select concat_ws(' ~ ', zz.it(c, 'storno') #>> '{rows,0,basis}', zz.it(c, 'big') #>> '{rows,0,basis}') from zz.c('2027-01', 'U_FM') c)
+  || ' | ' || (select concat_ws(' ~ ', zz.it(c, 'late') #>> '{rows,0,basis}', zz.it(c, 'storno') #>> '{rows,0,basis}', zz.it(c, 'big') #>> '{rows,0,basis}') from zz.c('2027-01', 'U_DIR') c),
+  '^To''lov \(pay1\) \[ismsiz\] ~ Storno: To''lov \(pay1\) \[ismsiz\] ~ To''lov \(pay1\) \[ismsiz\] \| Storno: To''lov \(pay1\) \[ismsiz\] ~ To''lov \(pay1\) \[ismsiz\] \| '
+  || 'To''lov: Sinov Bola Bir \(to''lov pay1\) ~ Storno №[0-9]+/2027 \(21\.01\.2027\): Sinov Bola Bir to''lovi xato ~ To''lov: Sinov Bola Bir \(to''lov pay1\)$');
+select zz.chk('E5b qo''lda yozuv asosi o''zgarmaydi (buxgalterga ham)',
+  (select zz.it(c, 'manual') #>> '{rows,0,basis}' from zz.c('2027-01', 'U_ACC') c), '^Sinov yozuvi$');
+-- natijalar savepoint orqaga qaytarilganda yo'qolmasin
+select coalesce(jsonb_agg(to_jsonb(r) order by n), '[]'::jsonb) as zzkeep from zz.res r \gset
+rollback to savepoint e5;
+truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
+
+-- audit 2026-12-15 (A8-F1): kanal hisob-kitobi komissiya bilan (Dt 5110 sof [OP-03] + Dt 9430 komissiya [EX-41] / Kt 5710 yalpi [OP-03])
+--   4-shakl butunligini buzmaydi — oy qulfi to'xtamaydi
+savepoint e6;
+select null from (values
+  (zz.man('2027-01-17', '[{"account":"5710","debit":100000,"articleId":"IN-01"},{"account":"4890","credit":100000}]')),
+  (zz.man('2027-01-18', '[{"account":"5110","debit":99000,"articleId":"OP-03"},{"account":"9430","debit":1000,"articleId":"EX-41"},{"account":"5710","credit":100000,"articleId":"OP-03"}]'))
+) v(x);
+select zz.chk('E6 Click / Uzum hisob-kitobi komissiya bilan: cf ok (ichki sof 0), MC-1 «control» ok, qulf sababi emas',
+  (select (zz.it(c, 'cf') ->> 'level') || ' ' || (zz.it(c, 'cf') ->> 'internalNet') || ' ' || (zz.it(c, 'cf') ->> 'diff') from zz.c() c)
+  || ' | ' || zz.mcc() || ' | ' || (zz.rsn() ~ 'control')::text,
+  '^ok 0 0 \| ok 0 \[\] [0-9]+ lock \| false$');
+-- natijalar savepoint orqaga qaytarilganda yo'qolmasin
+select coalesce(jsonb_agg(to_jsonb(r) order by n), '[]'::jsonb) as zzkeep from zz.res r \gset
+rollback to savepoint e6;
+truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
+
 -- ---------- Natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else E'\n   got: ' || coalesce(got, '<null>') || E'\n   pat: ' || pat end
   from zz.res order by n;

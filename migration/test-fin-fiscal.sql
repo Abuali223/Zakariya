@@ -124,14 +124,21 @@ select zz.chk('B2 terminal: 3 kun; 8-fevral mos, 9-fevral Z farqi, 10-fevral Z y
   (select (t ->> 'days') || ' ' || (t ->> 'ok') || ' ' || (t ->> 'diff') || ' ' || (t ->> 'noZ') || ' ' || (t ->> 'amount') || ' | '
           || (select string_agg((b ->> 'day') || '=' || (b ->> 'state'), ' ') from jsonb_array_elements(t -> 'badDays') b) from (select zz.s() -> 'terminal' t) x),
   '^3 1 1 1 620000 \| 2027-02-09=diff 2027-02-10=noZ$');
-select zz.chk('B3 onlayn: sozlanmagan — hamma to''lov ochiq (bekor qilingan va mart to''lovi kirmaydi); jami bo''shliq 5',
+-- audit 2026-12-15 (A8-F8): Z farqli / Z yo'q kun terminal to'lovlari ekranda chek № yoki istisno uchun ro'yxatda (ilgari faqat
+--   allaqachon belgilangani ko'rinardi — belgini ekrandan kiritib bo'lmasdi)
+select zz.chk('B2b terminal: Z farqli / Z yo''q kun to''lovlari ro''yxatda (belgilanmagan — ochiq), Z mos kun to''lovi — yo''q',
+  (select string_agg((x ->> 'id') || '=' || coalesce(x ->> 'kind', 'open'), ',' order by x ->> 'id') from jsonb_array_elements(zz.s() -> 'payments') x where x ->> 'channel' = 'terminal')
+  || ' | ' || (select string_agg((b ->> 'day') || ':' || (b ->> 'open') || '/' || (b ->> 'marked'), ' ' order by b ->> 'day') from jsonb_array_elements(zz.s() #> '{terminal,badDays}') b)
+  || ' ' || (zz.s() #>> '{terminal,marked}'),
+  '^zp_t2=open,zp_t3=open \| 2027-02-09:1/false 2027-02-10:1/false 0$');
+select zz.chk('B3 onlayn: sozlanmagan — hamma to''lov ochiq (bekor qilingan va mart to''lovi kirmaydi); jami bo''shliq 5; ro''yxatda 3 onlayn + 2 terminal (Z farqli / Z yo''q kun)',
   zz.on(zz.s(), 'click') || ' | ' || zz.on(zz.s(), 'uzum') || ' | ' || (zz.s() ->> 'gaps') || ' ' || (zz.s() ->> 'ok') || ' '
   || jsonb_array_length(zz.s() -> 'payments'),
-  '^mode= n=2 prov=0 rec=0 ex=0 open=2 \| mode= n=1 prov=0 rec=0 ex=0 open=1 \| 5 false 3$');
+  '^mode= n=2 prov=0 rec=0 ex=0 open=2 \| mode= n=1 prov=0 rec=0 ex=0 open=1 \| 5 false 5$');
 select zz.chk('B4 provider usuli asossiz rad; asos bilan — Click to''lovlari yopiladi va ro''yxatdan chiqadi',
   zz.cfg('{"channel":"click","mode":"provider"}') || ' | ' || (zz.js(zz.cfg('{"channel":"click","mode":"provider","note":"Click kabinetida fiskal yoqilgan"}')) ->> 'mode')
   || ' | ' || zz.on(zz.s(), 'click') || ' | ' || (zz.s() ->> 'gaps') || ' ' || (select string_agg(x ->> 'id', ',') from jsonb_array_elements(zz.s() -> 'payments') x),
-  '^ERR 22023 \[fin:fiscal_note\].* \| provider \| mode=provider n=2 prov=2 rec=0 ex=0 open=0 \| 3 zp_u1$');
+  '^ERR 22023 \[fin:fiscal_note\].* \| provider \| mode=provider n=2 prov=2 rec=0 ex=0 open=0 \| 3 zp_u1,zp_t2,zp_t3$');
 select zz.chk('B5 oy: kelajak, bosh kitobdan oldin va noto''g''ri shakl rad; bo''sh — joriy oy',
   zz.as('U_ACC', $x$select public.fin_fiscal_state('{"month":"2027-04"}')::text$x$) || ' | ' || zz.as('U_ACC', $x$select public.fin_fiscal_state('{"month":"2026-12"}')::text$x$)
   || ' | ' || zz.as('U_ACC', $x$select public.fin_fiscal_state('{"month":"27-2"}')::text$x$) || ' | ' || zz.as('U_ACC', $x$select public.fin_fiscal_state('{"x":1}')::text$x$)
@@ -154,6 +161,12 @@ select zz.chk('C3 terminal (Z yo''q kun): chek raqami yoziladi va ro''yxatda ko'
   (zz.js(zz.mk('{"paymentId":"zp_t3","receiptNo":"7777"}')) ->> 'channel') || ' | '
   || (select x ->> 'receiptNo' from jsonb_array_elements(zz.s() -> 'payments') x where x ->> 'id' = 'zp_t3') || ' ' || (zz.s() #>> '{terminal,noZ}'),
   '^terminal \| 7777 1$');
+-- audit 2026-12-15 (A8-F8): «Har naqd/POS fiskal yoki belgilangan» — Z yo'q kunning hamma terminal to'lovi belgilangan bo'lsa, kun yopilgan
+select zz.chk('C3b Z yo''q kunning hamma terminal to''lovi belgilangan — kun yopilgan (marked), bo''shliq kamayadi; Z farqli kun — ochiq',
+  (select concat_ws(' ', t ->> 'noZ', t ->> 'diff', t ->> 'marked') from (select zz.s() -> 'terminal' t) x) || ' | '
+  || (select string_agg((b ->> 'day') || '=' || (b ->> 'state') || ':' || (b ->> 'marked'), ' ' order by b ->> 'day') from jsonb_array_elements(zz.s() #> '{terminal,badDays}') b)
+  || ' | ' || (zz.s() ->> 'gaps'),
+  '^1 1 1 \| 2027-02-09=diff:false 2027-02-10=noZ:true \| 2$');
 select zz.chk('C4 istisno: sababsiz rad, Direktor sabab bilan; buxgalter istisnoni o''zgartira olmaydi',
   zz.mk('{"paymentId":"zp_u2","exempt":true,"reason":"yo''q"}', 'U_DIR') || ' | '
   || (zz.js(zz.mk('{"paymentId":"zp_u2","exempt":true,"reason":"Sinov to''lovi qaytariladi"}', 'U_DIR')) ->> 'kind') || ' | '
@@ -174,6 +187,14 @@ select zz.chk('D1 to''g''ridan-to''g''ri yozish rad (foydalanuvchi va jadval ega
 select zz.chk('D2 o''qish: MM ko''radi, kassir — yo''q',
   zz.as('U_FM', 'select count(*)::text from public.fin_fiscal_marks') || ' ' || zz.as('U_KAS', 'select count(*)::text from public.fin_fiscal_marks'),
   '^[1-9][0-9]* 0$');
+
+-- ---------- (E) audit 2026-12-15 (A8-F8): kassa kuni ochilmagan kundagi terminal to'lovi ----------
+select zz.chk('E1 kassa kuni ochilmagan kundagi terminal to''lovi — Z yo''q kun (ilgari hech qayerda ko''rinmasdi), ro''yxatda; belgilangach — yopiladi',
+  zz.raw($x$insert into public.payments (id, provider, amount, status, "createdAt", "receivedAt", raw) values ('zp_t4', 'terminal', 30000, 'applied', '2027-02-13 10:00+05', '2027-02-13 10:00+05', '{}') returning 1$x$)
+  || ' | ' || (select concat_ws(' ', t ->> 'days', t ->> 'noZ', t ->> 'marked', t ->> 'amount') from (select zz.s() -> 'terminal' t) x)
+  || ' | ' || coalesce((select coalesce(x ->> 'kind', 'open') from jsonb_array_elements(zz.s() -> 'payments') x where x ->> 'id' = 'zp_t4'), '-')
+  || ' | ' || (zz.js(zz.mk('{"paymentId":"zp_t4","receiptNo":"7778"}')) ->> 'kind') || ' ' || (zz.s() #>> '{terminal,marked}'),
+  '^1 \| 4 2 1 650000 \| open \| receipt 2$');
 
 -- ---------- Natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else E'\n   got: ' || coalesce(got, '<null>') || E'\n   pat: ' || pat end

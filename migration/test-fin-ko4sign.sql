@@ -149,18 +149,30 @@ select zz.chk('C1 ERI: PKCS#7 yo''q / buzuq, boshqa matn, muddati o''tgan va not
   || zz.sg(jsonb_build_object('dayId', 'cd_main_2027-02-09', 'role', 'cashier', 'method', 'paper', 'hash', zz.h('cd_main_2027-02-09'),
             'pkcs7', zz.pk('x')), 'U_KAS'),
   '^ERR 22023 \[fin:ko4_pkcs7\].* \| ERR 22023 \[fin:ko4_pkcs7\].* \| ERR 22023 \[fin:ko4_payload\].* \| ERR 22023 \[fin:ko4_cert_expired\].* \| ERR 22023 \[fin:ko4_cert\].* \| ERR 22023 \[fin:bad_input\]');
-select zz.chk('C2 ERI imzosi saqlanadi (chop etish sharti yo''q): seriya katta harfda, server tekshirmagan',
+-- audit 2026-12-15 (A8-F9): server kriptografik tekshirmagan ERI (verified = null) haqiqiy ERI emas — PKCS#7 ichida matn bo'lishi
+--   va mijoz bergan sertifikat ma'lumoti yetarli emas (to'qima blob ham o'tadi): varaq to'liq emas, sinov davriga sanalmaydi
+select zz.chk('C2 ERI imzosi saqlanadi (chop etish sharti yo''q): seriya katta harfda, server tekshirmagan — varaq to''liq emas, sinov davriga sanalmaydi',
   (zz.js(zz.eri('cd_main_2027-02-09', 'cashier', 'U_KAS')) #>> '{day,state}') || ' '
   || (zz.js(zz.eri('cd_main_2027-02-09', 'accountant', 'U_ACC')) #>> '{day,state}') || ' | '
   || zz.sigs('cd_main_2027-02-09')
   || ' | ' || (zz.st() ->> 'eriDays'),
-  '^partial done \| 7A1B2C null 123456789,7A1B2C null 123456789 \| 1$');
-select zz.chk('C3 ERI ga o''tish: MM emas; izohsiz rad; 3 kun bo''lmasa rad; 3 kun ERI dan keyin Direktor o''tkazadi',
+  '^partial partial \| 7A1B2C null 123456789,7A1B2C null 123456789 \| 0$');
+select zz.chk('C2b qog''oz usulida tekshirilmagan ERI — asl nusxa chop etilgach to''liq (qog''oz belgisi kabi); sinov davriga baribir sanalmaydi',
+  (zz.js(zz.as('U_KAS', $x$select public.kassa_print_mark('book', 'cd_main_2027-02-09')::text$x$)) ->> 'mode') || ' '
+  || zz.dst(zz.st(), 'cd_main_2027-02-09') || ' ' || (zz.st() ->> 'eriDays'),
+  '^original done 0$');
+select zz.chk('C3 ERI ga o''tish: MM emas; izohsiz rad; 3 kun bo''lmasa rad; tekshirilmagan ERI kunlari sinovga sanalmaydi — yana rad',
   zz.cfg('{"mode":"eri","note":"Sinov davri tugadi"}', 'U_FM') || ' | ' || zz.cfg('{"mode":"eri"}') || ' | ' || zz.cfg('{"mode":"eri","note":"Sinov davri tugadi"}') || ' | '
   || (zz.js(zz.eri('cd_main_2027-02-10', 'cashier', 'U_KAS')) #>> '{day,state}') || (zz.js(zz.eri('cd_main_2027-02-10', 'accountant', 'U_FM')) #>> '{day,state}')
   || (zz.js(zz.eri('cd_main_2027-02-11', 'cashier', 'U_KAS')) #>> '{day,state}') || (zz.js(zz.eri('cd_main_2027-02-11', 'accountant', 'U_ACC')) #>> '{day,state}')
-  || ' ' || (zz.st() ->> 'eriDays') || ' | ' || (zz.js(zz.cfg('{"mode":"eri","note":"Sinov davri tugadi"}')) ->> 'mode'),
-  '^ERR 42501 \[fin:ko4_rights\].* \| ERR 22023 \[fin:ko4_note\].* \| ERR 22023 \[fin:ko4_pilot\].* \| partialdonepartialdone 3 \| eri$');
+  || ' ' || (zz.st() ->> 'eriDays') || ' | ' || zz.cfg('{"mode":"eri","note":"Sinov davri tugadi"}'),
+  '^ERR 42501 \[fin:ko4_rights\].* \| ERR 22023 \[fin:ko4_note\].* \| ERR 22023 \[fin:ko4_pilot\].* \| partialpartialpartialpartial 0 \| ERR 22023 \[fin:ko4_pilot\].*$');
+-- E-IMZO serveri tekshiruvi (hali ulanmagan) imzolarni tasdiqlaganini taqlid qilamiz
+select null from zz.raw($x$update public.fin_ko4_signs set verified = true where method = 'eri' returning 1$x$);
+select zz.chk('C3b server tekshirgan ERI imzolari (verified) — kunlar to''liq, sinov davri 3 kun; Direktor ERI ga o''tkazadi',
+  (select zz.dst(s, 'cd_main_2027-02-10') || zz.dst(s, 'cd_main_2027-02-11') || ' ' || (s ->> 'eriDays') from (select zz.st() s) x)
+  || ' | ' || (zz.js(zz.cfg('{"mode":"eri","note":"Sinov davri tugadi"}')) ->> 'mode'),
+  '^donedone 3 \| eri$');
 select zz.chk('C4 ERI usulida qog''oz imzoli kun to''liq emas; ERI kunlar to''liq; usul kim o''zgartirgani',
   (select zz.dst(s, 'cd_main_2027-02-08') || ' ' || zz.dst(s, 'cd_main_2027-02-09') || ' ' || (s ->> 'mode') || ' ' || (s #>> '{cfg,byName}')
           || ' ' || (s #>> '{summary,done}') || (s #>> '{summary,partial}') || (s #>> '{summary,none}') from (select zz.st() s) x),
@@ -177,6 +189,23 @@ select zz.chk('C6 olib tashlash: buxgalter emas, sababsiz emas; Direktor sabab b
   || (zz.js(zz.sg('{"dayId":"cd_main_2027-02-10","role":"accountant","clear":true,"reason":"Xato imzo"}', 'U_DIR')) #>> '{day,state}') || ' | '
   || (zz.js(zz.cfg('{"mode":"paper"}', 'U_FM')) ->> 'mode') || ' ' || zz.dst(zz.st(), 'cd_main_2027-02-08'),
   '^ERR 42501 \[fin:ko4_rights\].* \| ERR 22023 \[fin:ko4_reason\].* \| partial \| paper done$');
+
+-- ---------- (E) audit 2026-12-15 (A8-F9): rad etilgan / tekshirilmagan ERI (qog'oz va ERI usulida) ----------
+select null from zz.raw($x$update public.fin_ko4_signs set verified = false where "dayId" = 'cd_main_2027-02-11' and role = 'accountant' returning 1$x$);
+select zz.chk('E1 qog''oz usuli: server rad etgan ERI (verified = false) chop etilgan varaqda ham hisoblanmaydi; tekshirilmagani — chop etilgach hisoblanadi',
+  zz.dst(zz.st(), 'cd_main_2027-02-11') || ' '
+  || (zz.js(zz.as('U_KAS', $x$select public.kassa_print_mark('book', 'cd_main_2027-02-11')::text$x$)) ->> 'mode') || ' '
+  || zz.dst(zz.st(), 'cd_main_2027-02-11') || ' | '
+  || zz.raw($x$update public.fin_ko4_signs set verified = null where "dayId" = 'cd_main_2027-02-11' and role = 'accountant' returning 1$x$) || ' '
+  || zz.dst(zz.st(), 'cd_main_2027-02-11'),
+  '^partial original partial \| 1 done$');
+select null from zz.raw($x$update public.fin_ko4_cfg set mode = 'eri' where id = 'main' returning 1$x$);
+select zz.chk('E2 ERI usuli: tekshirilmagan ERI imzosi chop etilgan varaqda ham to''liq emas; tekshirilgach — to''liq',
+  zz.dst(zz.st(), 'cd_main_2027-02-11') || ' | '
+  || zz.raw($x$update public.fin_ko4_signs set verified = true where "dayId" = 'cd_main_2027-02-11' returning 1$x$) || ' '
+  || zz.dst(zz.st(), 'cd_main_2027-02-11'),
+  '^partial \| 1 done$');
+select null from zz.raw($x$update public.fin_ko4_cfg set mode = 'paper' where id = 'main' returning 1$x$);
 
 -- ---------- (D) jadval himoyasi ----------
 select zz.chk('D1 to''g''ridan-to''g''ri yozish rad (foydalanuvchi va jadval egasi)',
