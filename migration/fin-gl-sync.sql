@@ -25,12 +25,14 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-sync.sql ALOHIDA ishga tus
 --   invoice / accr   PR-01…06: birinchi hisoblangan kun (billedFrom, bo'lmasa oyning 1-kuni): Dt 4010 Kt 9030 yalpi (IN-01);
 --                    chegirmalar (F2.7 discountParts) — Dt 9050 (IN-05, T = tur) Kt 4010; bemor kuni (sick) — Dt 9030 Kt 4010 (FD-32:
 --                    9030 storno); 'other' — 9050 + muammo (buxgalter tasnifi). Kelgusi oy fakturasiga oldindan to'langan pul (taqsimot
---                    hisobvarag'i 6310, to'lov / KO-1 amalda) — shu yozuvda Dt 6310 Kt 4010 (PR-08). Qayta narxlash, to'lovdan keyingi
+--                    hisobvarag'i 6310, to'lov / KO-1 amalda; bo'lingan to'lov bolasi — ota to'lov bo'yicha; boshlang'ich qoldiq suratidagi
+--                    taqsimotsiz to'langan qism ham — audit 2026-12-15) — shu yozuvda Dt 6310 Kt 4010 (PR-08). Qayta narxlash, to'lovdan keyingi
 --                    chegirma — yangi versiya; bekor qilingan / o'chirilgan faktura — storno (PR-06).
 --   invoice / cancel boshlanishdan oldingi faktura boshlanishdan keyin bekor qilinsa (o'zgarishlar jurnali bo'yicha kun) — teskari yozuv.
 --   payment / recv   PR-09, PR-10, PR-13: Click, Uzum, Payme, QR, terminal (fin_channels) — kassa kuni (app.pay_rday): Dt 5710
 --                    [CH kanal] (IN-01) Kt taqsimot bo'yicha 4010 / 6310 (F3.7; bo'lingan to'lov — bolalarining taqsimoti); avansdan
 --                    fakturaga qo'llangan qism — Dt 6310 Kt 4010 (PR-08). Biriktirilmagan (unmatched) — Kt 6390 (OP-16).
+--                    Qaytarib berilgan biriktirilmagan ('refunded') — tushum qoladi (Kt 6390; qaytarish hujjati Dt 6390; audit 2026-12-15).
 --   payment / rev    PR-16: provayder qaytarishi — qaytarilgan kuni, tushum qatorlari teskari.
 --   credit / apply   PR-08: yangi pulsiz avans qo'llash (apply_payment(…, 0, 'credit') — credit_ledger 'applied'): Dt 6310 Kt 4010.
 --   bank_line / post BANK (F3.2–F3.5, faqat tasdiqlangan qatorlar): hisob 5110 (karta — 5530) ↔ statiya hisobvarag'i, C = kontragent;
@@ -40,7 +42,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-sync.sql ALOHIDA ishga tus
 --                    bog'langan qator — yozilmaydi (KO-1 yozadi); o'quv to'lovi (IN-01…03) to'lovga bog'lanmagan — 6390 + muammo.
 --   exp_doc / post   «Buxgalteriya» xarajat hujjati: karta cheki — Dt statiya hisobvarag'i Kt 4230 [E — karta egasi] (avans hisoboti
 --                    o'rnida); orderisiz naqd — Kt 5010; bank o'tkazmasi — bank qatoridan (bu yerda yozilmaydi).
---   Hech qachon: payroll__YYYY-MM, kutilayotgan / bekor / qaytarilgan (refunded) to'lovlar, 'reattr', bo'lingan to'lov bolalari
+--   Hech qachon: payroll__YYYY-MM, kutilayotgan / bekor to'lovlar, 'reattr', bo'lingan to'lov bolalari
 --   naqd sifatida, fakturadagi 'credit' / 'cash' provayderi, moliya auditining fix_ yo'li.
 --   4010 va 6310: o'quvchi bo'yicha birgalikda (sof) to'g'ri; kredit qoldiqni 6310 ga taqdimot uchun o'tkazish — oy yopishda (MC-6).
 --
@@ -213,7 +215,7 @@ declare
   v_start date := app.fin_gl_start(); v_today date := app.fin_today();
   r record; d record; v_day date; v_lines jsonb; v_gross numeric; v_parts jsonb; v_psum numeric; v_k text; v_v numeric;
   v_an jsonb; v_pre numeric; v_ch text; v_acc text; v_main text; v_x text; v_art text; v_oa record; v_hold text; v_n int;
-  v_dsum numeric; v_card_only text; v_un boolean;
+  v_dsum numeric; v_card_only text; v_un boolean; v_snap text; v_sat timestamptz; v_opre jsonb;
 begin
   if to_regclass('pg_temp.gl_want') is null then
     create temp table gl_want (stype text, sid text, skind text, day date, fixed boolean, basis text, lines jsonb,
@@ -229,6 +231,22 @@ begin
   insert into pg_temp.gl_alloc
   select a.id, split_part(a."paymentId", ':s:', 1), a."studentId", a."invoiceId", a.month, coalesce(a."fromCash", 0), coalesce(a."fromCredit", 0), a.account
     from public.payment_allocations a where a."docId" is null and a."paymentId" is not null;
+
+  -- Boshlang'ich qoldiq (F4.4) suratdagi kelgusi oylar fakturalariga to'langan pulni 6310 ga qo'ygan (oyi surat oyidan keyin — «paid»):
+  --   amaldagi boshlang'ich qoldiqning surati, u yo'q bo'lsa — boshlanishdan oldingi kunning oxirgi surati. Shu fakturalar hisoblanganda
+  --   taqsimotsiz qism (eski naqd / F3.7 dan oldingi to'lov, pulsiz avans) ham 6310 dan yopiladi (audit 2026-12-15, GL-3).
+  select s.id into v_snap from public.fin_snapshots s where s."asOfDay" = v_start - 1 order by s.version desc limit 1;
+  if to_regclass('public.gl_openings') is not null then   -- (fin-gl-opening.sql zanjirda keyin; deploy sverkasi undan oldin ham ishlaydi)
+    select coalesce((select o."snapshotId" from public.gl_openings o
+                      where o."glStart" = v_start and o.status <> 'void' and o."snapshotId" is not null limit 1), v_snap) into v_snap;
+  end if;
+  select s."createdAt", (select jsonb_object_agg(iv ->> 'id', (iv ->> 'paid')::numeric)
+                           from jsonb_array_elements(case when jsonb_typeof(s.payload -> 'students') = 'array' then s.payload -> 'students' else '[]' end) st,
+                                jsonb_array_elements(case when jsonb_typeof(st -> 'invoices') = 'array' then st -> 'invoices' else '[]' end) iv
+                          where iv ->> 'id' is not null and iv ->> 'month' > coalesce(s.payload ->> 'month', to_char(v_start - 1, 'YYYY-MM'))
+                            and coalesce((iv ->> 'paid')::numeric, 0) > 0)
+    into v_sat, v_opre from public.fin_snapshots s where s.id = v_snap;
+  v_opre := coalesce(v_opre, '{}'::jsonb);
 
   -- ===== 1) Fakturalar: hisoblash (PR-01…06, PR-08) =====
   for r in select i.* from public.invoices i
@@ -267,13 +285,24 @@ begin
         end if;
       end if;
     end loop;
-    -- kelgusi oy fakturasiga oldindan to'langan pul (taqsimotda 6310): amaldagi to'lov / KO-1
+    -- kelgusi oy fakturasiga oldindan to'langan pul (taqsimotda 6310): amaldagi to'lov / KO-1. Bo'lingan to'lov bolasining taqsimoti —
+    --   ota to'lov bo'yicha (tushum ham ota kaliti bilan yoziladi: gl_alloc.base; audit 2026-12-15, GL-3)
     select coalesce(sum(coalesce(a."fromCash", 0) + coalesce(a."fromCredit", 0)), 0) into v_pre
       from public.payment_allocations a
      where a."invoiceId" = r.id and a.account = '6310'
-       and ((a."docId" is null and exists (select 1 from public.payments p where p.id = a."paymentId"
+       and ((a."docId" is null and exists (select 1 from public.payments p where p.id = split_part(a."paymentId", ':s:', 1)
                                              and app.counts_as_receipt(p.id, p.status, p.provider, p.amount)))
             or (a."docId" is not null and exists (select 1 from public.cash_docs c where c.id = a."docId" and c.status = 'posted')));
+    -- boshlang'ich qoldiqdagi taqsimotsiz qism: suratdagi to'langan − surat paytida amalda bo'lgan taqsimotlar (ular yuqorida yoki
+    --   tushumni qaytarish yozuvida hisobga olinadi)
+    if v_opre ? r.id then
+      v_pre := v_pre + greatest(0, (v_opre ->> r.id)::numeric - coalesce((
+                 select sum(coalesce(a."fromCash", 0) + coalesce(a."fromCredit", 0)) from public.payment_allocations a
+                  where a."invoiceId" = r.id and a."createdAt" <= v_sat
+                    and not exists (select 1 from public.payments p where a."docId" is null and p.id = split_part(a."paymentId", ':s:', 1)
+                                                                      and p."reversedAt" <= v_sat)
+                    and not exists (select 1 from public.cash_docs c where c.id = a."docId" and c."voidedAt" <= v_sat)), 0));
+    end if;
     if v_pre > 0 then
       v_lines := v_lines || app.fin_gl_ln('6310', v_pre, 0, null, v_an || jsonb_build_object('T', 'prepaid')) || app.fin_gl_ln('4010', 0, v_pre, null, v_an);
     end if;
@@ -309,14 +338,19 @@ begin
   end loop;
 
   -- ===== 2) Kanal to'lovlari: tushum (PR-09/10/13) va qaytarish (PR-16) =====
+  --   Qaytarib berilgan biriktirilmagan to'lov ('refunded', refund_invoice): pul kanalga tushgan (provayder hisob-kitobi 5710 dan yalpi
+  --   yechadi), qaytarish hujjati (KO-2 / bank) o'zi Dt 6390 — tushum yozuvi (Kt 6390) qoladi; aks holda keyingi sverka uni storno qilib,
+  --   6390 da debet, 5710 da kamomad qolardi (audit 2026-12-15, GL-2; fin-matrix.sql dagi ta'rif bilan bir xil; app.pay_was_receipt
+  --   o'zgarmaydi — kassa / tushum hisobotlarida qaytarish hujjati o'zi chiqim).
   for r in select p.*, c.id as ch, app.pay_rday(p."createdAt", p."receivedAt", p.raw) as rday
              from public.payments p
              join public.fin_channels c on c.id <> 'cit' and lower(coalesce(p.provider, '')) = any (c.providers)
-            where app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
+            where (app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
+                   or (coalesce(p.status, '') = 'refunded' and app.counts_as_receipt(p.id, 'applied', p.provider, p.amount)))
               and (coalesce(p."receivedAt", p."createdAt") >= (v_start::timestamp at time zone 'Asia/Tashkent') - interval '40 days'
                    or p."reversedAt" >= (v_start::timestamp at time zone 'Asia/Tashkent'))
             order by p.id loop
-    v_un := coalesce(r.status, '') = 'unmatched'
+    v_un := coalesce(r.status, '') in ('unmatched', 'refunded')
             or (coalesce(r."studentId", '') = '' and not exists (select 1 from pg_temp.gl_alloc a where a.base = r.id));
     v_lines := app.fin_gl_pay_lines(r.id, r."studentId", r."invoiceId", r.amount, v_un, true, 'payment', r.id, r.rday);
     if r.rday >= v_start and r.rday <= v_today then

@@ -20,7 +20,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-opening.sql ALOHIDA ishga 
 --          4010 — suratdagi to'lanmagan fakturalar, oyi dekabr va undan oldin (S, INV, M);
 --          6310 — o'quvchi avansi + kelgusi oylar fakturalariga to'langan (S);
 --          6390 — 1-yanvargacha kelgan biriktirilmagan tushumlar (PAY);
---          6710 — tasdiqlangan vedomostlar bo'yicha to'lanmagan ish haqi (E, M).
+--          6710 — tasdiqlangan vedomostlar bo'yicha to'lanmagan ish haqi (E — xodim kartasi kaliti, boshqa yozuvlardagi kabi; M).
 --        Tuzatish qatorlari («adjust») — surat kechikib olingani uchun: 1-yanvardan surat olingunicha kelgan va surat paytida amalda
 --          bo'lgan onlayn / bank to'lovlarining taqsimoti (payment_allocations) teskari qo'shiladi (4010 ga qaytadi, 6310 dan ayiriladi,
 --          avansdan sarflangani avansga qaytadi); shu oraliqda bekor qilingan eski fakturalar 4010 ga qaytadi (sverka ularni yanvarda
@@ -181,7 +181,7 @@ create or replace function app.fin_gl_open_calc(p_start date, p_snap text) retur
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
   s public.fin_snapshots%rowtype; v_m text; v_at timestamptz; v numeric; v_snapcash numeric; v_n int;
-  k record; b record; st jsonb; iv jsonb; u jsonb; x jsonb; a record; r record; v_psum numeric; v_gross numeric;
+  k record; b record; st jsonb; iv jsonb; u jsonb; x jsonb; a record; r record; v_psum numeric; v_gross numeric; v_card jsonb;
 begin
   if to_regclass('pg_temp.gl_open_calc') is null then
     create temp table gl_open_calc (account text, debit numeric, credit numeric, article text, analytics jsonb, origin text, ref text, note text) on commit drop;
@@ -223,7 +223,7 @@ begin
   for b in select * from public.fin_bank_accounts f order by f.id loop
     if b."startDate" > p_start then
       perform app.fin_gl_open_prob('info', 'bank_late_start', 'bank:' || b.id, b."openingBalance",
-        'Hisob «' || b.name || '» bosh kitobdan keyin boshlanadi — uning boshlang''ich qoldig''i qo''lda jurnal bilan (F4.8)');
+        'Hisob «' || b.name || '» bosh kitobdan keyin boshlanadi — uning boshlang''ich qoldig''ini Direktor qo''lda jurnal bilan kiritadi (F4.8, pul hisobvarag''i istisnosi)');
       continue;
     end if;
     if b."startDate" < p_start then continue; end if;
@@ -266,8 +266,25 @@ begin
   end loop;
 
   -- ===== 6710: to'lanmagan ish haqi (tasdiqlangan vedomostlar) =====
+  --   E — xodim kartasi kaliti ('teachers:<id>' / 'staff:<id>'): maosh hisoblash (F4.7, app.fin_gl_pay_ref), kassa KO-2 va MC-2 shu
+  --   kalitdan foydalanadi. Suratdagi maosh ID (vedomost qatori "personId") kartaga o'giriladi: vedomost qatorining "refId" si, bo'lmasa
+  --   xodim ID raqami (teachers."teacherId" / staff."staffId"); topilmasa — maosh ID qoladi va ogohlantirish (audit 2026-12-15, A2-F4).
+  select coalesce(jsonb_object_agg(pl."runId" || '|' || pl."personId", c.card), '{}'::jsonb) into v_card
+    from public.payroll_lines pl
+    cross join lateral (select coalesce(
+             case when coalesce(btrim(pl."refId"), '') <> '' then case when pl."personType" = 'teacher' then 'teachers:' else 'staff:' end || btrim(pl."refId") end,
+             case when pl."personType" = 'teacher'
+                  then (select 'teachers:' || t.id from public.teachers t where coalesce(nullif(btrim(t."teacherId"), ''), t.id) = pl."personId" order by t.id limit 1)
+                  else (select 'staff:' || st.id from public.staff st where coalesce(nullif(btrim(st."staffId"), ''), st.id) = pl."personId" order by st.id limit 1)
+             end) as card) c
+   where c.card is not null;
   for x in select e from jsonb_array_elements(coalesce(s.payload -> 'salary', '[]'::jsonb)) e loop
-    perform app.fin_gl_open_add('6710', -(x ->> 'due')::numeric, null, jsonb_build_object('E', x ->> 'personId', 'M', x ->> 'month'), 'system',
+    if not v_card ? ((x ->> 'month') || '|' || (x ->> 'personId')) then
+      perform app.fin_gl_open_prob('warn', 'salary_no_card', 'sal:' || (x ->> 'personId') || ':' || (x ->> 'month'), (x ->> 'due')::numeric,
+        'Ish haqi «' || (x ->> 'personId') || '» xodim kartasiga bog''lanmadi — 6710 maosh ID bilan (oy yopishda avans bilan hisob-kitob qilinmaydi)');
+    end if;
+    perform app.fin_gl_open_add('6710', -(x ->> 'due')::numeric, null,
+      jsonb_build_object('E', coalesce(v_card ->> ((x ->> 'month') || '|' || (x ->> 'personId')), x ->> 'personId'), 'M', x ->> 'month'), 'system',
       'sal:' || (x ->> 'personId') || ':' || (x ->> 'month'), 'To''lanmagan ish haqi');
     if (x ->> 'due')::numeric < 0 then
       perform app.fin_gl_open_prob('info', 'salary_overpaid', 'sal:' || (x ->> 'personId') || ':' || (x ->> 'month'), (x ->> 'due')::numeric,
@@ -365,8 +382,8 @@ begin
               and exists (select 1 from public.payroll_lines l join public.payroll_runs pr on pr.id = l."runId"
                            where pr.status = 'approved' and l."runId" = sp.month and l."personId" = sp."teacherId")
             group by sp."teacherId", sp.month order by 1, 2 loop
-    perform app.fin_gl_open_add('6710', -r.paid, null, jsonb_build_object('E', r.pid, 'M', r.month), 'adjust',
-      'sal:' || r.pid || ':' || r.month, 'Surat paytigacha berilgan maosh qaytarildi (yanvar to''lovi)');
+    perform app.fin_gl_open_add('6710', -r.paid, null, jsonb_build_object('E', coalesce(v_card ->> (r.month || '|' || r.pid), r.pid), 'M', r.month),
+      'adjust', 'sal:' || r.pid || ':' || r.month, 'Surat paytigacha berilgan maosh qaytarildi (yanvar to''lovi)');   -- E — karta (A2-F4)
   end loop;
 
   -- (d) tasdiqlangan, kassadan berilmagan qaytarishlar — buxgalter hal qiladi (avansda turgan bo'lsa — 6310 da bor)

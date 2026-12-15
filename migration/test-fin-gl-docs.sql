@@ -7,7 +7,10 @@
 --       takror ishga tushirish, xato hodisa ro'yxati va «yozilmagan hujjatlar»;
 --   (B) jonli: o'tkazishda yozuv (kassa_doc_post ichida), statiyasiz qator — hujjat ham o'tkazilmaydi, bekor qilishda storno,
 --       QT tasdig'ida tuzatish yozuvi, qulflangan oydagi hujjat bekor qilinsa — bugungi teskari yozuv (QT yozuvi — storno);
---   (C) huquqlar va qo'lda yozuvda nofaol statiya.
+--   (C) huquqlar va qo'lda yozuvda nofaol statiya;
+--   (D) sinov kassasi (CT-20; audit 2026-12-15, GL-1): hujjatlari bosh kitobga hech qachon yozilmaydi.
+--   Audit 2026-12-15: QT da naqd qatori ham yangi statiyaga o'tadi (GL-6, A9 / B5 / B7); boshlang'ich qoldiq tasdiqlanishidan oldin bekor
+--   qilingan boshlanishdan oldingi hujjat — teskari yozuvsiz (GL-7, A7b).
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-gl-docs.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Sinov nomlari to'qima. Natija: har tekshiruv PASS/FAIL + JAMI.
@@ -93,8 +96,14 @@ insert into public.cash_docs (id, desk, form, op, status, year, no, "businessDay
   ('g5', 'main', 'ACT', 'nc_opening', 'posted', 2027, 1, '2027-01-05', null, 1000000, null, null, '', 'Boshlang''ich qoldiq', true, 'r-g5-0001', '2027-01-05 08:00+05', 'U_DIR', 'Sinov Direktor', '2027-01-05 07:55+05'),
   ('g6', 'main', 'ACT', 'nc_offset', 'posted', 2027, 1, '2027-01-05', null, 30000, 'employee', 'staff:s1', 'Sinov Xodim', 'Ariza № 0-3', false, 'r-g6-0001', '2027-01-05 13:00+05', 'U_DIR', 'Sinov Direktor', '2027-01-05 12:55+05'),
   ('g7', 'main', 'KO2', 'out_expense', 'posted', 2027, 3, '2027-01-05', 'cd_main_2027-01-05', 10000, 'counterparty', 'cp1', 'Sinov Ta''minotchi', 'Eski statiya', false, 'r-g7-0001', '2027-01-05 14:00+05', 'U_KAS', 'Sinov Kassir', '2027-01-05 13:55+05'),
-  ('g8', 'main', 'KO2', 'out_expense', 'posted', 2027, 4, '2027-01-05', 'cd_main_2027-01-05', 20000, 'counterparty', 'cp1', 'Sinov Ta''minotchi', 'Keyin tuzatiladi', false, 'r-g8-0001', '2027-01-05 15:00+05', 'U_KAS', 'Sinov Kassir', '2027-01-05 14:55+05');
+  ('g8', 'main', 'KO2', 'out_expense', 'posted', 2027, 4, '2027-01-05', 'cd_main_2027-01-05', 20000, 'counterparty', 'cp1', 'Sinov Ta''minotchi', 'Keyin tuzatiladi', false, 'r-g8-0001', '2027-01-05 15:00+05', 'U_KAS', 'Sinov Kassir', '2027-01-05 14:55+05'),
+  ('g10', 'main', 'KO2', 'out_expense', 'void', 2026, 41, '2026-12-20', 'cd_main_2026-12-20', 4000, 'counterparty', 'cp1', 'Sinov Ta''minotchi', 'Dekabr xaridi 2', false, 'r-g10-0001', '2026-12-20 12:00+05', 'U_KAS', 'Sinov Kassir', '2026-12-20 11:55+05');
 update public.cash_docs set "voidedAt" = '2027-01-06 10:00+05', "voidedBy" = 'U_KAS', "voidReason" = 'Dekabr xatosi' where id = 'g3';
+-- GL-7: g10 boshlang'ich qoldiq tasdiqlanishidan (04.01) OLDIN bekor qilingan — qoldiq bekor qilingandan keyingi kun yakunidan olingan;
+--   g3 — tasdiqdan KEYIN (qoldiqqa kirgan)
+update public.cash_docs set "voidedAt" = '2027-01-03 10:00+05', "voidedBy" = 'U_KAS', "voidReason" = 'Dekabr xatosi (boshlang''ich qoldiqdan oldin)' where id = 'g10';
+insert into public.gl_openings (id, "glStart", status, "approvedAt", "approvedBy", "approvedByName") values
+  ('gop_1', '2027-01-01', 'approved', '2027-01-04 12:00+05', 'U_DIR', 'Sinov Direktor');
 update public.cash_docs set "voidedAt" = '2027-01-05 16:00+05', "voidedBy" = 'U_KAS', "voidReason" = 'Xato summa' where id = 'g4';
 insert into public.cash_doc_lines (id, "docId", "lineNo", debit, credit, amount, "articleId", cash, analytics) values
   ('l1a', 'g1', 1, '9420', '5010', 400000, 'EX-32', true, '{}'), ('l1b', 'g1', 2, '9430', '5010', 200000, 'EX-49', true, '{}'),
@@ -102,7 +111,8 @@ insert into public.cash_doc_lines (id, "docId", "lineNo", debit, credit, amount,
   ('l2b', 'g2', 2, '6310', '4010', 5000, null, false, '{"studentId":"st1","invoiceId":"inv1","month":"2027-01","kind":"credit_applied"}'),
   ('l3', 'g3', 1, '9420', '5010', 300000, 'EX-32', true, '{}'), ('l4', 'g4', 1, '9420', '5010', 15000, 'EX-32', true, '{}'),
   ('l5', 'g5', 1, '5010', '0000', 1000000, 'OP-23', true, '{}'), ('l6', 'g6', 1, '6710', '4010', 30000, 'OP-11', false, '{"studentId":"st1"}'),
-  ('l7', 'g7', 1, '2010', '5010', 10000, 'EX-10', true, '{}'), ('l8', 'g8', 1, '9420', '5010', 20000, 'EX-32', true, '{}');
+  ('l7', 'g7', 1, '2010', '5010', 10000, 'EX-10', true, '{}'), ('l8', 'g8', 1, '9420', '5010', 20000, 'EX-32', true, '{}'),
+  ('l10', 'g10', 1, '9420', '5010', 4000, 'EX-32', true, '{}');
 insert into public.cash_doc_fixes (id, "docId", desk, status, year, no, "actDay", reason, before, after, "clientRef", "reqHash",
                                    "requestedBy", "requestedAt", "decidedBy", "decidedAt", "decidedByName") values
   ('fx1', 'g1', 'main', 'approved', 2027, 1, '2027-01-06', 'Statiya xato — hisob-faktura bo''yicha',
@@ -137,14 +147,22 @@ select zz.chk('A5 o''zaro hisob dalolatnomasi: xodim E, o''quvchi S',
   zz.ent(zz.src('cash_doc', 'g6')), '^auto 2027-01-05 \| 6710D30000:OP-11\{E=staff:s1,S=st1\};4010K30000:OP-11\{E=staff:s1,S=st1\}$');
 select zz.chk('A6 boshlang''ich qoldiq dalolatnomasi va boshlanishdan oldingi hujjat — yozuvsiz',
   coalesce(zz.src('cash_doc', 'g5'), '-') || '/' || coalesce(zz.src('cash_doc', 'g3'), '-'), '^-/-$');
-select zz.chk('A7 boshlanishdan oldingi hujjat bekor qilindi (06.01) — teskari yozuv',
+select zz.chk('A7 boshlanishdan oldingi hujjat boshlang''ich qoldiq tasdiqlangandan keyin bekor qilindi (06.01) — teskari yozuv',
   zz.ent(zz.src('cash_doc', 'g3', 'void')), '^auto 2027-01-06 \| 5010D300000:EX-32\{K=main\};9420K300000:EX-32\{C=cp1\}$');
+select zz.chk('A7b boshlanishdan oldingi hujjat boshlang''ich qoldiq tasdiqlanishidan oldin bekor qilindi (03.01) — teskari yozuv yo''q (qoldiqda u allaqachon yo''q; audit 2026-12-15, GL-7)',
+  coalesce(zz.src('cash_doc', 'g10', 'void'), '-') || '/' || coalesce(zz.src('cash_doc', 'g10'), '-'), '^-/-$');
 select zz.chk('A8 shu kuni bekor qilingan hujjat — o''sha kunga qizil storno',
   zz.ent(zz.src('cash_doc', 'g4', 'void')) || ' ' || ((select "reversalOf" from public.gl_entries where id = zz.src('cash_doc', 'g4', 'void')) = zz.src('cash_doc', 'g4'))::text,
   '^storno 2027-01-05 \| 9420D-15000:EX-32\{C=cp1\};5010K-15000:EX-32\{K=main\} true$');
-select zz.chk('A9 QT: Dt yangi hisobvaraq / Kt eski, dalolatnoma sanasi; faqat asos — yozuvsiz',
+select zz.chk('A9 QT: Dt yangi hisobvaraq / Kt eski, dalolatnoma sanasi; statiya o''zgargani uchun naqd qatori ham (Dt 5010 eski / Kt 5010 yangi statiya — audit 2026-12-15, GL-6); faqat asos — yozuvsiz',
   zz.ent(zz.src('cash_fix', 'fx1')) || ' / ' || coalesce(zz.src('cash_fix', 'fx2'), '-'),
-  '^auto 2027-01-06 \| 9430D400000:EX-49\{C=cp1\};9420K400000:EX-32\{C=cp1\} / -$');
+  '^auto 2027-01-06 \| 9430D400000:EX-49\{C=cp1\};9420K400000:EX-32\{C=cp1\};5010D400000:EX-32\{K=main\};5010K400000:EX-49\{K=main\} / -$');
+select zz.chk('A9b QT dan keyin g1 ning 5010 qatorlari statiya bo''yicha: EX-32 = 0, EX-49 = −600 000 (pul oqimi yangi statiya bo''yicha; kassa qoldig''i o''zgarmaydi)',
+  zz.q($x$select string_agg(a || '=' || s, ',' order by a) from (select l."articleId" as a, trim_scale(sum(l.debit - l.credit))::text as s
+          from public.gl_lines l join public.gl_entries e on e.id = l."entryId"
+         where l.account = '5010' and ((e."sourceType" = 'cash_doc' and e."sourceId" = 'g1') or (e."sourceType" = 'cash_fix' and e."sourceId" in ('fx1', 'fx2')))
+         group by 1) x$x$),
+  '^EX-32=0,EX-49=-600000$');
 select zz.chk('A10 nofaol bo''lib qolgan statiya — hujjatdan yozuv yoziladi',
   zz.ent(zz.src('cash_doc', 'g7')), '^auto 2027-01-05 \| 2010D10000:EX-10\{C=cp1\};5010K10000:EX-10\{K=main\}$');
 select zz.chk('A11 raqamlar ketma-ket (1–9), sana tartibida',
@@ -196,7 +214,7 @@ select zz.chk('B5a QT so''rovi yozildi', zz.sys($x$insert into public.cash_doc_f
 select zz.chk('B5 QT tasdiqlandi — tuzatish yozuvi (yangi tomon O, eski C)',
   zz.sys($x$update public.cash_doc_fixes set status = 'approved', year = 2027, no = 3, "actDay" = '2027-02-10', "decidedBy" = 'U_DIR', "decidedAt" = now(),
             "decidedByName" = 'Sinov Direktor' where id = 'fx3' returning status$x$, true) || ' ' || zz.ent(zz.src('cash_fix', 'fx3')),
-  '^approved auto 2027-02-10 \| 9430D20000:EX-49\{O=Sinov Shaxs\};9420K20000:EX-32\{C=cp1\}$');
+  '^approved auto 2027-02-10 \| 9430D20000:EX-49\{O=Sinov Shaxs\};9420K20000:EX-32\{C=cp1\};5010D20000:EX-32\{K=main\};5010K20000:EX-49\{K=main\}$');
 select zz.chk('B6 yanvar qulflandi (Direktor)',
   zz.as('U_DIR', $x$select (public.fin_gl_period_lock('2027-01', true, 'Sinov'))->>'ok'$x$), '^true$');
 -- 05.01 kuni qayta ochilgan holat (Direktor kunni qayta ochadi; fevral kuni yopilgan)
@@ -207,7 +225,7 @@ set local session_replication_role = origin;
 select zz.chk('B7 qulflangan oydagi hujjat bekor qilindi — bugungi teskari yozuv; QT yozuvi (fevral) — storno',
   zz.sys($x$update public.cash_docs set status = 'void', "voidedAt" = now(), "voidedBy" = 'U_KAS', "voidReason" = 'Kun qayta ochildi' where id = 'g8' returning status$x$, true)
   || ' ' || zz.ent(zz.src('cash_doc', 'g8', 'void')) || ' / ' || zz.ent(zz.src('cash_fix', 'fx3', 'void')),
-  '^void reverse 2027-02-10 \| 9420K20000:EX-32\{C=cp1\};5010D20000:EX-32\{K=main\} / storno 2027-02-10 \| 9430D-20000:EX-49\{O=Sinov Shaxs\};9420K-20000:EX-32\{C=cp1\}$');
+  '^void reverse 2027-02-10 \| 9420K20000:EX-32\{C=cp1\};5010D20000:EX-32\{K=main\} / storno 2027-02-10 \| 9430D-20000:EX-49\{O=Sinov Shaxs\};9420K-20000:EX-32\{C=cp1\};5010D-20000:EX-32\{K=main\};5010K-20000:EX-49\{K=main\}$');
 select zz.chk('B8 bosh kitobda g8 bo''yicha qoldiq nol (hujjat + QT + ikki storno)',
   (select string_agg(account || '=' || trim_scale(s), ',' order by account) from (
      select l.account, sum(l.debit - l.credit) s from public.gl_lines l join public.gl_entries e on e.id = l."entryId"
@@ -232,6 +250,57 @@ select zz.chk('C4 qo''lda yozuvda nofaol statiya — rad (faqat hujjatdan avtoma
 select zz.chk('C5 bosh kitob qatorlari balansli (hamma yozuv)',
   (select count(*) filter (where s <> 0)::text from (select sum(l.debit - l.credit) s from public.gl_lines l join public.gl_accounts a on a.code = l.account
                                                      where a.kind <> 'BT' group by l."entryId") x), '^0$');
+
+-- ===================== (D) sinov kassasi (CT-20; audit 2026-12-15, GL-1) =====================
+--   Kassir sinov kassasida mashq qiladi: «Boshqa kirim» 7 000, xarajat 3 000 (keyin QT), dekabrdagi hujjat fevralda bekor qilindi,
+--   jonli xarajat 2 000 o'tkazilib bekor qilinadi — bosh kitobga hech biri yozilmaydi (hisobotlarga, Buxgalteriyaga kirmaydi).
+set local session_replication_role = replica;
+update public.cash_desks set "isTest" = true where id = 'sinov';
+insert into public.cash_days (id, desk, day, status, opening, receipts, payouts, closing, counted, hash, "closedBy", "closedAt", "openedAt") values
+  ('cd_sinov_2026-12-20', 'sinov', '2026-12-20', 'closed', 10000, 0, 5000, 5000, 5000, 'hs0', 'U_KAS', '2026-12-20 18:00+05', '2026-12-20 08:00+05'),
+  ('cd_sinov_2027-02-01', 'sinov', '2027-02-01', 'closed', 0, 7000, 3000, 4000, 4000, 'hs1', 'U_KAS', '2027-02-01 18:00+05', '2027-02-01 08:00+05');
+insert into public.cash_days (id, desk, day, status, opening, "openedAt") values ('cd_sinov_2027-02-10', 'sinov', '2027-02-10', 'open', 4000, '2027-02-10 08:00+05');
+insert into public.cash_docs (id, desk, form, op, status, year, no, "businessDay", "dayId", amount, "partyType", "partyId", "partyName", basis, "noBasis",
+                              "clientRef", "postedAt", "postedBy", "postedByName", "createdAt") values
+  ('s1', 'sinov', 'KO1', 'in_other', 'posted', 2027, 1, '2027-02-01', 'cd_sinov_2027-02-01', 7000, 'counterparty', 'cp1', 'Sinov Ta''minotchi', 'Sinov: boshqa kirim', false, 'r-s1-0001', '2027-02-01 10:00+05', 'U_KAS', 'Sinov Kassir', '2027-02-01 09:55+05'),
+  ('s2', 'sinov', 'KO2', 'out_expense', 'posted', 2027, 1, '2027-02-01', 'cd_sinov_2027-02-01', 3000, 'counterparty', 'cp1', 'Sinov Ta''minotchi', 'Sinov: xarajat', false, 'r-s2-0001', '2027-02-01 11:00+05', 'U_KAS', 'Sinov Kassir', '2027-02-01 10:55+05'),
+  ('s3', 'sinov', 'KO2', 'out_expense', 'void', 2026, 1, '2026-12-20', 'cd_sinov_2026-12-20', 5000, 'counterparty', 'cp1', 'Sinov Ta''minotchi', 'Sinov: dekabr', false, 'r-s3-0001', '2026-12-20 11:00+05', 'U_KAS', 'Sinov Kassir', '2026-12-20 10:55+05');
+update public.cash_docs set "voidedAt" = '2027-02-02 10:00+05', "voidedBy" = 'U_KAS', "voidReason" = 'Sinov bekor' where id = 's3';
+insert into public.cash_doc_lines (id, "docId", "lineNo", debit, credit, amount, "articleId", cash, analytics) values
+  ('ls1', 's1', 1, '5010', '9390', 7000, 'IN-06', true, '{}'), ('ls2', 's2', 1, '9420', '5010', 3000, 'EX-32', true, '{}'),
+  ('ls3', 's3', 1, '9420', '5010', 5000, 'EX-32', true, '{}');
+insert into public.cash_doc_fixes (id, "docId", desk, status, year, no, "actDay", reason, before, after, "clientRef", "reqHash",
+                                   "requestedBy", "requestedAt", "decidedBy", "decidedAt", "decidedByName") values
+  ('fx9', 's2', 'sinov', 'approved', 2027, 1, '2027-02-03', 'Sinov: statiya',
+   '{"partyType":"counterparty","partyId":"cp1","partyName":"Sinov Ta''minotchi","basis":"Sinov: xarajat","lines":[{"lineNo":1,"articleId":"EX-32","debit":"9420","amount":3000}]}',
+   '{"partyType":"counterparty","partyId":"cp1","partyName":"Sinov Ta''minotchi","basis":"Sinov: xarajat","lines":[{"lineNo":1,"articleId":"EX-49","debit":"9430","amount":3000}]}',
+   'r-fx9', 'h', 'U_ACC', '2027-02-03 09:00+05', 'U_DIR', '2027-02-03 12:00+05', 'Sinov Direktor');
+insert into public.cash_docs (id, desk, form, op, status, amount, "partyType", "partyId", "partyName", basis, "noBasis", "clientRef", "createdAt") values
+  ('s4', 'sinov', 'KO2', 'out_expense', 'draft', 2000, 'counterparty', 'cp1', 'Sinov Ta''minotchi', 'Sinov: jonli xarajat', false, 'r-s4-0001', '2027-02-10 09:10+05');
+insert into public.cash_doc_lines (id, "docId", "lineNo", debit, credit, amount, "articleId", cash) values ('ls4', 's4', 1, '9420', '5010', 2000, 'EX-32', true);
+insert into public.doc_counters (desk, series, year, "lastNo") values ('sinov', 'KO2', 2027, 10), ('sinov', 'KO1', 2027, 10);
+set local session_replication_role = origin;
+-- MC-1 «docs» bandi (oy yopish; kassa ro'yxati buxgalter nomidan o'qiladi)
+create or replace function zz.mc1docs(p_m text) returns text language plpgsql as $$
+declare r text;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', 'U_ACC', 'role', 'authenticated')::text, true);
+  select i ->> 'n' into r from jsonb_array_elements(app.fin_gl_close_mc1(p_m)) i where i ->> 'code' = 'docs';
+  perform set_config('request.jwt.claims', '', true);
+  return coalesce(r, '<null>');
+end $$;
+select zz.chk('D1 sinov kassasi: orqaga o''tkazish uning hujjatlarini, bekor qilinganini va QT sini yozmaydi; bosh kitobda sinov kaliti yo''q; «yozilmagan hujjatlar»da yo''q',
+  (select (v ->> 'posted') || '/' || (v ->> 'voided') || '/' || (v ->> 'fixes') || '/' || (v ->> 'failedCount') from (select app.fin_gl_backpost() v) x)
+  || ' ' || zz.q($x$select count(*) from public.gl_entries where "sourceId" in ('s1', 's2', 's3', 'fx9')$x$)
+  || ' ' || zz.q($x$select count(*) from public.gl_lines where analytics ->> 'K' = 'sinov'$x$)
+  || ' ' || (select (j ->> 'count') || '/' || (j -> 'docs' -> 0 ->> 'id') from (select zz.js(zz.as('U_ACC', 'select public.fin_gl_doc_gaps()::text')) j) x),
+  '^0/0/0/1 0 0 1/g9$');
+select zz.chk('D2 jonli: sinov kassasida o''tkazish va bekor qilish — bosh kitobga yozilmaydi; MC-1 «docs» ularni sanamaydi (faqat g9 — statiyasiz, A13)',
+  zz.sys($x$select (app.kassa_doc_post('s4', 'U_KAS')).status$x$, true)
+  || ' ' || zz.sys($x$update public.cash_docs set status = 'void', "voidedAt" = now(), "voidedBy" = 'U_KAS', "voidReason" = 'Sinov bekor' where id = 's4' returning status$x$, true)
+  || ' ' || zz.q($x$select count(*) from public.gl_entries where "sourceId" = 's4'$x$)
+  || ' ' || zz.mc1docs('2027-02'),
+  '^posted void 0 1$');
 
 -- ---------- Natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else E'\n     got: ' || coalesce(got, '<null>') || E'\n     pat: ' || pat end

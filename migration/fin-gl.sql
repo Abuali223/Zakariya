@@ -28,7 +28,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl.sql ALOHIDA ishga tushiril
 --   Tekshiruv (app.fin_gl_insert): hisobvaraq bor va faol (storno / teskari — nofaol ham), 0000 faqat boshlang'ich qoldiqda (va uning
 --     stornosida), statiya majburiy hisobvaraqlarda, kun ≥ glStart va ≤ bugun, kun yopilmagan (F1.16 "lockedThrough") va oy qulflanmagan —
 --     HAMMA uchun, server / sverka ham (qulflangan davrga tuzatish — joriy davrda). Takror manba kaliti — yangi yozuv emas, mavjudi qaytadi.
---   RPC (o'qish — Direktor, Moliya menejeri, buxgalter): fin_gl_period_state(yil), fin_gl_entry_get(id).
+--   RPC (o'qish — Direktor, Moliya menejeri, buxgalter): fin_gl_period_state(yil), fin_gl_entry_get(id) (ismlar faqat Direktorga — FD-28).
+--        Jadvallarning o'zi: gl_periods — shu uch rol, gl_entries / gl_lines — faqat Direktor (audit 2026-12-15).
 --        Qulf (faqat Direktor): fin_gl_period_lock(oy, qulf, izoh) — oy tugagan bo'lsa, ketma-ket (oldingi oy qulflangan); qayta ochish —
 --        sabab bilan va keyingi oy ochiq bo'lsa. To'liq oy yopish (MC-1…MC-13) — F4.5.
 --   Ichki: app.fin_gl_post(p, uid), app.fin_gl_reverse(yozuv, kun, sabab, uid) — F4.2 (hujjat RPC lari), F4.3 (sverka-provodkachi),
@@ -95,7 +96,11 @@ create table if not exists public.gl_lines (
 );
 create index if not exists gl_lines_account_idx on public.gl_lines (account);
 
--- ---------- RLS: faqat o'qish (Direktor, Moliya menejeri, buxgalter); yozish — faqat bosh kitob funksiyalari ----------
+-- ---------- RLS: faqat o'qish; yozish — faqat bosh kitob funksiyalari ----------
+--   gl_periods — Direktor, Moliya menejeri, buxgalter. gl_entries / gl_lines — jadvalning o'zi faqat Direktorga (audit 2026-12-15, GL-4):
+--   asosda o'quvchi / to'lovchi ismi, qator izohi va «O» tahlilida shaxs ismi bo'lishi mumkin (FD-28 — ismlar faqat Direktorga). Moliya
+--   menejeri va buxgalter bosh kitobni ismsiz RPC lar orqali ko'radi (hisobotlar, fin_gl_entry_get — hammasi SECURITY DEFINER, RLS ularga
+--   ta'sir qilmaydi); sahifa (assets/js/fin-gl.js) jadvallarni to'g'ridan-to'g'ri o'qimaydi.
 do $$ declare t text; begin
   foreach t in array array['gl_periods', 'gl_entries', 'gl_lines'] loop
     execute format('alter table public.%I enable row level security', t);
@@ -103,7 +108,8 @@ do $$ declare t text; begin
     execute format('grant select on table public.%I to authenticated', t);
     execute format('grant all on table public.%I to service_role', t);
     execute format('drop policy if exists %I on public.%I', t || '_sel', t);
-    execute format('create policy %I on public.%I for select using (app.is_admin() or app.fin_list2())', t || '_sel', t);
+    execute format('create policy %I on public.%I for select using (%s)', t || '_sel', t,
+                   case when t = 'gl_periods' then 'app.is_admin() or app.fin_list2()' else 'app.is_admin()' end);
   end loop;
 end $$;
 
@@ -560,21 +566,26 @@ revoke all on function public.fin_gl_period_lock(text, boolean, text) from publi
 grant execute on function public.fin_gl_period_lock(text, boolean, text) to authenticated;
 
 -- Bitta yozuv: sarlavha, qatorlar (hisobvaraq va statiya nomi bilan), storno havolalari.
+--   FD-28 (audit 2026-12-15, GL-4): Moliya menejeri va buxgalterga asos, qator izohlari va «O» (boshqa shaxs) tahlili hisobotlardagi
+--   qoida bilan serverda yashiriladi (app.fin_gl_rep_basis / app.fin_gl_rep_an — fin-gl-report.sql); Direktorga — to'liq. masked — belgi.
 create or replace function public.fin_gl_entry_get(p_id text) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
-declare v jsonb;
+declare v jsonb; v_dir boolean := app.is_admin();
 begin
   if not app.fin_gl_reader() then
     raise exception 'Ruxsat yo''q: bosh kitobni Direktor, Moliya menejeri va buxgalter ko''radi' using errcode = '42501', hint = 'fin:gl_rights';
   end if;
   select to_jsonb(e) || jsonb_build_object(
+           'basis', b ->> 'basis', 'masked', not v_dir,
            'reversedBy', (select r.id from public.gl_entries r where r."reversalOf" = e.id),
-           'lines', (select jsonb_agg(to_jsonb(l) || jsonb_build_object('accountName', a."nameUz", 'accountKind', a.kind,
+           'lines', (select jsonb_agg(to_jsonb(l) || jsonb_build_object('analytics', app.fin_gl_rep_an(l.analytics, v_dir),
+                                                                         'note', case when (b ->> 'hide')::boolean then '' else l.note end,
+                                                                         'accountName', a."nameUz", 'accountKind', a.kind,
                                                                          'articleName', f."nameUz") order by l."lineNo")
                        from public.gl_lines l join public.gl_accounts a on a.code = l.account
                        left join public.fin_articles f on f.id = l."articleId"
                       where l."entryId" = e.id))
-    into v from public.gl_entries e where e.id = p_id;
+    into v from public.gl_entries e cross join lateral (select app.fin_gl_rep_basis(e, v_dir) as b) bb where e.id = p_id;
   if v is null then
     raise exception 'Yozuv topilmadi' using errcode = 'P0002', hint = 'fin:gl_not_found';
   end if;

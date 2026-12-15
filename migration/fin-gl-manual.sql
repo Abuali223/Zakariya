@@ -15,6 +15,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-manual.sql ALOHIDA ishga t
 --   • Sabab majburiy (10–400 belgi) — yozuv asosiga yoziladi («PR-48 · <sabab>»). Har qatorda statiya / tahlil / izoh — F4.1 qoidalari.
 --   • Pul hisobvaraqlari (50xx–57xx: kassa, bank, maxsus, yo'ldagi pul) — qo'lda emas: pul faqat kassa hujjati, bank ko'chirmasi va
 --     kanal yopilishi orqali («hech qachon Dt 5010», PR-21). 9910 — faqat oy yopishda (MC-9…MC-11); 0000 — faqat boshlang'ich qoldiqda.
+--     Istisno — faqat Direktor (audit 2026-12-15, GL-5): hujjatdan tashqari pul boshqa yo'l bilan bosh kitobga kirmaydi (kassa qayta
+--     ishga tushirish farqi — «Д-» dalolatnomasi, bosh kitobdan keyin boshlangan bank hisobining qoldig'i — fin-gl-opening.sql), aks
+--     holda F4.10 solishtiruvi (MC-1 «recon») oy qulfini to'xtatib turardi. Sabab majburiy (har qo'lda yozuvdagidek), asosda «Direktor,
+--     pul hisobvarag'i» belgisi; pul qatorida obyekt majburiy va mavjud: 5010 — K (haqiqiy kassa), 5110 / 5530 — B, 5710 — CH. Bunday
+--     yozuvni storno ham faqat Direktor qiladi. Buxgalter va Moliya menejeriga — avvalgidek taqiq.
 --   • Tahlil S / E / C bo'lsa — o'quvchi, xodim kartasi ('teachers:<id>' / 'staff:<id>'), kontragent mavjud bo'lishi shart.
 --   • Shablon tanlansa — har qator hisobvarag'i shablonning shu tomondagi (Dt / Kt) hisobvaraqlaridan.
 --   • F4.11: 8840 debeti (maqsadga ishlatildi, Dt 8840 Kt 8530) — faqat maqsadli foydalanish reyestri orqali (fin-gl-target.sql);
@@ -128,8 +133,21 @@ language plpgsql stable security definer set search_path = public, app, pg_temp 
 declare v_an jsonb := coalesce(nullif(p_an, 'null'::jsonb), '{}'::jsonb); v text;
 begin
   if app.fin_gl_man_banned(coalesce(p_acc, '')) then
-    raise exception '%-qator: % — qo''lda yozilmaydi (pul faqat kassa / bank hujjati orqali; 9910 — oy yopishda; 0000 — boshlang''ich qoldiqda)',
-      p_i, p_acc using errcode = '22023', hint = 'fin:gl_man_account';
+    -- pul hisobvarag'i (50xx–57xx) — faqat Direktorga istisno (audit 2026-12-15, GL-5); 9910 va texnik 0000 — hech kimga
+    if not (coalesce(p_acc, '') ~ '^5[0-7][0-9]{2}$' and app.is_admin()) then
+      raise exception '%-qator: % — qo''lda yozilmaydi (pul faqat kassa / bank hujjati orqali, istisno — Direktor; 9910 — oy yopishda; 0000 — boshlang''ich qoldiqda)',
+        p_i, p_acc using errcode = '22023', hint = 'fin:gl_man_account';
+    end if;
+    -- yoziladigan pul qatorining obyekti (qayta tasnifning «qaysi tilimdan» tomoni — p_i = 0 — kalitsiz tilim bo'lishi mumkin)
+    if p_i > 0 then
+      if p_acc = '5010' and not exists (select 1 from public.cash_desks k where k.id = v_an ->> 'K' and not coalesce(k."isTest", false)) then
+        raise exception '%-qator: 5010 — kassani (K) ko''rsating (haqiqiy kassa, sinov kassasi emas)', p_i using errcode = '22023', hint = 'fin:gl_man_ref';
+      elsif p_acc in ('5110', '5530') and not exists (select 1 from public.fin_bank_accounts b where b.id = v_an ->> 'B') then
+        raise exception '%-qator: % — bank hisobini (B) ko''rsating', p_i, p_acc using errcode = '22023', hint = 'fin:gl_man_ref';
+      elsif p_acc = '5710' and not exists (select 1 from public.fin_channels c where c.id = v_an ->> 'CH') then
+        raise exception '%-qator: 5710 — kanalni (CH) ko''rsating', p_i using errcode = '22023', hint = 'fin:gl_man_ref';
+      end if;
+    end if;
   end if;
   if jsonb_typeof(v_an) <> 'object' then return; end if;   -- tur xatosini fin_gl_insert aytadi
   v := v_an ->> 'S';
@@ -198,6 +216,10 @@ begin
     end if;
   end loop;
   perform pg_advisory_xact_lock(hashtext('iqror_gl_man:' || v_req));
+  -- Direktorning pul hisobvarag'i yozuvi — asosda belgi (audit 2026-12-15, GL-5)
+  if exists (select 1 from jsonb_array_elements(p -> 'lines') x where x ->> 'account' ~ '^5[0-7][0-9]{2}$') then
+    v_reason := 'Direktor, pul hisobvarag''i · ' || v_reason;
+  end if;
   v_res := app.fin_gl_insert('manual', v_day, left(coalesce(v_tpl ->> 'pr' || ' · ', '') || v_reason, 500), p -> 'lines',
                              jsonb_build_object('type', 'gl_manual', 'id', v_req, 'kind', coalesce(v_code, 'free')), null, app.uid());
   return v_res || jsonb_build_object('template', v_code);
@@ -229,6 +251,10 @@ begin
         when 'close' then 'Oy yopish yozuvi — «Oy yopish»da qayta bajariladi'
         else 'Storno yozuvining o''zi storno qilinmaydi — xatoni yangi yozuv bilan tuzating' end
       using errcode = '22023', hint = 'fin:gl_man_not_manual';
+  end if;
+  -- pul hisobvarag'i qatori bor qo'lda yozuv (Direktor istisnosi) — storno ham faqat Direktor (audit 2026-12-15, GL-5)
+  if not app.is_admin() and exists (select 1 from public.gl_lines l where l."entryId" = v_e.id and l.account ~ '^5[0-7][0-9]{2}$') then
+    raise exception 'Pul hisobvarag''i yozuvini faqat Direktor storno qiladi' using errcode = '42501', hint = 'fin:gl_man_account';
   end if;
   v_res := app.fin_gl_reverse(v_e.id, null, v_reason, app.uid(), null);
   -- F4.11: 8840 yozuvi storno qilinsa — maqsadli reyestrda ishlatilgan summadan kam qolmasin (qoldiq ≥ 0 har sanada)
@@ -339,7 +365,9 @@ begin
   end if;
   v_lines := jsonb_build_array(jsonb_build_object('account', v_acc, 'debit', case when v_dr then 0 else v_sum end, 'credit', case when v_dr then v_sum else 0 end,
                                                   'articleId', v_art, 'analytics', v_an, 'note', 'Qayta tasnif')) || v_lines;
-  v_res := app.fin_gl_insert('manual', v_day, left('Qayta tasnif · ' || v_reason, 500), v_lines,
+  v_res := app.fin_gl_insert('manual', v_day,
+                             left('Qayta tasnif · ' || case when exists (select 1 from jsonb_array_elements(v_lines) x where x ->> 'account' ~ '^5[0-7][0-9]{2}$')
+                                                           then 'Direktor, pul hisobvarag''i · ' else '' end || v_reason, 500), v_lines,
                              jsonb_build_object('type', 'gl_reclass', 'id', v_req, 'kind', 'reclass'), null, app.uid());
   return v_res || jsonb_build_object('balance', v_bal, 'moved', v_sum, 'left', v_bal - (case when v_dr then v_sum else -v_sum end));
 end $$;
@@ -385,7 +413,8 @@ begin
     'period', coalesce(v_pstat, 'open'), 'lockedThrough', v_lock, 'canPost', app.fin_gl_close_rights(),
     'templates', app.fin_gl_man_templates(),
     'accounts', (select coalesce(jsonb_agg(jsonb_build_object('code', a.code, 'name', a."nameUz", 'kind', a.kind, 'analytics', to_jsonb(a.analytics),
-                                                              'needsArticle', app.fin_gl_needs_article(a.code), 'allowed', not app.fin_gl_man_banned(a.code))
+                                                              'needsArticle', app.fin_gl_needs_article(a.code),
+                                                              'allowed', not app.fin_gl_man_banned(a.code) or (v_dir and a.code ~ '^5[0-7][0-9]{2}$'))
                                            order by a.code), '[]'::jsonb) from public.gl_accounts a where a.active),
     'articles', (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'name', f."nameUz", 'account', f."accountCode", 'needsNote', f."needsNote")
                                            order by f."sortOrder", f.id), '[]'::jsonb) from public.fin_articles f where f.active),

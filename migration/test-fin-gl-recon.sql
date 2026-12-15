@@ -2,8 +2,10 @@
 -- test-fin-gl-recon.sql — moliya ish rejasi 4-bosqichi, F4.10 (fin-gl-recon.sql) sinovi: hisob solishtiruvlari.
 --   (A) huquq va kiritma; (B) mos holat: 5010 = KO-4 (kassa kunlari), 5710 = kanal oyi, 4230 = kassa avansi va karta sarfi,
 --   4010 − 6310 = o'quvchi kartochkasi (sverka yozgan faktura va to'lovlar, oldindan to'lov, avans); MC-1 «recon» = ok;
---   (C) farqlar: bosh kitobga kassasiz yozuv, sverka qilinmagan to'lov, sinov kassasi (sanalmaydi), FD-28 ismlar; MC-1 xato va
---   qulf sababi «recon»; (D) karta cheki biriktirilgach farq yo'qoladi; joriy oy.
+--   (C) farqlar: bosh kitobga kassasiz yozuv, sverka qilinmagan to'lov, sinov kassasi (hujjati bosh kitobga yozilmaydi, kassa kitobi
+--       solishtirilmaydi — audit 2026-12-15; begona sinov kaliti — sanalmaydi), FD-28 ismlar; MC-1 xato va
+--   qulf sababi «recon»; (D) karta cheki biriktirilgach farq yo'qoladi; joriy oy; (E) kassa qayta ishga tushirish farqi Direktor
+--   qo'lda yozuvi bilan bosh kitobga kiradi (audit 2026-12-15, GL-5).
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-gl-recon.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Sinov nomlari va summalari to'qima. Natija: har tekshiruv PASS/FAIL + JAMI.
@@ -186,12 +188,25 @@ select zz.chk('C3 o''quvchi: st1 bosh kitob 700 000, kartochka 650 000 — farq 
   zz.sec(zz.rc(), 'st') || ' ' || (zz.rc() #>> '{sections,st,bad}'), '^st1=700000/650000! 1$');
 select zz.chk('C4 FD-28: Direktorga o''quvchi va hisobdor ismlari; buxgalterga yo''q',
   (zz.rc('2027-01', 'U_DIR') #>> '{names,S,st1}') || ' | ' || coalesce(zz.rc() #>> '{names,S,st1}', 'null'), '^Sinov Bola Bir \| null$');
--- M3: sinov kassasi — ko'rsatiladi, sanalmaydi
+-- M3: sinov kassasi (CT-20; audit 2026-12-15, GL-1): kassir mashq qildi — «Boshqa kirim» 7 000 (kassa kuni yopilgan, KO-4 da 7 000).
+--   Hujjat bosh kitobga yozilmaydi, sinov kassasining kassa kitobi solishtirilmaydi (avval C5 uni bosh kitobda kutardi — noto'g'ri edi).
 select null from zz.raw($x$insert into public.cash_desks (id, name, "isTest") values ('sinov', 'Sinov kassa', true) on conflict (id) do update set "isTest" = true returning 1$x$);
+select null from zz.raw($x$insert into public.cash_days (id, desk, day, status, opening, receipts, payouts, closing, counted, hash, "closedBy", "closedAt", "openedAt") values
+  ('cd_sinov_2027-01-26', 'sinov', '2027-01-26', 'closed', 0, 7000, 0, 7000, 7000, 'hs1', 'U_KAS', '2027-01-26 18:00+05', '2027-01-26 08:00+05') returning 1$x$);
+select null from zz.raw($x$insert into public.cash_docs (id, desk, form, op, status, year, no, "businessDay", "dayId", amount, "partyType", "partyId", "partyName", basis, "noBasis",
+                              "clientRef", "postedAt", "postedBy", "postedByName", "createdAt") values
+  ('gs1', 'sinov', 'KO1', 'in_other', 'posted', 2027, 1, '2027-01-26', 'cd_sinov_2027-01-26', 7000, 'counterparty', 'cp1', 'Sinov Ta''minotchi', 'Sinov: boshqa kirim', false,
+   'r-gs1-0001', '2027-01-26 11:00+05', 'U_KAS', 'Sinov Kassir', '2027-01-26 10:55+05') returning 1$x$);
+select null from zz.raw($x$insert into public.cash_doc_lines (id, "docId", "lineNo", debit, credit, amount, "articleId", cash, analytics) values
+  ('ls1', 'gs1', 1, '5010', '9390', 7000, 'IN-06', true, '{}') returning 1$x$);
+select zz.chk('C5 sinov kassasi hujjati bosh kitobga yozilmaydi; uning kassa kitobi (7 000) solishtirilmaydi — qator yo''q, farq sanog''i o''zgarmaydi',
+  zz.sys($x$select coalesce(app.fin_gl_doc_post('gs1')::text, 'null')$x$) || ' ' || zz.sec(zz.rc(), 'cash') || ' ' || (zz.rc() ->> 'bad')
+  || ' ' || (zz.rc() #>> '{sections,cash,bad}'), '^null main=380000/400000! 2 1$');
+-- bosh kitobda sinov kassasi kaliti bo'lsa (eski / begona yozuv) — ko'rsatiladi, sanalmaydi
 select zz.clock('2027-01-26 10:00+05');
 select null from zz.auto('2027-01-26', '[{"account":"5010","debit":7000,"articleId":"IN-06","analytics":{"K":"sinov"}},{"account":"9390","credit":7000,"articleId":"IN-06"}]', 'x3');
 select zz.clock('2027-02-03 10:00+05');
-select zz.chk('C5 sinov kassasi: qator «t» belgisi bilan, umumiy farq sanog''iga qo''shilmaydi',
+select zz.chk('C5b bosh kitobda sinov kassasi kaliti (begona yozuv): qator «t» belgisi bilan, umumiy farq sanog''iga qo''shilmaydi',
   zz.sec(zz.rc(), 'cash') || ' ' || (zz.rc() ->> 'bad') || ' ' || (zz.rc() #>> '{sections,cash,bad}'), '^main=380000/400000!;sinov=7000/0!t 2 1$');
 
 -- ---------- (D) karta cheki, joriy oy ----------
@@ -204,6 +219,22 @@ select zz.chk('D1 karta cheki biriktirildi: 4230 da teachers:t1 farqi yo''q (bos
     where l.account = '4230' and l.analytics ->> 'E' = 'teachers:t1' and e.day <= '2027-01-31') || ' ' || zz.sec(zz.rc(), 'acc'), '^40000 -$');
 select zz.chk('D2 joriy oy (fevral): ishlaydi, 5010 = ochiq kun qoldig''i',
   (zz.rc('2027-02') ->> 'to') || ' ' || zz.sec(zz.rc('2027-02'), 'cash'), '^2027-02-28 main=380000/400000!;sinov=7000/0!t$');
+
+-- ---------- (E) kassa qayta ishga tushirish farqi (audit 2026-12-15, GL-5) ----------
+--   Kassa 2-fevral kunidan keyin to'xtatildi va 3-fevraldan 900 000 sanab qayta ishga tushirildi (+500 000 — «Д-» dalolatnomasi; u bosh
+--   kitobga yozilmaydi). KO-4 qayta ishga tushirish summasini oladi — bosh kitobga uni Direktor qo'lda jurnal bilan kiritadi (pul
+--   hisobvarag'i istisnosi), aks holda MC-1 «recon» oy qulfini yo'lsiz to'xtatib turardi.
+select null from zz.raw($x$update public.cash_days set status = 'closed', closing = 400000, counted = 400000, hash = 'h3', "closedBy" = 'U_KAS', "closedAt" = '2027-02-02 18:00+05'
+  where id = 'cd_main_2027-02-02' returning 1$x$);
+select null from zz.raw($x$update public.cash_desks set "restartDay" = '2027-02-03', "restartAmount" = 900000 where id = 'main' returning 1$x$);
+select zz.chk('E1 qayta ishga tushirish farqi: KO-4 900 000, bosh kitob 380 000 → Direktor yozuvi (Dt 5010 [K main]) bilan 880 000 (qolgan −20 000 — C1 dagi farq)',
+  zz.sec(zz.rc('2027-02'), 'cash') || ' → '
+  || coalesce(zz.js(zz.as('U_DIR', format('select public.fin_gl_manual_post(%L)::text', jsonb_build_object('day', '2027-02-03', 'reqId', 'reqRecE1001',
+       'reason', 'Sinov: kassa qayta ishga tushirish farqi (Д-dalolatnoma)',
+       'lines', jsonb_build_array(jsonb_build_object('account', '5010', 'debit', 500000, 'articleId', 'IN-06', 'analytics', jsonb_build_object('K', 'main')),
+                                  jsonb_build_object('account', '9390', 'credit', 500000, 'articleId', 'IN-06')))))) ->> 'ok', 'rad')
+  || ' → ' || zz.sec(zz.rc('2027-02'), 'cash'),
+  '^main=380000/900000!;sinov=7000/0!t → true → main=880000/900000!;sinov=7000/0!t$');
 
 -- ---------- Natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else E'\n   got: ' || coalesce(got, '<null>') || E'\n   pat: ' || pat end

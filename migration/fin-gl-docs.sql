@@ -10,11 +10,15 @@
 -- Bekor qilish (posted → void): hujjat yozuvi storno qilinadi (fin_gl_reverse: oy ochiq va kun yopilmagan — o'sha kunga qizil storno,
 --   aks holda bugungi sana bilan teskari yozuv); hujjatdagi tasdiqlangan qayta tasnif (QT) yozuvlari ham — oxirgisidan boshlab.
 --   Hujjat bosh kitob boshlanishidan oldin o'tkazilib, keyin bekor qilingan bo'lsa (yozuvi yo'q — qoldig'i boshlang'ich qoldiqda) —
---   bekor qilingan kunga teskari yozuv (manba void).
+--   bekor qilingan kunga teskari yozuv (manba void), lekin faqat boshlang'ich qoldiq tasdiqlangandan keyin bekor qilinganda (undan
+--   oldin bekor qilingani boshlang'ich qoldiqqa kirmagan — audit 2026-12-15, GL-7).
 -- Qayta tasnif (F2.13, cash_doc_fixes → approved): dalolatnoma sanasiga tuzatish yozuvi — o'zgargan har naqd qator: Dt yangi hisobvaraq
---   (yangi statiya, yangi tomon) / Kt eski hisobvaraq (eski statiya, eski tomon). Faqat asos o'zgargan bo'lsa — yozuv yo'q.
+--   (yangi statiya, yangi tomon) / Kt eski hisobvaraq (eski statiya, eski tomon); statiya o'zgarsa — naqd qatori ham: Dt 5010 [eski
+--   statiya] / Kt 5010 [yangi statiya] (pul oqimi tasnifi uchun; audit 2026-12-15). Faqat asos o'zgargan bo'lsa — yozuv yo'q.
 -- Boshlang'ich qoldiq dalolatnomasi (nc_opening, Dt 5010 Kt 0000) — bosh kitobga yozilmaydi: kassa qoldig'i bosh kitobga boshlang'ich
 --   qoldiq yozuvi bilan kiradi (F4.4). Boshlanishdan oldingi hujjatlar — ham (ularning natijasi boshlang'ich qoldiqda).
+-- Sinov kassasi (cash_desks."isTest") hujjatlari — hech qachon (CT-20: hisobotlarga kirmaydi; audit 2026-12-15, GL-1): o'tkazish,
+--   bekor qilish, QT va orqaga o'tkazish ularni o'tkazib yuboradi, «yozilmagan hujjatlar» ro'yxatida ham yo'q.
 -- Orqaga o'tkazish: app.fin_gl_backpost — boshlanish sanasidan beri o'tkazilgan / bekor qilingan / tuzatilgan hujjatlarni xronologik
 --   tartibda bosh kitobga yozadi (manba kaliti — takror ishga tushirish yangi yozuv yaratmaydi); har hodisa alohida: xato bo'lsa — ro'yxatda,
 --   qolganlari yoziladi. Deploy zanjirida chaqiriladi; Direktor «public.fin_gl_backpost» bilan qayta ishga tushiradi.
@@ -55,10 +59,13 @@ language sql stable security definer set search_path = public, app, pg_temp as $
 $$;
 revoke all on function app.fin_gl_doc_label(public.cash_docs) from public, anon, authenticated;
 
--- Hujjat bosh kitobga yoziladimi (boshlanishdan keyin, boshlang'ich qoldiq dalolatnomasi emas)
+-- Hujjat bosh kitobga yoziladimi (boshlanishdan keyin, boshlang'ich qoldiq dalolatnomasi emas, sinov kassasi hujjati emas).
+--   Audit 2026-12-15 (GL-1): sinov kassasi (cash_desks."isTest") hujjatlari haqiqiy hisobga kirmaydi (CT-20; ishga-tushirish.md —
+--   «hisobotlarga, Buxgalteriyaga kirmaydi»; kassa-checks 19-band) — na o'tkazishda, na bekor qilishda, na QT da, na orqaga o'tkazishda.
 create or replace function app.fin_gl_doc_in(p_doc public.cash_docs) returns boolean
 language sql stable security definer set search_path = public, app, pg_temp as $$
   select p_doc."businessDay" is not null and p_doc.op is distinct from 'nc_opening' and p_doc."businessDay" >= app.fin_gl_start()
+     and not coalesce((select k."isTest" from public.cash_desks k where k.id = p_doc.desk), false)
 $$;
 revoke all on function app.fin_gl_doc_in(public.cash_docs) from public, anon, authenticated;
 
@@ -105,7 +112,8 @@ begin
               from public.gl_entries e where e."sourceType" = 'cash_fix' and e."sourceId" = v_f.id and e."sourceKind" = 'post' and e."sourceVer" = 1);
   end if;
   select * into v_doc from public.cash_docs c where c.id = v_f."docId";
-  if v_doc.op = 'nc_opening' then return null; end if;
+  -- sinov kassasi hujjatining QT si ham bosh kitobga yozilmaydi (audit 2026-12-15, GL-1)
+  if v_doc.op = 'nc_opening' or coalesce((select k."isTest" from public.cash_desks k where k.id = v_doc.desk), false) then return null; end if;
   -- hujjat yozuvi hali yo'q bo'lsa (boshlanishdan keyingi hujjat) — avval u
   if app.fin_gl_doc_in(v_doc) then perform app.fin_gl_doc_post(v_doc.id); end if;
   for b in select x from jsonb_array_elements(coalesce(v_f.before -> 'lines', '[]'::jsonb)) x loop
@@ -123,6 +131,16 @@ begin
                               'note', 'QT: ' || (b ->> 'lineNo') || '-qator')
         || jsonb_build_object('account', b ->> 'debit', 'credit', (b ->> 'amount')::numeric, 'articleId', b ->> 'articleId', 'analytics', v_old_an,
                               'note', 'QT: ' || (b ->> 'lineNo') || '-qator');
+    end if;
+    -- naqd tomoni (KO-2 «Xarajat»: Kt 5010): statiya o'zgarsa, pul qatori ham yangi statiyaga o'tadi — pul oqimi hisoboti (fin-gl-cf.sql)
+    --   50xx qatorining statiyasi bo'yicha tasniflaydi: Dt 5010 [eski statiya] / Kt 5010 [yangi statiya], kassa qoldig'i o'zgarmaydi
+    --   (audit 2026-12-15, GL-6). Boshlanishdan oldingi hujjatda — yo'q (asl chiqim bosh kitobda emas, boshlang'ich qoldiqda).
+    if (a ->> 'articleId') is distinct from (b ->> 'articleId') and l.credit ~ '^5[0-7][0-9]{2}$' and app.fin_gl_doc_in(v_doc) then
+      v_lines := v_lines
+        || jsonb_build_object('account', l.credit, 'debit', (b ->> 'amount')::numeric, 'articleId', b ->> 'articleId',
+                              'analytics', app.fin_gl_doc_an(v_doc, l, l.credit), 'note', 'QT: ' || (b ->> 'lineNo') || '-qator, naqd')
+        || jsonb_build_object('account', l.credit, 'credit', (b ->> 'amount')::numeric, 'articleId', a ->> 'articleId',
+                              'analytics', app.fin_gl_doc_an(v_doc, l, l.credit), 'note', 'QT: ' || (b ->> 'lineNo') || '-qator, naqd');
     end if;
   end loop;
   if jsonb_array_length(v_lines) = 0 then return null; end if;   -- faqat asos o'zgargan
@@ -143,6 +161,8 @@ declare
 begin
   select * into v_doc from public.cash_docs c where c.id = p_doc_id;
   if not found or v_doc.status <> 'void' or v_doc.op = 'nc_opening' or v_doc."businessDay" is null then return null; end if;
+  -- sinov kassasi hujjati — bosh kitobga tegmaydi (boshlanishdan oldingisi ham; audit 2026-12-15, GL-1)
+  if coalesce((select k."isTest" from public.cash_desks k where k.id = v_doc.desk), false) then return null; end if;
   v_reason := 'hujjat bekor qilindi — ' || left(coalesce(nullif(btrim(v_doc."voidReason"), ''), 'sabab ko''rsatilmagan'), 250);
   v_src := jsonb_build_object('type', 'cash_doc', 'id', v_doc.id, 'kind', 'void', 'ver', 1);
   if exists (select 1 from public.gl_entries e where e."sourceType" = 'cash_doc' and e."sourceId" = v_doc.id and e."sourceKind" = 'void') then
@@ -168,6 +188,15 @@ begin
   -- boshlanishdan oldingi hujjat: bekor qilingan kun boshlanishdan keyin bo'lsa — teskari yozuv
   v_day := coalesce(p_day, app.fin_today());
   if v_day < app.fin_gl_start() then return null; end if;
+  -- Audit 2026-12-15 (GL-7): boshlang'ich qoldiq (F4.4) kassa va o'quvchi qoldiqlarini TASDIQLASH paytidagi holatdan oladi (tasdiqda tizim
+  --   qismi qayta hisoblanib solishtiriladi): hujjat undan oldin bekor qilingan bo'lsa (masalan, 30-dekabr kuni 2-yanvarda yopilgunicha) —
+  --   qoldiqda u allaqachon yo'q, teskari yozuv uni ikkinchi marta qaytarardi. Teskari yozuv faqat hujjat tasdiqlangan boshlang'ich
+  --   qoldiqqa kirib, keyin bekor qilinganda. (gl_openings — fin-gl-opening.sql, zanjirda keyin; deploy orqaga o'tkazishi undan oldin.)
+  if to_regclass('public.gl_openings') is null then return null; end if;
+  if not exists (select 1 from public.gl_openings o
+                  where o."glStart" = app.fin_gl_start() and o.status = 'approved' and o."approvedAt" < coalesce(v_doc."voidedAt", now())) then
+    return null;
+  end if;
   -- QT bilan amaldagi holat (oxirgi tasdiqlangan «after»): bosh kitobdagi qoldiq shu holatda
   select jsonb_agg(z order by n, side) into v_lines from (
     select l."lineNo" n, 1 side, jsonb_build_object('account', l.credit, 'debit', l.amount, 'articleId', coalesce(q.aid, l."articleId"),
@@ -280,6 +309,7 @@ revoke all on function public.fin_gl_backpost() from public, anon;
 grant execute on function public.fin_gl_backpost() to authenticated;
 
 -- Bosh kitobga yozilmagan hujjatlar (nazorat): boshlanishdan beri o'tkazilgan, lekin yozuvi yo'q hujjatlar soni va birinchi 20 tasi.
+--   Sinov kassasi hujjatlari sanalmaydi — ular bosh kitobga yozilmaydi (audit 2026-12-15, GL-1).
 create or replace function public.fin_gl_doc_gaps() returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
 declare v_start date := app.fin_gl_start();
@@ -291,6 +321,7 @@ begin
     with g as (
       select c.id, c.form, c.series, c.no, c.year, c."businessDay", c.amount from public.cash_docs c
        where c.status in ('posted', 'void') and c.op is distinct from 'nc_opening' and c."businessDay" >= v_start
+         and not exists (select 1 from public.cash_desks k where k.id = c.desk and k."isTest")
          and not exists (select 1 from public.gl_entries e where e."sourceType" = 'cash_doc' and e."sourceId" = c.id and e."sourceKind" = 'post'))
     select jsonb_build_object('start', v_start, 'count', (select count(*) from g),
              'docs', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'series', x.series, 'no', x.no, 'year', x.year,

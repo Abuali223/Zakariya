@@ -7,7 +7,8 @@
 --   (C) hisobvaraq va statiya: rejada yo'q / nofaol, 0000 faqat boshlang'ich qoldiqda, statiya majburiy hisobvaraqlar, tahlil;
 --   (D) sana va davr: glStart dan oldin, kelajak, yil raqami, oy qulfi (ketma-ket, sabab bilan ochish), kun qulfi — server uchun ham;
 --   (E) storno: ochiq oyda qizil storno, qulflangan oy yozuviga bugungi teskari yozuv, takror storno, storno stornosi;
---   (F) manba kaliti: takror chaqiruv yangi yozuv yaratmaydi; (G) RPC natijalari.
+--   (F) manba kaliti: takror chaqiruv yangi yozuv yaratmaydi; (G) RPC natijalari (audit 2026-12-15: yozuv / qatorlar jadvali faqat
+--       Direktorga, fin_gl_entry_get ismlarni Direktor bo'lmaganga yashiradi — FD-28).
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-gl.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Summalar to'qima. Natija: har tekshiruv PASS/FAIL + JAMI.
@@ -240,15 +241,16 @@ select zz.chk('A2 bazada: bayroqsiz yozish — rad; yozuvni o''zgartirish / o''c
   '^fin:gl_rpc_only \| fin:gl_immutable \| fin:gl_immutable \| fin:gl_rpc_only \| fin:gl_immutable \| 2$');
 select set_config('iqror.gl_rpc', '', true), set_config('iqror.gl_entry', '', true);
 
-select zz.chk('A3 o''qish: Direktor, Moliya menejeri, buxgalter ko''radi; kassir va muallim — yozuvlar ko''rinmaydi, RPC rad',
-  zz.as('U_DIR', 'select (count(*) > 0)::text from public.gl_entries') || ' '
-  || zz.as('U_FM', 'select (count(*) > 0)::text from public.gl_lines') || ' '
+select zz.chk('A3 o''qish: Direktor — yozuv va qatorlar jadvali; Moliya menejeri va buxgalter — faqat davrlar (yozuv / qatorlar — ismsiz RPC orqali, FD-28; audit 2026-12-15, GL-4); kassir va muallim — yozuvlar ko''rinmaydi, RPC rad',
+  zz.as('U_DIR', 'select (count(*) > 0)::text from public.gl_entries') || ' ' || zz.as('U_DIR', 'select (count(*) > 0)::text from public.gl_lines') || ' '
+  || zz.as('U_FM', 'select (count(*) > 0)::text from public.gl_lines') || ' ' || zz.as('U_ACC', 'select (count(*) > 0)::text from public.gl_entries') || ' '
+  || zz.as('U_FM', 'select (count(*) > 0)::text from public.gl_periods') || ' '
   || zz.as('U_ACC', 'select (count(*) > 0)::text from public.gl_periods') || ' | '
   || zz.as('U_KAS', 'select count(*)::text from public.gl_entries') || ' ' || zz.as('U_TCH', 'select count(*)::text from public.gl_lines') || ' | '
   || zz.h(zz.as('U_KAS', 'select public.fin_gl_period_state(2027)::text')) || ' '
   || zz.h(zz.as('U_TCH', format('select public.fin_gl_entry_get(%L)::text', (select v from zz.v where k = 'e1')))) || ' '
   || zz.h(zz.as(null, 'select public.fin_gl_period_state(2027)::text')),
-  '^true true true \| 0 0 \| fin:gl_rights fin:gl_rights ERR 42501 .*$');
+  '^true true false false true true \| 0 0 \| fin:gl_rights fin:gl_rights ERR 42501 .*$');
 
 -- ---------- (E) storno ----------
 select set_config('zz.s1', zz.rev((select v from zz.v where k = 'e1'), null, 'Summa xato kiritilgan'), true);
@@ -306,6 +308,19 @@ select zz.chk('G2 bitta yozuv (Moliya menejeri): qatorlar hisobvaraq va statiya 
      from (select zz.js(zz.as('U_FM', format('select public.fin_gl_entry_get(%L)::text', (select v from zz.v where k = 'e1')))) r) x) || ' | '
   || zz.h(zz.as('U_FM', $q$select public.fin_gl_entry_get('gl_yoq')::text$q$)),
   '^1 2 true IN-01 true true \| fin:gl_not_found$');
+
+-- FD-28: to'lov yozuvi (asosda to'lovchi ismi, qator izohi va «O» tahlilida shaxs ismi)
+select set_config('zz.r9', zz.sys($x$select app.fin_gl_insert('auto', '2027-03-15', 'Click to''lovi: Sinov To''lovchi Ismi (p1)',
+  '[{"account":"5710","debit":5000,"articleId":"IN-01","analytics":{"CH":"click","PAY":"p1"}},
+    {"account":"6390","credit":5000,"analytics":{"PAY":"p1","O":"Sinov Begona Shaxs"},"note":"Sinov izoh: Sinov To''lovchi Ismi"}]'::jsonb,
+  '{"type":"payment","id":"p1","kind":"recv","ver":1}'::jsonb, null, 'U_ACC')::text$x$), true);
+create or replace function zz.eg(p_uid text) returns text language sql as $$
+  select (x.r ->> 'basis') || ' | ' || coalesce(x.r -> 'lines' -> 1 -> 'analytics' ->> 'O', '-') || ' | ' || coalesce(x.r -> 'lines' -> 1 ->> 'note', '-')
+         || ' | ' || coalesce(x.r ->> 'masked', '-')
+    from (select zz.js(zz.as(p_uid, format('select public.fin_gl_entry_get(%L)::text', zz.js(current_setting('zz.r9')) ->> 'id'))) as r) x $$;
+select zz.chk('G4 bitta yozuv — ismlar faqat Direktorga, serverda (FD-28; audit 2026-12-15, GL-4): buxgalter va Moliya menejeriga asos ismsiz, qator izohi yo''q, «O» — «—»',
+  zz.eg('U_ACC') || ' || ' || zz.eg('U_FM') || ' || ' || zz.eg('U_DIR'),
+  '^To''lov \(p1\) \[ismsiz\] \| — \|  \| true \|\| To''lov \(p1\) \[ismsiz\] \| — \|  \| true \|\| Click to''lovi: Sinov To''lovchi Ismi \(p1\) \| Sinov Begona Shaxs \| Sinov izoh: Sinov To''lovchi Ismi \| false$');
 
 select zz.clock('2028-01-05 10:00+05');
 select zz.chk('G3 yangi yil — raqam 1 dan; har yangi yozuv balansli (bazadagi tekshiruv)',

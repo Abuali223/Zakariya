@@ -11,8 +11,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-recon.sql ALOHIDA ishga tu
 --   Har bo'lim — kalit bo'yicha ikki son: bosh kitob qoldig'i (gl) va yordamchi hisob qoldig'i (sub), farq = gl − sub.
 --     cash  5010 [K kassa], oy oxiri: kassa kitobi (KO-4) — oy oxirigacha bo'lgan oxirgi kassa kuni: yopilgan — kun oxiri qoldig'i,
 --           ochiq — kunning hozirgi qoldig'i; kassa kuni yo'q — tayyorlangan qayta ishga tushirish summasi (kuni oy oxirigacha bo'lsa)
---           yoki kassaning boshlang'ich qoldig'i. Sinov kassasi ham ko'rsatiladi (bosh kitobga uning hujjatlari ham yoziladi),
---           lekin MC-1 da sanalmaydi (test belgisi).
+--           yoki kassaning boshlang'ich qoldig'i. Sinov kassasi hujjatlari bosh kitobga yozilmaydi (CT-20; audit 2026-12-15, GL-1) —
+--           uning kassa kitobi solishtirilmaydi; bosh kitobda sinov kassasi kaliti bo'lsa (eski / begona yozuv) — qator «test» belgisi
+--           bilan ko'rsatiladi, MC-1 da sanalmaydi.
 --     ch    5710 [CH kanal], oy oxiri: F3.4 kanal oyining chiqish qoldig'i (app.fin_ch_month). KO-2 «Bankka topshirish» yozuvida
 --           kanal kaliti yo'q (kassa hujjati tahlili) — bunday 5710 qatorlari inkassatsiya kanali (cit) deb olinadi.
 --     acc   4230 [E hisobdor], oy oxiri: kassa — berilgan avanslar − naqd qaytim − avans hisobotlarining 4230 qismi (kassa_acc_part;
@@ -53,8 +54,8 @@ begin
    where (l.account in ('5010', '5710', '4230') and e.day <= p_to) or l.account in ('4010', '6310')
    group by 1, 2;
 
-  -- ===== 5010: KO-4 =====
-  for k in select * from public.cash_desks x order by x.id loop
+  -- ===== 5010: KO-4 (sinov kassasisiz — uning hujjatlari bosh kitobga yozilmaydi; audit 2026-12-15, GL-1) =====
+  for k in select * from public.cash_desks x where not coalesce(x."isTest", false) order by x.id loop
     v := null; v_did := null; v_day := null;
     select x.id, x.day, x.status, x.closing into v_did, v_day, v_st, v_close
       from public.cash_days x where x.desk = k.id and x.day <= p_to order by x.day desc limit 1;

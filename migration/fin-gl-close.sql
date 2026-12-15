@@ -170,6 +170,7 @@ begin
   -- kassa hujjatlari bosh kitobda
   select count(*) into v_n from public.cash_docs c
    where c.status in ('posted', 'void') and c.op is distinct from 'nc_opening' and c."businessDay" between v_start and v_to
+     and not exists (select 1 from public.cash_desks k where k.id = c.desk and k."isTest")   -- sinov kassasi yozilmaydi (audit 2026-12-15, GL-1)
      and not exists (select 1 from public.gl_entries e where e."sourceType" = 'cash_doc' and e."sourceId" = c.id and e."sourceKind" = 'post');
   v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'docs', 'gate', 'run', 'n', v_n, 'level', case when v_n = 0 then 'ok' else 'error' end));
   -- maosh (F4.7): oyda vedomost, maosh yoki avans bo'lsa — vedomost HR tomonidan tasdiqlangan (PR-24 shundan yoziladi)

@@ -3,7 +3,8 @@
 --   (A) huquq va holat; (B) tekshiruvlar: sabab majburiy, so'rov kaliti, pul / 9910 / 0000 taqiqlangan, tahlil obyektlari, shablon
 --   hisobvaraqlari, F4.1 qoidalari; (C) yozuv, ikki marta bosish, 007 bilan, erkin yozuv; (D) storno: faqat qo'lda yozuv, ochiq kunda
 --   qizil storno, yopilgan kunda bugungi teskari yozuv; (E) qayta tasnif: 4210 xodimsiz tilimni bo'lish, statiya almashtirish, kredit
---   qoldiqli tilim, qoldiqdan oshmaydi; (F) SK 483 (PR-63) zanjiri 6410 → 8840 (Dt 8840 → 8530 — maqsadli reyestr, F4.11); (G) holat, qulflangan oy.
+--   qoldiqli tilim, qoldiqdan oshmaydi; (F) SK 483 (PR-63) zanjiri 6410 → 8840 (Dt 8840 → 8530 — maqsadli reyestr, F4.11); (G) holat, qulflangan oy;
+--   (H) pul hisobvaraqlari — faqat Direktor istisnosi, obyekt majburiy (audit 2026-12-15, GL-5).
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-gl-manual.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Sinov nomlari va summalari to'qima. Natija: har tekshiruv PASS/FAIL + JAMI.
@@ -287,6 +288,37 @@ select zz.chk('G2 qulflangan oy: yozuv rad; storno — bugungi teskari yozuv (fe
 select zz.chk('G3 holat: noto''g''ri oy rad; fevralda qo''lda yozuv yo''q (teskari yozuv — storno turi)',
   zz.as('U_ACC', 'select public.fin_gl_manual_state(''{"month":"2027-13"}'')::text') || ' | ' || jsonb_array_length(zz.ms('U_ACC', '2027-02') -> 'entries'),
   '^ERR 22023 \[fin:gl_man_month\].* \| 0$');
+
+-- ---------- (H) pul hisobvarag'i — faqat Direktor istisnosi (audit 2026-12-15, GL-5) ----------
+--   Hujjatdan tashqari pul (kassa qayta ishga tushirish farqi «Д-», keyin boshlangan bank hisobi qoldig'i) boshqa yo'l bilan bosh
+--   kitobga kirmaydi — Direktor sabab bilan qo'lda yozadi; obyekt (K / B / CH) majburiy.
+select zz.chk('H1 pul hisobvarag''i: buxgalter — rad; Direktor — kassasiz (K) yoki sinov kassasi bilan rad, haqiqiy kassa bilan yoziladi',
+  zz.mp(zz.p('2027-02-04', 'reqH1000001', null, '[{"account":"5010","debit":500000,"articleId":"IN-06","analytics":{"K":"main"}},{"account":"9390","credit":500000,"articleId":"IN-06"}]',
+             'Sinov: kassa qayta ishga tushirish farqi (Д-dalolatnoma)')) || ' | '
+  || zz.mp(zz.p('2027-02-04', 'reqH1000002', null, '[{"account":"5010","debit":500000,"articleId":"IN-06"},{"account":"9390","credit":500000,"articleId":"IN-06"}]',
+             'Sinov: kassa qayta ishga tushirish farqi (Д-dalolatnoma)'), 'U_DIR') || ' | '
+  || zz.mp(zz.p('2027-02-04', 'reqH1000003', null, '[{"account":"5010","debit":500000,"articleId":"IN-06","analytics":{"K":"sinov"}},{"account":"9390","credit":500000,"articleId":"IN-06"}]',
+             'Sinov: kassa qayta ishga tushirish farqi (Д-dalolatnoma)'), 'U_DIR') || ' | '
+  || zz.ent(zz.id(zz.mp(zz.p('2027-02-04', 'reqH1000004', null, '[{"account":"5010","debit":500000,"articleId":"IN-06","analytics":{"K":"main"}},{"account":"9390","credit":500000,"articleId":"IN-06"}]',
+             'Sinov: kassa qayta ishga tushirish farqi (Д-dalolatnoma)'), 'U_DIR'))),
+  '^ERR 22023 \[fin:gl_man_account\] 1-qator: 5010.* \| ERR 22023 \[fin:gl_man_ref\] 1-qator: 5010 — kassani.* \| ERR 22023 \[fin:gl_man_ref\] 1-qator: 5010 — kassani.* \| manual 2027-02-04 \| 5010D500000:IN-06\{K=main\};9390K500000:IN-06$');
+select zz.chk('H2 asosda «Direktor, pul hisobvarag''i» belgisi; storno — buxgalter rad, Direktor qiladi; Direktor holatida 5010 ruxsat, 9910 — yo''q',
+  (select e.basis from public.gl_entries e where e.id = zz.src('gl_manual', 'reqH1000004', 'free')) || ' | '
+  || zz.mr(zz.src('gl_manual', 'reqH1000004', 'free')) || ' | '
+  || (zz.js(zz.mr(zz.src('gl_manual', 'reqH1000004', 'free'), 'Sinov: Direktor xato yozuvni bekor qiladi', 'U_DIR')) ->> 'kind') || ' | '
+  || (select string_agg(a ->> 'code' || '=' || (a ->> 'allowed'), ',' order by a ->> 'code') from jsonb_array_elements(zz.ms('U_DIR', '2027-02') -> 'accounts') a
+       where a ->> 'code' in ('5010', '5710', '9910')),
+  '^Direktor, pul hisobvarag''i · Sinov: kassa qayta ishga tushirish farqi \(Д-dalolatnoma\) \| ERR 42501 \[fin:gl_man_account\].* \| storno \| 5010=true,5710=true,9910=false$');
+-- orderisiz naqd xarajat kabi kassasiz 5010 qatori → Direktor qayta tasnifi bilan kassaga (K)
+select null from zz.auto('2027-02-03', '[{"account":"9420","debit":15000,"articleId":"EX-32"},{"account":"5010","credit":15000,"articleId":"EX-32"}]', 'blH3');
+select zz.chk('H3 qayta tasnif: kassasiz 5010 tilimi Direktor bilan kassaga (K = main); buxgalter — rad',
+  zz.rc(jsonb_build_object('day', '2027-02-04', 'reason', 'Sinov: orderisiz naqd xarajat asosiy kassadan', 'reqId', 'reqH3000001',
+     'from', jsonb_build_object('account', '5010', 'articleId', 'EX-32', 'without', jsonb_build_array('K')),
+     'to', jsonb_build_array(jsonb_build_object('analytics', jsonb_build_object('K', 'main'), 'articleId', 'EX-32', 'amount', 15000)))) || ' | '
+  || zz.ent(zz.id(zz.rc(jsonb_build_object('day', '2027-02-04', 'reason', 'Sinov: orderisiz naqd xarajat asosiy kassadan', 'reqId', 'reqH3000002',
+     'from', jsonb_build_object('account', '5010', 'articleId', 'EX-32', 'without', jsonb_build_array('K')),
+     'to', jsonb_build_array(jsonb_build_object('analytics', jsonb_build_object('K', 'main'), 'articleId', 'EX-32', 'amount', 15000))), 'U_DIR'))),
+  '^ERR 22023 \[fin:gl_man_account\].* \| manual 2027-02-04 \| 5010D15000:EX-32;5010K15000:EX-32\{K=main\}$');
 
 -- ---------- Natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else E'\n   got: ' || coalesce(got, '<null>') || E'\n   pat: ' || pat end

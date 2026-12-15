@@ -251,9 +251,10 @@ select zz.chk('E3 kanal hisob-kitobi komissiya bilan: «ichki» sof −1 000 kom
   zz.f4(zz.c(), '010 040 050 220 240') || ' || ' || zz.cc(zz.c()) || ' || ' || zz.ba(zz.c(), '^(EX-41|OP-03)$')
   || ' || ' || (select x ->> 'count' from jsonb_array_elements(zz.c() -> 'byArticle') x where x ->> 'articleId' = 'OP-03'),
   '^010=1850000/- 040=19000/- 050=869000/- 220=1764000/- 240=2904000/- \|\| draft \| true 1100000 1764000 40000 2904000 2904000 0 \| - \| 0 0 \| \["2027-01"\] \|\| 040:EX-41=-1000 ichki:OP-03=0 \|\| 2$');
--- storno (qizil, o'sha kunga) — komissiya ham qaytadi
+-- storno (qizil, o'sha kunga) — komissiya ham qaytadi. Pul hisobvarag'i (5110 / 5710) qatorli qo'lda yozuvni storno faqat Direktor qiladi
+--   (fin-gl-manual.sql, GL-5 — audit 2026-12-15).
 select zz.chk('E4 hisob-kitob stornosi: 040 qaytadi (20 000), xato yo''q',
-  coalesce(zz.js(zz.mr((select id from public.gl_entries where kind = 'manual' and day = '2027-01-18'))) ->> 'kind', 'ERR') || ' || '
+  coalesce(zz.js(zz.mr((select id from public.gl_entries where kind = 'manual' and day = '2027-01-18'), 'Sinov: xato yozuv bekor qilinadi', 'U_DIR')) ->> 'kind', 'ERR') || ' || '
   || zz.f4(zz.c(), '040 220') || ' || ' || zz.cc(zz.c()),
   '^storno \|\| 040=20000/- 220=1765000/- \|\| draft \| true 1100000 1765000 40000 2905000 2905000 0 \| - \| 0 0 \| \["2027-01"\]$');
 -- natijalar savepoint orqaga qaytarilganda yo'qolmasin

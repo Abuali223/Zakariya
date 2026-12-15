@@ -6,6 +6,7 @@
 --   (B) tayyorlik: davr yopilmagan, yangi surat, nazorat jamlari (yo'q / farq), buxgalter qatorlari tekshiruvi, versiya;
 --   (C) qabul mezoni: tasdiqlash — jamlar mos, 0000 = 0 sun'iy tenglashtirishsiz; tuzilgandan keyin o'zgargan ma'lumot — rad;
 --   (D) himoya: qayta tasdiqlash / tuzish yo'q, qatorlar o'zgarmaydi; bekor qilish — storno, keyin yangi tuzish.
+--   Audit 2026-12-15: 6710 E — xodim kartasi kaliti (A2-F4); dekabrda taqsimotsiz to'langan yanvar fakturasi — sverkada 6310 dan yopiladi (GL-3).
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-gl-opening.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Sinov nomlari va summalari to'qima. Natija: har tekshiruv PASS/FAIL + JAMI.
@@ -122,8 +123,10 @@ insert into public.change_log (at, tbl, row_id, op, changes) values
   ('2027-01-02 11:00+05', 'invoices', 'i5', 'UPDATE', '{"status":["pending","canceled"]}');
 insert into public.student_credit (id, "studentId", credit, "updatedAt") values
   ('st1', 'st1', 50000, '2027-01-03 12:00+05'), ('st3', 'st3', 30000, '2027-01-02 09:00+05');
+-- i3 (yanvar fakturasi) dekabrda to'langan: Click 150 000 (taqsimot 6310) + eski naqd 100 000 (taqsimotsiz — kassadan oldingi yo'l; GL-3)
 insert into public.payments (id, "studentId", "invoiceId", provider, amount, status, "receivedAt", "reversedAt", "createdAt") values
-  ('p1', 'st3', 'i3', 'click', 250000, 'applied', '2026-12-20 10:00+05', null, '2026-12-20 10:00+05'),
+  ('p1', 'st3', 'i3', 'click', 150000, 'applied', '2026-12-20 10:00+05', null, '2026-12-20 10:00+05'),
+  ('p11', 'st3', 'i3', 'cash', 100000, 'applied', '2026-12-21 10:00+05', null, '2026-12-21 10:00+05'),
   ('p2', 'st1', 'i6', 'click', 100000, 'applied', '2027-01-02 10:00+05', null, '2027-01-02 10:00+05'),
   ('p3', 'st1', null, 'uzum', 30000, 'applied', '2027-01-03 12:00+05', null, '2027-01-03 12:00+05'),
   ('p4', 'st2', 'i2', 'click', 60000, 'applied', '2027-01-03 13:00+05', null, '2027-01-03 13:00+05'),
@@ -132,7 +135,7 @@ insert into public.payments (id, "studentId", "invoiceId", provider, amount, sta
   ('p8', 'st2', null, 'bank', 50000, 'applied', '2027-01-03 09:00+05', null, '2027-01-03 09:00+05'),
   ('p9', 'st1', 'i1', 'click', 40000, 'reversed', '2027-01-02 15:00+05', '2027-01-03 15:00+05', '2027-01-02 15:00+05');
 insert into public.payment_allocations (id, "paymentId", "docId", "studentId", "invoiceId", month, "fromCash", "fromCredit", account, channel, mode, "createdAt") values
-  ('a1', 'p1', null, 'st3', 'i3', '2027-01', 250000, 0, '6310', 'click', 'exact', '2026-12-20 10:00+05'),
+  ('a1', 'p1', null, 'st3', 'i3', '2027-01', 150000, 0, '6310', 'click', 'exact', '2026-12-20 10:00+05'),
   ('a2', 'p2', null, 'st1', 'i6', '2026-12', 100000, 0, '4010', 'click', 'exact', '2027-01-02 10:00+05'),
   ('a3', 'p3', null, 'st1', null, null, 30000, 0, '6310', 'uzum', 'exact', '2027-01-03 12:00+05'),
   ('a4', 'p4', null, 'st2', 'i2', '2026-11', 60000, 20000, '4010', 'click', 'exact', '2027-01-03 13:00+05'),
@@ -140,12 +143,17 @@ insert into public.payment_allocations (id, "paymentId", "docId", "studentId", "
 insert into public.credit_ledger (id, "studentId", "studentName", delta, "balanceAfter", reason, provider, at) values
   ('c1', 'st3', 'Sinov Uch', -10000, 30000, 'applied', 'credit', '2027-01-02 09:00+05'),
   ('c2', 'st2', 'Sinov Ikki', -20000, 0, 'applied', 'click', '2027-01-03 13:00+05');
+-- maosh: vedomost kaliti — xodim ID raqami (IQX-…), karta — teachers / staff qatori (A2-F4): o'qituvchida refId bor, xodimda yo'q
+--   (ID raqami bo'yicha topiladi)
+insert into public.teachers (id, "teacherId", name) values ('tc1', 'IQX-001', 'Sinov O''qituvchi');
+insert into public.staff (id, "staffId", name) values ('sf1', 'IQX-002', 'Sinov Xodim');
 insert into public.payroll_runs (id, status, "approvedAt") values ('2026-12', 'approved', '2026-12-28 10:00+05');
-insert into public.payroll_lines (id, "runId", "personType", "personId", name, payable) values
-  ('pl1', '2026-12', 'teacher', 't1', 'Sinov O''qituvchi', 3000000);
+insert into public.payroll_lines (id, "runId", "personType", "personId", "refId", name, payable) values
+  ('pl1', '2026-12', 'teacher', 'IQX-001', 'tc1', 'Sinov O''qituvchi', 2000000),
+  ('pl2', '2026-12', 'staff', 'IQX-002', null, 'Sinov Xodim', 1000000);
 insert into public.salary_payments (id, "teacherId", "teacherName", month, paid, net, date, "createdAt") values
-  ('sp1', 't1', 'Sinov O''qituvchi', '2026-12', 1000000, 1000000, '2026-12-30', '2026-12-30 15:00+05'),
-  ('sp2', 't1', 'Sinov O''qituvchi', '2026-12', 500000, 500000, '2027-01-03', '2027-01-03 15:00+05');
+  ('sp1', 'IQX-001', 'Sinov O''qituvchi', '2026-12', 1000000, 1000000, '2026-12-30', '2026-12-30 15:00+05'),
+  ('sp2', 'IQX-002', 'Sinov Xodim', '2026-12', 500000, 500000, '2027-01-03', '2027-01-03 15:00+05');
 update public.cash_desks set "startDay" = '2027-01-04', "openingAmount" = 1200000 where id = 'main';
 insert into public.fin_bank_accounts (id, account, mfo, "bankName", name, "startDate", "openingBalance", active, kind, holder) values
   ('ba1', '20208000000000000001', '00001', 'Sinov bank', 'Asosiy hisob', '2027-01-01', 5000000, true, 'bank', null),
@@ -169,10 +177,13 @@ select zz.chk('A5 buxgalter tuzadi',
   zz.as('U_ACC', $x$select (public.fin_gl_opening_build('{}') - 'check')::text$x$), '"id": "gop_1".*"ok": true.*"snapshotId": "fs_20261231_1"');
 select zz.chk('A6 hisobvaraqlar jami (debet +, kredit −)',
   zz.accs(), '^4010=1010000 5010=1200000 5110=5000000 5530=200000 6310=-330000 6390=-45000 6710=-2000000$');
-select zz.chk('A7 tizim qatorlari: kassa K, bank B, qarz S/INV/M, aniqlanmagan PAY, ish haqi E/M',
+select zz.chk('A7 tizim qatorlari: kassa K, bank B, qarz S/INV/M, aniqlanmagan PAY, ish haqi E (xodim kartasi kaliti — audit 2026-12-15, A2-F4)/M',
   zz.q($x$select string_agg(account || ':' || origin || ':' || coalesce("articleId", '-') || ':' || (debit - credit) || ':' || analytics::text, ' ' order by "lineNo")
           from public.gl_opening_lines where origin = 'system' and account in ('5010', '5530', '6390', '6710')$x$),
-  '^5010:system:OP-23:1200000:\{"K": "main"\} 5530:system:OP-23:200000:\{"B": "ca1"\} 6390:system:-:-45000:\{"PAY": "p5"\} 6710:system:-:-1500000:\{"E": "t1", "M": "2026-12"\}$');
+  '^5010:system:OP-23:1200000:\{"K": "main"\} 5530:system:OP-23:200000:\{"B": "ca1"\} 6390:system:-:-45000:\{"PAY": "p5"\} 6710:system:-:-1000000:\{"E": "teachers:tc1", "M": "2026-12"\} 6710:system:-:-500000:\{"E": "staff:sf1", "M": "2026-12"\}$');
+select zz.chk('A7b 6710 E — maosh ID (IQX-…) emas, xodim kartasi kaliti (KO-2 / maosh hisoblash / MC-2 dagi kabi): vedomost refId yoki ID raqami; tuzatish qatorida ham',
+  zz.q($x$select string_agg(origin || ':' || (analytics ->> 'E'), ' ' order by origin, analytics ->> 'E') from public.gl_opening_lines where account = '6710'$x$),
+  '^adjust:staff:sf1 system:staff:sf1 system:teachers:tc1$');
 select zz.chk('A8 tizim qismi 4010: faqat dekabr va oldingi to''lanmagan fakturalar (i1 300 000, i2 320 000)',
   zz.q($x$select string_agg(analytics ->> 'INV' || '=' || debit, ',' order by analytics ->> 'INV') from public.gl_opening_lines where origin = 'system' and account = '4010'$x$),
   '^i1=300000,i2=320000$');
@@ -181,7 +192,7 @@ select zz.chk('A9 tizim qismi 6310: avans + kelgusi oy uchun to''lov (st1 50 000
   '^st1=50000,st3=280000$');
 select zz.chk('A10 tuzatishlar: yanvar to''lovlari (p2, p4 + avans), avans to''lovi p3, pulsiz avans c1, bekor i5, maosh; qaytarilgan p9 — yo''q',
   zz.q($x$select string_agg(account || ':' || ref || ':' || (debit - credit), ' ' order by account, ref, debit - credit) from public.gl_opening_lines where origin = 'adjust'$x$),
-  '^4010:cl:c1:10000 4010:inv:i5:200000 4010:pay:p2:100000 4010:pay:p4:80000 6310:cl:c1:-10000 6310:pay:p3:30000 6310:pay:p4:-20000 6710:sal:t1:2026-12:-500000$');
+  '^4010:cl:c1:10000 4010:inv:i5:200000 4010:pay:p2:100000 4010:pay:p4:80000 6310:cl:c1:-10000 6310:pay:p3:30000 6310:pay:p4:-20000 6710:sal:IQX-002:2026-12:-500000$');
 select zz.chk('A11 muammolar: taqsimotsiz yanvar to''lovi (p8), kech boshlanadigan hisob, kechikkan surat',
   zz.q($x$select string_agg(e ->> 'level' || ':' || (e ->> 'kind') || ':' || (e ->> 'ref'), ' ' order by e ->> 'kind') from public.gl_openings o, jsonb_array_elements(o.problems) e where o.id = 'gop_1'$x$),
   '^info:bank_late_start:bank:ba2 warn:jan_pay_manual:pay:p8 info:snapshot_late:snap:fs_20261231_1$');
@@ -239,7 +250,7 @@ select zz.chk('B10 izohli qator (tizimda yo''q o''quvchi) — tayyor; tizim qato
                {"account":"8330","credit":1000000},{"account":"8710","credit":4090000},
                {"account":"6310","credit":10000,"analytics":{"S":"st9"},"note":"Sinov: 1C dagi avans, tizimga kiritilmagan"}]}') -> 'check' ->> 'ready'$x$, zz.rev()))
   || ' ' || zz.rsn() || ' ' || zz.q($x$select count(*) filter (where origin = 'system') || '/' || count(*) filter (where origin = 'accountant') from public.gl_opening_lines$x$),
-  '^true - 9/4$');
+  '^true - 10/4$');
 select zz.chk('B11 holat: surat xeshi to''g''ri, balans 7 475 000',
   (zz.st() -> 'opening' -> 'check' ->> 'snapshotHashOk') || ' ' || (zz.st() -> 'opening' -> 'check' ->> 'debit') || ' ' || (zz.st() -> 'opening' -> 'check' ->> 'credit'),
   '^true 7475000 7475000$');
@@ -268,6 +279,10 @@ select zz.chk('C6 bosh kitob qoldiqlari nazorat jamlariga teng',
 select zz.chk('C7 tahlil bo''yicha yig''ilgan: st1 avansi — bitta qator K 20 000 (50 000 − 30 000)',
   zz.q($x$select string_agg(zz.ent(e.id), '') from public.gl_entries e where e.basis like '%: 6310 %'$x$),
   '6310K20000\{S=st1\}');
+select zz.chk('C7b bosh kitobda 6710 xodim kartasi bo''yicha (yanvar KO-2 / MC-2 shu kalitda hisob-kitob qiladi; A2-F4)',
+  zz.q($x$select string_agg(k || '=' || s, ' ' order by k) from (select l.analytics ->> 'E' as k, sum(l.debit - l.credit) as s from public.gl_lines l
+          where l.account = '6710' group by 1) x$x$),
+  '^staff:sf1=-1000000 teachers:tc1=-1000000$');
 select zz.chk('C8 yozuv asosi va manba kaliti',
   zz.q($x$select basis || ' | ' || "sourceType" || ':' || "sourceId" || ':' || "sourceKind" from public.gl_entries where basis like '%: 5010 %'$x$),
   '^Boshlang''ich qoldiq 31\.12\.2026 holatiga: 5010 .* \| gl_opening:gop_1:a5010_1$');
@@ -279,6 +294,9 @@ select zz.chk('C10 yanvar sverkasi (F4.3) boshlang''ich qoldiq ustiga tushadi: 4
       select l.account || ':' || coalesce(l.analytics ->> 'S', '-') as k, sum(l.debit - l.credit) as s from public.gl_lines l
        where l.account in ('4010', '6310', '6390') group by 1 having sum(l.debit - l.credit) <> 0) x$x$),
   '^[0-9]+/0/0/0/0 4010:st1=230000 4010:st2=320000 4010:st3=350000 6310:st1=-50000 6310:st3=-30000 6310:st9=-10000 6390:-=-70000$');
+select zz.chk('C10b yanvar fakturasi dekabrda to''langan (Click taqsimoti 150 000 + eski naqd 100 000 taqsimotsiz): hisoblashda 6310 dan butun 250 000 yopiladi — boshlang''ich qoldiq qoidasi bilan bir xil (audit 2026-12-15, GL-3)',
+  zz.ent(zz.src('invoice', 'i3', 'accr')),
+  '^auto 2027-01-01 \| 4010D600000\{INV=i3,M=2027-01,S=st3\};4010K250000\{INV=i3,M=2027-01,S=st3\};6310D250000\{INV=i3,M=2027-01,S=st3,T=prepaid\};9030K600000:IN-01\{INV=i3,M=2027-01,S=st3\}$');
 
 -- ---------- (D) himoya, bekor qilish ----------
 select zz.chk('D1 qayta tasdiqlash, tuzish, o''zgartirish — rad',
@@ -297,7 +315,7 @@ select set_config('iqror.gl_open_rpc', '', false);
 select zz.chk('D3 mijoz jadvalga yoza olmaydi; buxgalter o''qiydi, kassir ko''rmaydi',
   zz.as('U_DIR', $x$update public.gl_openings set note = 'x' returning id$x$) || ' | '
   || zz.as('U_ACC', 'select count(*)::text from public.gl_opening_lines') || '/' || zz.as('U_KAS', 'select count(*)::text from public.gl_opening_lines'),
-  '^ERR 42501 .* \| 22/0$');
+  '^ERR 42501 .* \| 23/0$');
 select zz.chk('D4 bekor qilish: buxgalter — rad, sababsiz — rad',
   zz.as('U_ACC', $x$select public.fin_gl_opening_void('{"id":"gop_1","reason":"Xato topildi"}')::text$x$) || ' | '
   || zz.as('U_DIR', $x$select public.fin_gl_opening_void('{"id":"gop_1","reason":"x"}')::text$x$),

@@ -9,6 +9,8 @@
 --   (C) versiyalash: ochiq davrda o'zgarish — storno + v2; qulflangan oyda — bugungi teskari yozuv + joriy davrda v2 (keyin 0 o'zgarish);
 --       bekor qilingan faktura — storno; hal bo'lgan muammo yopiladi;
 --   (D) huquqlar, holat, tungi ishga tushirish, balans.
+--   (E) audit 2026-12-15: qaytarib berilgan aniqlanmagan to'lov tushumi qoladi (GL-2); bo'lingan to'lov bolalarining kelgusi oy
+--       fakturasiga taqsimoti hisoblashda 6310 dan yopiladi (GL-3).
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-gl-sync.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Sinov nomlari va summalari to'qima. Natija: har tekshiruv PASS/FAIL + JAMI.
@@ -314,6 +316,36 @@ select zz.chk('D8 xato manba: ro''yxatda, qolganlari yoziladi (texnik hisobvaraq
   || ' ' || zz.run() || ' ' || zz.q($x$select string_agg("sourceId", ',') from public.gl_sync_problems where kind = 'sync_error' and "resolvedAt" is null$x$)
   || ' ' || zz.q($x$select count(*) from public.gl_entries where "sourceType" = 'exp_doc' and "sourceId" = 'e3'$x$),
   '^e3 i1 1/1/20/1/1 e3/post 1$');
+-- ===================== (E) audit 2026-12-15 =====================
+-- GL-2: aniqlanmagan Click to'lovi (fevral) naqd qaytarib berildi (refund_invoice → 'refunded'; KO-2 «Qaytarish» Dt 6390 Kt 5010).
+set local session_replication_role = replica;
+insert into public.payments (id, "studentId", "invoiceId", provider, amount, status, "payerName", "receivedAt", "reversedAt", "createdAt") values
+  ('p20', null, null, 'click', 100000, 'unmatched', 'Sinov Begona', '2027-02-02 10:00+05', null, '2027-02-02 10:00+05');
+set local session_replication_role = origin;
+select null from zz.run();
+select null from zz.raw($x$update public.payments set status = 'refunded' where id = 'p20' returning id$x$);
+select zz.chk('E1 GL-2: qaytarib berilgan aniqlanmagan to''lov — keyingi sverka tushumni storno qilmaydi: 5710 [click] debet va 6390 kredit qoladi (qaytarish hujjati 6390 ni yopadi, provayder hisob-kitobi 5710 ni)',
+  zz.ent(zz.src('payment', 'p20', 'recv')) || ' | ' || zz.run() || ' ' || coalesce(zz.src('payment', 'p20', 'recv_x'), '-') || ' '
+  || zz.q($x$select string_agg(a || '=' || s, ',' order by a) from (select l.account as a, trim_scale(sum(l.debit - l.credit))::text as s
+          from public.gl_lines l where l.analytics ->> 'PAY' = 'p20' group by 1) x$x$),
+  '^auto 2027-02-02 \| 5710D100000:OP-16\{CH=click,PAY=p20\};6390K100000\{PAY=p20\} \| 0/0/[0-9]+/[0-9]+/[0-9]+ - 5710=100000,6390=-100000$');
+-- GL-3: bo'lingan terminal to'lovi (fevral) — ikki bolasi mart fakturasiga (taqsimot 6310, bola kaliti ':s:' bilan)
+set local session_replication_role = replica;
+insert into public.invoices (id, "studentId", "studentName", month, amount, "paidAmount", status, "billedFrom", "grossAmount", "discountParts", discount, "createdAt") values
+  ('i21', 'st2', 'Sinov Ikki', '2027-03', 1000000, 1000000, 'paid', '2027-03-01', 1000000, '{}', 0, '2027-02-01 08:00+05');
+insert into public.payments (id, "studentId", "invoiceId", provider, amount, status, "payerName", "receivedAt", "reversedAt", "createdAt") values
+  ('p21', null, null, 'terminal', 1000000, 'split', '', '2027-02-15 10:00+05', null, '2027-02-15 10:00+05'),
+  ('p21:s:1', 'st2', 'i21', 'terminal', 500000, 'applied', '', '2027-02-15 10:00+05', null, '2027-02-15 10:05+05'),
+  ('p21:s:2', 'st2', 'i21', 'terminal', 500000, 'applied', '', '2027-02-15 10:00+05', null, '2027-02-15 10:06+05');
+insert into public.payment_allocations (id, "paymentId", "docId", "studentId", "invoiceId", month, "fromCash", "fromCredit", account, channel, mode) values
+  ('a21', 'p21:s:1', null, 'st2', 'i21', '2027-03', 500000, 0, '6310', 'pos', 'exact'),
+  ('a22', 'p21:s:2', null, 'st2', 'i21', '2027-03', 500000, 0, '6310', 'pos', 'exact');
+set local session_replication_role = origin;
+select zz.clock('2027-03-05 12:00+05');
+select zz.chk('E2 GL-3: bo''lingan to''lov bolalari mart fakturasiga — tushum Kt 6310 (ota kaliti bilan); mart hisoblanishida Dt 6310 Kt 4010 1 000 000 (4010 va 6310 ikkalasi ortiqcha qolmaydi)',
+  zz.run() || ' ' || zz.ent(zz.src('payment', 'p21', 'recv')) || ' / ' || zz.ent(zz.src('invoice', 'i21', 'accr')),
+  '^[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+ auto 2027-02-15 \| 5710D1000000:IN-01\{CH=pos,PAY=p21\};6310K1000000\{INV=i21,M=2027-03,PAY=p21,S=st2\} / auto 2027-03-01 \| 4010D1000000\{INV=i21,M=2027-03,S=st2\};4010K1000000\{INV=i21,M=2027-03,S=st2\};6310D1000000\{INV=i21,M=2027-03,S=st2,T=prepaid\};9030K1000000:IN-01\{INV=i21,M=2027-03,S=st2\}$');
+
 select zz.chk('D9 bosh kitob boshlanmagan — sverka hech narsa qilmaydi',
   zz.raw($x$update public.fin_org set extra = coalesce(extra, '{}'::jsonb) || '{"glStart":"2028-01-01"}' where id = 'main' returning id$x$)
   || ' ' || app.fin_gl_sync_night(), '^main bosh kitob hali boshlanmagan \(2028-01-01\)$');
