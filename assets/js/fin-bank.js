@@ -25,6 +25,10 @@
 //            F2 — debet / kredit ustunlari qo'shimchali nomlari bilan, ikki ma'noli summa ustuni — «Ustunlar» ochiladi; F5 — yozuv
 //            tanlansa statiya yozuvdan; F9 — hisob raqami aniq topilmasa ogohlantirish; F10 — summa ko'rinishlari, storno, ikki ma'noli
 //            summa belgisi; F11 — tasdiqlash versiya bilan.
+//            Sinov 2026-12-15 (haqiqiy bank-mijoz eksporti): unExcel — Excel matn o'rami «="01.12.2026"» olib tashlanadi; ikki tomonli
+//            ko'chirma (Счет ДТ / Счет КТ, Отправитель / Получатель, bitta «Сумма») — yo'nalish va tomon qatorda o'z hisob raqamimiz
+//            qaysi tomonda turganidan aniqlanadi (ownAccount); «Номер» — hujjat №; fayl ichida aynan bir xil qatorlar — twin belgisi
+//            (oldindan ko'rishda ogohlantirish, sukut bo'yicha yuklanmaydi).
 // =====================================================================
 
 let C = null;
@@ -77,8 +81,11 @@ export function splitCsv(text) {
     } else cell += ch;
   }
   if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
-  return rows.filter(r => r.some(c => String(c).trim() !== ''));
+  return rows.map(r => r.map(unExcel)).filter(r => r.some(c => String(c).trim() !== ''));
 }
+// Excel matn o'rami: bank-mijoz har katakni «="01.12.2026"» ko'rinishida yozadi (Excel sanani / uzun raqamni o'zgartirmasligi uchun).
+//   CSV qo'shtirnog'i ochilgandan keyin qolgan «="…"» → ichidagi matn (ichki «""» → «"»); boshqa katak o'zgarmaydi.
+export const unExcel = s => { const m = /^\s*="([\s\S]*)"\s*$/.exec(String(s == null ? '' : s)); return m ? m[1].replace(/""/g, '"') : s; };
 
 // Summa: «1 234 567,89», «1,234,567.89», «1.234.567,89», «1.234.567», «1234567.89», «(100)», «-100», «5 000-», bo'linmas bo'shliq.
 //   Bo'sh / «-» → null. Audit 2026-12-15 (F10): nuqta ham minglik ajratgich («1.234.567» oldin null — qator «summa yo'q» bo'lib tushardi);
@@ -130,12 +137,22 @@ export const normHead = s => String(s == null ? '' : s).toLowerCase().replace(/[
 // Ko'chirma ustunlari va ularning nomlari (o'zbekcha, ruscha). Tartib muhim: aniqrog'i oldin («наименование банка» — tomon nomi emas).
 export const BANK_FIELDS = [
   { k: 'day', t: 'Sana', req: true, syn: ['дата документа', 'дата операции', 'дата проводки', 'дата', 'sana', 'date'] },
-  { k: 'docNo', t: 'Hujjat №', syn: ['номер документа', '№ документа', '№ док', 'номер док', 'док №', 'n док', 'hujjat raqami', 'hujjat №', 'hujjat', '№'] },
+  { k: 'docNo', t: 'Hujjat №', ex: ['номер', 'raqam'], syn: ['номер документа', '№ документа', '№ док', 'номер док', 'док №', 'n док', 'hujjat raqami', 'hujjat №', 'hujjat', '№'] },
   { k: 'partyMfo', t: 'Tomon MFO', syn: ['мфо банка корреспондента', 'мфо корреспондента', 'мфо', 'mfo'] },
   { k: 'partyStir', t: 'Tomon STIR', syn: ['инн корреспондента', 'инн', 'stir', 'inn'] },
   { k: 'partyAccount', t: 'Tomon hisob raqami', syn: ['счет корреспондента', 'расчетный счет', 'счет', 'р/с', 'hisob raqami', 'hisob'] },
   { k: 'partyName', t: 'Tomon nomi', syn: ['наименование корреспондента', 'корреспондент', 'получатель / плательщик', 'плательщик / получатель', 'наименование',
       'получатель', 'плательщик', 'kontragent', "qabul qiluvchi", "to'lovchi", 'nomi', 'tomon'] },
+  // Ikki tomonli ko'chirma (to'lovchi — Дт, oluvchi — Кт): nomlar bilan emas, detectHeader dagi sideKey bilan topiladi va faqat ikkala
+  //   tomonning hisob raqami ustuni bo'lsa ishlatiladi (bitta «Получатель» ustuni — oddiy tomon nomi bo'lib qoladi).
+  { k: 'payerAccount', t: 'To‘lovchi hisob raqami (Дт)', side: true, syn: [] },
+  { k: 'payerMfo', t: 'To‘lovchi MFO (Дт)', side: true, syn: [] },
+  { k: 'payerStir', t: 'To‘lovchi STIR (Дт)', side: true, syn: [] },
+  { k: 'payerName', t: 'To‘lovchi nomi (Дт)', side: true, syn: [] },
+  { k: 'payeeAccount', t: 'Oluvchi hisob raqami (Кт)', side: true, syn: [] },
+  { k: 'payeeMfo', t: 'Oluvchi MFO (Кт)', side: true, syn: [] },
+  { k: 'payeeStir', t: 'Oluvchi STIR (Кт)', side: true, syn: [] },
+  { k: 'payeeName', t: 'Oluvchi nomi (Кт)', side: true, syn: [] },
   // audit 2026-12-15 (F2): tok — sarlavhaning alohida so'zi shu bo'lsa ham (qo'shimchali / qisqa shakllar: «Сумма по дебету», «Summa (debet)»,
   //   «Оборот Дт»); hisob / STIR / bank ustuni («Счет Дт») — summa emas
   { k: 'debit', t: 'Chiqim (debet)', syn: ['оборот по дебету', 'оборот дебет', 'дебет', 'расход', 'списано', 'debet', 'chiqim'],
@@ -148,9 +165,22 @@ export const BANK_FIELDS = [
 const SKIP_HEAD = /банк[аеу]? (получател|плательщик|корреспондент)|наименование банка|bank nomi|остаток|qoldiq/;
 const NOT_SUM_TOK = ['счет', 'счета', 'hisob', 'raqami', 'инн', 'мфо', 'mfo', 'stir', 'inn', 'банк', 'bank', 'наименование', 'nomi'];
 const headToks = h => h.split(/[^0-9a-zа-яўқғҳ']+/).filter(Boolean);
-const headHit = (f, h, toks) => f.syn.some(s => h === s || (s.length > 2 && (h.startsWith(s + ' ') || h.endsWith(' ' + s) || h.includes(' ' + s + ' '))))
+const headHit = (f, h, toks) => (!!f.ex && f.ex.includes(h)) || f.syn.some(s => h === s || (s.length > 2 && (h.startsWith(s + ' ') || h.endsWith(' ' + s) || h.includes(' ' + s + ' '))))
   || (!!f.tok && toks.some(t => f.tok.includes(t)) && !toks.some(t => NOT_SUM_TOK.includes(t)) && !/р\/с/.test(h));
 const SUM_KEYS = ['debit', 'credit', 'amount'];
+// Ikki tomonli ko'chirma ustuni: tomon (to'lovchi — «Дт», «отправитель», «плательщик»; oluvchi — «Кт», «получатель») va tur (hisob, MFO,
+//   STIR, nom). «Сумма по дебету» kabi summa ustuni — tur yo'q, tomon ustuni emas. Natija: 'payerAccount' … 'payeeName' yoki ''.
+const SIDE_P = ['дт', 'дебет', 'дебета', 'отправитель', 'отправителя', 'плательщик', 'плательщика', "to'lovchi", "jo'natuvchi"];
+const SIDE_R = ['кт', 'кредит', 'кредита', 'получатель', 'получателя', 'oluvchi', 'qabul'];
+const SIDE_NAME = ['отправитель', 'отправителя', 'плательщик', 'плательщика', 'получатель', 'получателя', "to'lovchi", "jo'natuvchi", 'oluvchi',
+  'qabul', 'наименование', 'nomi'];
+function sideKey(h, toks) {
+  const p = toks.some(t => SIDE_P.includes(t)), r = toks.some(t => SIDE_R.includes(t));
+  if (p === r) return '';
+  const kind = /счет|счёт|hisob|р\/с/.test(h) ? 'Account' : toks.some(t => t === 'мфо' || t === 'mfo') ? 'Mfo'
+    : toks.some(t => ['инн', 'stir', 'inn'].includes(t)) ? 'Stir' : toks.some(t => SIDE_NAME.includes(t)) ? 'Name' : '';
+  return kind ? (p ? 'payer' : 'payee') + kind : '';
+}
 
 // Sarlavha qatorini topish (birinchi 40 qator): eng ko'p ustun nomi mos kelgan qator. Natija: { row, map: {maydon: ustun}, score, ambiguous }.
 //   Audit 2026-12-15 (F2): «Сумма по дебету / Сумма по кредиту» oldin bitta summa ustuni bo'lib o'qilardi (debet — kirim, kredit qatorlari
@@ -163,9 +193,15 @@ export function detectHeader(rows) {
   const fd = BANK_FIELDS.find(f => f.k === 'debit'), fc = BANK_FIELDS.find(f => f.k === 'credit');
   for (let r = 0; r < lim; r++) {
     const map = {}, amb = new Set(); let score = 0;
+    // ikki tomonli ko'chirma: ikkala tomonning hisob raqami ustuni bo'lsagina tomon ustunlari ishlatiladi
+    const sideCol = new Map(), sides = {};
+    (rows[r] || []).forEach((cell, c) => { const h = normHead(cell); if (!h || h.length > 60 || SKIP_HEAD.test(h)) return;
+      const k = sideKey(h, headToks(h)); if (k && sides[k] == null) { sides[k] = c; sideCol.set(c, k); } });
+    const useSides = sides.payerAccount != null && sides.payeeAccount != null;
     (rows[r] || []).forEach((cell, c) => {
       const h = normHead(cell);
       if (!h || h.length > 60 || SKIP_HEAD.test(h)) return;
+      if (useSides && sideCol.has(c)) { map[sideCol.get(c)] = c; score++; return; }
       const toks = headToks(h);
       if (headHit(fd, h, toks) && headHit(fc, h, toks)) { amb.add('debit'); amb.add('credit'); score++; return; }
       for (const f of BANK_FIELDS) {
@@ -233,14 +269,41 @@ export function accountWarn(rows, headerRow, want) {
 }
 
 // Qatorlar → server so'rovi qatorlari. Sanasi yo'q qator (jami, bo'sh, izoh) — o'tkazib yuboriladi va sanaladi.
+// Ikki tomonli ko'chirmada o'z hisob raqamimiz: sanali har qatorda (to'lovchi yoki oluvchi tomonida) uchraydigan yagona 20 raqamli hisob.
+//   Topilmasa yoki bir nechta bo'lsa — ''.
+export function ownAccount(rows, headerRow, map) {
+  if (!map || map.payerAccount == null || map.payeeAccount == null) return '';
+  let cand = null, n = 0;
+  for (let r = headerRow + 1; r < (rows || []).length; r++) {
+    const row = rows[r] || [];
+    if (!parseDay(map.day == null ? '' : row[map.day])) continue;
+    const here = new Set([digits(row[map.payerAccount]), digits(row[map.payeeAccount])].filter(a => /^\d{20}$/.test(a)));
+    cand = cand == null ? here : new Set([...cand].filter(a => here.has(a))); n++;
+  }
+  return n && cand && cand.size === 1 ? [...cand][0] : '';
+}
+
+// o: { swap, account } — account: tanlangan hisob raqami (ikki tomonli ko'chirmada yo'nalish shu hisob qaysi tomonda turganidan;
+//   berilmasa ownAccount). Sinov 2026-12-15: fayl ichida aynan bir xil qator (sana, yo'nalish, summa, hujjat №, tomon, maqsad) — twin
+//   (birinchisining qator raqami); server ularni alohida yozadi, qoldiq yo'q faylda takror sezilmaydi.
 export function buildLines(rows, headerRow, map, o) {
-  const swap = !!(o && o.swap), lines = [], skipped = [];
+  const swap = !!(o && o.swap), lines = [], skipped = [], seen = new Map();
   const cell = (row, k) => (map[k] == null || map[k] === '' ? '' : row[map[k]]);
   const txt = (row, k) => String(cell(row, k) == null ? '' : cell(row, k)).replace(/\s+/g, ' ').trim();
+  const sides = map.payerAccount != null && map.payeeAccount != null;
+  let own = digits(o && o.account);
+  if (sides && !/^\d{20}$/.test(own)) own = ownAccount(rows, headerRow, map);
   for (let r = headerRow + 1; r < (rows || []).length; r++) {
     const row = rows[r] || [];
     const day = parseDay(cell(row, 'day'));
     if (!day) { if (row.some(c => String(c).trim() !== '')) skipped.push({ row: r + 1, why: 'sana yo‘q' }); continue; }
+    let side = '';
+    if (sides) {
+      const pa = digits(cell(row, 'payerAccount')), ra = digits(cell(row, 'payeeAccount'));
+      if (own && pa === own && ra !== own) side = 'payer';
+      else if (own && ra === own && pa !== own) side = 'payee';
+      else { skipped.push({ row: r + 1, why: !own ? 'hisob raqami aniqlanmadi' : pa === own ? 'ikkala tomonda ham shu hisob' : 'shu hisob raqami qatorda yo‘q' }); continue; }
+    }
     let dir = '', amount = null, src = null, neg = false;
     const de = parseNum(cell(row, 'debit')), cr = parseNum(cell(row, 'credit')), am = parseNum(cell(row, 'amount'));
     if (map.debit != null || map.credit != null) {
@@ -249,15 +312,20 @@ export function buildLines(rows, headerRow, map, o) {
       //   ustun yo'nalishida qolardi)
       if (de) { dir = de < 0 ? 'in' : 'out'; amount = Math.abs(de); src = 'debit'; neg = de < 0; }
       else if (cr) { dir = cr < 0 ? 'out' : 'in'; amount = Math.abs(cr); src = 'credit'; neg = cr < 0; }
+    } else if (am && side) {   // ikki tomonli: biz to'lovchi — chiqim, oluvchi — kirim; manfiy summa — teskari (storno)
+      dir = (side === 'payer') === (am > 0) ? 'out' : 'in'; amount = Math.abs(am); src = 'amount'; neg = am < 0;
     } else if (am) { dir = am < 0 ? 'out' : 'in'; amount = Math.abs(am); src = 'amount'; }
     if (!dir || !amount) { skipped.push({ row: r + 1, why: 'summa yo‘q' }); continue; }
     if (swap) dir = dir === 'in' ? 'out' : 'in';
-    const stir = digits(cell(row, 'partyStir')), acc = digits(cell(row, 'partyAccount')), mfo = digits(cell(row, 'partyMfo'));
-    const ln = { row: r + 1, day, dir, amount, docNo: txt(row, 'docNo').slice(0, 60), partyName: txt(row, 'partyName').slice(0, 300),
+    const pk = side ? (side === 'payer' ? 'payee' : 'payer') : 'party';   // tomon — qarama-qarshi tomon
+    const stir = digits(cell(row, pk + 'Stir')), acc = digits(cell(row, pk + 'Account')), mfo = digits(cell(row, pk + 'Mfo'));
+    const ln = { row: r + 1, day, dir, amount, docNo: txt(row, 'docNo').slice(0, 60), partyName: txt(row, pk + 'Name').slice(0, 300),
       partyStir: /^(\d{9}|\d{14})$/.test(stir) ? stir : '', partyAccount: /^\d{20}$/.test(acc) ? acc : '', partyMfo: /^\d{5}$/.test(mfo) ? mfo : '',
       purpose: txt(row, 'purpose').slice(0, 1000) };
     if (numAmbiguous(cell(row, src))) ln.amb = String(cell(row, src)).trim();   // F10: ikki ma'noli summa — oldindan ko'rishda belgi
     if (neg) ln.storno = true;                                                // F10: manfiy debet / kredit — teskari yo'nalish
+    const key = [day, ln.dir, amount, ln.docNo, ln.partyName, ln.partyStir, ln.partyAccount, ln.purpose].join('\u0001');
+    if (seen.has(key)) ln.twin = seen.get(key); else seen.set(key, ln.row);   // fayl ichida aynan bir xil qator
     lines.push(ln);
   }
   return { lines, skipped };
@@ -510,7 +578,7 @@ export async function readFile(file) {
 function openUpload(acc) {
   if (!acc) return;
   const S = { file: null, rows: null, hash: '', head: null, map: {}, swap: false, opening: null, closing: null, fileAccount: '', res: null,
-    ambiguous: [], accWarn: '' };
+    ambiguous: [], accWarn: '', dropTwins: true };
   const warnBox = (t, red) => `<div class="small" style="margin-top:8px;background:${red ? '#FEF3F2' : '#FEF3E2'};color:${red ? '#B42318' : '#B54708'};border-radius:10px;padding:10px 12px">${t}</div>`;
   $('#modal').innerHTML = `<div class="modal-h"><h3>⬆ Ko‘chirma yuklash</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b">
@@ -521,13 +589,22 @@ function openUpload(acc) {
     </div>
     <div class="modal-f"><button type="button" class="btn ghost" id="bu-back">← Orqaga</button><button type="button" class="btn ghost2" id="bu-check" disabled>Tekshirish</button><button type="button" class="btn gold" id="bu-go" disabled>Yuklash</button></div>`;
   $('#m-x').onclick = C.closeModal; $('#bu-back').onclick = drawHome;
-  const parsed = () => buildLines(S.rows, S.head, S.map, { swap: S.swap });
+  // fayl ichidagi aynan bir xil qatorlar (twin) — sukut bo'yicha yuklanmaydi (S.dropTwins), soni oldindan ko'rishda ko'rsatiladi
+  const parsed = () => { const P = buildLines(S.rows, S.head, S.map, { swap: S.swap, account: acc.account });
+    P.twins = P.lines.filter(l => l.twin).length; if (S.dropTwins) P.lines = P.lines.filter(l => !l.twin); return P; };
+  const sideMode = () => S.map.payerAccount != null && S.map.payeeAccount != null;
+  // ikki tomonli ko'chirmada sarlavhada hisob raqami yo'q — o'qilgan har qatorda tanlangan hisob turibdi (buildLines boshqasini o'tkazib yuboradi)
+  const fileAcc = P => S.fileAccount || (sideMode() && P.lines.length ? digits(acc.account) : '');
+  const whyText = P => { const m = new Map(); P.skipped.forEach(x => m.set(x.why, (m.get(x.why) || 0) + 1));
+    return [...m].map(([w, n]) => `${w}: ${n}`).join(', '); };
   const drawMap = () => {
     const P = parsed(), bal = checkBalance(P.lines, S.opening, S.closing);
     const cols = (S.rows[S.head] || []).map((h, i) => ({ i, t: `${i + 1}: ${String(h).slice(0, 40) || '(bo‘sh)'}` }));
     $('#bu-map').innerHTML = `<div class="small" style="margin-top:10px;background:#eef3f1;border-radius:10px;padding:10px 12px">
-        Sarlavha qatori: <b>${S.head + 1}</b> · o‘qilgan qatorlar: <b>${P.lines.length}</b>${P.skipped.length ? ` · o‘tkazib yuborilgan: ${P.skipped.length} (jami, bo‘sh yoki summasiz qatorlar)` : ''}
-        · kirim <b>${esc(som(bal.inSum))}</b> · chiqim <b>${esc(som(bal.outSum))}</b>${S.fileAccount ? ` · fayldagi hisob: ${esc(fmtAcc(S.fileAccount))}` : ''}</div>
+        Sarlavha qatori: <b>${S.head + 1}</b> · o‘qilgan qatorlar: <b>${P.lines.length}</b>${P.skipped.length ? ` · o‘tkazib yuborilgan: ${P.skipped.length} (${esc(whyText(P))})` : ''}
+        · kirim <b>${esc(som(bal.inSum))}</b> · chiqim <b>${esc(som(bal.outSum))}</b>${fileAcc(P) ? ` · fayldagi hisob: ${esc(fmtAcc(fileAcc(P)))}` : ''}${sideMode() ? ' · ikki tomonli ko‘chirma (yo‘nalish hisob raqami turgan tomondan)' : ''}</div>
+      ${sideMode() && P.skipped.some(x => x.why === 'shu hisob raqami qatorda yo‘q' || x.why === 'hisob raqami aniqlanmadi') ? warnBox(`Fayldagi ${P.skipped.filter(x => x.why === 'shu hisob raqami qatorda yo‘q' || x.why === 'hisob raqami aniqlanmadi').length} ta qatorda tanlangan hisob raqami (${esc(fmtAcc(acc.account))}) yo‘q — boshqa hisobning ko‘chirmasi bo‘lishi mumkin. Bu qatorlar yuklanmaydi.`, true) : ''}
+      ${P.twins ? warnBox(`Faylda aynan bir xil qatorlar bor: <b>${esc(String(P.twins))}</b> ta (sana, summa, hujjat raqami, tomon va maqsadi bir xil) — bank eksporti qatorni takrorlagan bo‘lishi mumkin.${S.dropTwins ? ' Ular yuklanmaydi.' : ''}<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><input type="checkbox" id="bu-twin" style="${CHK}"${S.dropTwins ? ' checked' : ''}><span>Takror qatorlarni yuklamaslik (bir kunda aynan bir xil ikki to‘lov bo‘lsa, belgini oling)</span></label>`, true) : ''}
       ${S.ambiguous.length ? warnBox(`Summa ustuni aniq emas (${esc(S.ambiguous.map(k => (BANK_FIELDS.find(f => f.k === k) || {}).t || k).join(', '))}): bir nechta ustun mos keldi yoki bitta ustunda ham debet, ham kredit. Avtomatik tanlanmadi — «Ustunlar»da to‘g‘risini tanlang.`, true) : ''}
       ${S.accWarn ? warnBox(esc(S.accWarn), true) : ''}
       ${P.lines.some(l => l.amb) ? warnBox(`Summasi ikki ma’noli qatorlar (${P.lines.filter(l => l.amb).length}): masalan «${esc(P.lines.find(l => l.amb).amb)}» — ${esc(som(P.lines.find(l => l.amb).amount))} deb o‘qildi. Fayldagi summa ko‘rinishini tekshiring (pastdagi jadvalda belgilangan).`) : ''}
@@ -549,6 +626,7 @@ function openUpload(acc) {
       S.res = null; drawMap(); drawRes(); });
     $('#bu-head').onchange = () => { const h = Math.max(1, Math.min(S.rows.length, parseInt($('#bu-head').value, 10) || 1)) - 1; S.head = h; S.res = null; drawMap(); drawRes(); };
     $('#bu-swap').onchange = () => { S.swap = $('#bu-swap').checked; S.res = null; drawMap(); drawRes(); };
+    if ($('#bu-twin')) $('#bu-twin').onchange = () => { S.dropTwins = $('#bu-twin').checked; S.res = null; drawMap(); drawRes(); };
     const money = (id, k) => { $(id).onchange = () => { const v = $(id).value.trim(); S[k] = v === '' ? null : parseNum(v); S.res = null; drawMap(); drawRes(); }; };
     money('#bu-open', 'opening'); money('#bu-close', 'closing');
     $('#bu-check').disabled = !P.lines.length;
@@ -584,7 +662,7 @@ function openUpload(acc) {
     const ign = !dry && $('#bu-ign') && $('#bu-ign').checked, note = $('#bu-note') ? $('#bu-note').value : '';
     if (ign && note.trim().length < 5) { C.toast('Qoldiq farqining sababini yozing (kamida 5 belgi)', true); return null; }
     const same = !dry && $('#bu-same') && $('#bu-same').checked, dup = !dry && $('#bu-dup') && $('#bu-dup').checked;
-    const p = bankPayload({ accountId: acc.id, fileName: S.file.name, fileHash: S.hash, fileAccount: S.fileAccount, opening: S.opening, closing: S.closing,
+    const p = bankPayload({ accountId: acc.id, fileName: S.file.name, fileHash: S.hash, fileAccount: fileAcc(P), opening: S.opening, closing: S.closing,
       lines: P.lines, dryRun: dry, ignoreBalance: ign, note, sameFile: same, confirmDup: dup });
     return C.rpc('fin_bank_import', { p });
   };
@@ -599,7 +677,8 @@ function openUpload(acc) {
     if (H.row < 0) { S.head = 0; S.map = {}; S.headScore = 0; S.ambiguous = []; C.toast('Sarlavha qatori topilmadi — ustunlarni qo‘lda tanlang', true); }
     else { S.head = H.row; S.map = H.map; S.headScore = H.score; S.ambiguous = H.ambiguous || []; }
     const B = findBalances(S.rows); S.opening = B.opening; S.closing = B.closing;
-    S.fileAccount = findAccount(S.rows, S.head, acc.account); S.accWarn = accountWarn(S.rows, S.head, acc.account); S.swap = false;
+    S.fileAccount = findAccount(S.rows, S.head, acc.account); S.accWarn = sideMode() ? '' : accountWarn(S.rows, S.head, acc.account); S.swap = false;
+    S.dropTwins = true;
     drawMap();
   };
   $('#bu-check').onclick = async () => {
