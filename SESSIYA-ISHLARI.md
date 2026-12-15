@@ -4837,6 +4837,10 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
     Direktor qo'lda jurnal bilan (sabab, kassa kaliti) kiritadi — solishtiruv va oy qulfi ochiladi.
   - KO-4 ERI rejimi — E-IMZO server tekshiruvi ulanmaguncha tekshirilmagan imzo «to'liq» sanalmaydi (qog'oz rejimida — chop etilgach).
   - Karta cheki — kartani / egasini fin_exp_docs ga yozish (xarajat formasi) keyingi ish; hozir ko'p kartada chek qo'lda bog'lanadi.
+- **Sinov (lokal PG16, yakuniy daraxt 27a4012):** to'liq regressiya — 68 SQL to'plami toza zanjirda va qayta zanjirdan keyin ham 0 FAIL /
+  0 ERROR (yangi: test-telegram 13; o'zgargan: test-fin-bank 52, -transit 38, -cert 26, -gl-* , test-audit-11-maosh 79, test-fin-period 46 …),
+  JS↔SQL moslik 615/615 + 4/4, test-auth-rls 4 variantda OK (24 qiymat, 7 kutilgan rad, 4 PASS), poyga 78/78 va 9/9, node — 23 .cjs va
+  43 .mjs to'plami hammasi o'tdi; brauzer (tests/kassa-e2e run-all.sh) — 40 o'tish, hammasi rc=0, fail=0, direct=0.
 - **Server operatori (deploy bilan):** `bash ~/iqror-repo/deploy.sh` (zanjir + iqror-auth / iqror-pay qayta ishga tushadi). Qo'shimcha:
   (1) auth `config.json` → `"auth": {"gotrueUrl": "http://127.0.0.1:8000"}` va iqror-auth qayta ishga tushirish (nginx limitidan OLDIN);
   (2) `migration/deploy/nginx.conf.example` dagi yangi bloklar (geo, map, limit_req_zone, /auth/v1/token va signup/recover/otp joylari) →
