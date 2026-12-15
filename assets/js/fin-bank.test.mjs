@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decodeBytes, splitCsv, parseNum, parseDay, normHead, detectHeader, findBalances, findAccount, buildLines, checkBalance, bankPayload, fmtAcc, BANK_FIELDS,
+  unExcel, ownAccount,
   artFits, noteMissing, lineStats, filterLines, confirmable, canMakeRule, normText, splitWords, ruleCond, rulePayload, linePayload, SRC_LABEL } from './fin-bank.js';
 
 const NB = String.fromCharCode(160);
@@ -224,7 +225,9 @@ test('A6-F2: «Сумма по дебету / по кредиту», «Summa (de
   assert.deepEqual([two.row, two.map.amount, two.ambiguous], [0, undefined, ['amount']]);
   const dk = detectHeader([['Дата', 'Сумма Дт/Кт', 'Назначение']]);
   assert.deepEqual([dk.row, dk.map.debit, dk.map.credit, dk.map.amount, [...dk.ambiguous].sort()], [0, undefined, undefined, undefined, ['credit', 'debit']]);
-  assert.deepEqual(detectHeader([['Дата', 'Счет Дт', 'Счет Кт', 'Сумма']]).map, { day: 0, partyAccount: 1, amount: 3 });   // hisob ustuni — summa emas
+  // hisob ustuni — summa emas; 2026-12-15 dan «Счет Дт» + «Счет Кт» — ikki tomonli ko'chirma (to'lovchi / oluvchi hisobi)
+  assert.deepEqual(detectHeader([['Дата', 'Счет Дт', 'Счет Кт', 'Сумма']]).map, { day: 0, payerAccount: 1, payeeAccount: 2, amount: 3 });
+  assert.deepEqual(detectHeader([['Дата', 'Счет Дт', 'Сумма']]).map, { day: 0, partyAccount: 1, amount: 2 });
 });
 test('A6-F9: hisob raqami sanaga yopishgan bo‘lsa ham topiladi; aniqlanmasa yoki boshqa hisob bo‘lsa — ogohlantirish', async () => {
   const { accountWarn } = await import('./fin-bank.js');
@@ -265,4 +268,85 @@ test('A6-F1/F5/F11: «baribir» belgilari faqat ongli; tasdiqlash — qator va v
   assert.equal(linkArticle({ src: 'ko2', articleId: 'OP-02' }, false), 'OP-02');
   assert.equal(linkArticle({ src: 'exp', articleId: null }, false), '');
   assert.equal(linkArticle({ src: 'exp', articleId: 'EX-20' }, true), 'OP-06');
+});
+
+// ---------------------------------------------------------------- Sinov 2026-12-15: ikki tomonli bank-mijoz eksporti (to'qima ma'lumot)
+//   Har katak Excel matn o'ramida («="…"»), to'lovchi (Дт) va oluvchi (Кт) ustunlari, bitta «Сумма», hujjat № — «Номер».
+const OWN = '00208000000000000001';
+const W = a => a.map(x => '"=""' + x + '"""').join(';');
+const TWO_ROWS = [
+  ['Дата', 'Номер', 'МФО ДТ', 'Счет ДТ', 'Отправитель', 'ИНН ДТ', 'МФО КТ', 'Счет КТ', 'Получатель', 'ИНН КТ', 'Сумма', 'Назначение платежа', 'Тип'],
+  ['02.01.2027', '101', '00001', '00000000000000000101', 'Sinov Ota-ona', '000000101', '00002', OWN, 'Sinov Maktab', '000000001', '1500000.00', "O'quv to'lovi", '06'],
+  ['03.01.2027', '102', '00002', OWN, 'Sinov Maktab', '000000001', '00003', '00000000000000000202', 'Sinov Ijara', '000000202', '12000000.00', 'Ijara', '01'],
+  ['03.01.2027', '103', '00002', OWN, 'Sinov Maktab', '000000001', '00002', '00000000000000000303', 'Sinov Bank', '000000303', '12000.00', 'Komissiya', '03'],
+  ['02.01.2027', '101', '00001', '00000000000000000101', 'Sinov Ota-ona', '000000101', '00002', OWN, 'Sinov Maktab', '000000001', '1500000.00', "O'quv to'lovi", '06'],
+];
+const OTHER = ['04.01.2027', '104', '00004', '00000000000000000404', 'Begona', '000000404', '00005', '00000000000000000505', 'Begona 2', '000000505', '500.00', 'Begona', '01'];
+const TWO = [...TWO_ROWS, OTHER].map(W).join('\r\n');
+
+test('Excel matn o‘rami: «="…"» olib tashlanadi, boshqa katak o‘zgarmaydi', () => {
+  assert.equal(unExcel('="01.12.2026"'), '01.12.2026');
+  assert.equal(unExcel('="a""b"'), 'a"b');
+  assert.equal(unExcel('=""'), '');
+  assert.equal(unExcel('abc'), 'abc');
+  assert.equal(unExcel('=SUM(A1)'), '=SUM(A1)');
+  const rows = splitCsv(TWO);
+  assert.equal(rows.length, 6);
+  assert.equal(rows[1][0], '02.01.2027');
+  assert.equal(rows[1][3], '00000000000000000101');
+  assert.equal(rows[1][11], "O'quv to'lovi");
+});
+
+test('ikki tomonli ko‘chirma: sarlavha — to‘lovchi / oluvchi ustunlari, «Номер» — hujjat №', () => {
+  const H = detectHeader(splitCsv(TWO));
+  assert.equal(H.row, 0);
+  assert.deepEqual(H.map, { day: 0, docNo: 1, payerMfo: 2, payerAccount: 3, payerName: 4, payerStir: 5, payeeMfo: 6, payeeAccount: 7,
+    payeeName: 8, payeeStir: 9, amount: 10, purpose: 11 });
+  assert.deepEqual(H.ambiguous, []);
+  assert.ok(BANK_FIELDS.some(f => f.k === 'payeeAccount'));
+});
+
+test('ikki tomonli ko‘chirma: yo‘nalish va tomon — o‘z hisob raqamimiz turgan tomondan; fayl ichidagi takror — twin', () => {
+  const rows = splitCsv(TWO), H = detectHeader(rows);
+  const { lines, skipped } = buildLines(rows, H.row, H.map, { account: OWN });
+  assert.equal(lines.length, 4);
+  assert.deepEqual(skipped, [{ row: 6, why: 'shu hisob raqami qatorda yo‘q' }]);
+  const [inn, rent, fee, twin] = lines;
+  assert.equal(inn.dir, 'in'); assert.equal(inn.amount, 1500000); assert.equal(inn.docNo, '101');
+  assert.equal(inn.partyName, 'Sinov Ota-ona'); assert.equal(inn.partyStir, '000000101');
+  assert.equal(inn.partyAccount, '00000000000000000101'); assert.equal(inn.partyMfo, '00001');
+  assert.equal(rent.dir, 'out'); assert.equal(rent.partyName, 'Sinov Ijara'); assert.equal(rent.partyStir, '000000202');
+  assert.equal(fee.dir, 'out'); assert.equal(fee.amount, 12000); assert.equal(fee.purpose, 'Komissiya');
+  assert.equal(inn.twin, undefined); assert.equal(rent.twin, undefined);
+  assert.equal(twin.twin, inn.row);
+  const b = checkBalance(lines.filter(l => !l.twin), null, null);
+  assert.equal(b.inSum, 1500000); assert.equal(b.outSum, 12012000);
+  assert.equal(buildLines(rows, H.row, H.map, { account: OWN, swap: true }).lines[0].dir, 'out');   // almashtirish ham ishlaydi
+  // oddiy (bir tomonli) ko'chirmada ham aynan bir xil qator belgilanadi
+  const r = [['Дата', 'Дебет', 'Кредит', 'Назначение'], ['08.01.2027', '', '100', 'A'], ['08.01.2027', '', '100', 'A'], ['08.01.2027', '', '100', 'B']];
+  assert.deepEqual(buildLines(r, 0, detectHeader(r).map).lines.map(l => l.twin || 0), [0, 2, 0]);
+});
+
+test('ikki tomonli ko‘chirma: hisob tanlanmasa — har qatordagi yagona hisob; aniqlanmasa qatorlar o‘tkazib yuboriladi', () => {
+  const rows = splitCsv(TWO_ROWS.map(W).join('\n')), H = detectHeader(rows);
+  assert.equal(ownAccount(rows, H.row, H.map), OWN);
+  assert.equal(buildLines(rows, H.row, H.map).lines.length, 4);
+  const all = splitCsv(TWO), H2 = detectHeader(all);
+  assert.equal(ownAccount(all, H2.row, H2.map), '');
+  const P = buildLines(all, H2.row, H2.map);
+  assert.equal(P.lines.length, 0);
+  assert.ok(P.skipped.every(x => x.why === 'hisob raqami aniqlanmadi'));
+  assert.equal(buildLines(all, H2.row, H2.map, { account: '00208000000000000999' }).lines.length, 0);   // boshqa hisob
+});
+
+test('ikki tomonli ko‘chirma: manfiy summa — teskari yo‘nalish (storno)', () => {
+  const r = TWO_ROWS[2].slice(); r[10] = '-12000000.00';
+  const rows = splitCsv([TWO_ROWS[0], r].map(W).join('\n')), H = detectHeader(rows);
+  const [l] = buildLines(rows, H.row, H.map, { account: OWN }).lines;
+  assert.equal(l.dir, 'in'); assert.equal(l.amount, 12000000); assert.equal(l.storno, true);
+});
+
+test('bitta «Получатель» ustuni (oluvchi hisobi yo‘q) — oddiy tomon nomi bo‘lib qoladi', () => {
+  const H = detectHeader(splitCsv('Дата;Получатель;Счет;Сумма\n08.01.2027;Sinov;00000000000000000101;100'));
+  assert.equal(H.map.partyName, 1); assert.equal(H.map.partyAccount, 2); assert.equal(H.map.payeeName, undefined);
 });
