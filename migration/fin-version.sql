@@ -218,6 +218,13 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --        chiqishda tiklanadi), ish — app.fin_exp_classify_core / app.fin_exp_class_sign_core. fin-guard.sql: «iqror.fin_rpc» bayrog'i yo'q —
 --        to'g'ridan-to'g'ri yozuv detektori pul funksiyasini ijro roli bo'yicha taniydi (anon / authenticated — rest, service_role — server,
 --        jadval egasi / superuser — zanjir o'rnatgan definer funksiya, jurnalsiz; API so'rovida boshqa rol — rpc). RPC va javoblar o'zgarmadi.
+--   58 — to'liq audit tuzatishlari (2026-12-15, SESSIYA §139): bank ko'chirmasi — o'sha fayl qayta yozilmaydi, «takror bo'lishi mumkin»
+--        tasdig'i, yangi RPC fin_bank_import_undo (fin_bank_imports: undoneAt / undoneBy / undoneByName / undoReason), fin_bank_confirm
+--        items [{id, rev}], fin_bank_rules."wordsTok", so'z boshidan moslash; fin_ch_auto — failed ro'yxati, naqd kanalida komissiya yo'q;
+--        payroll_lines.pit (JShDS ushlanadi), salary_carry / to'lov darvozasi — jami qoldiq, app.salary_owed (surat va kassa tekshiruvi);
+--        sinov kassasi bosh kitobga tushmaydi, gl_entries / gl_lines o'qish — faqat Direktor, fin_gl_entry_get niqoblaydi; aylanma
+--        qaydnoma offBalance, ochilish — boshlang'ich qoldiq; 4-shakl komissiya; nazorat Dt = Kt BT siz; xarajat / avans oy qulfi;
+--        apply_to_invoice 0 — rad; ota-ona ma'lumotnomasi (qaytarishlar, bo'lingan to'lov, 'reattr', davom etayotgan davr kaliti 'end').
 --   51 — F5.6: muvofiqlik taqvimi va eslatmalar (fin-compliance.sql): CL-21, CL-13, CL-15, CL-25 va §4.12 davriy ishlari, muddat va holat
 --        (bajarildi / taalluqli emas — sabab bilan), oy yopish — bosh kitob qulfidan; fin_cal_marks, fin_cal_state, fin_cal_mark.
 --   50 — F5.5: nazorat hisobotlari (fin-gl-control.sql, RP-21): butunlik (aylanma Dt = Kt, 1-shakl, 4-shakl, hisoblash matritsasi = 270,
@@ -236,5 +243,5 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 57 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 58 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;
