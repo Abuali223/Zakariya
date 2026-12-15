@@ -1018,7 +1018,7 @@ func|app.fin_regime_check()|f80c86c2fb6e1351
 func|app.fin_regime_clean()|4c2d282b751502a6
 func|app.fin_regime_guard()|a1cf514911913caa
 func|app.fin_server_ts()|a9cddfc6cf65d785
-func|app.fin_snapshot_data(p_as_of date)|7f3123728c03f696
+func|app.fin_snapshot_data(p_as_of date)|db6f6555c0c8f3bb
 func|app.fin_text_day(p text)|6443cb4dbb6a384e
 func|app.fin_today()|096719722f3d421d
 func|app.kassa_acc_due(p_party text, p_desk text)|37d06484046ef54f
@@ -1258,7 +1258,7 @@ func|public.kassa_journal(p_desk text, p_from date, p_to date)|d67fb5f5d01b22c1
 func|public.kassa_journal_export(p_desk text, p_from date, p_to date)|c2fe36b38ee75f88
 func|public.kassa_kpi(p_desk text, p_weeks integer)|dad4c51aa918bc20
 func|public.kassa_matrix(p_desk text, p_month text)|973e1ce48052cd3a
-func|public.kassa_month_check(p_desk text, p_month text)|6ea46e54abd78fce
+func|public.kassa_month_check(p_desk text, p_month text)|b62021c92dfaa94c
 func|public.kassa_month_pack(p_desk text, p_month text)|b43386e85764648a
 func|public.kassa_offset(p jsonb)|4f7a62400fbf8314
 func|public.kassa_offset_void(p_id text, p_reason text)|9897bfc090c5c6c8

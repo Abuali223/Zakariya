@@ -79,7 +79,7 @@ insert into public.config (id, "payrollApprovalFrom") values ('finance', '2026-1
 insert into public.payroll_runs (id, status, "approvedBy", "approvedAt") values ('2026-12', 'approved', 'U_FM', now());
 insert into public.payroll_lines (id, "runId", "personType", "personId", "refId", name, gross, payable) values
   ('2026-12__teacher__IQT-T1', '2026-12', 'teacher', 'IQT-T1', 'tch1', 'Sinov O''qituvchi', 3000000, 3000000),
-  ('2026-12__staff__IQX-T1', '2026-12', 'staff', 'IQX-T1', 'st1', 'Sinov Xodim', 2000000, 2000000);
+  ('2026-12__staff__IQX-T1', '2026-12', 'staff', 'IQX-T1', 'st1', 'Sinov Xodim', 2100000, 2000000);   -- hisoblangan 2 100 000 − avans 100 000
 insert into public.salary_payments (id, "teacherId", "payeeRef", "teacherName", month, paid, date) values
   ('sp_d1', 'IQT-T1', 'teachers:tch1', 'Sinov', '2026-12', 1000000, '2026-12-28'), ('sp_d2', 'IQX-T1', 'staff:st1', 'Sinov', '2026-12', 2000000, '2026-12-28');
 insert into public.expenses (id, date, month, category, amount, note) values ('ex_dec', '2026-12-20', '2026-12', 'Boshqa', 50000, 'dekabr xarajati');
@@ -117,6 +117,25 @@ select zz.chk('S2b fakturalar tafsiloti; ish haqi qatori — faqat qoldig''i bor
   || ' / ' || (select string_agg((x ->> 'personId') || '=' || trim_scale((x ->> 'due')::numeric), ',') from jsonb_array_elements(zz.js(zz.get('S2')) -> 'data' -> 'salary') x)
   || ' / ' || (select string_agg((u ->> 'id') || '=' || trim_scale((u ->> 'amount')::numeric) || '@' || (u ->> 'day'), ',') from jsonb_array_elements(zz.js(zz.get('S2')) -> 'data' -> 'unmatched') u),
   '^ia=2026-12:1000000-400000:partial,ib=2027-01:1000000-0:pending,ic=2027-02:1000000-1000000:paid / IQT-T1=2000000 / pu1=300000@2026-12-30$');
+-- audit 2026-12-15: to'lanmagan ish haqi — xodim bo'yicha JAMI qoldiq (app.salary_owed). Ikki ochiq oy (noyabr 1 000 000 dan 600 000 berilgan,
+--   dekabr tasdiqlangan — oldingi qoldiq 400 000 bilan 1 400 000, berilmagan): qarz 1 400 000 (avval qatorlar qo'shilib 400 000 + 1 400 000 =
+--   1 800 000 — 6710 ochilish qoldig'i oshardi). Savepoint ichida (surat va qulf sinovlari o'zgarmaydi).
+savepoint zz_owed;
+set local session_replication_role = replica;
+update public.config set "payrollApprovalFrom" = '2026-11' where id = 'finance';
+insert into public.payroll_runs (id, status, "approvedBy", "approvedAt") values ('2026-11', 'approved', 'U_FM', now());
+insert into public.payroll_lines (id, "runId", "personType", "personId", "refId", name, gross, payable, "carryIn") values
+  ('2026-11__teacher__IQT-T9', '2026-11', 'teacher', 'IQT-T9', 'tch9', 'Sinov To''qqiz', 1000000, 1000000, 0),
+  ('2026-12__teacher__IQT-T9', '2026-12', 'teacher', 'IQT-T9', 'tch9', 'Sinov To''qqiz', 1000000, 1400000, 400000);
+insert into public.salary_payments (id, "teacherId", "payeeRef", "teacherName", month, paid, date) values
+  ('sp_n9', 'IQT-T9', 'teachers:tch9', 'Sinov', '2026-11', 600000, '2026-11-28');
+set local session_replication_role = origin;
+select (select string_agg(o."personId" || '@' || o.month || '=' || trim_scale(o.due), ',' order by o."personId") from app.salary_owed('2026-12') o where o.due <> 0)
+  || ' | ' || trim_scale((app.fin_snapshot_data('2026-12-31'::date) -> 'totals' ->> 'salaryPayable')::numeric)
+  || ' | ' || (select count(*)::text from jsonb_array_elements(app.fin_snapshot_data('2026-12-31'::date) -> 'salary') x where x ->> 'personId' = 'IQT-T9') as owed_v \gset
+rollback to savepoint zz_owed;   -- natija zz.res'ga savepoint'dan KEYIN yoziladi (aks holda u ham bekor bo'lardi)
+select zz.chk('S2c to''lanmagan ish haqi — xodim bo''yicha bitta qator, jami qoldiq: ikki ochiq oyli xodim 1 400 000 (ikki marta emas); surat jami 3 400 000',
+  :'owed_v', '^IQT-T1@2026-12=2000000,IQT-T9@2026-12=1400000 \| 3400000 \| 1$');
 select zz.chk('S3 xesh — saqlangan mazmunning SHA-256 izi (64 belgi), javobdagi bilan bir xil',
   (select (s.hash = encode(sha256(convert_to(s.payload::text, 'UTF8')), 'hex'))::text || ':' || length(s.hash) || ':' || (s.hash = zz.js(zz.get('S1')) ->> 'hash')::text from public.fin_snapshots s where s.id = 'fs_20261231_1'),
   '^true:64:true$');

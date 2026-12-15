@@ -166,6 +166,35 @@ language sql stable security definer set search_path = public, app, pg_temp as $
   select coalesce(round(coalesce((select sum(d.due - p.paid) from d join p using (month)), 0) + coalesce((select sum(gd.bal) from gd), 0)), 0)
 $$;
 revoke all on function app.salary_carry(text, text) from public, anon, authenticated;
+-- (audit 2026-12-15) Oy oxirida to'lanmagan (yoki ortiqcha to'langan) ish haqi — XODIM bo'yicha BITTA qator, jami qoldiq. Davr surati
+--   (6710 ochilish qoldig'i — fin-period.sql app.fin_snapshot_data) va kassa oyi tekshiruvi (kassa-day.sql) shundan oladi. Avval vedomost
+--   QATORLARI bo'yicha (to'lanadigan − berilgan) qo'shilardi: to'lanadigan oldingi qoldiqni ("carryIn") o'z ichiga oladi — bir xodimning ikki
+--   ochiq oyi (qisman to'langan oy va keyingi tasdiqlangan oy; A2-F5 dan keyin — to'lanmagan oy va keyingisi ham) qoldiqni IKKI MARTA sanardi.
+--   Qoida (muhrlangan qiymatlar bilan): har tasdiqlangan oyning O'Z qarzi = to'lanadigan − "carryIn" (hisoblangan − avans − ushlanma + o'rinbosarlik
+--   − JShDS, tasdiq paytidagi), minus shu oy uchun berilgani; birinchi tasdiqlangan oyning "carryIn"i — tasdiqlash rejimidan oldingi qoldiq;
+--   vedomostda qatori yo'q tasdiqlangan oy uchun berilgani — ayiriladi (app.salary_carry bilan bir xil). Faqat tasdiqlangan vedomostli xodimlar.
+--   month — xodimning shu oygacha oxirgi tasdiqlangan vedomost oyi; payable / paid — o'sha oyniki (ma'lumot uchun).
+create or replace function app.salary_owed(p_month text)
+returns table(month text, "personId" text, name text, payable numeric, paid numeric, due numeric)
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  with ln as (
+    select l."personId" as pid, l."runId" as m, coalesce(l.name, '') as nm, coalesce(l.payable, 0) as pay, coalesce(l."carryIn", 0) as cin,
+           coalesce((select sum(coalesce(s.paid, 0)) from public.salary_payments s where s."teacherId" = l."personId" and s.month = l."runId"), 0) as pd
+      from public.payroll_lines l join public.payroll_runs r on r.id = l."runId" and r.status = 'approved'
+     where l."runId" <= p_month),
+  ex as (   -- tasdiqlangan oy, xodimning vedomost qatori yo'q, lekin unga berilgan
+    select s."teacherId" as pid, sum(coalesce(s.paid, 0)) as pd
+      from public.salary_payments s join public.payroll_runs r on r.id = s.month and r.status = 'approved'
+     where s.month <= p_month and not exists (select 1 from public.payroll_lines l where l."runId" = s.month and l."personId" = s."teacherId")
+     group by 1),
+  agg as (
+    select pid, max(m) as lm, round(sum(pay - cin - pd) + (array_agg(cin order by m))[1]) as due from ln group by pid)
+  select a.lm, a.pid, (select x.nm from ln x where x.pid = a.pid and x.m = a.lm),
+         (select x.pay from ln x where x.pid = a.pid and x.m = a.lm), (select x.pd from ln x where x.pid = a.pid and x.m = a.lm),
+         a.due - coalesce((select e.pd from ex e where e.pid = a.pid), 0)
+    from agg a
+$$;
+revoke all on function app.salary_owed(text) from public, anon, authenticated;
 
 -- 3) RPC: yuborish (Moliya menejeri / Direktor)
 create or replace function public.payroll_submit(p_month text, p_lines jsonb, p_note text default null) returns jsonb

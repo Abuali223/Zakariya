@@ -37,7 +37,7 @@ create unique index if not exists fin_snapshots_day_ver on public.fin_snapshots 
 -- ---------- Surat mazmuni ----------
 --   students       — qarzi (to'liq to'lanmagan fakturasi), kelgusi oy uchun oldindan to'lovi yoki avansi bor o'quvchilar;
 --   unmatched      — o'quvchiga biriktirilmagan tushumlar;  cash — kassalar qoldig'i;  counters — hujjat hisoblagichlari;
---   salary         — tasdiqlangan vedomostlar bo'yicha hali to'lanmagan (yoki ortiqcha to'langan) ish haqi;
+--   salary         — hali to'lanmagan (yoki ortiqcha to'langan) ish haqi: xodim bo'yicha bitta qator, jami qoldiq (app.salary_owed);
 --   refundsPending — Direktor tasdiqlagan, kassadan hali berilmagan qaytarishlar.
 --   totals: receivable (shu oygacha bo'lgan fakturalar qarzi — 4010), receivableFuture (kelgusi oylar fakturalari qoldig'i),
 --           prepaid (kelgusi oylar fakturalariga to'langan — 6310), credit (avans — 6310), unmatched (6390), cash (5010),
@@ -73,14 +73,13 @@ begin
     into v_cash from public.cash_desks k where k.active;
   select coalesce(jsonb_agg(jsonb_build_object('desk', c.desk, 'series', c.series, 'year', c.year, 'lastNo', c."lastNo") order by c.desk, c.series, c.year), '[]'::jsonb)
     into v_cnt from public.doc_counters c;
-  select coalesce(jsonb_agg(jsonb_build_object('month', x.month, 'personId', x.pid, 'name', x.name, 'payable', x.payable, 'paid', x.paid, 'due', x.payable - x.paid)
-                            order by x.month, x.pid), '[]'::jsonb)
+  -- To'lanmagan ish haqi — xodim bo'yicha bitta qator, jami qoldiq (app.salary_owed, payroll-approval.sql; audit 2026-12-15: avval vedomost
+  --   qatorlari bo'yicha qo'shilib, bir xodimning ikki ochiq oyi qoldiqni ikki marta sanardi — 6710 ochilish qoldig'i oshib ketardi).
+  select coalesce(jsonb_agg(jsonb_build_object('month', x.month, 'personId', x."personId", 'name', x.name, 'payable', x.payable, 'paid', x.paid, 'due', x.due)
+                            order by x.month, x."personId"), '[]'::jsonb)
     into v_sal
-    from (select l."runId" as month, l."personId" as pid, coalesce(l.name, '') as name, coalesce(l.payable, 0) as payable,
-                 coalesce((select sum(coalesce(s.paid, 0)) from public.salary_payments s where s."teacherId" = l."personId" and s.month = l."runId"), 0) as paid
-            from public.payroll_lines l join public.payroll_runs r on r.id = l."runId"
-           where r.status = 'approved' and l."runId" <= v_m) x
-   where x.payable - x.paid <> 0;
+    from app.salary_owed(v_m) x
+   where x.due <> 0;
   select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'amount', c.amount, 'party', c."partyName", 'approvedAt', c."dirApprovedAt") order by c."createdAt"), '[]'::jsonb)
     into v_ref from public.cash_docs c where c.op = 'out_refund' and c.status = 'approved';
   v_tot := jsonb_build_object(

@@ -2334,12 +2334,8 @@ begin
     -- vedomost va to'lanmagan ish haqi (tasdiqlangan vedomostlar, shu oygacha; davr surati bilan bir xil qoida)
     select r.status into v_run from public.payroll_runs r where r.id = v_m;
     select nullif(btrim(coalesce(c."payrollApprovalFrom", '')), '') into v_pfrom from public.config c where c.id = 'finance';
-    select count(*), coalesce(sum(x.payable - x.paid), 0) into v_n, v_s
-      from (select coalesce(l.payable, 0) as payable,
-                   coalesce((select sum(coalesce(sp.paid, 0)) from public.salary_payments sp where sp."teacherId" = l."personId" and sp.month = l."runId"), 0) as paid
-              from public.payroll_lines l join public.payroll_runs r on r.id = l."runId"
-             where r.status = 'approved' and l."runId" <= v_m) x
-     where x.payable - x.paid <> 0;
+    --   Xodim bo'yicha jami qoldiq (app.salary_owed — davr surati bilan bir xil; audit 2026-12-15: qator bo'yicha qo'shish qoldiqni ikki marta sanardi).
+    select count(*), coalesce(sum(o.due), 0) into v_n, v_s from app.salary_owed(v_m) o where o.due <> 0;
     -- F2.8 (2-qism, reliz 19): davr yopilgach shu oy vedomosti yuborilmaydi, tasdiqlanmaydi va qayta ochilmaydi (fin-period.sql:
     --   app.fin_lock_payroll) — tasdiqlash rejimidagi (payrollApprovalFrom dan) tugagan oy vedomosti tasdiqlanmagan bo'lsa — ogohlantirish.
     v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'payroll', 'run', coalesce(v_run, 'none'), 'n', v_n, 'sum', v_s,
