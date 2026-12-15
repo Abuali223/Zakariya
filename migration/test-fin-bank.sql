@@ -12,7 +12,10 @@
 --   (G) o'qish (holat, qatorlar), o'zgarishlar jurnali va jadval cheklovlari;
 --   (H) F3.3 moslashtirish va tasniflash: yuklashdan keyingi avtomatik tasnif, oldindan ko'rishdagi tavsiya, huquqlar, qo'lda
 --       belgilash tekshiruvlari, tasdiqlash, oldingi qaror bo'yicha tavsiya, qoidalar (buxgalter; tizim qoidalari), qo'lda bog'lash,
---       bekor qilish, holat statistikasi va jadval cheklovlari.
+--       bekor qilish, holat statistikasi va jadval cheklovlari;
+--   (I) audit 2026-12-15 (A6): o'sha fayl / o'sha ko'chirma boshqa ustunlar yoki formatda — rad, «ehtimol takror» tasdig'i, yuklashni
+--       bekor qilish (huquq, sabab, tasdiqlangan qator, davr qulfi), zid «statiya + yozuv», so'z boshidan tasnif va soliq navbati,
+--       versiyali tasdiq.
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-bank.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Nomlar, STIR, hisob raqamlari, summalar to'qima (raqamlar 0 bilan
@@ -81,9 +84,12 @@ create or replace function zz.l(p_day text, p_dir text, p_amount numeric, p_doc 
                                 p_acc text default '', p_purpose text default '') returns jsonb language sql as $$
   select jsonb_build_object('day', p_day, 'dir', p_dir, 'amount', p_amount, 'docNo', p_doc, 'partyName', p_name, 'partyStir', p_stir,
                             'partyAccount', p_acc, 'partyMfo', case when p_acc <> '' then '00101' else '' end, 'purpose', p_purpose) $$;
--- fayl: hisob, davr, qoldiqlar, qatorlar (+ qo'shimcha maydonlar)
+-- fayl: hisob, davr, qoldiqlar, qatorlar (+ qo'shimcha maydonlar). Fayl xeshi — mazmundan (haqiqiy SHA-256 kabi: boshqa fayl —
+--   boshqa xesh; audit 2026-12-15 F1 dan beri o'sha xesh qayta yuklashni to'xtatadi, shuning uchun hamma faylga bitta xesh berilmaydi)
 create or replace function zz.f(p_lines jsonb, p_from text, p_to text, p_open numeric, p_close numeric, o jsonb default '{}'::jsonb) returns jsonb language sql as $$
-  select jsonb_build_object('accountId', zz.get('ACC'), 'fileName', 'sinov.csv', 'fileHash', repeat('0', 64), 'fileAccount', '00208000000000000001',
+  select jsonb_build_object('accountId', zz.get('ACC'), 'fileName', 'sinov.csv',
+                            'fileHash', encode(sha256(convert_to(concat_ws('|', p_lines::text, p_from, p_to, p_open::text, p_close::text), 'UTF8')), 'hex'),
+                            'fileAccount', '00208000000000000001',
                             'periodFrom', p_from, 'periodTo', p_to, 'opening', p_open, 'closing', p_close, 'lines', p_lines) || o $$;
 -- javob qisqasi: yangi/takror/oldingi | qoldiq | zanjir
 create or replace function zz.sum(p text) returns text language sql as $$
@@ -470,6 +476,100 @@ select zz.chk('H16 jadval cheklovlari (egasi yozsa ham): statiyasiz tasdiq, yari
   || zz.own($q$insert into public.fin_bank_rules (id, name, "articleId") values ('q4', 'Shartsiz', 'EX-40') returning id$q$) || ' | '
   || (select count(*) from public.change_log l where l.tbl = 'fin_bank_rules' and l.row_id = zz.get('R1') and l.op = 'INSERT' and l.actor_uid = 'U_ACC'),
   '^ERR 23514 .*fin_bank_lines_class_chk.* \| ERR 23514 .*fin_bank_lines_class_chk.* \| ERR 23505 .*fin_bank_lines_link_uq.* \| ERR 23514 .*fin_bank_rules_cond.* \| 1$');
+
+-- ---------- (I) audit 2026-12-15 (A6): takror yuklash, bekor qilish, tasnif iboralari, zid bog'lanish, versiyali tasdiq ----------
+-- I1: o'sha fayl (D1 xeshi) boshqa ustunlar bilan — hujjat № ustuni tanlanmagan (oldin 5 qator ikki marta yozilardi)
+select zz.put('I1L', (select jsonb_agg(e || '{"docNo": ""}'::jsonb order by o) from jsonb_array_elements(zz.get('JAN')::jsonb) with ordinality t(e, o))::text);
+select zz.put('I1F', (zz.f(zz.get('I1L')::jsonb, '2027-01-01', '2027-01-31', 10000000, 10040000)
+                      || jsonb_build_object('fileHash', zz.f(zz.get('JAN')::jsonb, '2027-01-01', '2027-01-31', 10000000, 10040000) ->> 'fileHash'))::text);
+select zz.put('I1C', zz.cnt());
+select zz.chk('I1 F1: o''sha fayl boshqa ustunlar bilan (hujjat № tanlanmagan) — oldindan ko''rishda «bu fayl yuklangan» va «ehtimol takror» (qaysi qatorga o''xshashi); yuklash rad (belgisiz ham, faqat sameFile bilan ham), hech narsa qo''shilmadi',
+  (select (j #>> '{counts,new}') || '/' || (j #>> '{counts,dup}') || ' | ' || coalesce(j #>> '{counts,maybeDup}', '-') || ' | '
+          || coalesce((j #>> '{sameFile,importId}') = (zz.js(zz.get('D1')) ->> 'importId'), false)::text || ' | '
+          || coalesce((select string_agg((r ->> 'n') || '=' || coalesce(r #>> '{maybeDup,docNo}', '-'), ',' order by (r ->> 'n')::int)
+                         from jsonb_array_elements(j -> 'lines') r where r ->> 'status' = 'new'), '-')
+     from zz.js(zz.imp('U_FM', zz.get('I1F')::jsonb || '{"dryRun": true}')) j) || ' | '
+  || zz.imp('U_FM', zz.get('I1F')::jsonb) || ' | '
+  || zz.imp('U_FM', zz.get('I1F')::jsonb || '{"sameFile": true}') || ' | ' || (zz.cnt() = zz.get('I1C'))::text,
+  '^5/2 \| 5 \| true \| 1=n1,2=145,3=7,6=88,7=9 \| ERR 23505 \[fin:bank_file_dup\].* \| ERR 23505 \[fin:bank_maybe_dup\].* \| true$');
+
+-- I2: o'sha ko'chirma boshqa formatda (maqsad boshqacha yozilgan — boshqa xesh, boshqa kalit)
+select zz.put('I2F', zz.f((select jsonb_agg(e || jsonb_build_object('purpose', (e ->> 'purpose') || ' (eksport 2)') order by o)
+                             from jsonb_array_elements(zz.get('JAN')::jsonb) with ordinality t(e, o)), '2027-01-01', '2027-01-31', null, null)::text);
+select zz.chk('I2 F1: o''sha ko''chirma boshqa formatda (boshqa xesh) — 7 qator ham «ehtimol takror»; tasdiqsiz yuklash rad, hech narsa qo''shilmadi',
+  (select (j #>> '{counts,new}') || '/' || (j #>> '{counts,dup}') || ':' || coalesce(j #>> '{counts,maybeDup}', '-') || ':' || coalesce(j ->> 'sameFile', 'null')
+     from zz.js(zz.imp('U_FM', zz.get('I2F')::jsonb || '{"dryRun": true}')) j) || ' | '
+  || zz.imp('U_FM', zz.get('I2F')::jsonb) || ' | ' || (zz.cnt() = zz.get('I1C'))::text,
+  '^7/0:7:null \| ERR 23505 \[fin:bank_maybe_dup\].* \| true$');
+
+-- I3: haqiqiy yangi qator (o'sha kun va summa — boshqa to'lov): tasdiqsiz rad, «takror emas» bilan yoziladi
+select zz.put('I3F', zz.f(jsonb_build_array(zz.l('2027-02-09', 'out', 1000, '', 'Sinov Bank', '', '', 'SMS xabarnoma (ikkinchi)')), '2027-02-09', '2027-02-09', null, null)::text);
+select zz.put('I3a', zz.imp('U_FM', zz.get('I3F')::jsonb));
+select zz.put('I3', zz.imp('U_FM', zz.get('I3F')::jsonb || '{"confirmDup": true}'));
+select zz.put('I3ID', zz.js(zz.get('I3')) ->> 'importId');
+select zz.chk('I3 F1: hisobdagi qator bilan sana / yo''nalish / summa bir xil yangi qator — tasdiqsiz rad, confirmDup bilan yoziladi (o''xshagan qator ko''rsatiladi)',
+  zz.get('I3a') || ' | ' || coalesce(zz.sum(zz.get('I3')), '-') || ':' || coalesce(zz.js(zz.get('I3')) #>> '{counts,maybeDup}', '-') || ':'
+  || coalesce((zz.js(zz.get('I3')) #>> '{lines,0,maybeDup,lineId}') = zz.get('L_SMS'), false)::text || ' | ' || (zz.cnt() <> zz.get('I1C'))::text,
+  '^ERR 23505 \[fin:bank_maybe_dup\].* \| 1/0/0 \| none:- \| none:-:1:true \| true$');
+
+select zz.chk('I4 F1: yuklashni bekor qilish — Moliya menejeri rad; qisqa sabab rad; tasdiqlangan qatori bor yuklash (yanvar) rad; buxgalter — qatorlar o''chdi, yuklash «bekor qilingan» (kim, sabab); takror — already; holatda canUndo',
+  zz.as('U_FM', format('select public.fin_bank_import_undo(%L::jsonb)::text', jsonb_build_object('importId', zz.get('I3ID'), 'reason', 'Xato yuklangan'))) || ' | '
+  || zz.as('U_ACC', format('select public.fin_bank_import_undo(%L::jsonb)::text', jsonb_build_object('importId', zz.get('I3ID'), 'reason', 'xato'))) || ' | '
+  || zz.as('U_ACC', format('select public.fin_bank_import_undo(%L::jsonb)::text', jsonb_build_object('importId', zz.js(zz.get('D1')) ->> 'importId', 'reason', 'Xato yuklangan'))) || ' | '
+  || coalesce((select (s ->> 'canUndo') from jsonb_array_elements(zz.js(zz.state('U_ACC')) -> 'imports') s where s ->> 'id' = zz.get('I3ID')), '-') || ':'
+  || coalesce((select (s ->> 'canUndo') from jsonb_array_elements(zz.js(zz.state('U_ACC')) -> 'imports') s where s ->> 'id' = zz.js(zz.get('D1')) ->> 'importId'), '-') || ' | '
+  || coalesce(zz.js(zz.as('U_ACC', format('select public.fin_bank_import_undo(%L::jsonb)::text', jsonb_build_object('importId', zz.get('I3ID'), 'reason', 'Ikkinchi SMS qatori xato yuklangan')))) ->> 'deleted', 'x') || ' | '
+  || zz.own(format($q$select count(*) || ':' || (select "undoneByName" || ':' || "undoReason" from public.fin_bank_imports where id = %L) from public.fin_bank_lines where "importId" = %L$q$, zz.get('I3ID'), zz.get('I3ID'))) || ' | '
+  || coalesce(zz.js(zz.as('U_ACC', format('select public.fin_bank_import_undo(%L::jsonb)::text', jsonb_build_object('importId', zz.get('I3ID'), 'reason', 'yana bir bor')))) ->> 'already', 'x') || ' | '
+  || coalesce((select (s ->> 'canUndo') || ':' || (s ->> 'undoneAt' is not null)::text from jsonb_array_elements(zz.js(zz.state('U_ACC')) -> 'imports') s where s ->> 'id' = zz.get('I3ID')), '-')
+  || ' | ' || (zz.cnt() = zz.get('I1C'))::text,
+  '^ERR 42501 \[fin:bank_undo_rights\].* \| ERR 22023 \[fin:bank_undo_reason\].* \| ERR 22023 \[fin:bank_undo_done\].* \| true:false \| 1 \| 0:Sinov Buxgalter:Ikkinchi SMS qatori xato yuklangan \| true \| false:true \| false$');
+
+select zz.put('I5', zz.imp('U_FM', zz.get('I3F')::jsonb || '{"confirmDup": true}'));
+select zz.chk('I5 F1: bekor qilingan yuklashning fayli qayta yuklanadi (uning xeshi to''siq emas); yopilgan davrda bekor qilish — rad (fin:locked)',
+  coalesce(zz.sum(zz.get('I5')), '-') || ':' || coalesce(zz.js(zz.get('I5')) ->> 'sameFile', 'null') || ' | '
+  || zz.q($q$select 'q' from (select zz.own($o$update public.fin_org set "lockedThrough" = '2027-02-09' where id = 'main' returning id$o$)) z$q$) || ':'
+  || zz.as('U_ACC', format('select public.fin_bank_import_undo(%L::jsonb)::text', jsonb_build_object('importId', zz.js(zz.get('I5')) ->> 'importId', 'reason', 'Yopilgan davrda sinov'))) || ':'
+  || zz.q($q$select 'r' from (select zz.own($o$update public.fin_org set "lockedThrough" = null where id = 'main' returning id$o$)) z$q$),
+  '^1/0/0 \| none:- \| none:-:null \| q:ERR 42501 \[fin:locked\].*:r$');
+
+select zz.chk('I6 F5: bog''langan yozuvga zid statiya — rad (KO-2 + IN-06, xarajat hujjati EX-11 + EX-32), qator o''zgarmaydi; yozuv statiyasi bilan — saqlanadi',
+  zz.set('U_FM', jsonb_build_object('id', zz.get('L_KO2'), 'articleId', 'IN-06', 'linkSrc', 'ko2', 'linkId', 'k2', 'note', 'Homiylik tushumi')) || ' | '
+  || zz.set('U_FM', jsonb_build_object('id', zz.get('L_EXP'), 'articleId', 'EX-32', 'linkSrc', 'exp', 'linkId', 'x1')) || ' | '
+  || zz.st(zz.get('L_KO2')) || ' ' || zz.st(zz.get('L_EXP')) || ' | '
+  || coalesce(zz.js(zz.set('U_FM', jsonb_build_object('id', zz.get('L_KO2'), 'articleId', 'OP-02', 'linkSrc', 'ko2', 'linkId', 'k2'))) #>> '{line,state}', 'x') || ':' || zz.st(zz.get('L_KO2')),
+  '^ERR 22023 \[fin:bank_link_article\].* \| ERR 22023 \[fin:bank_link_article\].* \| auto:OP-02:match:ko2=k2 done:EX-11:match:exp=x1 \| done:done:OP-02:match:ko2=k2$');
+
+-- I7: tizim qoidalari — so'z boshidan, «$» — so'z oxiri, umumiy soliq aniq xarajatlardan keyin (to'lov maqsadi bo'yicha tavsiya)
+create or replace function zz.sug(p_dir text, p_purpose text) returns text language plpgsql as $$
+begin return coalesce((select "articleId" from app.fin_bank_suggest(p_dir, p_purpose, '', '', '', null)), '-'); end $$;
+select zz.chk('I7 F3: ijara / elektr «в т.ч. НДС», «QQS bilan» bilan ham — xarajat; «безналичн», «naqd pulsiz» — naqd emas; «парковка», «горкоммун» — «рко» emas; «qarzdorlik» — qarz emas; katta harfli kirill; aniq soliq, komissiya, naqd, qarz — o''z joyida; soliq qoidasi navbati 690',
+  zz.sug('out', 'Оплата за аренду помещения за январь 2027, в т.ч. ндс 12%') || ',' || zz.sug('out', 'Elektr energiyasi uchun to''lov, QQS bilan')
+  || ',' || zz.sug('out', 'Перевод по безналичному расчету') || ',' || zz.sug('in', 'Оплата за обучение (безналичный перевод)')
+  || ',' || zz.sug('out', 'Naqd pulsiz o''tkazma: kanselyariya tovarlari') || ',' || zz.sug('out', 'Оплата за парковку')
+  || ',' || zz.sug('out', 'Горкоммунхоз: вывоз мусора') || ',' || zz.sug('out', 'Elektr energiyasi uchun qarzdorlikni to''lash')
+  || ',' || zz.sug('out', 'ОПЛАТА ЗА АРЕНДУ ОФИСА') || ' | '
+  || zz.sug('out', 'Комиссия за РКО') || ',' || zz.sug('out', 'Qarz qaytarish') || ',' || zz.sug('out', 'Налог на имущество за 1 квартал')
+  || ',' || zz.sug('out', 'Naqd pul olish uchun') || ',' || zz.sug('in', 'Взнос наличных') || ',' || zz.sug('out', 'Qarzni qaytarish') || ' | '
+  || zz.q($q$select priority::text from public.fin_bank_rules where id = 'sys_out_tax'$q$),
+  '^EX-10,EX-11,-,IN-01,EX-32,-,EX-13,EX-11,EX-10 \| EX-40,OP-19,OP-14,OP-01,OP-02,OP-19 \| 690$');
+
+-- I8: versiyali tasdiq — «🔄» tavsiyani o'zgartirmasa versiya joyida; o'zgartirsa eski versiya bilan tasdiqlanmaydi
+select zz.put('I8', zz.imp('U_FM', zz.f(jsonb_build_array(zz.l('2027-02-08', 'out', 4321, '', 'Sinov Bank', '', '', 'Hisob raqamiga xizmat uchun komissiya')), '2027-02-08', '2027-02-08', null, null)));
+select zz.put('L_I8', zz.lid('2027-02-08', 4321));
+select zz.put('I8r0', zz.rev(zz.get('L_I8'))::text), zz.put('I8st0', zz.st(zz.get('L_I8')));
+select zz.put('I8a1', zz.auto('U_FM'));
+select zz.put('I8r1', zz.rev(zz.get('L_I8'))::text);
+select zz.put('R3', zz.js(zz.rsave('U_ACC', '{"name": "Xizmat komissiyasi (sinov)", "dir": "out", "words": "xizmat uchun komissiya", "articleId": "EX-41", "priority": 5}')) ->> 'id');
+select zz.put('I8a2', zz.auto('U_FM'));
+select zz.put('I8st2', zz.st(zz.get('L_I8')));
+select zz.put('I8c1', zz.conf('U_FM', jsonb_build_object('items', jsonb_build_array(jsonb_build_object('id', zz.get('L_I8'), 'rev', zz.get('I8r0')::int)))));
+select zz.put('I8c2', zz.conf('U_FM', jsonb_build_object('items', jsonb_build_array(jsonb_build_object('id', zz.get('L_I8'), 'rev', zz.rev(zz.get('L_I8')))))));
+select zz.chk('I8 F11: «🔄» tavsiyani o''zgartirmasa versiya o''zgarmaydi; o''zgartirsa (yangi qoida) — eski versiya bilan tasdiqlash o''tkazib yuboriladi (changed), joriy versiya bilan — tasdiqlanadi',
+  zz.get('I8st0') || ' | ' || (zz.get('I8r1') = zz.get('I8r0'))::text || ' | ' || zz.get('I8st2') || ' | '
+  || coalesce((select (j ->> 'confirmed') || '/' || (j ->> 'skipped') || '/' || coalesce(j ->> 'changed', '-') from zz.js(zz.get('I8c1')) j), zz.get('I8c1')) || ' | '
+  || coalesce((select (j ->> 'confirmed') || '/' || coalesce(j ->> 'changed', '-') from zz.js(zz.get('I8c2')) j), zz.get('I8c2')) || ' | ' || zz.st(zz.get('L_I8')),
+  '^auto:EX-40:rule:- \| true \| auto:EX-41:rule:- \| 0/1/1 \| 1/0 \| done:EX-41:rule:-$');
 
 -- ---------- Natija ----------
 select (case when ok then 'PASS' else 'FAIL' end) || ' ' || name || case when ok then '' else E'\n     got: ' || coalesce(got, '<null>') || E'\n     pat: ' || pat end

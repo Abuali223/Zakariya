@@ -42,6 +42,14 @@ do $iqror_guard$ begin raise exception 'iqror: fin-bank.sql ALOHIDA ishga tushir
 --       5000 qatordan ko'p — rad (fin:bank_size); fayldagi hisob raqami boshqa — rad (fin:bank_acc_mismatch).
 --     public.fin_bank_state() — hisoblar (qatorlar soni, oxirgi sana, hisoblangan qoldiq) va oxirgi 50 yuklash.
 --     public.fin_bank_lines(hisob, dan, gacha) — qatorlar ro'yxati (3 yilgacha).
+--   Audit 2026-12-15 (A6): F1 — o'sha fayl (xesh) shu hisobga yuklangan bo'lsa yangi qator yozilmaydi (fin:bank_file_dup; p.sameFile —
+--     ongli ravishda baribir); hisobdagi qator bilan sanasi, yo'nalishi va summasi bir xil (fayldagi takror qatorlar bilan qoplanmagan)
+--     yangi qator — «ehtimol takror» (counts.maybeDup, lines[].maybeDup), yuklash faqat p.confirmDup bilan (fin:bank_maybe_dup);
+--     public.fin_bank_import_undo — qatorlari tasdiqlanmagan va 5710 hisob-kitobiga kirmagan yuklashni bekor qilish (Direktor /
+--     buxgalter, sabab, davr qulfi; yuklash yozuvi «bekor qilingan» bo'lib qoladi). F3 — iboralar so'z boshidan (app.fin_bank_tok,
+--     «$» — so'z oxiri), umumiy soliq qoidasi aniq xarajat qoidalaridan keyin. F4 — 5710 hisob-kitobi bor qator qayta tasniflanmaydi.
+--     F5 — bog'langan yozuvga zid statiya rad (fin:bank_link_article). F8 — bir nechta faol karta bo'lsa karta cheki avtomatik
+--     moslanmaydi (qaysi kartaniki ekani noma'lum — qo'lda). F11 — tavsiyani tasdiqlash versiya bilan (p.items: [{id, rev}]).
 --   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
@@ -101,6 +109,18 @@ create table if not exists public.fin_bank_imports (
   constraint fin_bank_imports_mismatch_note check ("balanceCheck" <> 'mismatch' or length(btrim(note)) >= 5)
 );
 create index if not exists fin_bank_imports_acc_idx on public.fin_bank_imports ("accountId", "createdAt" desc);
+-- Audit 2026-12-15 (F1): bekor qilingan yuklash (public.fin_bank_import_undo) — qatorlari o'chiriladi, yozuvi kim / qachon / sabab bilan
+--   qoladi; bekor qilingan yuklashning fayl xeshi qayta yuklashga to'siq emas.
+alter table public.fin_bank_imports add column if not exists "undoneAt" timestamptz;
+alter table public.fin_bank_imports add column if not exists "undoneBy" text;
+alter table public.fin_bank_imports add column if not exists "undoneByName" text not null default '';
+alter table public.fin_bank_imports add column if not exists "undoReason" text not null default '' check (length("undoReason") <= 500);
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'fin_bank_imports_undo_chk') then
+    alter table public.fin_bank_imports add constraint fin_bank_imports_undo_chk check ("undoneAt" is null or length(btrim("undoReason")) >= 5);
+  end if;
+end $$;
+create index if not exists fin_bank_imports_hash_idx on public.fin_bank_imports ("accountId", "fileHash") where "fileHash" <> '';
 
 create table if not exists public.fin_bank_lines (
   id                text primary key,
@@ -260,20 +280,55 @@ $$;
 revoke all on function app.fin_card_art_ok(text, text) from public, anon, authenticated;
 
 -- ---------- F3.3: tasniflash yordamchilari ----------
--- Matnni solishtirish uchun: kichik harf, tutuq belgilari bitta ('), bo'shliqlar bitta.
+-- Matnni solishtirish uchun: kichik harf, tutuq belgilari bitta ('), bo'shliqlar bitta. Audit 2026-12-15 (F3): kirill KATTA harflari —
+--   aniq jadval bilan (baza lc_ctype 'C' bo'lsa lower() faqat lotinni kichraytiradi; bank eksportida maqsad ko'pincha katta harfda).
 create or replace function app.fin_bank_norm(p text) returns text
 language sql immutable set search_path = public, app, pg_temp as $$
-  select btrim(regexp_replace(lower(translate(coalesce(p, ''), 'ʻʼ’‘`´', '''''''''''''')), '[[:space:]]+', ' ', 'g'))
+  select btrim(regexp_replace(lower(translate(coalesce(p, ''), 'ʻʼ’‘`´АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯЎҚҒҲ',
+                                              '''''''''''''абвгдеёжзийклмнопрстуфхцчшщъыьэюяўқғҳ')), '[[:space:]]+', ' ', 'g'))
 $$;
 revoke all on function app.fin_bank_norm(text) from public, anon, authenticated;
 
--- Iboralardan birortasi matnda bormi (bo'sh ro'yxat — shart yo'q).
+-- Audit 2026-12-15 (F3): matn → so'zlar (bitta bo'shliq bilan): app.fin_bank_norm, keyin harf (lotin, kirill, o'zbek kirill), raqam va
+--   so'z ICHIDAGI tutuq belgisidan (o'z, to'lov) boshqa hamma belgi — ajratgich; so'z boshi / oxiridagi tutuq (qo'shtirnoq o'rnida) —
+--   olib tashlanadi. Harflar kod nuqtasi bo'yicha — natija baza lokaliga bog'liq emas.
+create or replace function app.fin_bank_tok(p text) returns text
+language sql immutable set search_path = public, app, pg_temp as $$
+  select btrim(regexp_replace(regexp_replace(app.fin_bank_norm(p), '''*[^0-9a-zа-яёўқғҳ'']+(?:''+[^0-9a-zа-яёўқғҳ'']+)*''*', ' ', 'g'),
+                              '^''+|''+$', '', 'g'))
+$$;
+revoke all on function app.fin_bank_tok(text) from public, anon, authenticated;
+
+-- Audit 2026-12-15 (F3): iboralar ro'yxati (';' bilan) → qidiruv bo'laklari: har ibora so'zlarga bo'linadi (app.fin_bank_tok), oldiga
+--   bo'shliq (so'z boshi), oxirida «$» bo'lsa — orqasiga ham bo'shliq (so'z oxiri); bo'sh ibora tashlanadi. Natija ';' bilan.
+create or replace function app.fin_bank_words_tok(p_words text) returns text
+language sql immutable set search_path = public, app, pg_temp as $$
+  select coalesce(string_agg(' ' || x.k || case when x.fin then ' ' else '' end, ';' order by x.o), '')
+    from (select app.fin_bank_tok(rtrim(btrim(w), '$ ')) as k, btrim(w) like '%$' as fin, o
+            from unnest(string_to_array(coalesce(p_words, ''), ';')) with ordinality t(w, o)) x
+   where x.k <> ''
+$$;
+revoke all on function app.fin_bank_words_tok(text) from public, anon, authenticated;
+
+-- Iboralardan birortasi matnda bormi (bo'sh ro'yxat — shart yo'q). Audit 2026-12-15 (F3): oldin oddiy qism-satr edi («наличн» —
+--   «безналичн» ichida, «рко» — «горкоммун» / «парковка» ichida, «qarz» — «qarzdorlik» ichida topilardi). Endi matn va ibora so'zlarga
+--   bo'linadi (app.fin_bank_tok, app.fin_bank_words_tok) va ibora SO'Z BOSHIDAN boshlanishi kerak (oxirgi so'zi — o'zak: «аренд» →
+--   «аренду»); ibora oxirida «$» — so'z oxirida ham tugaydi («qarz$» — «qarz», «qarz berish», lekin «qarzdorlik» emas; «naqd pul$» —
+--   «naqd pulsiz» emas). Tasnif qoidalari uchun bo'laklar oldindan hisoblangan (fin_bank_rules."wordsTok") — app.fin_bank_suggest
+--   shu qoidani o'zi qo'llaydi (har qatorda iboralarni qayta bo'lmaslik uchun).
 create or replace function app.fin_bank_words_hit(p_words text, p_text text) returns boolean
 language sql immutable set search_path = public, app, pg_temp as $$
   select coalesce(p_words, '') = ''
-      or exists (select 1 from unnest(string_to_array(p_words, ';')) w where btrim(w) <> '' and position(btrim(w) in coalesce(p_text, '')) > 0)
+      or exists (select 1 from unnest(string_to_array(app.fin_bank_words_tok(p_words), ';')) k
+                  where position(k in ' ' || app.fin_bank_tok(p_text) || ' ') > 0)
 $$;
 revoke all on function app.fin_bank_words_hit(text, text) from public, anon, authenticated;
+
+-- Audit 2026-12-15 (F3): qoidaning qidiruv bo'laklari (app.fin_bank_words_tok) — saqlanadigan hisoblangan ustun (tasnif har qator ×
+--   har qoida uchun iboralarni qayta bo'lmaydi). Bo'lish qoidasi (app.fin_bank_tok / app.fin_bank_words_tok) keyin o'zgarsa —
+--   pastdagi yangilash eski qiymatli qatorlarni qayta hisoblatadi (iboralar o'zi o'zgarmaydi).
+alter table public.fin_bank_rules add column if not exists "wordsTok" text generated always as (app.fin_bank_words_tok(words)) stored;
+update public.fin_bank_rules set words = words where "wordsTok" is distinct from app.fin_bank_words_tok(words);
 
 -- Statiya turi qator yo'nalishiga mosmi: kirim — IN yoki OP, chiqim — EX yoki OP.
 create or replace function app.fin_bank_art_fits(p_kind text, p_dir text) returns boolean
@@ -296,10 +351,12 @@ revoke all on function app.fin_bank_link_article(text, text) from public, anon, 
 
 -- Tavsiya: 1) foydalanuvchi qoidalari (navbat bo'yicha), 2) shu tomonning oxirgi tasdiqlangan qarori (kontragent, tomon hisob raqami
 --   yoki STIR; OP-16 «aniqlanmagan» — namuna emas), 3) tizim qoidalari. Statiya yo'nalishga mos kelmasa — qoida o'tkazib yuboriladi.
+--   Audit 2026-12-15 (F3): matn bir marta so'zlarga bo'linadi, qoida iboralari — oldindan bo'lingan "wordsTok" (app.fin_bank_words_hit
+--   qoidasi: bo'lak so'z boshidan, «$» — so'z oxirigacha).
 create or replace function app.fin_bank_suggest(p_dir text, p_purpose text, p_party text, p_stir text, p_acc text, p_cp text, p_skip text default null)
 returns table("articleId" text, "ruleId" text, "counterpartyId" text, src text)
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
-declare v_txt text := app.fin_bank_norm(coalesce(p_purpose, '') || ' ' || coalesce(p_party, '')); r record; v_sys boolean;
+declare v_tok text := ' ' || app.fin_bank_tok(coalesce(p_purpose, '') || ' ' || coalesce(p_party, '')) || ' '; r record; v_sys boolean;
 begin
   foreach v_sys in array array[false, true] loop
     if v_sys then
@@ -320,7 +377,7 @@ begin
        and (x."partyStir" = '' or x."partyStir" = coalesce(p_stir, ''))
        and (x."partyAccount" = '' or x."partyAccount" = coalesce(p_acc, ''))
        and (x."counterpartyId" is null or x."counterpartyId" = p_cp)
-       and app.fin_bank_words_hit(x.words, v_txt)
+       and (x.words = '' or exists (select 1 from unnest(string_to_array(x."wordsTok", ';')) k where position(k in v_tok) > 0))
      order by x.priority, x.id limit 1;
     if found then
       return query select r."articleId", r.id, coalesce(p_cp, r."setCounterpartyId"), 'rule'::text;
@@ -335,15 +392,32 @@ revoke all on function app.fin_bank_suggest(text, text, text, text, text, text, 
 --   qator band qilgan yozuv — yo'q), keyin qoidalar va oldingi qarorlar. Tasdiqlangan (done) qatorlarga tegilmaydi.
 --   F3.5: korporativ karta hisobida yozuvlar — karta cheklari (app.fin_card_manual), tavsiya — faqat karta statiyasi
 --   (app.fin_card_art_ok), mos kelmasa chiqim — OP-06 (hisobdor sarfi), kirim — OP-04 (to'ldirish).
+--   Audit 2026-12-15: F4 — 5710 kanal hisob-kitobi (fin_ch_settlements) bor «auto» qator qayta tasniflanmaydi (oldin «ochiq»ga
+--   qaytarilardi va trg_fin_ch_line_guard hisob-kitobni jim o'chirardi — davr qulfini ham chetlab); F8 — chek kartaga / egasiga
+--   bog'lanmagan (fin_exp_docs da karta ustuni yo'q), shuning uchun bir nechta faol karta bo'lsa karta cheki avtomatik moslanmaydi
+--   (A kartaning cheki B kartaning sarfiga tushmasin) — qo'lda («💳 Korporativ karta» / qatorni belgilash); F11 — tasnifi o'zgarmagan
+--   qatorning versiyasi (rev) qaytariladi: boshqa foydalanuvchining «🔄» i ko'rilgan tavsiyani tasdiqlashga xalaqit bermaydi.
 create or replace function app.fin_bank_autorun(p_acc text, p_import text default null, p_line text default null) returns void
 language plpgsql volatile security definer set search_path = public, app, pg_temp as $$
 declare r record; s record; v_from date; v_to date;
   v_card boolean := coalesce((select a.kind = 'card' from public.fin_bank_accounts a where a.id = p_acc), false);
+  v_match boolean;
 begin
+  v_match := not v_card or (select count(*) from public.fin_bank_accounts a where a.kind = 'card' and a.active) <= 1;
+  if to_regclass('pg_temp.fin_bank_prev') is null then
+    create temp table fin_bank_prev (id text primary key, rev int, "articleId" text, "linkSrc" text, "linkId" text, "classSrc" text,
+                                     "ruleId" text, "counterpartyId" text) on commit drop;
+  end if;
+  truncate pg_temp.fin_bank_prev;
+  insert into pg_temp.fin_bank_prev
+    select l.id, l.rev, l."articleId", l."linkSrc", l."linkId", l."classSrc", l."ruleId", l."counterpartyId"
+      from public.fin_bank_lines l
+     where l."accountId" = p_acc and l.state = 'auto'
+       and (p_import is null or l."importId" = p_import) and (p_line is null or l.id = p_line)
+       and not exists (select 1 from public.fin_ch_settlements cs where cs."lineId" = l.id);
   update public.fin_bank_lines l
      set state = 'open', "articleId" = null, "linkSrc" = null, "linkId" = null, "classSrc" = null, "ruleId" = null, rev = l.rev + 1
-   where l."accountId" = p_acc and l.state = 'auto'
-     and (p_import is null or l."importId" = p_import) and (p_line is null or l.id = p_line);
+   where l.id in (select x.id from pg_temp.fin_bank_prev x);
 
   select min(l.day) - 3, max(l.day) + 3 into v_from, v_to
     from public.fin_bank_lines l
@@ -357,7 +431,7 @@ begin
   insert into pg_temp.fin_bank_cand
     select m.src, m.id, m.dir, m.day, m.amount, m."docNo", false
       from app.fin_acc_manual(p_acc, v_from, least(v_to, app.fin_today())) m
-     where not exists (select 1 from public.fin_bank_lines l where l."linkSrc" = m.src and l."linkId" = m.id);
+     where v_match and not exists (select 1 from public.fin_bank_lines l where l."linkSrc" = m.src and l."linkId" = m.id);
 
   for r in
     select l.id as lid, c.src, c.id as cid
@@ -397,6 +471,14 @@ begin
        where l.id = r.id;
     end if;
   end loop;
+
+  -- F11: tasnifi avvalgidek qolgan qator — eski versiya (o'zgarmagan qatorni boshqa foydalanuvchi tasdiqlay oladi)
+  update public.fin_bank_lines l
+     set rev = x.rev
+    from pg_temp.fin_bank_prev x
+   where l.id = x.id and l.state = 'auto'
+     and (l."articleId", l."linkSrc", l."linkId", l."classSrc", l."ruleId", l."counterpartyId")
+         is not distinct from (x."articleId", x."linkSrc", x."linkId", x."classSrc", x."ruleId", x."counterpartyId");
 end $$;
 revoke all on function app.fin_bank_autorun(text, text, text) from public, anon, authenticated;
 
@@ -418,18 +500,22 @@ revoke all on function app.fin_bank_line_json(text) from public, anon, authentic
 
 -- ---------- F3.3: tizim qoidalari (umumiy bank iboralari; maktabga xos ism, STIR, hisob raqami yo'q) ----------
 --   Takror ishga tushirilganda iboralar, nom va statiya yangilanadi; yoqilgan / o'chirilgani va navbati — foydalanuvchiniki qoladi.
+--   Audit 2026-12-15 (F3): iboralar endi so'z boshidan (app.fin_bank_words_hit; «$» — so'z oxiri): «naqd pul$» («naqd pulsiz» emas),
+--   «qarz$» va qo'shimchali shakllari («qarzdorlik» emas); umumiy «Boshqa soliqlar» — aniq xarajat qoidalaridan (600–613) KEYIN (690)
+--   va qisqa «QQS / НДС» siz: to'lov maqsadida deyarli doim «в т.ч. НДС», «QQS bilan / QQSsiz» bo'ladi (ijara, elektr … soliq bo'lib
+--   ketardi); QQS to'lovining o'zi — to'liq nomi, umumiy «soliq / налог» yoki shu tomonning oldingi qarori bilan.
 insert into public.fin_bank_rules (id, name, dir, words, "articleId", priority, system) values
   ('sys_out_fee',      'Bank komissiyasi va hisob xizmati', 'out', 'komissiya;комиссия;hisob raqamiga xizmat;обслуживание счета;за ведение счета;за обслуживание;rko uchun;рко;bank xizmati;банковские услуги', 'EX-40', 501, true),
   ('sys_out_acq_fee',  'Ekvayring komissiyasi', 'out', 'ekvayring komissiya;эквайринг;эквайер;ekvayr', 'EX-41', 502, true),
-  ('sys_out_cash',     'Bankdan naqd olish', 'out', 'naqd pul;наличн;pul cheki;денежный чек;kassaga', 'OP-01', 505, true),
+  ('sys_out_cash',     'Bankdan naqd olish', 'out', 'naqd pul$;naqd pulni;naqd pullar;наличн;pul cheki;денежный чек;kassaga', 'OP-01', 505, true),
   ('sys_out_salary',   'Ish haqi kartaga', 'out', 'ish haqi;иш ҳақи;иш хаки;заработн;зарплат;oylik maosh;ойлик маош;plastik kartaga;пластиковые карт', 'OP-09', 520, true),
   ('sys_out_pit',      'JShDS va INPS', 'out', 'jshds;жшдс;ндфл;jismoniy shaxslardan olinadigan daromad;daromad solig;inps;инпс;shaxsiy jamg''arib;индивидуальн накопит', 'OP-12', 530, true),
   ('sys_out_soc',      'Ijtimoiy soliq', 'out', 'ijtimoiy soliq;ижтимоий солиқ;социальный налог;соц. налог;соцналог', 'OP-13', 531, true),
-  ('sys_out_tax',      'Boshqa soliqlar', 'out', 'qqs;ққс;ндс;mol-mulk solig;налог на имущ;yer solig;земельн;foyda solig;налог на прибыль;aylanmadan olinadigan;налог с оборота;soliq;солиқ;налог', 'OP-14', 539, true),
+  ('sys_out_tax',      'Boshqa soliqlar', 'out', 'mol-mulk solig;налог на имущ;yer solig;земельн;foyda solig;налог на прибыль;aylanmadan olinadigan;налог с оборота;qo''shilgan qiymat solig;налог на добавленную;soliq;солиқ;налог', 'OP-14', 690, true),
   ('sys_out_own',      'O''z hisoblari va korporativ karta', 'out', 'o''z hisob;собственн счет;korporativ kart;корпоративн карт;kartani to''ldirish;пополнение карт;пополнение корпоратив', 'OP-04', 550, true),
-  ('sys_out_loan',     'Qarz qaytarish / berish', 'out', 'qarz;заем;займ;заём;ssuda;ссуда', 'OP-19', 555, true),
+  ('sys_out_loan',     'Qarz qaytarish / berish', 'out', 'qarz$;qarzni;qarzga;qarzini;qarzlar;заем;займ;заём;ssuda;ссуда', 'OP-19', 555, true),
   ('sys_out_refund',   'Ota-onaga qaytarish', 'out', 'qaytar;возврат', 'OP-15', 560, true),
-  ('sys_out_rent',     'Bino ijarasi', 'out', 'ijara;ижара;аренд', 'EX-10', 600, true),
+  ('sys_out_rent',     'Bino ijarasi', 'out', 'ijara;ижара;аренд;субаренд', 'EX-10', 600, true),
   ('sys_out_power',    'Elektr energiyasi', 'out', 'elektr energiya;elektr ta''minot;hududiy elektr;электроэнерг;электр энергия;электр таъминот', 'EX-11', 601, true),
   ('sys_out_gas',      'Gaz va isitish', 'out', 'tabiiy gaz;gaz uchun;hududgaz;худудгаз;ҳудудгаз;природный газ;за газ;issiqlik;отоплен;теплоснаб', 'EX-12', 602, true),
   ('sys_out_water',    'Suv, kanalizatsiya, chiqindi', 'out', 'ichimlik suv;suv ta''minot;suvoqova;водоснаб;водоканал;kanalizatsiya;канализац;chiqindi;вывоз мусора;мусор', 'EX-13', 603, true),
@@ -443,15 +529,17 @@ insert into public.fin_bank_rules (id, name, dir, words, "articleId", priority, 
   ('sys_out_lic',      'Litsenziya va davlat boji', 'out', 'davlat boj;госпошлин;litsenziya;лиценз;ruxsatnoma', 'EX-36', 611, true),
   ('sys_out_ad',       'Reklama', 'out', 'reklama;реклам', 'EX-38', 612, true),
   ('sys_out_fine',     'Jarima va penya', 'out', 'jarima;штраф;penya;пеня;пени', 'EX-43', 613, true),
-  ('sys_in_cash',      'Bankka naqd topshirish', 'in', 'naqd pul;наличн;inkassa;инкасс;взнос налич;topshirilgan tushum;сдача выручки', 'OP-02', 505, true),
+  ('sys_in_cash',      'Bankka naqd topshirish', 'in', 'naqd pul$;naqd pulni;naqd pullar;наличн;inkassa;инкасс;взнос налич;topshirilgan tushum;сдача выручки', 'OP-02', 505, true),
   ('sys_in_acq',       'Ekvayring / Click / Uzum hisob-kitobi', 'in', 'click;payme;uzum;apelsin;paynet;эквайр;ekvayr;terminal;терминал;humo;uzcard', 'OP-03', 510, true),
   ('sys_in_taxback',   'Soliq qaytimi', 'in', 'soliq qaytar;qaytarilgan soliq;возврат налог;возврат излишне', 'OP-14', 515, true),
   ('sys_in_tuition',   'O''quv haqi (bank o''tkazmasi)', 'in', 'o''qish uchun;o''qish to''lov;o''quv;ta''lim;таълим;shartnoma;kontrakt;контракт;за обучение;обучени;за учебу;ўқиш', 'IN-01', 530, true),
-  ('sys_in_loan',      'Qarz olish / qaytib kelishi', 'in', 'qarz;заем;займ;заём;ssuda;ссуда', 'OP-19', 570, true),
+  ('sys_in_loan',      'Qarz olish / qaytib kelishi', 'in', 'qarz$;qarzni;qarzga;qarzini;qarzlar;заем;займ;заём;ssuda;ссуда', 'OP-19', 570, true),
   ('sys_in_capital',   'Ustav kapitaliga hissa', 'in', 'ustav;уставн', 'OP-20', 575, true),
   ('sys_in_return',    'Yetkazib beruvchidan qaytgan pul', 'in', 'qaytar;возврат', 'OP-17', 580, true)
 on conflict (id) do update set name = excluded.name, dir = excluded.dir, words = excluded.words, "articleId" = excluded."articleId", system = true
  where public.fin_bank_rules.system;
+-- Audit 2026-12-15 (F3): mavjud bazada «Boshqa soliqlar» navbati — faqat tizim qoidasi va foydalanuvchi o'zgartirmagan bo'lsa (eski 539).
+update public.fin_bank_rules set priority = 690 where id = 'sys_out_tax' and system and priority = 539;
 
 -- ---------- Hisob raqami ----------
 create or replace function public.fin_bank_account_save(p jsonb) returns jsonb
@@ -591,6 +679,9 @@ declare
   v_cnt_new int; v_cnt_dup int; v_cnt_early int; v_new_in numeric; v_new_out numeric;
   v_imp     text; v_who text := app.fin_exp_who(app.uid());
   v_lines   jsonb;
+  v_same    jsonb; v_maybe int;
+  v_okfile  boolean := coalesce(p -> 'sameFile' = 'true'::jsonb, false);
+  v_okdup   boolean := coalesce(p -> 'confirmDup' = 'true'::jsonb, false);
   r         record;
 begin
   if not (app.is_admin() or app.fin_list2()) then
@@ -623,8 +714,9 @@ begin
   if to_regclass('pg_temp.fin_bank_in') is null then
   create temp table fin_bank_in (
     n int, day date, dir text, amount numeric, "docNo" text, "partyName" text, "partyStir" text, "partyAccount" text,
-    "partyMfo" text, purpose text, key text, hash text, st text, cp text, mref jsonb
+    "partyMfo" text, purpose text, key text, hash text, st text, cp text, mref jsonb, pdup text
   ) on commit drop;
+  create index on pg_temp.fin_bank_in (hash);   -- audit 2026-12-15 (F1): «ehtimol takror» tekshiruvi (katta fayl)
   end if;
   truncate pg_temp.fin_bank_in;
   for r in select e.value as v, e.ord::int as n from jsonb_array_elements(p -> 'lines') with ordinality e(value, ord) loop
@@ -690,6 +782,26 @@ begin
                    when exists (select 1 from public.fin_bank_lines l where l."accountId" = v_acc.id and l.hash = i.hash) then 'dup'
                    else 'new' end;
 
+  -- Audit 2026-12-15 (F1): takror kaliti foydalanuvchi tanlagan ustunlardan (hujjat №, tomon, maqsad) tuziladi — o'sha ko'chirma boshqa
+  --   ustunlar bilan, boshqa formatda yoki «kirim / chiqim almashtirish» bilan qayta yuklansa hamma qator «yangi» chiqib ikki marta
+  --   yozilardi. 1) O'sha fayl (xesh) shu hisobga yuklangan (bekor qilinmagan) bo'lsa — sameFile; yangi qator yozilmaydi (p.sameFile —
+  --   ongli ravishda baribir, masalan oldin tanlanmagan ustun qatorlari). 2) «Ehtimol takror»: hisobdagi qator bilan sana, yo'nalish va
+  --   summa bir xil, o'sha qator esa shu fayldagi takror qatorlardan biri emas (ustma-ust davrdagi uchinchi bir xil komissiya kabi qator
+  --   belgilanmaydi — eskilari faylda takror sifatida bor); yozish faqat p.confirmDup bilan.
+  select jsonb_build_object('importId', x.id, 'createdAt', x."createdAt", 'createdByName', x."createdByName", 'fileName', x."fileName",
+                            'linesNew', x."linesNew", 'periodFrom', x."periodFrom", 'periodTo', x."periodTo")
+    into v_same
+    from public.fin_bank_imports x
+   where v_fhash <> '' and x."accountId" = v_acc.id and x."fileHash" = v_fhash and x."undoneAt" is null
+   order by x."createdAt" desc, x.id limit 1;
+  update pg_temp.fin_bank_in i
+     set pdup = (select l.id from public.fin_bank_lines l
+                  where l."accountId" = v_acc.id and l.day = i.day and l.dir = i.dir and l.amount = i.amount
+                    and not exists (select 1 from pg_temp.fin_bank_in j where j.hash = l.hash)
+                  order by l."createdAt", l.id limit 1)
+   where i.st = 'new';
+  select count(*) into v_maybe from pg_temp.fin_bank_in where pdup is not null;
+
   -- Kontragent: hisob raqami, bo'lmasa STIR bo'yicha — faqat bitta faol karta mos kelsa
   update pg_temp.fin_bank_in i
      set cp = coalesce(
@@ -743,6 +855,10 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('n', i.n, 'status', i.st, 'counterpartyId', i.cp,
                                                'counterpartyName', (select c.name from public.fin_counterparties c where c.id = i.cp),
                                                'manual', i.mref,
+                                               'maybeDup', (select jsonb_build_object('lineId', l.id, 'day', l.day, 'docNo', l."docNo",
+                                                                                      'partyName', l."partyName", 'purpose', left(l.purpose, 120),
+                                                                                      'state', l.state)
+                                                              from public.fin_bank_lines l where l.id = i.pdup),
                                                'suggest', case when i.st = 'new' then (
                                                  select jsonb_build_object('articleId', x.aid, 'articleName', a."nameUz", 'src', x.src)
                                                    from (select case when i.mref is not null then app.fin_bank_link_article(i.mref ->> 'src', i.mref ->> 'id') end as aid,
@@ -755,6 +871,15 @@ begin
     into v_lines from pg_temp.fin_bank_in i;
 
   if not v_dry and v_cnt_new > 0 then
+    if v_same is not null and not v_okfile then
+      raise exception 'Bu fayl shu hisobga % da yuklangan (%, % ta qator) — ustunlar boshqacha tanlansa qatorlar ikki marta yoziladi. Noto''g''ri yuklangan bo''lsa — avval o''sha yuklashni bekor qiling',
+        to_char((v_same ->> 'createdAt')::timestamptz at time zone 'Asia/Tashkent', 'DD.MM.YYYY HH24:MI'), coalesce(nullif(v_same ->> 'createdByName', ''), '—'),
+        v_same ->> 'linesNew' using errcode = '23505', hint = 'fin:bank_file_dup';
+    end if;
+    if v_maybe > 0 and not v_okdup then
+      raise exception '% ta yangi qator hisobdagi qatorga o''xshaydi (sana, yo''nalish va summa bir xil) — o''sha ko''chirma boshqa formatda qayta yuklanayotgan bo''lishi mumkin. Tekshirib, «takror emas» deb tasdiqlang', v_maybe
+        using errcode = '23505', hint = 'fin:bank_maybe_dup';
+    end if;
     if v_bcheck = 'mismatch' and not (v_ign and length(v_note) >= 5) then
       raise exception 'Qoldiq mos emas: kirish % + kirim % − chiqim % = %, faylda chiqish %', v_open, v_in, v_out, v_calc, v_close
         using errcode = '22023', hint = 'fin:bank_balance';
@@ -778,15 +903,68 @@ begin
     'periodFrom', v_pf, 'periodTo', v_pt,
     'counts', jsonb_build_object('total', v_n, 'new', v_cnt_new, 'dup', v_cnt_dup, 'early', v_cnt_early,
                                  'manual', (select count(*) from pg_temp.fin_bank_in where mref is not null),
+                                 'maybeDup', v_maybe,
                                  'counterparty', (select count(*) from pg_temp.fin_bank_in where cp is not null),
                                  'auto', (select count(*) from public.fin_bank_lines l where v_imp is not null and l."importId" = v_imp and l.state = 'auto')),
     'inSum', v_in, 'outSum', v_out, 'newIn', v_new_in, 'newOut', v_new_out,
     'balance', jsonb_build_object('check', v_bcheck, 'opening', v_open, 'closing', v_close, 'calc', v_calc, 'diff', v_bdiff),
     'chain', jsonb_build_object('check', v_ccheck, 'expected', v_cexp, 'diff', v_cdiff),
+    'sameFile', v_same,
     'lines', v_lines);
 end $$;
 revoke all on function public.fin_bank_import(jsonb) from public, anon;
 grant execute on function public.fin_bank_import(jsonb) to authenticated;
+
+-- Audit 2026-12-15 (F1): yuklashni bekor qilish — masalan ustunlar xato tanlangan (kirim / chiqim almashgan, boshqa format) ko'chirma.
+--   Yuklashning qatorlari o'chiriladi, yozuvi qoladi («bekor qilingan»: kim, qachon, sabab); shu fayl keyin qayta yuklanishi mumkin.
+--   Shart: birorta qatori tasdiqlanmagan (done — avval «Qarorni bekor qilish») va 5710 kanal hisob-kitobiga kirmagan; davr qulfi
+--   (fin_lock_check — eng erta qator kuni). Tizim tavsiyasi bilan qo'lda kiritilgan yozuvga bog'langan («auto», match) qator — to'siq
+--   emas: bu hali taklif, o'chirilgach yozuv bo'shaydi (bosh kitobga faqat tasdiqlangan qator yoziladi). p = { importId, reason }.
+--   Kim: Direktor yoki buxgalter. Takror chaqiruv (javob yo'qolgan) — already.
+create or replace function public.fin_bank_import_undo(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public, app, pg_temp as $$
+declare v_uid text := app.uid(); v_i public.fin_bank_imports%rowtype; v_reason text; v_n int; v_min date;
+begin
+  if not (app.is_admin() or app.is_accountant()) then
+    raise exception 'Ruxsat yo''q: yuklashni Direktor yoki buxgalter bekor qiladi' using errcode = '42501', hint = 'fin:bank_undo_rights';
+  end if;
+  if jsonb_typeof(p) is distinct from 'object' or coalesce(p ->> 'importId', '') = '' then
+    raise exception 'Yuklash ko''rsatilmagan' using errcode = '22023', hint = 'fin:bank_import_missing';
+  end if;
+  select * into v_i from public.fin_bank_imports where id = p ->> 'importId';
+  if not found then
+    raise exception 'Yuklash topilmadi' using errcode = 'P0002', hint = 'fin:bank_import_missing';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('iqror_bank:' || v_i."accountId"));
+  select * into v_i from public.fin_bank_imports where id = v_i.id for update;
+  if v_i."undoneAt" is not null then
+    return jsonb_build_object('ok', true, 'already', true, 'importId', v_i.id, 'deleted', 0);
+  end if;
+  v_reason := btrim(regexp_replace(coalesce(p ->> 'reason', ''), '[[:space:]]+', ' ', 'g'));
+  if length(v_reason) < 5 or length(v_reason) > 500 then
+    raise exception 'Bekor qilish sababini yozing (5–500 belgi)' using errcode = '22023', hint = 'fin:bank_undo_reason';
+  end if;
+  select count(*) into v_n from public.fin_bank_lines l where l."importId" = v_i.id and l.state = 'done';
+  if v_n > 0 then
+    raise exception 'Yuklashning % ta qatori tasdiqlangan — avval «Qatorlar va tasnif»da ularning qarorini bekor qiling', v_n
+      using errcode = '22023', hint = 'fin:bank_undo_done';
+  end if;
+  select count(*) into v_n from public.fin_ch_settlements s join public.fin_bank_lines l on l.id = s."lineId" where l."importId" = v_i.id;
+  if v_n > 0 then
+    raise exception 'Yuklashning % ta qatori yo''ldagi pul (5710) hisob-kitobiga kiritilgan — avval hisob-kitobni olib tashlang', v_n
+      using errcode = '22023', hint = 'fin:bank_undo_settled';
+  end if;
+  select min(l.day) into v_min from public.fin_bank_lines l where l."importId" = v_i.id;
+  perform app.fin_lock_check(v_min, 'Ko''chirma yuklashini bekor qilish');
+  delete from public.fin_bank_lines l where l."importId" = v_i.id;
+  get diagnostics v_n = row_count;
+  update public.fin_bank_imports
+     set "undoneAt" = clock_timestamp(), "undoneBy" = v_uid, "undoneByName" = app.fin_exp_who(v_uid), "undoReason" = v_reason
+   where id = v_i.id;
+  return jsonb_build_object('ok', true, 'importId', v_i.id, 'deleted', v_n);
+end $$;
+revoke all on function public.fin_bank_import_undo(jsonb) from public, anon;
+grant execute on function public.fin_bank_import_undo(jsonb) to authenticated;
 
 -- ---------- O'qish ----------
 create or replace function public.fin_bank_state() returns jsonb
@@ -820,8 +998,13 @@ begin
         from (select 'teachers:' || t.id as ref, t.name from public.teachers t
               union all select 'staff:' || s.id, s.name from public.staff s) x
        where coalesce(btrim(x.name), '') <> '' and not app.kassa_emp_left(x.ref)), '[]'::jsonb) else '[]'::jsonb end,
+    -- audit 2026-12-15 (F1): canUndo — bekor qilinmagan, tasdiqlangan qatori ham, 5710 hisob-kitobi ham yo'q (davr qulfi — bekor qilishda)
     'imports', coalesce((
-      select jsonb_agg(to_jsonb(x) order by x."createdAt" desc)
+      select jsonb_agg(to_jsonb(x) || jsonb_build_object(
+               'canUndo', x."undoneAt" is null
+                 and not exists (select 1 from public.fin_bank_lines l where l."importId" = x.id and l.state = 'done')
+                 and not exists (select 1 from public.fin_ch_settlements s join public.fin_bank_lines l on l.id = s."lineId" where l."importId" = x.id))
+             order by x."createdAt" desc)
         from (select i.* from public.fin_bank_imports i order by i."createdAt" desc, i.id limit 50) x), '[]'::jsonb));
 end $$;
 revoke all on function public.fin_bank_state() from public, anon;
@@ -858,7 +1041,7 @@ create or replace function public.fin_bank_line_set(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
   v_uid text := app.uid(); v_l public.fin_bank_lines%rowtype; v_art public.fin_articles%rowtype; v_aid text; v_src text; v_lid text;
-  v_cp text; v_note text; v_m record; v_other public.fin_bank_lines%rowtype; v_csrc text; v_rule text; v_rid text;
+  v_cp text; v_note text; v_m record; v_other public.fin_bank_lines%rowtype; v_csrc text; v_rule text; v_rid text; v_lart text;
 begin
   if not (app.is_admin() or app.fin_list2()) then
     raise exception 'Ruxsat yo''q' using errcode = '42501', hint = 'fin:bank_rights';
@@ -913,7 +1096,19 @@ begin
       raise exception 'Bu yozuv boshqa qatorga biriktirilgan (% , % so''m) — avval o''sha qatorni o''zgartiring', to_char(v_other.day, 'DD.MM.YYYY'), v_other.amount
         using errcode = '23505', hint = 'fin:bank_link_used';
     end if;
-    if v_aid is null then v_aid := app.fin_bank_link_article(v_src, v_lid); end if;
+    -- Audit 2026-12-15 (F5): bog'langan yozuvga zid statiya — rad. Oldin statiya faqat berilmaganda yozuvdan olinardi: masalan IN-06
+    --   tavsiyali qatorga KO-2 bog'lansa «IN-06 + KO-2» saqlanardi — 5710 (cit) KO-2 uchun yopilmas, bosh kitob esa statiya bo'yicha
+    --   soxta daromad yozardi. Statiya: KO-1 — OP-01, KO-2 — OP-02, bank to'lovi — IN-01, xarajat hujjati — hujjat statiyasi (bir nechta
+    --   bo'lsa — ulardan biri yoki bo'sh). Korporativ karta qatori — quyida (fin:card_link, faqat OP-06).
+    v_lart := app.fin_bank_link_article(v_src, v_lid);
+    if v_aid is not null and v_aid is distinct from v_lart
+       and not exists (select 1 from public.fin_bank_accounts a where a.id = v_l."accountId" and a.kind = 'card')
+       and not (v_src = 'exp' and v_lart is null
+                and exists (select 1 from public.fin_exp_docs d, jsonb_array_elements(d.lines) e(v) where d.id = v_lid and e.v ->> 'articleId' = v_aid)) then
+      raise exception 'Statiya % bog''langan yozuvga mos emas (% — %) — statiyani yozuvdan oling yoki bog''lanishni olib tashlang',
+        v_aid, v_m.label, coalesce(v_lart, 'hujjatdagi statiyalardan biri') using errcode = '22023', hint = 'fin:bank_link_article';
+    end if;
+    if v_aid is null then v_aid := v_lart; end if;
   end if;
 
   if v_aid is not null then
@@ -981,28 +1176,46 @@ end $$;
 revoke all on function public.fin_bank_line_set(jsonb) from public, anon;
 grant execute on function public.fin_bank_line_set(jsonb) to authenticated;
 
--- Tavsiyalarni tasdiqlash. p = { ids: [...] } — faqat «auto» qatorlar; izoh majburiy statiyada izohsizlari o'tkazib yuboriladi.
+-- Tavsiyalarni tasdiqlash. p = { items: [{ id, rev }] } — faqat «auto» qatorlar; izoh majburiy statiyada izohsizlari o'tkazib yuboriladi.
+--   Audit 2026-12-15 (F11): qator faqat foydalanuvchi ko'rgan versiyada (rev) bo'lsa tasdiqlanadi — shu orada boshqa foydalanuvchi yoki
+--   «🔄 Qayta tasniflash» tavsiyani o'zgartirgan bo'lsa — o'tkazib yuboriladi (changed — sahifa ro'yxatni yangilaydi). p.ids — eski
+--   sahifa (versiyasiz), moslik uchun.
 create or replace function public.fin_bank_confirm(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
-declare v_uid text := app.uid(); v_ids text[]; v_acc text; v_n int; v_who text := app.fin_exp_who(app.uid());
+declare v_uid text := app.uid(); v_ids text[]; v_revs int[]; v_acc text; v_n int; v_chg int := 0; v_who text := app.fin_exp_who(app.uid());
+  v_items boolean := coalesce(jsonb_typeof(p -> 'items') = 'array', false);
 begin
   if not (app.is_admin() or app.fin_list2()) then
     raise exception 'Ruxsat yo''q' using errcode = '42501', hint = 'fin:bank_rights';
   end if;
-  if jsonb_typeof(p -> 'ids') is distinct from 'array' or jsonb_array_length(p -> 'ids') = 0 or jsonb_array_length(p -> 'ids') > 5000 then
+  if v_items then
+    if jsonb_array_length(p -> 'items') between 1 and 5000 then
+      select array_agg(x.id order by x.id), array_agg(x.rev order by x.id) into v_ids, v_revs
+        from (select distinct on (e ->> 'id') e ->> 'id' as id, case when (e ->> 'rev') ~ '^[0-9]{1,9}$' then (e ->> 'rev')::int end as rev
+                from jsonb_array_elements(p -> 'items') e
+               where jsonb_typeof(e) = 'object' and coalesce(e ->> 'id', '') <> ''
+               order by e ->> 'id') x;
+    end if;
+  elsif jsonb_typeof(p -> 'ids') = 'array' and jsonb_array_length(p -> 'ids') between 1 and 5000 then
+    select array_agg(distinct v) into v_ids from jsonb_array_elements_text(p -> 'ids') v;
+  end if;
+  if v_ids is null then
     raise exception 'Qatorlar ko''rsatilmagan' using errcode = '22023', hint = 'fin:bank_ids';
   end if;
-  select array_agg(distinct v) into v_ids from jsonb_array_elements_text(p -> 'ids') v;
   for v_acc in select distinct l."accountId" from public.fin_bank_lines l where l.id = any(v_ids) order by 1 loop
     perform pg_advisory_xact_lock(hashtext('iqror_bank:' || v_acc));
   end loop;
+  if v_items then
+    select count(*) into v_chg from public.fin_bank_lines l join unnest(v_ids, v_revs) x(id, rev) on x.id = l.id where l.rev is distinct from x.rev;
+  end if;
   update public.fin_bank_lines l
      set state = 'done', "decidedBy" = v_uid, "decidedByName" = v_who, "decidedAt" = clock_timestamp(), rev = l.rev + 1
-   where l.id = any(v_ids) and l.state = 'auto'
+    from unnest(v_ids, v_revs) x(id, rev)
+   where l.id = x.id and l.state = 'auto' and (not v_items or l.rev = x.rev)
      and not ((l."articleId" = 'OP-16' or exists (select 1 from public.fin_articles a where a.id = l."articleId" and a."needsNote"))
               and length(l.note) < 5);
   get diagnostics v_n = row_count;
-  return jsonb_build_object('ok', true, 'confirmed', v_n, 'skipped', cardinality(v_ids) - v_n);
+  return jsonb_build_object('ok', true, 'confirmed', v_n, 'skipped', cardinality(v_ids) - v_n, 'changed', v_chg);
 end $$;
 revoke all on function public.fin_bank_confirm(jsonb) from public, anon;
 grant execute on function public.fin_bank_confirm(jsonb) to authenticated;

@@ -206,3 +206,63 @@ test('F3.5: hisob so\'rovi — turi va karta egasi faqat yangi serverda', async 
   assert.deepEqual([e.id, e.rev, e.active, e.startDate, e.openingBalance], ['ba_1', 4, false, '2027-01-01', 0]);
   assert.equal(accountPayload({ ...base, openingBalance: null }).openingBalance, null);
 });
+
+// ---------- audit 2026-12-15 (A6)
+test('A6-F2: «Сумма по дебету / по кредиту», «Summa (debet)», «Оборот Дт» — debet / kredit; ikki summa ustuni yoki «Дт/Кт» bitta ustunda — avtomatik tanlanmaydi', () => {
+  const r = [['Дата', '№ док', 'Наименование корреспондента', 'ИНН', 'Сумма по дебету', 'Сумма по кредиту', 'Назначение платежа'],
+    ['08.01.2027', '1', 'Sinov MChJ', '000000101', '1 500 000,00', '', 'Ijara'],
+    ['09.01.2027', '2', 'Sinov To‘lovchi', '000000303', '', '300 000,00', 'O‘qish to‘lovi']];
+  const H = detectHeader(r);
+  assert.deepEqual(H.map, { day: 0, docNo: 1, partyName: 2, partyStir: 3, debit: 4, credit: 5, purpose: 6 });
+  assert.deepEqual(H.ambiguous, []);
+  const P = buildLines(r, H.row, H.map);
+  assert.deepEqual(P.lines.map(l => l.dir + ':' + l.amount), ['out:1500000', 'in:300000']);
+  assert.deepEqual(P.skipped, []);
+  assert.deepEqual(detectHeader([['Sana', 'Summa (debet)', 'Summa (kredit)', 'Maqsad']]).map, { day: 0, debit: 1, credit: 2, purpose: 3 });
+  assert.deepEqual(detectHeader([['Дата', 'Оборот Дт', 'Оборот Кт']]).map, { day: 0, debit: 1, credit: 2 });
+  const two = detectHeader([['Дата', 'Сумма', 'Сумма НДС', 'Назначение']]);
+  assert.deepEqual([two.row, two.map.amount, two.ambiguous], [0, undefined, ['amount']]);
+  const dk = detectHeader([['Дата', 'Сумма Дт/Кт', 'Назначение']]);
+  assert.deepEqual([dk.row, dk.map.debit, dk.map.credit, dk.map.amount, [...dk.ambiguous].sort()], [0, undefined, undefined, undefined, ['credit', 'debit']]);
+  assert.deepEqual(detectHeader([['Дата', 'Счет Дт', 'Счет Кт', 'Сумма']]).map, { day: 0, partyAccount: 1, amount: 3 });   // hisob ustuni — summa emas
+});
+test('A6-F9: hisob raqami sanaga yopishgan bo‘lsa ham topiladi; aniqlanmasa yoki boshqa hisob bo‘lsa — ogohlantirish', async () => {
+  const { accountWarn } = await import('./fin-bank.js');
+  assert.equal(findAccount([['Выписка по счету 00208000000000000001 01.01.2027']], 1, '00208000000000000009'), '00208000000000000001');
+  assert.equal(findAccount([['Hisob: 00208 000 0 00000000 003, 01.01.2027']], 1, ''), '00208000000000000003');
+  assert.equal(findAccount([['0020800000000000000101.01.2027']], 1, ''), '');
+  assert.match(accountWarn([['Счет 0020800000000000000101.01.2027']], 1, '00208000000000000001'), /hisob raqamiga o‘xshash/);
+  assert.match(accountWarn([['00208000000000000001 / 00208000000000000002']], 1, '00208000000000000009'), /bir nechta hisob/);
+  assert.equal(accountWarn([['Выписка по счету 00208000000000000001']], 1, '00208000000000000001'), '');
+  assert.equal(accountWarn([['Выписка за январь']], 1, '00208000000000000001'), '');
+});
+test('A6-F10: summa — nuqtali minglik, oxiridagi minus, «1,234» (ikki ma’noli — belgilanadi); manfiy debet — kirim, manfiy kredit — chiqim', async () => {
+  const { numAmbiguous } = await import('./fin-bank.js');
+  assert.equal(parseNum('1.234.567'), 1234567);
+  assert.equal(parseNum('1.234.567,5'), 1234567.5);
+  assert.equal(parseNum('5 000-'), -5000);
+  assert.equal(parseNum('1,234'), 1234);
+  assert.equal(parseNum('1.234'), 1234);
+  assert.equal(parseNum('1,5'), 1.5);
+  assert.equal(parseNum('12.50'), 12.5);
+  assert.equal(numAmbiguous('1,234'), true); assert.equal(numAmbiguous('1.234'), true); assert.equal(numAmbiguous('1234,567'), true);
+  assert.equal(numAmbiguous('1 234,00'), false); assert.equal(numAmbiguous('1,234,567.89'), false); assert.equal(numAmbiguous(1234), false);
+  const r = [['Дата', 'Дебет', 'Кредит', 'Назначение'], ['01.02.2027', '-5 000,00', '', 'Storno'], ['02.02.2027', '', '-700', 'Qaytarish'],
+    ['03.02.2027', '1,234', '', 'Ikki ma’noli'], ['04.02.2027', '1.234.567', '', 'Nuqtali minglik']];
+  const P = buildLines(r, 0, detectHeader(r).map);
+  assert.deepEqual(P.lines.map(l => l.dir + ':' + l.amount + (l.storno ? ':storno' : '') + (l.amb ? ':amb=' + l.amb : '')),
+    ['in:5000:storno', 'out:700:storno', 'out:1234:amb=1,234', 'out:1234567']);
+  assert.deepEqual(P.skipped, []);
+});
+test('A6-F1/F5/F11: «baribir» belgilari faqat ongli; tasdiqlash — qator va versiya; yozuv tanlansa statiya — yozuvniki', async () => {
+  const { confirmPayload, linkArticle } = await import('./fin-bank.js');
+  const L = [{ day: '2027-01-08', dir: 'in', amount: 1, docNo: '', partyName: '', partyStir: '', partyAccount: '', partyMfo: '', purpose: '' }];
+  const p = bankPayload({ accountId: 'ba_1', lines: L, sameFile: true, confirmDup: true });
+  assert.deepEqual([p.sameFile, p.confirmDup], [true, true]);
+  const q = bankPayload({ accountId: 'ba_1', lines: L, sameFile: false });
+  assert.deepEqual(['sameFile' in q, 'confirmDup' in q], [false, false]);
+  assert.deepEqual(confirmPayload([{ id: 'a', rev: 3, state: 'auto' }, { id: 'b', rev: '0' }]), { items: [{ id: 'a', rev: 3 }, { id: 'b', rev: 0 }] });
+  assert.equal(linkArticle({ src: 'ko2', articleId: 'OP-02' }, false), 'OP-02');
+  assert.equal(linkArticle({ src: 'exp', articleId: null }, false), '');
+  assert.equal(linkArticle({ src: 'exp', articleId: 'EX-20' }, true), 'OP-06');
+});

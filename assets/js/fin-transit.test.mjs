@@ -88,3 +88,11 @@ test('tavsiya matni', () => {
   assert.match(guessText({ channel: 'click', gross: 100000, how: 'rate', rate: 1 }), /davr topilmadi/);
   assert.equal(KIND_LABEL.set, 'Bankdan kelgan (hisob-kitob)');
 });
+
+// ---------- audit 2026-12-15 (A6)
+test('A6-F6: bankka topshirilgan naqd (cit) komissiyasiz — yalpi doim bank qatori summasi (boshqa kanalda — kiritilgani)', () => {
+  const l = { id: 'B4', amount: 2000000 };
+  assert.equal(settlePayload(l, { channel: 'cit', gross: 2005000 }).gross, 2000000);
+  assert.equal(settlePayload(l, { channel: 'cit', gross: '' }).gross, 2000000);
+  assert.equal(settlePayload(l, { channel: 'click', gross: 2020202.02 }).gross, 2020202.02);
+});

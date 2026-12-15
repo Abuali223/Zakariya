@@ -10,7 +10,8 @@
 --       bank qatoriga karta cheki — rad, jadvalga to'g'ridan-to'g'ri EX — rad, qaytgan pul OP-06;
 --   (E) hisobot qilinmagan sarf (FIFO, qaytgan pul), muddati o'tgani, tafsilot; «karta xarajat emas» — RP-09 matritsasi karta qatorlaridan
 --       o'zgarmaydi, kassa 4230 qoldig'iga tegmaydi, karta qatorida EX (EX-40 dan boshqa) yo'q;
---   (F) muddat sozlamasi (faqat Direktor, 1–30), ketgan egasi belgisi, o'zgarishlar jurnali.
+--   (F) muddat sozlamasi (faqat Direktor, 1–30), ketgan egasi belgisi, o'zgarishlar jurnali;
+--   (G) audit 2026-12-15 (A6-F8): ikki faol karta — chek avtomatik moslanmaydi (qaysi kartaniki noma'lum), qo'lda biriktiriladi.
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-card.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Nomlar, hisob raqamlari, summalar to'qima (raqamlar 0 bilan boshlanadi —
@@ -274,6 +275,21 @@ select zz.chk('F3 qaytgan pul ochiq sarfdan ko''p bo''lsa — ortiqcha qism aloh
   || zz.q(format($q$select string_agg(coalesce(f."lineId", '-') || ':' || trim_scale(f.rest), ',') from app.fin_card_open(%L) f$q$, current_setting('zz.cid'))) || ' | '
   || trim_scale((zz.card('U_FM', current_setting('zz.cid')) ->> 'unreported')::numeric) || ':' || (zz.card('U_FM', current_setting('zz.cid')) ->> 'unreportedN'),
   '^K9 \| -:-123000 \| -123000:0$');
+
+-- ---------- (G) audit 2026-12-15 (A6-F8): ikki faol karta — chek kartaga / egasiga bog'lanmagan, avtomatik moslanmaydi ----------
+select set_config('zz.c2', zz.js(zz.save('U_ACC', '{"account":"22618000000000000022","mfo":"00101","bankName":"Sinov bank","name":"O''qituvchi kartasi","kind":"card","holder":"teachers:tch1","openingBalance":0}')) ->> 'id', true);
+set local session_replication_role = replica;
+insert into public.fin_bank_imports (id, "accountId", "periodFrom", "periodTo", "linesTotal", "linesNew", "linesDup", "linesEarly", "balanceCheck", "chainCheck")
+  values ('I3', current_setting('zz.c2'), '2027-01-21', '2027-01-21', 1, 1, 0, 0, 'none', 'none');
+insert into public.fin_bank_lines (id, "accountId", "importId", day, dir, amount, "docNo", "partyName", purpose, hash) values
+  ('L1', current_setting('zz.c2'), 'I3', '2027-01-21', 'out', 77000, '', 'Sinov Market', 'Xarid', md5('L1') || md5('l1'));
+set local session_replication_role = origin;
+select zz.chk('G1 F8: ikki faol karta — x5 cheki (summa, ±3 kun mos) qaysi kartaniki ekani noma''lum: avtomatik moslanmaydi (sarf — OP-06 tavsiyasi); nomzodlarda bor, qo''lda biriktiriladi',
+  coalesce(zz.js(zz.as('U_ACC', format('select public.fin_bank_auto(%L::jsonb)::text', jsonb_build_object('accountId', current_setting('zz.c2'))))) #>> '{counts,auto}', 'x') || ' | '
+  || zz.cls('L1') || ' | '
+  || coalesce((select string_agg(c ->> 'id', ',') from jsonb_array_elements(zz.js(zz.as('U_ACC', $q$select public.fin_bank_candidates('L1')::text$q$))) c), '-') || ' | '
+  || zz.h(zz.set('U_FM', jsonb_build_object('id', 'L1', 'articleId', 'OP-06', 'linkSrc', 'exp', 'linkId', 'x5'))) || ':' || zz.cls('L1'),
+  '^1 \| OP-06:auto:rule \| x5 \| ok:OP-06:done:manual:x5$');
 
 -- ---------- Natija ----------
 select (case when ok then 'PASS' else 'FAIL' end) || ' ' || name || case when ok then '' else E'\n     got: ' || coalesce(got, '<null>') || E'\n     pat: ' || pat end

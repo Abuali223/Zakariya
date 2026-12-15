@@ -10,7 +10,9 @@
 --       versiya, alohida komissiya usuli, davr qulfi;
 --   (E) oylik yopish: oy tugamagan, tasdiqlanmagan bank qatori, kanalsiz hisob-kitob qatori, oldingi oy, izoh, takror; yopilgan oy
 --       himoyasi (hisob-kitob yozuvi va bank qatori), qayta ochish (faqat Direktor, sabab, keyingi oy), tarix;
---   (F) tafsilot va ochiq qoldiqlar (FIFO), sozlama, jadval cheklovlari va o'zgarishlar jurnali.
+--   (F) tafsilot va ochiq qoldiqlar (FIFO), sozlama, jadval cheklovlari va o'zgarishlar jurnali;
+--   (G) audit 2026-12-15 (A6, GL-2b): qayta tasniflash hisob-kitobni o'chirmaydi, kaskad o'chirish — davr qulfi, avtomatik qabulda bir
+--       kunlik ikki KO-2 va rad etilgan qator, cit komissiyasiz, qaytarib berilgan (refunded) onlayn to'lov 5710 da tushum.
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-transit.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Nomlar, STIR, hisob raqamlari, summalar to'qima (raqamlar 0 bilan
@@ -350,6 +352,57 @@ select zz.chk('F7 o''zgarishlar jurnali: hisob-kitob yozuvlari, yopish / qayta o
           and count(*) filter (where l.tbl = 'fin_channels' and l.actor_uid = 'U_ACC') >= 1
      from public.change_log l)::text,
   '^true$');
+
+-- ---------- (G) audit 2026-12-15 (A6, GL-2b): qayta tasniflash va davr qulfi, avtomatik qabul, cit komissiyasi, qaytarilgan to'lov ----------
+set local session_replication_role = replica;
+insert into public.cash_docs (id, desk, form, op, status, year, no, "businessDay", "dayId", amount, "partyType", "partyName", basis, "clientRef", "postedAt", "createdAt") values
+  ('k5', 'main', 'KO2', 'out_bank', 'posted', 2027, 8, '2027-02-03', 'cd_main_2027-02-03', 500000, 'bank', 'Sinov Bank', 'Tushum bankka', 'r-k5-00001', '2027-02-03 12:00+05', '2027-02-03 11:00+05'),
+  ('k6', 'main', 'KO2', 'out_bank', 'posted', 2027, 9, '2027-02-03', 'cd_main_2027-02-03', 700000, 'bank', 'Sinov Bank', 'Tushum bankka', 'r-k6-00001', '2027-02-03 17:00+05', '2027-02-03 16:00+05');
+insert into public.payments (id, "studentId", provider, amount, status, "payerName", matched, raw, "createdAt", "reversedAt") values
+  ('m2', 'S7', 'payme', 25000, 'applied',  '', true,  '{}', '2027-02-02 10:00+05', null),
+  ('c8', null, 'click', 45000, 'refunded', '', false, '{}', '2027-02-07 10:00+05', null);
+insert into public.fin_bank_imports (id, "accountId", "periodFrom", "periodTo", "linesTotal", "linesNew", "linesDup", "linesEarly", "balanceCheck", "chainCheck")
+  values ('I2', 'A1', '2027-02-01', '2027-02-28', 4, 4, 0, 0, 'none', 'none');
+insert into public.fin_bank_lines (id, "accountId", "importId", day, dir, amount, "docNo", "partyName", purpose, hash, state, "articleId", "linkSrc", "linkId",
+                                   "classSrc", "decidedAt") values
+  ('B10', 'A1', 'I2', '2027-02-05', 'in', 30000,  '20', 'Sinov to''lov tizimi', 'Payme 03.02',             md5('B10') || md5('b10'), 'auto', 'OP-03', null, null, 'rule', null),
+  ('B11', 'A1', 'I2', '2027-02-04', 'in', 500000, '21', 'Sinov bank',           'Naqd tushum topshirildi', md5('B11') || md5('b11'), 'done', 'OP-02', 'ko2', 'k5', 'match', '2027-02-05 10:00+05'),
+  ('B12', 'A1', 'I2', '2027-02-04', 'in', 700000, '22', 'Sinov bank',           'Naqd tushum topshirildi', md5('B12') || md5('b12'), 'done', 'OP-02', 'ko2', 'k6', 'match', '2027-02-05 10:00+05'),
+  ('B13', 'A1', 'I2', '2027-02-04', 'in', 25000,  '23', 'Sinov to''lov tizimi', 'Payme 02.02',             md5('B13') || md5('b13'), 'done', 'OP-03', null, null, 'rule', '2027-02-05 10:00+05');
+set local session_replication_role = origin;
+
+select zz.chk('G1 F4: «🔄 Qayta tasniflash» (fin_bank_auto) tasdiqlanmagan qatorning 5710 hisob-kitobini o''chirmaydi (qator tavsiyasi ham joyida)',
+  zz.h(zz.settle('U_FM', '{"lineId":"B10","channel":"payme","gross":30000}')) || ':' || zz.st('B10') || ' | '
+  || coalesce(zz.js(zz.as('U_FM', $q$select public.fin_bank_auto('{"accountId":"A1"}')::text$q$)) #>> '{counts,auto}', 'x') || ':' || zz.st('B10') || ':'
+  || zz.q($q$select state || ':' || "articleId" from public.fin_bank_lines where id = 'B10'$q$),
+  '^ok:payme:30000:0:-:manual \| 1:payme:30000:0:-:manual:auto:OP-03$');
+
+select zz.chk('G2 F4: davr yopiq — bank qatori statiyasi o''zgarsa hisob-kitob jim o''chmaydi: rad (fin:locked), yozuv joyida',
+  zz.q($q$select 'x' from (select zz.own($o$update public.fin_org set "lockedThrough" = '2027-02-28' where id = 'main' returning id$o$)) z$q$) || ':'
+  || zz.h(zz.as('U_FM', $q$select public.fin_bank_line_set('{"id":"B10","articleId":"IN-06","note":"Boshqa tushum"}'::jsonb)::text$q$)) || ':' || zz.st('B10') || ':'
+  || zz.q($q$select 'y' from (select zz.own($o$update public.fin_org set "lockedThrough" = null where id = 'main' returning id$o$)) z$q$),
+  '^x:fin:locked:payme:30000:0:-:manual:y$');
+
+-- Payme kanali martdan boshlansin — fevral Payme qatorining tavsiyasini fin_ch_settle rad etadi (fin:ch_before_start)
+select zz.own($q$update public.fin_channels set "startMonth" = '2027-03-01' where id = 'payme' returning id$q$);
+select set_config('zz.g3', zz.auto('U_FM', '2027-02-01'), true);
+select zz.own($q$update public.fin_channels set "startMonth" = '2027-01-01' where id = 'payme' returning id$q$);
+select zz.chk('G3 F7: avtomatik qabul — bir kunda ikki KO-2 (cit) ikkalasi yoziladi; fin_ch_settle rad etgan qator o''tkazib yuboriladi (sababi bilan), chaqiruv bekor bo''lmaydi',
+  coalesce((select (j ->> 'settled') || '/' || (j ->> 'skipped') || ':' || coalesce(j #>> '{failed,0,lineId}', '-') || ':' || coalesce(j #>> '{failed,0,hint}', '-')
+              from zz.js(current_setting('zz.g3')) j where j is not null), zz.h(current_setting('zz.g3'))) || ' | '
+  || zz.st('B11') || ' ' || zz.st('B12') || ' ' || zz.st('B13'),
+  '^2/1:B13:fin:ch_before_start \| cit:500000:0:03-03:auto cit:700000:0:03-03:auto -$');
+
+select zz.chk('G4 F6: bankka topshirilgan naqd komissiyasiz — cit yozuvida yalpi > sof rad (fin:ch_cit_fee), yozuv o''zgarmaydi',
+  zz.h(zz.settle('U_FM', jsonb_build_object('lineId', 'B11', 'rev', zz.rev('B11'), 'channel', 'cit', 'gross', 501000, 'periodFrom', '2027-02-03', 'periodTo', '2027-02-03',
+                                            'note', 'Bank komissiya ushlagan'))) || ':' || zz.st('B11'),
+  '^fin:ch_cit_fee:cit:500000:0:03-03:auto$');
+
+select zz.chk('G5 GL-2b: biriktirilmagan Click to''lovi keyin qaytarib berilgan (refunded) — 5710 kanal tomonida tushum bo''lib qoladi (RP-08 va bosh kitob kabi); umumiy tushum qoidasi (fin_receipts) o''zgarmagan',
+  zz.q($q$select coalesce(sum(amount), 0)::text from app.fin_ch_moves('2027-02-01', '2027-02-28') where channel = 'click' and kind = 'rcpt' and ref = 'c8'$q$) || ' | '
+  || trim_scale((app.fin_ch_month('click', '2027-02-01') ->> 'debit')::numeric)::text || ' | '
+  || zz.q($q$select count(*)::text from app.fin_receipts('2027-02-01', '2027-02-28') where id = 'c8'$q$),
+  '^45000 \| 45000 \| 0$');
 
 -- ---------- Natija ----------
 select (case when ok then 'PASS' else 'FAIL' end) || ' ' || name || case when ok then '' else E'\n     got: ' || coalesce(got, '<null>') || E'\n     pat: ' || pat end

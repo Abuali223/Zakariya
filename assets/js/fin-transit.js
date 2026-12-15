@@ -10,6 +10,8 @@
 //   Kirish:  openTransit(ctx, o) — o: { today, back }
 //            Sof funksiyalar (fin-transit.test.mjs): parseRates, feeOf, rateOf, rateFits, grossFromRate, monthStart, monthLabel,
 //            prevMonth, nextMonth, chOptions, settlePayload, closeBlock, guessText, KIND_LABEL.
+//   Audit 2026-12-15 (A6): F6 — bankka topshirilgan naqd (cit) komissiyasiz: yalpi = sof; F7 — «Mos tavsiyalarni qabul qilish»da server
+//            rad etgan qatorlar (failed) xabarda ko'rsatiladi.
 // =====================================================================
 
 let C = null;
@@ -69,7 +71,8 @@ export function settlePayload(line, f) {
   if (f.remove) return Object.assign(p, { remove: true });
   p.channel = String(f.channel || '');
   p.feeMode = f.feeMode === 'separate' ? 'separate' : 'net';
-  p.gross = p.feeMode === 'separate' ? num(line.amount) : r2(f.gross);
+  // audit 2026-12-15 (F6): bankka topshirilgan naqd (cit) komissiyasiz — yalpi = bank qatori summasi (server ham rad etadi: fin:ch_cit_fee)
+  p.gross = p.feeMode === 'separate' || p.channel === 'cit' ? num(line.amount) : r2(f.gross);
   if (isDay(f.periodFrom) || isDay(f.periodTo)) { p.periodFrom = f.periodFrom || null; p.periodTo = f.periodTo || null; }
   const n = String(f.note || '').trim(); if (n) p.note = n;
   if (f.src === 'guess') p.src = 'auto';
@@ -175,7 +178,9 @@ async function openLines() {
   $('#m-x').onclick = C.closeModal; $('#tl-back').onclick = drawMonth;
   const byId = id => L.find(l => l.id === id);
   if ($('#tl-auto')) $('#tl-auto').onclick = async e => { e.target.disabled = true;
-    try { const r = await C.rpc('fin_ch_auto', { p: { month: M } }); C.toast(`${num(r.settled)} ta qabul qilindi${num(r.skipped) ? `, ${num(r.skipped)} ta qo‘lda kiritiladi` : ''} ✓`); }
+    // audit 2026-12-15 (F7): server rad etgan qator butun chaqiruvni to'xtatmaydi — failed da sababi bilan qaytadi
+    try { const r = await C.rpc('fin_ch_auto', { p: { month: M } }), fl = (r && r.failed) || [];
+      C.toast(`${num(r.settled)} ta qabul qilindi${num(r.skipped) ? `, ${num(r.skipped)} ta qo‘lda kiritiladi` : ''}${fl.length ? ` (${fl.length} tasini server rad etdi: ${fl[0].error || fl[0].hint || ''})` : ''} ✓`, fl.length > 0); }
     catch (er) { C.toast(errText(er), true); } openLines(); };
   $('#modal').querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const l = byId(b.dataset.ok), g = l.guess; b.disabled = true;
     try { await C.rpc('fin_ch_settle', { p: settlePayload(l, { channel: g.channel, gross: g.gross, periodFrom: g.periodFrom, periodTo: g.periodTo, src: 'guess' }) }); C.toast('Saqlandi ✓'); }
@@ -203,10 +208,11 @@ function openSettle(l) {
     </div>
     <div class="modal-f">${s ? '<button type="button" class="btn ghost2" id="ts-del">Olib tashlash</button>' : ''}<button type="button" class="btn ghost" id="ts-back">Bekor qilish</button><button type="button" class="btn gold" id="ts-save">Saqlash</button></div>`;
   $('#m-x').onclick = C.closeModal; $('#ts-back').onclick = openLines;
-  const calc = () => { const ch = (ST.channels || []).find(c => c.id === $('#ts-ch').value) || {}, sep = $('#ts-mode').value === 'separate';
-    $('#ts-gross').disabled = sep; if (sep) $('#ts-gross').value = String(l.amount);
+  const calc = () => { const ch = (ST.channels || []).find(c => c.id === $('#ts-ch').value) || {}, sep = $('#ts-mode').value === 'separate' || ch.id === 'cit';
+    $('#ts-gross').disabled = sep; if (sep) $('#ts-gross').value = String(l.amount);   // F6: cit — komissiyasiz
     const gr = num($('#ts-gross').value), fee = feeOf(l.amount, gr), rt = rateOf(l.amount, gr), ok = sep ? null : rateFits(rt, ch.rates, ch.rateTol);
-    $('#ts-calc').innerHTML = sep ? '<span class="muted">Komissiya bankda alohida qator sifatida — bu yerda 0.</span>'
+    $('#ts-calc').innerHTML = sep ? (ch.id === 'cit' ? '<span class="muted">Bankka topshirilgan naqd komissiyasiz — yalpi summa bank qatori summasiga teng.</span>'
+        : '<span class="muted">Komissiya bankda alohida qator sifatida — bu yerda 0.</span>')
       : gr < num(l.amount) ? '<span style="color:#B42318">Yalpi summa bankka kelgan summadan kam bo‘lmaydi.</span>'
       : `Komissiya: <b>${esc(som(fee))}</b> (${esc(pct(rt))})${ok === true ? ' ' + chip('stavka mos', '#067647', '#ECFDF3') : ok === false ? ' ' + chip('kutilgan ' + String(ch.rates).replace(/;/g, ' / ') + ' % emas', '#B42318', '#FEF3F2') : ''}`; };
   ['#ts-ch', '#ts-mode', '#ts-gross'].forEach(id => { $(id).oninput = calc; $(id).onchange = calc; }); calc();

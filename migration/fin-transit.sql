@@ -32,6 +32,10 @@ do $iqror_guard$ begin raise exception 'iqror: fin-transit.sql ALOHIDA ishga tus
 --   RPC: fin_ch_state(oy), fin_ch_detail(kanal, oy), fin_ch_lines(oy), fin_ch_settle(p), fin_ch_auto(p), fin_ch_close(p),
 --        fin_ch_reopen(p), fin_ch_cfg_save(p). O'qish — Direktor, Moliya menejeri, buxgalter; hisob-kitob yozuvi — shular;
 --        sozlama va yopish — Direktor yoki buxgalter; qayta ochish — faqat Direktor.
+--   Audit 2026-12-15 (A6): bank qatori o'zgarib hisob-kitob o'chsa — davr qulfi (F4; «🔄 Qayta tasniflash» hisob-kitobli qatorga
+--     tegmaydi — fin-bank.sql); cit (bankka topshirilgan naqd) — komissiyasiz, yalpi = sof (F6); cit da bir kunlik ikki KO-2 —
+--     ustma-ust emas, fin_ch_auto rad etilgan qatorni o'tkazib yuboradi (F7). GL-2b — qaytarib berilgan ('refunded') biriktirilmagan
+--     onlayn to'lov kanal tushumi bo'lib qoladi (app.fin_ch_moves; RP-08 va bosh kitob bilan bir xil).
 --   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
@@ -171,11 +175,23 @@ $$;
 revoke all on function app.fin_ch_closed(text, date) from public, anon, authenticated;
 
 -- 5710 harakatlari: Dt (+) — kanal to'lovlari va bankka topshirilgan naqd; Kt (−) — hisob-kitob yozuvi (yalpi). kind: rcpt | dep | set.
+--   Audit 2026-12-15 (GL-2b): biriktirilmagan onlayn to'lov keyin qaytarib berilgan ('refunded') — kanal tushumi bo'lib QOLADI: provayder
+--   pulni baribir bankka o'tkazadi (5710 krediti — hisob-kitob yozuvi), qaytarish esa alohida hujjat (naqd KO-2 / bank chiqimi). Shu
+--   qoida RP-08 matritsasida (fin-matrix.sql) va bosh kitob sinxronida (Kt 6390 / Dt 5710[kanal]) — aks holda F4.10 5710 solishtiruvi
+--   kanal bo'yicha +summa farq ko'rsatib, oy qulfini to'sardi. Umumiy app.pay_was_receipt / app.fin_receipts o'zgarmaydi (kassa
+--   hisobotlari: 'refunded' — tushumdan chiqadi, qaytarish hujjati o'zi chiqim).
 create or replace function app.fin_ch_moves(p_from date, p_to date)
 returns table(channel text, day date, kind text, amount numeric, ref text, label text)
 language sql stable security definer set search_path = public, app, pg_temp as $$
   select c.id, r.day, 'rcpt', r.amount, r.id, ''
     from app.fin_receipts(p_from, p_to) r join public.fin_channels c on r.provider = any (c.providers)
+  union all
+  select c.id, app.pay_rday(p."createdAt", p."receivedAt", p.raw), 'rcpt', p.amount, p.id, ''
+    from public.payments p join public.fin_channels c on coalesce(nullif(p.provider, ''), 'boshqa') = any (c.providers)
+   where coalesce(p."receivedAt", p."createdAt") >= (p_from::timestamp at time zone 'Asia/Tashkent')
+     and coalesce(p."receivedAt", p."createdAt") <  ((p_to + 32)::timestamp at time zone 'Asia/Tashkent')
+     and coalesce(p.status, '') = 'refunded' and app.counts_as_receipt(p.id, 'applied', p.provider, p.amount)
+     and app.pay_rday(p."createdAt", p."receivedAt", p.raw) between p_from and p_to
   union all
   select 'cit', d."businessDay", 'dep', d.amount, d.id, 'KO-2 №' || coalesce(d.no::text, '—')
     from public.cash_docs d join public.cash_desks k on k.id = d.desk
@@ -320,6 +336,8 @@ begin
       using errcode = '42501', hint = 'fin:ch_closed';
   end if;
   if not app.fin_ch_line_ok(new.dir, new."articleId") or new.state = 'open' or new.amount <> old.amount or new.day <> old.day then
+    -- audit 2026-12-15 (F4): kaskad o'chirish ham davr qulfiga bo'ysunadi (fin_ch_settle dagi kabi) — yopilgan davrdagi 5710 jim o'zgarmasin
+    perform app.fin_lock_check(old.day, 'Kanal hisob-kitobi');
     delete from public.fin_ch_settlements where id = v_s.id;
   end if;
   return new;
@@ -545,6 +563,12 @@ begin
     raise exception 'Yalpi summa bank qatori summasidan (% so''m) kam bo''lmasligi kerak (tiyin aniqligida)', v_l.amount
       using errcode = '22023', hint = 'fin:ch_gross';
   end if;
+  -- audit 2026-12-15 (F6): bankka topshirilgan naqd komissiyasiz (§4.8; fin_ch_cfg_save stavkani rad etadi, stavka tekshiruvi esa
+  --   stavkasiz kanalda null qaytaradi) — yalpi = bank qatori summasi
+  if v_ch = 'cit' and v_gross <> v_l.amount then
+    raise exception 'Bankka topshirilgan naqd komissiyasiz — yalpi summa bank qatori summasiga (% so''m) teng bo''lishi kerak', v_l.amount
+      using errcode = '22023', hint = 'fin:ch_cit_fee';
+  end if;
   begin
     v_from := nullif(p ->> 'periodFrom', '')::date; v_to := nullif(p ->> 'periodTo', '')::date;
   exception when others then
@@ -553,7 +577,9 @@ begin
   if (v_from is null) <> (v_to is null) or v_to < v_from or v_to > v_l.day or v_to - v_from > 31 or v_from < v_c."startMonth" - 31 then
     raise exception 'Qamragan kunlar: «dan» ≤ «gacha» ≤ bank qatori kuni, 31 kungacha' using errcode = '22023', hint = 'fin:ch_period';
   end if;
-  if v_from is not null and exists (select 1 from public.fin_ch_settlements s where s.channel = v_ch and s."lineId" <> v_l.id
+  -- audit 2026-12-15 (F7): cit davri — bog'langan KO-2 orderi kuni (faqat ma'lumot; cit tavsiyasi boshqa yozuv davriga qaramaydi):
+  --   bir kunda ikki KO-2 (ikki topshirish) — ustma-ust emas
+  if v_from is not null and v_ch <> 'cit' and exists (select 1 from public.fin_ch_settlements s where s.channel = v_ch and s."lineId" <> v_l.id
                                       and s."periodFrom" <= v_to and s."periodTo" >= v_from) then
     raise exception 'Bu kunlar shu kanalning boshqa hisob-kitobi bilan qamralgan' using errcode = '23505', hint = 'fin:ch_period_used';
   end if;
@@ -590,9 +616,11 @@ grant execute on function public.fin_ch_settle(jsonb) to authenticated;
 
 -- Tavsiyalarni qabul qilish. p = { month } — oyning hisob-kitob yozuvi yo'q qatorlari: summa topilgan va stavka mos (yoki tekshirilmaydigan)
 --   tavsiyalar yoziladi (manba — auto); yopilgan kanal oyi va davr qulfidagi qatorlar o'tkazib yuboriladi.
+--   Audit 2026-12-15 (F7): har qator alohida — fin_ch_settle rad etgan tavsiya (masalan kanal shu oydan keyin boshlanadi) butun
+--   chaqiruvni bekor qilmaydi: o'tkazib yuboriladi va javobda sababi bilan (failed, 20 tagacha).
 create or replace function public.fin_ch_auto(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
-declare v_m date; v_end date; r record; v_g jsonb; v_ok int := 0; v_skip int := 0; v_lock date;
+declare v_m date; v_end date; r record; v_g jsonb; v_ok int := 0; v_skip int := 0; v_lock date; v_fail jsonb := '[]'::jsonb; v_msg text; v_hint text;
 begin
   if not (app.is_admin() or app.fin_list2()) then
     raise exception 'Ruxsat yo''q' using errcode = '42501', hint = 'fin:ch_rights';
@@ -613,11 +641,19 @@ begin
       v_skip := v_skip + 1;
       continue;
     end if;
-    perform public.fin_ch_settle(jsonb_build_object('lineId', r.id, 'channel', v_g ->> 'channel', 'gross', v_g ->> 'gross', 'feeMode', 'net',
-                                                    'periodFrom', v_g ->> 'periodFrom', 'periodTo', v_g ->> 'periodTo', 'src', 'auto'));
-    v_ok := v_ok + 1;
+    begin
+      perform public.fin_ch_settle(jsonb_build_object('lineId', r.id, 'channel', v_g ->> 'channel', 'gross', v_g ->> 'gross', 'feeMode', 'net',
+                                                      'periodFrom', v_g ->> 'periodFrom', 'periodTo', v_g ->> 'periodTo', 'src', 'auto'));
+      v_ok := v_ok + 1;
+    exception when others then
+      get stacked diagnostics v_msg = message_text, v_hint = pg_exception_hint;
+      v_skip := v_skip + 1;
+      if jsonb_array_length(v_fail) < 20 then
+        v_fail := v_fail || jsonb_build_object('lineId', r.id, 'day', r.day, 'hint', v_hint, 'error', left(v_msg, 300));
+      end if;
+    end;
   end loop;
-  return jsonb_build_object('ok', true, 'settled', v_ok, 'skipped', v_skip);
+  return jsonb_build_object('ok', true, 'settled', v_ok, 'skipped', v_skip, 'failed', v_fail);
 end $$;
 revoke all on function public.fin_ch_auto(jsonb) from public, anon;
 grant execute on function public.fin_ch_auto(jsonb) to authenticated;
