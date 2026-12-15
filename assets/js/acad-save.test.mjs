@@ -149,7 +149,7 @@ const tickM = () => new Promise(r => setTimeout(r, 5));
 function monEnv(dbRows, role = 'zavuch') {
   const DB = new Map(Object.entries(dbRows).map(([k, v]) => [k, { ...v }]));   // monitoring jadvali: id -> qator
   const gates = [], rgates = []; let hold = false, holdR = false;   // yozuvlar / o'qishlar «darvozasi»
-  const calls = { toast: [], round: [], recompute: [], writes: [] };
+  const calls = { toast: [], round: [], recompute: [], clear: [], writes: [] };
   const mk = () => ({ value: '', innerHTML: '', style: {}, disabled: false, _on: {}, addEventListener(ev, fn) { (this._on[ev] = this._on[ev] || []).push(fn); } });
   // Hujjatdagi HOZIRGI elementlar (haqiqiy DOM kabi: $('#id') — joriy ekrandagi). #view qayta yozilsa — yangi tanlagichlar va ro'yxat.
   const els = {}; let list = null, btns = {};
@@ -194,7 +194,7 @@ function monEnv(dbRows, role = 'zavuch') {
     deleteDoc: ref => write(ref.id, id => DB.delete(id)),
     serverTimestamp: () => 'TS', auth: { currentUser: { uid: 'U_Z' } }, confirm: () => true, document: { createElement: () => ({ querySelectorAll: () => [] }) },
     toast: (m, bad) => calls.toast.push([m, !!bad]), errMsg: e => String((e && e.message) || e),
-    recomputeMonitoringScore: async sids => { calls.recompute.push([...sids]); }, renderMonRound: (box, ck, period) => { calls.round.push(`${ck}|${period}`); },
+    recomputeMonitoringScore: async (sids, clr) => { calls.recompute.push([...sids]); calls.clear.push([...(clr || [])]); }, renderMonRound: (box, ck, period) => { calls.round.push(`${ck}|${period}`); },
     allowedTabs: () => [], openTab: () => {},   // B12: «Tasdiqlash navbati» havolasi — faqat «Tasdiqlash» bo'limi ruxsat etilganlarga
   });
   vm.runInContext(block + '\n' + MON_SRC + '\n;this.__rm = renderMonitoring;', ctx);
@@ -207,6 +207,7 @@ function monEnv(dbRows, role = 'zavuch') {
     open: (ck, subject, period) => { els['#mon-class'].value = ck; els['#mon-subject'].value = subject; els['#mon-period'].value = period; els['#mon-class']._on.change.forEach(f => f()); },
     pickSubject: subject => { els['#mon-subject'].value = subject; subjectCb(); },
     click: which => btns[which]._on.click[0](),
+    edit: (sid, v) => { const r = list && list.rows.find(x => x.dataset.sid === sid); r.inp.value = v; (r.inp._on.input || []).forEach(f => f()); },
     hold: v => { hold = v; }, release: () => { hold = false; gates.splice(0).forEach(r => r()); },
     holdReads: v => { holdR = v; }, releaseReads: () => { rgates.splice(0).forEach(r => r()); },
   };
@@ -321,4 +322,33 @@ test('ziddiyat xabari: «ballini» (ball — baho; «bal» — asal); «O‘zgar
   assert.deepEqual([E.DB.get('IQ-1__2026-11__matematika').status, E.DB.get('IQ-2__2026-11__matematika').status], ['approved', 'pending'], 'tuzatilgan ball tasdiqlanmadi');
   assert.doesNotMatch(ADM, /o‘quvchining balini|'Monitoring bali'/);
   assert.ok(ADM.includes("monitoring:'Monitoring balli'"));
+});
+
+// ===== audit 2026-12-15: tasdiqlangan yagona ball o'chirilsa «Umumiy ball» eskicha qolmasin =====
+test('audit 12-15: O‘IBDO‘ tasdiqlangan ballni bo‘shatib saqladi (o‘chirish) — recompute shu o‘quvchini clearSids bilan chaqiradi', async () => {
+  const E = monEnv({ 'IQ-1__2026-11__matematika': { score: 9, status: 'approved', enteredBy: 'U_Z' }, 'IQ-2__2026-11__matematika': { score: 80, status: 'approved', enteredBy: 'U_Z' } });
+  await E.render();
+  E.open('uz-5-A', 'Matematika', '2026-11'); await tickM();
+  E.edit('IQ-1', '');
+  E.click('save'); await tickM(); await tickM();
+  assert.equal(E.DB.has('IQ-1__2026-11__matematika'), false, 'yozuv o‘chdi');
+  assert.deepEqual(E.calls.recompute, [['IQ-1']]);
+  assert.deepEqual(E.calls.clear, [['IQ-1']], 'tasdiqlangan yozuvi o‘chgan o‘quvchi — boshqa tasdiqlangani qolmasa ball bo‘shatiladi');
+});
+
+test('audit 12-15: recomputeMonitoringScore — o‘rtacha; clearSids’dagi va tasdiqlangan yozuvsiz — null; boshqasi / o‘qilmagani — tegilmaydi', async () => {
+  const MON = { A: [{ score: 70, status: 'approved' }, { score: 90, status: 'approved' }, { score: 10, status: 'pending' }], B: [{ score: 40, status: 'pending' }], C: [] };
+  const upd = [];
+  const ctx = vm.createContext({
+    SESSION: { isAdmin: false, role: 'zavuch' }, cache: { students: ['A', 'B', 'C', 'D'].map(id => ({ _id: 'doc' + id, studentId: id })) }, loadCol: async () => [],
+    db: {}, collection: (_d, c) => c, where: (f, op, v) => ({ f, op, v }), query: (c, w) => ({ c, w }), doc: (_d, c, id) => ({ c, id }),
+    getDocs: async q => { const sid = q.w.v; if (sid === 'D') throw new Error('tarmoq'); const rows = MON[sid] || []; return { forEach: f => rows.forEach(r => f({ data: () => r })) }; },
+    writeBatch: () => ({ update: (ref, d) => upd.push([ref.id, d.score]), commit: async () => {} }),
+  });
+  vm.runInContext(topFn('recomputeMonitoringScore') + '\n;this.__r = recomputeMonitoringScore;', ctx);
+  await ctx.__r(['A', 'B', 'C', 'D'], ['B', 'D']);
+  assert.deepEqual(upd, [['docA', 80], ['docB', null]], 'A — 80; B — bo‘shatildi; C (clearSids’da emas) va D (o‘qilmadi) — tegilmadi');
+  upd.length = 0;
+  await ctx.__r(['B', 'C']);
+  assert.deepEqual(upd, [], 'clearSids berilmasa — avvalgidek tegilmaydi (qo‘lda kiritilgan ball saqlanadi)');
 });

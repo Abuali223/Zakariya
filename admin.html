@@ -3794,9 +3794,14 @@ async function reconcileSupervisor(newKey, oldKey, newUid){
    davomat/monitoring saqlangach, tegishli o'quvchilarning shu maydonlarini qayta hisoblab
    yozamiz. Formula kabinetdagi batafsil kartochka bilan bir xil — ikki xil raqam chiqmaydi.
    Students yozish faqat adminга ochiq (zavuch — faqat score), shuning uchun ruxsat tekshiriladi. */
-async function recomputeMonitoringScore(sids){
+// clearSids — shu saqlashda TASDIQLANGAN yozuvi o'chirilgan / tasdiqdan chiqqan o'quvchilar: ularda tasdiqlangan monitoring
+//   umuman qolmasa «Umumiy ball» BO'SHATILADI (avval oxirgi xato ball — masalan 95 o'rniga 9.5 → 10 — o'chirilsa ham ball 10 bo'lib
+//   qolardi: ota-ona kabinetidagi sinf o'rni, xavf ro'yxati; audit 2026-12-15). Boshqa o'quvchilarda tasdiqlangan yozuv bo'lmasa —
+//   avvalgidek tegilmaydi (qo'lda kiritilgan ball saqlanadi). Monitoring o'qilmasa — hech kimga tegilmaydi.
+async function recomputeMonitoringScore(sids, clearSids){
   if(!(SESSION.isAdmin || SESSION.role==='zavuch')) return;   // students.score: admin yoki zavuch
   const ids=[...new Set((sids||[]).filter(Boolean))]; if(!ids.length) return;
+  const clr=new Set((clearSids||[]).map(String));
   try{
     // students.score o'quvchi HUJJATIDA (doc id); monitoring esa kanonik studentId bilan. Import qilingan bolada ular farq
     //   qiladi — avval doc(students, studentId) ga yozilib, ball yangilanmasdi yoki (kalit to'qnashuvida) BOSHQA bolaga
@@ -3807,11 +3812,13 @@ async function recomputeMonitoringScore(sids){
       getDocs(query(collection(db,'monitoring'), where('studentId','==',sid))).then(snap=>{
         let sum=0, cnt=0;
         snap.forEach(s=>{ const d=s.data(); if(d.status==='approved' && typeof d.score==='number'){ sum+=d.score; cnt++; } });
-        return { sid, score: cnt ? Math.round(sum/cnt) : null };  // tasdiqlangan monitoring bo'lmasa — tegilmaydi (qo'ldagi ball saqlanadi)
-      }).catch(()=>({sid,score:null}))
+        return { sid, score: cnt ? Math.round(sum/cnt) : null, none: !cnt };  // tasdiqlangan monitoring yo'q — faqat clearSids'da bo'shatiladi
+      }).catch(()=>({ sid, score:null, none:false }))   // o'qilmadi — tegilmaydi
     ));
     const batch=writeBatch(db); let n=0;
-    res.forEach(r=>{ const did=docOf(r.sid); if(r.score!=null && did){ batch.update(doc(db,'students',did), {score:r.score}); n++; } });   // update (upsert emas): zavuch monitoring tasdiqlaganda students.score jim yangilanmay qolmasin (roles[8])
+    res.forEach(r=>{ const did=docOf(r.sid); if(!did) return;
+      if(r.score!=null){ batch.update(doc(db,'students',did), {score:r.score}); n++; }
+      else if(r.none && clr.has(String(r.sid))){ batch.update(doc(db,'students',did), {score:null}); n++; } });   // update (upsert emas): zavuch monitoring tasdiqlaganda students.score jim yangilanmay qolmasin (roles[8])
     if(n){ await batch.commit(); cache.students=null; }
   }catch(e){ /* xulosa yangilanmasa ham asosiy saqlash buzilmaydi */ }
 }
@@ -4228,7 +4235,9 @@ async function renderMonitoring(){
         }
         // Bazaga yozilgani — ekran almashgan bo'lsa ham: «Umumiy ball» qayta hisoblanadi, natija xabari ko'rsatiladi.
         const scoreSids=[...done.filter(w=>w.status==='approved' || wasAppr(w.id)).map(w=>w.id), ...gone.filter(wasAppr)];
-        if(scoreSids.length) await recomputeMonitoringScore(scoreSids);   // tasdiqlangan ball o'zgardi — «Umumiy ball»ni yangilaymiz
+        //   Tasdiqlangan yozuvi o'chirilgan / tasdiqdan chiqqanlar — boshqa tasdiqlangan yozuv qolmasa ball bo'shatiladi.
+        const clearSids=[...done.filter(w=>w.status!=='approved' && wasAppr(w.id)).map(w=>w.id), ...gone.filter(wasAppr)];
+        if(scoreSids.length) await recomputeMonitoringScore(scoreSids, clearSids);   // tasdiqlangan ball o'zgardi — «Umumiy ball»ni yangilaymiz
         const msg=[], lk=plan.locked;
         if(done.length) msg.push(`${done.length} ta ${done.every(w=>w.status==='approved')?'saqlandi va tasdiqlandi':(canApprove?'saqlandi (kutilmoqda — hali tasdiqlanmagan)':'saqlandi — tasdiqlashga yuborildi')}`);
         if(gone.length) msg.push(`${gone.length} ta o‘chirildi`);
