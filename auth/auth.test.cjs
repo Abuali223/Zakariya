@@ -605,6 +605,168 @@ const otpOf = (state, phone, purpose) => state.otp_codes.filter(o => o.phone ===
     ok('juda keng tarmoq (0.0.0.0/0) qabul qilinmaydi — oddiy limit', r.ok === false && /Juda ko‘p/.test(r.error || ''), JSON.stringify(r));
   }
 
+  // console.error'ni vaqtincha ushlaydi (jurnal qatorlari tekshiruvi uchun).
+  const captureErr = async fn => { const errs = [], oe = console.error; console.error = (...a) => errs.push(a.join(' ')); try { return { out: await fn(), errs }; } finally { console.error = oe; } };
+
+  // ---------------- audit 2026-12-15 (A10-F1): o'ziga begona telefon yozgan hisob — telefon egasi EMAS ----------------
+  sec('A10-F1: users.phone boshqa hisob qatorida (eski self-insert) — ro‘yxat / parol tiklash / reset-confirm uni egasi deb olmaydi');
+  {
+    const { H, state, captured, cfg } = setup();
+    const ph = '998900000571';
+    // Hujumchi: o'z email hisobi (auth) + o'z users qatoriga qurbonning telefoni (users_ins tuzatishidan oldin mumkin edi).
+    state.authUsers.push({ id: 'att1', email: 'sinov.hujumchi@example.org', password: 'Att4ckPw1' });
+    state.users.push({ id: 'att1', role: 'parent', verified: false, status: 'active', phone: ph, name: 'Sinov Xodim' });
+    const tk = purpose => L.signTicket(cfg.hmacSecret, { phone: ph, purpose }, 600);   // telefon egasi OTP'ni to'g'ri kiritgan
+    const { out: [r, rr, rc, rg], errs } = await captureErr(async () => [
+      await H.requestOtp({ phone: ph, purpose: 'register' }),
+      await H.requestOtp({ phone: ph, purpose: 'reset' }),
+      await H.resetConfirm({ ticket: tk('reset'), newPassword: 'Yangi0123' }),
+      await H.register({ ticket: tk('register'), password: 'Passw0rd', firstName: 'Sinov', lastName: 'Egasi', role: 'parent' }),
+    ]);
+    ok('register request-otp: «kirish sahifasiga» EMAS — maktabga murojaat (redirect yo‘q), SMS yo‘q', r.ok === false && !r.redirect && /maktab/.test(r.error || '') && captured.length === 0, JSON.stringify(r));
+    ok('reset request-otp: noma’lum raqam kabi (ok), SMS YUBORILMAYDI, kod yozilmaydi', rr.ok === true && captured.length === 0 && state.otp_codes.length === 0, JSON.stringify(rr));
+    ok('reset-confirm (OTP ticket bilan): rad, hujumchi hisobining paroli O‘ZGARMADI', rc.ok === false && state.authUsers.find(a => a.id === 'att1').password === 'Att4ckPw1', JSON.stringify(rc));
+    ok('register (ticket bilan): rad — maktabga murojaat, auth hisob yaratilmadi', rg.ok === false && /maktab/.test(rg.error || '') && !state.authUsers.some(a => a.email === ph + '@phone.test'), JSON.stringify(rg));
+    ok('jurnal: begona telefon qatori haqida ogohlantirish (users.id bilan, telefon niqoblangan)', errs.some(l => /boshqa hisob qatorida/.test(l) && /users\.id=att1/.test(l)) && !errs.some(l => l.includes(ph)), JSON.stringify(errs));
+  }
+  {
+    // Telefon egasining O'Z qatori (sintetik email'li hisob) — avvalgidek: tiklash kodi yuboriladi, parol o'zgaradi.
+    const { H, state, captured, lastCode } = setup();
+    const ph = '998900000574';
+    await H.requestOtp({ phone: ph, purpose: 'register' });
+    const t = await H.verifyOtp({ phone: ph, purpose: 'register', code: lastCode() });
+    await H.register({ ticket: t.ticket, password: 'Passw0rd', firstName: 'Sinov', lastName: 'Ona', role: 'parent' });
+    state.otp_codes.forEach(o => { o.createdAt = new Date(Date.now() - 61e3).toISOString(); });
+    const n0 = captured.length;
+    const rr = await H.requestOtp({ phone: ph, purpose: 'reset' });
+    const v = await H.verifyOtp({ phone: ph, purpose: 'reset', code: lastCode() });
+    const rc = await H.resetConfirm({ ticket: v.ticket, newPassword: 'Yangi0123' });
+    ok('egasining o‘z hisobi: tiklash SMS ketdi, parol yangilandi', rr.ok === true && captured.length === n0 + 1 && rc.ok === true && state.authUsers.find(a => a.email === ph + '@phone.test').password === 'Yangi0123', JSON.stringify({ rr, rc }));
+  }
+  sec('A10-F1: login holat / rolni KIRGAN hisob qatoridan oladi (telefon bo‘yicha emas)');
+  {
+    const { H, state, lastCode } = setup();
+    const ph = '998900000572';
+    await H.requestOtp({ phone: ph, purpose: 'register' });
+    const t = await H.verifyOtp({ phone: ph, purpose: 'register', code: lastCode() });
+    await H.register({ ticket: t.ticket, password: 'Passw0rd', firstName: 'Sinov', lastName: 'Xodim', role: 'staff' });
+    const me = state.users.find(u => u.phone === ph);
+    me.phone = null;   // o'z qatorida telefon yo'q — avval «qator topilmadi» => 'active' => kutilayotgan xodimga token berilardi
+    let r = await H.login({ phone: ph, password: 'Passw0rd' });
+    ok('kutilayotgan xodim (qatorida telefon yo‘q) — token YO‘Q, status pending', r.ok === false && r.status === 'pending' && !r.access_token, JSON.stringify(r));
+    Object.assign(me, { status: 'active', role: 'teacher', verified: true });
+    state.users.push({ id: 'att2', role: 'parent', verified: false, status: 'blocked', phone: ph });   // begona qatordagi shu telefon
+    r = await H.login({ phone: ph, password: 'Passw0rd' });
+    ok('rol / holat o‘z qatoridan (begona qatordagi telefon e’tiborsiz)', r.ok === true && r.role === 'teacher' && r.status === 'active' && !!r.access_token, JSON.stringify(r));
+  }
+
+  // ---------------- audit 2026-12-15 (A10-F2): login lockout — telefon + IP, telefon bo'yicha umumiy chegara ----------------
+  sec('A10-F2: login lockout telefon + IP bo‘yicha (begona IP egasini hamma joydan bloklamaydi); umumiy chegara — standart 50');
+  {
+    const { H, state, lastCode } = setup();
+    const ph = '998900000573';
+    await H.requestOtp({ phone: ph, purpose: 'register' });
+    const t = await H.verifyOtp({ phone: ph, purpose: 'register', code: lastCode() });
+    await H.register({ ticket: t.ticket, password: 'Passw0rd', firstName: 'Sinov', lastName: 'Ota', role: 'parent' });
+    const A = '198.51.100.10', B = '203.0.113.20';
+    for (let i = 0; i < 10; i++) await H.login({ phone: ph, password: 'Xato0000' + i, _ip: A });
+    ok('xato urinishlar IP bilan yoziladi', state.auth_login_attempts.filter(a => a.phone === ph && a.ok === false && a.ip === A).length === 10, JSON.stringify(state.auth_login_attempts));
+    let r = await H.login({ phone: ph, password: 'Passw0rd', _ip: A });
+    ok('shu IP’dan 10 xatodan keyin — blok (to‘g‘ri parol bilan ham)', r.ok === false && r.locked === true, JSON.stringify(r));
+    r = await H.login({ phone: ph, password: 'Passw0rd', _ip: B });
+    ok('boshqa IP’dan egasi kira oladi', r.ok === true && !!r.access_token, JSON.stringify(r));
+    // Taqsimlangan: 49 xato (7 IP x 7) — blok yo'q; 50-chisi — hamma IP uchun blok + jurnalda ogohlantirish.
+    state.auth_login_attempts.length = 0;
+    const now = new Date().toISOString();
+    for (let k = 1; k <= 7; k++) for (let i = 0; i < 7; i++) state.auth_login_attempts.push({ id: ++state.__attSeq, phone: ph, ok: false, ip: '192.0.2.' + k, at: now });
+    r = await H.login({ phone: ph, password: 'Passw0rd', _ip: '192.0.2.99' });
+    ok('49 ta taqsimlangan xato (har IP’da 7) — blok yo‘q', r.ok === true, JSON.stringify(r));
+    state.auth_login_attempts.push({ id: ++state.__attSeq, phone: ph, ok: false, ip: '192.0.2.50', at: now });
+    const { out: r50, errs } = await captureErr(() => H.login({ phone: ph, password: 'Passw0rd', _ip: '192.0.2.98' }));
+    ok('50 ta (umumiy chegara) — yangi IP’dan ham blok; jurnalda ogohlantirish (telefon niqoblangan)', r50.ok === false && r50.locked === true && errs.some(l => /umumiy limit/.test(l)) && !errs.some(l => l.includes(ph)), JSON.stringify({ r50, errs }));
+  }
+  {
+    // Sozlama: loginMaxFails (telefon + IP) va loginMaxFailsPerPhone (umumiy; loginMaxFails'dan kam bo'lmaydi).
+    const { H, state, lastCode } = setup({ loginMaxFails: 3, loginMaxFailsPerPhone: 5 });
+    const ph = '998900000575';
+    await H.requestOtp({ phone: ph, purpose: 'register' });
+    const t = await H.verifyOtp({ phone: ph, purpose: 'register', code: lastCode() });
+    await H.register({ ticket: t.ticket, password: 'Passw0rd', firstName: 'Sinov', lastName: 'Opa', role: 'parent' });
+    for (let i = 0; i < 3; i++) await H.login({ phone: ph, password: 'Xato0000' + i, _ip: '198.51.100.1' });
+    const rA = await H.login({ phone: ph, password: 'Passw0rd', _ip: '198.51.100.1' });
+    const rB = await H.login({ phone: ph, password: 'Passw0rd', _ip: '198.51.100.2' });
+    for (let i = 0; i < 2; i++) await H.login({ phone: ph, password: 'Xato0000' + i, _ip: '198.51.100.3' });
+    const rC = await H.login({ phone: ph, password: 'Passw0rd', _ip: '198.51.100.4' });
+    ok('sozlama: 3 xato — shu IP blok, boshqa IP kiradi; jami 5 — hamma IP blok', rA.locked === true && rB.ok === true && rC.locked === true, JSON.stringify({ rA, rB, rC }));
+    const s2 = setup({ loginMaxFails: 4, loginMaxFailsPerPhone: 2 });
+    for (let i = 0; i < 3; i++) s2.state.auth_login_attempts.push({ id: ++s2.state.__attSeq, phone: '998900000576', ok: false, ip: '192.0.2.' + i, at: new Date().toISOString() });
+    const r = await s2.H.login({ phone: '998900000576', password: 'Passw0rd', _ip: '192.0.2.9' });
+    ok('umumiy chegara loginMaxFails’dan kichik bo‘lmaydi (2 < 4 -> 4): 3 xatoda blok yo‘q', r.locked !== true, JSON.stringify(r));
+  }
+  {
+    // GoTrue chegarasi / uzilishi (nginx 429 HTML -> AuthUnknownError, GoTrue 429 -> AuthApiError, 5xx / tarmoq -> AuthRetryableFetchError):
+    //   «parol noto'g'ri» EMAS va urinish sanalmaydi — aks holda yangi limitlar egasini xato parol deb bloklardi.
+    const { H, state, sb, lastCode } = setup();
+    const ph = '998900000577';
+    await H.requestOtp({ phone: ph, purpose: 'register' });
+    const t = await H.verifyOtp({ phone: ph, purpose: 'register', code: lastCode() });
+    await H.register({ ticket: t.ticket, password: 'Passw0rd', firstName: 'Sinov', lastName: 'Uka', role: 'parent' });
+    const real = sb.auth.signInWithPassword;
+    const errsOf = [
+      Object.assign(new Error('Unexpected token < in JSON'), { name: 'AuthUnknownError' }),
+      Object.assign(new Error('Request rate limit reached'), { name: 'AuthApiError', status: 429, code: 'over_request_rate_limit' }),
+      Object.assign(new Error('HTTP 502'), { name: 'AuthRetryableFetchError', status: 502 }),
+      Object.assign(new Error('fetch failed'), { name: 'AuthRetryableFetchError', status: 0 }),
+    ];
+    const res = [];
+    const { errs } = await captureErr(async () => {
+      for (const e of errsOf) { sb.auth.signInWithPassword = async () => ({ data: { user: null, session: null }, error: e }); res.push(await H.login({ phone: ph, password: 'Passw0rd', _ip: '198.51.100.7' })); }
+    });
+    sb.auth.signInWithPassword = real;
+    ok('GoTrue band / javobsiz — «xizmat band» (parol noto‘g‘ri emas), token yo‘q', res.every(x => x.ok === false && /vaqtincha band/.test(x.error || '') && !x.access_token), JSON.stringify(res));
+    ok('… urinish SANALMAYDI (xato yozuvi yo‘q); jurnalda bir ogohlantirish', !state.auth_login_attempts.some(a => a.phone === ph && a.ok === false) && errs.filter(l => /GoTrue javob bermadi/.test(l)).length === 1, JSON.stringify({ att: state.auth_login_attempts, errs }));
+    const r = await H.login({ phone: ph, password: 'Xato00001', _ip: '198.51.100.7' });
+    ok('haqiqiy xato parol — avvalgidek: umumiy xabar, urinish sanaladi', r.ok === false && /noto‘g‘ri/.test(r.error || '') && state.auth_login_attempts.filter(a => a.phone === ph && a.ok === false).length === 1, JSON.stringify(r));
+  }
+
+  // ---------------- audit 2026-12-15 (A10-F3): OTP — butun tizim bo'yicha soatlik / kunlik chegara ----------------
+  sec('A10-F3: OTP umumiy chegarasi (barcha raqam va IP) — soatlik va kunlik; aniq rad, SMS yo‘q, jurnalda ogohlantirish');
+  {
+    // Turli raqam va IP'lardan (har IP'da ko'pi bilan 2 ta) — telefon / IP limitlariga tegmaydi.
+    const seed = (state, n, agoMs) => { for (let i = 0; i < n; i++) state.otp_codes.push({ id: ++state.__otpSeq, phone: '99800' + String(1000000 + i), purpose: i % 3 ? 'register' : 'reset', codeHash: 'g' + i, expiresAt: new Date(Date.now() + 1e5).toISOString(), attempts: 0, consumed: true, ip: '192.0.2.' + (i % 250), createdAt: new Date(Date.now() - agoMs).toISOString() }); };
+    const s = setup({ otpMaxGlobalPerHour: 30, otpMaxGlobalPerDay: 50 });
+    seed(s.state, 29, 5000);
+    let r = await s.H.requestOtp({ phone: '998900000581', purpose: 'register', _ip: '198.51.100.31' });
+    ok('29 ta (soatlik chegara 30) — hali yuboriladi', r.ok === true && s.captured.length === 1, JSON.stringify(r));
+    const { out: r2, errs } = await captureErr(() => s.H.requestOtp({ phone: '998900000582', purpose: 'register', _ip: '198.51.100.32' }));
+    ok('30 ga yetganda — aniq rad, SMS yo‘q, kod yozilmadi', r2.ok === false && /vaqtincha to‘xtatildi/.test(r2.error || '') && s.captured.length === 1 && !s.state.otp_codes.some(o => o.phone === '998900000582'), JSON.stringify(r2));
+    ok('jurnalda ogohlantirish (soatlik 30/30)', errs.some(l => /OTP UMUMIY LIMIT/.test(l) && /soatlik 30\/30/.test(l)), JSON.stringify(errs));
+    const s2 = setup({ otpMaxGlobalPerHour: 30, otpMaxGlobalPerDay: 50 });
+    seed(s2.state, 50, 3 * 3600e3);   // 3 soat oldin: soatlikka kirmaydi, kunlikka kiradi
+    const { out: r3, errs: e3 } = await captureErr(() => s2.H.requestOtp({ phone: '998900000583', purpose: 'register', _ip: '198.51.100.33' }));
+    ok('kunlik chegara (50) — soatlik bo‘sh bo‘lsa ham rad; jurnalda «kunlik 50/50»', r3.ok === false && /vaqtincha/.test(r3.error || '') && s2.captured.length === 0 && e3.some(l => /kunlik 50\/50/.test(l)), JSON.stringify({ r3, e3 }));
+    const s3 = setup({ otpMaxGlobalPerHour: 30, otpMaxGlobalPerDay: 50 });
+    seed(s3.state, 60, 25 * 3600e3);  // 25 soat oldin — kunlikka ham kirmaydi
+    r = await s3.H.requestOtp({ phone: '998900000584', purpose: 'register', _ip: '198.51.100.34' });
+    ok('24 soatdan eski kodlar sanalmaydi', r.ok === true && s3.captured.length === 1, JSON.stringify(r));
+    // Parol tiklash ham (har SMS pulli) — ro'yxatdagi raqamga ham chegarada yuborilmaydi.
+    const s4 = setup({ otpMaxGlobalPerHour: 30, otpMaxGlobalPerDay: 50 });
+    const ph = '998900000585';
+    await s4.H.requestOtp({ phone: ph, purpose: 'register' });
+    const t = await s4.H.verifyOtp({ phone: ph, purpose: 'register', code: s4.lastCode() });
+    await s4.H.register({ ticket: t.ticket, password: 'Passw0rd', firstName: 'Sinov', lastName: 'Aka', role: 'parent' });
+    seed(s4.state, 30, 5000);
+    const n0 = s4.captured.length;
+    const { out: r4 } = await captureErr(() => s4.H.requestOtp({ phone: ph, purpose: 'reset', _ip: '198.51.100.35' }));
+    ok('parol tiklash ham chegarada — rad, SMS yo‘q', r4.ok === false && /vaqtincha/.test(r4.error || '') && s4.captured.length === n0, JSON.stringify(r4));
+    // Standart chegaralar: 400 / soat, 2000 / kun.
+    const s5 = setup();
+    seed(s5.state, 399, 5000);
+    r = await s5.H.requestOtp({ phone: '998900000586', purpose: 'register', _ip: '198.51.100.36' });
+    const { out: r6 } = await captureErr(() => s5.H.requestOtp({ phone: '998900000587', purpose: 'register', _ip: '198.51.100.37' }));
+    ok('standart soatlik chegara — 400 (399 dan keyin ok, 400 da rad)', r.ok === true && r6.ok === false && /vaqtincha/.test(r6.error || ''), JSON.stringify({ r, r6 }));
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('TEST CRASH:', e); process.exit(1); });

@@ -88,7 +88,8 @@ Bir IP soatiga `otpMaxPerIpHour` (20) ta kod so‘ray oladi (SMS «pompalash»da
   to‘g‘ridan-to‘g‘ri ulanishda — soket manzili. Mijoz yozgan sarlavha limitni chetlab o‘tmaydi (`net.cjs`, `net.test.cjs`).
   nginx'da `proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $remote_addr;` bo‘lishi shart
   (`migration/deploy/nginx.conf.example`) — aks holda hamma so‘rov bitta IP (127.0.0.1) bo‘lib ko‘rinadi.
-- Login limiti telefon bo‘yicha (15 daqiqada 10 xato) — IP bo‘yicha login limiti yo‘q, shuning uchun bu sozlama faqat OTP'ga ta’sir qiladi.
+- Login limiti (audit 2026-12-15) — telefon + IP bo‘yicha (15 daqiqada 10 xato) va telefon bo‘yicha umumiy (barcha IP’lardan 50 xato;
+  «Xavfsizlik eslatmalari»ga qarang). Ishonchli IP ro‘yxati login limitiga ta’sir qilmaydi — bu sozlama faqat OTP uchun.
 
 ## Hisobni bloklash (ishdan bo‘shatish) — «Foydalanuvchilar» → «🚫 Bloklash»
 
@@ -142,13 +143,39 @@ oxirgi urinish xato — qizil). Javobda kalit, token, parol, manzil, email, tele
 ## Xavfsizlik eslatmalari
 
 - Login xatosi **umumiy** (“Telefon yoki parol noto‘g‘ri”) — qaysi biri noto‘g‘riligini oshkor qilmaydi.
-  Lockout: 15 daqiqada 10 xato → vaqtincha blok (`auth_login_attempts`).
+  Lockout (`auth_login_attempts`, audit 2026-12-15): **telefon + IP** bo‘yicha 15 daqiqada 10 xato (`loginMaxFails`,
+  `loginLockMin`) → shu IP’dan vaqtincha blok — begona joydan ataylab kiritilgan xato parollar egasini hamma joydan
+  bloklamaydi; telefon bo‘yicha **umumiy** chegara — barcha IP’lardan 50 xato (`loginMaxFailsPerPhone`, `loginMaxFails`dan kam
+  bo‘lmaydi) → hamma uchun blok (ko‘p IP’dan parol tanlash; jurnalda «login: telefon bo‘yicha umumiy limit»). GoTrue javob
+  bermasa yoki so‘rov chegarasiga yetsa (429, 5xx, tarmoq) — «Kirish xizmati vaqtincha band…», urinish sanalmaydi.
+- **Telefon egasi** (audit 2026-12-15): `users.phone` ga faqat telefonning sintetik email’li auth hisobi qatori
+  (`users.id = auth_uid_by_email('998…@phone.<domen>')`) egalik qiladi. Mijoz o‘z qatoriga telefon / `status` yoza olmaydi
+  (`users_ins`, `users_upd` — `migration/reports-roles.sql`); oldin (tuzatishdan avval) o‘ziga begona telefon yozib qo‘ygan
+  hisob qatori parol tiklashda topilmagandek (SMS yo‘q, parol o‘zgarmaydi), ro‘yxatdan o‘tishda — «boshqa hisobga yozilgan,
+  maktab ma’muriyatiga murojaat qiling» (jurnalda «telefon boshqa hisob qatorida … users.id=…»). Login holat/rolni kirgan
+  hisobning o‘z qatoridan (GoTrue seansidagi uid) oladi. Bunday qatorlarni topish (faqat o‘qiydi; domen — `auth.phoneEmailDomain`):
+  ```bash
+  sudo docker exec supabase-db psql -U postgres -d postgres -X -c "select u.id, u.name, u.role, u.status, u.phone, a.email from public.users u left join auth.users a on a.id::text = u.id where coalesce(u.phone, '') <> '' and lower(coalesce(a.email, '')) <> lower(u.phone || '@phone.iqroacademy.uz')"
+  ```
+  Ro‘yxatdagi hisob haqiqiy egasiniki emasligi aniq bo‘lsa — Direktor qarori bilan telefon tozalanadi:
+  `update public.users set phone = null where id = '<id>';` (o‘zgarishlar tarixiga yoziladi).
 - `reset` da **enumeration yo‘q**: raqam ro‘yxatda bo‘lmasa ham `ok` qaytadi (SMS yuborilmaydi).
 - `register` da telefon band bo‘lsa — **ataylab** aniq xabar + `redirect:'login'` (spec talabi).
 - **Yetim (squat) hisob**: kimdir sintetik email bilan to‘g‘ridan-to‘g‘ri hisob ochib qo‘ysa (users
   qatorisiz), haqiqiy egasi ro‘yxatdan o‘tganда server uni **o‘chirib qayta yaratadi** (`auth_uid_by_email`).
+- **OTP umumiy chegarasi** (audit 2026-12-15): butun tizim bo‘yicha soatiga 400 va sutkasiga 2000 kod (`otpMaxGlobalPerHour`,
+  `otpMaxGlobalPerDay`; barcha maqsad — har SMS pulli). Oshsa — «SMS kod yuborish vaqtincha to‘xtatildi…» (SMS yo‘q) va jurnalda
+  `⚠️ OTP UMUMIY LIMIT` (daqiqasiga ko‘pi bilan bir qator): `journalctl -u iqror-auth | grep 'UMUMIY LIMIT'`. Telefon (5/soat) va
+  IP (20/soat, maktab IP’si — 300) limitlariga qo‘shimcha; maktab tadbirida ko‘p ro‘yxat kutilsa — chegarani oshiring.
 - OTP kodi va parol **hech qachon** logga yozilmaydi (faqat DRY rejimда kod ko‘rinadi).
-- Tarmoq darajasida: nginx `limit_req` `/authapi/` uchun (10 so‘rov/s, burst 20) — `migration/deploy/nginx.conf.example`.
+- Tarmoq darajasida: nginx `limit_req` `/authapi/` uchun (10 so‘rov/s, burst 20) va GoTrue’ning `/auth/v1/token` (parol bilan
+  kirish), `/auth/v1/{signup,recover,otp,magiclink,resend,verify}` yo‘llari uchun IP bo‘yicha (audit 2026-12-15) —
+  `migration/deploy/nginx.conf.example`. Sintetik email telefondan aniq, shuning uchun GoTrue’ga to‘g‘ridan-to‘g‘ri parol tanlash
+  `/authapi/login` lockout’ini chetlab o‘tardi. Server o‘zi ham GoTrue’ga shu yo‘l bilan kirsa (`supabaseUrl` = `https://api…`) —
+  `auth.gotrueUrl: "http://127.0.0.1:8000"` (Kong, nginx’siz; mijoz IP’si `X-Forwarded-For` bilan uzatiladi) yoki nginx
+  namunasidagi `geo` ro‘yxatiga serverning tashqi IP’si. GoTrue’ning o‘z limiti uchun Supabase `docker-compose` (auth xizmati)
+  muhitida `GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For` (nginx bu sarlavhani o‘zi qo‘yadi — mijoz soxtalashtira olmaydi) —
+  `auth/DEPLOY.md`.
 
 ## Ishga tushirish
 

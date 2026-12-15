@@ -32,3 +32,15 @@ test('CSV va tekshiruv', () => {
   assert.ok(esfNoCheck('1', '2027-01-31', '2027-02-01').err);
   assert.ok(esfNoCheck('1', '2027-03-21', '2027-02-01', '2027-03-20').err);
 });
+
+test('CSV: formula injeksiyasi neytrallanadi (audit 2026-12-15, A10-F5) — matn katagi ' + "'" + ' bilan, son o‘zgarmaydi', () => {
+  const csv = esfCsv({ seller: { name: '=HYPERLINK("http://example.org","Sinov")', stir: '+998', account: '-1+2', mfo: '@SUM(A1)' },
+    buyer: { name: '\tSinov MChJ', stir: '\r=1', contractNo: 'Sinov-1', contractDate: '' },
+    items: [{ no: 1, name: '-Sinov xizmat', ikpu: '10901001001000000', unit: '1', qty: 1, price: -5000, vat: 'QQSsiz', amount: -5000 }], total: -5000 }).split('\n');
+  assert.equal(csv[0], `Sotuvchi;"'=HYPERLINK(""http://example.org"",""Sinov"")";STIR;'+998;Hisob;'-1+2;MFO;'@SUM(A1)`);
+  assert.equal(csv[1].split(';')[1], "'\tSinov MChJ");
+  assert.equal(csv[1].split(';')[3], `"'\r=1"`, 'CR bilan boshlangan — neytrallangan va qo‘shtirnoqda');
+  assert.equal(csv[2], 'Shartnoma;Sinov-1;Sana;', 'o‘rtadagi «-» — tegilmaydi');
+  assert.equal(csv[5], "1;'-Sinov xizmat;10901001001000000;1;1;-5000;QQSsiz;-5000", 'manfiy SON — son bo‘lib qoladi, matn — neytrallangan');
+  assert.equal(csv[6], ';Jami;;;;;;-5000');
+});

@@ -820,6 +820,19 @@ function uzAmountOK(bodyAmount, invAmount){
 const uzPayRef = transId => db.collection('payments').doc('uzum_' + String(transId));
 // Saqlangan raw'ni (Uzum so'rovi) qayta yozishda ham kod yashiriladi — eski server (deploy oralig'ida) yozgan matn ham.
 const uzRaw = async (pay, extra) => maskPayer(withRaw(pay, extra));
+// O'quvchining QISQA ismi (audit 2026-12-15, A10-F4): faktura ID (IQ-NNNN__YYYY-MM) taxmin qilinadi va maxfiy kodsiz topiladi —
+//   Uzum check javobida (to'lovchi ilovasida ko'rinadi) TO'LIQ ism yo'q, faqat «Aziza K.» (to'g'ri o'quvchini tanish uchun yetarli).
+//   Qoida ochiq hujjat tekshiruvidagi app.short_name (migration/public-close.sql) bilan bir xil: birinchi so'z familiyaga o'xshasa
+//   («Karimova Aziza») — ikkinchisi ism; bitta so'z — o'zi.
+const UZ_SURNAME = /(ov|ova|ev|eva|yev|yeva)$|(ов|ова|ев|ева)$/i;
+function uzShortName(p){
+  const w = String(p == null ? '' : p).trim().split(/\s+/).filter(Boolean);
+  if(!w.length) return '';
+  if(w.length === 1) return w[0];
+  const swap = w[0].length > 4 && UZ_SURNAME.test(w[0]) && !UZ_SURNAME.test(w[1]);
+  const f = swap ? w[1] : w[0], l = swap ? w[0] : w[1];
+  return f + ' ' + l.charAt(0).toUpperCase() + '.';
+}
 
 async function uzCheck(b){
   if(String(b.serviceId) !== String(UZUM.serviceId)) return uzFail(UZ.INVALID_SERVICE);
@@ -830,7 +843,7 @@ async function uzCheck(b){
   // Qolgan balansga tekshiramiz (qisman to'langan hisobни ham Uzum bilan yopish mumkin bo'lsin).
   if(b.amount != null && !uzAmountOK(b.amount, (Number(inv.amount)||0)-(Number(inv.paidAmount)||0))) return uzFail(UZ.CHECK_ERROR);
   return { serviceId: UZUM.serviceId, timestamp: uzTs(), status:'OK',
-           data: { account: { invoice: inv.id, month: inv.month || '', student: inv.studentName || '' } } };
+           data: { account: { invoice: inv.id, month: inv.month || '', student: uzShortName(inv.studentName) } } };
 }
 async function uzCreate(b){
   if(String(b.serviceId) !== String(UZUM.serviceId)) return uzFail(UZ.INVALID_SERVICE);

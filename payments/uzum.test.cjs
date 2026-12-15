@@ -48,6 +48,16 @@ const basic = (l, p) => ({ authorization: 'Basic ' + Buffer.from(l + ':' + p).to
   const cNF = await handleUzum('check', { serviceId: SID, params: { invoice: 'YOQ' } });
   ok(cNF.errorCode === 10008, 'invoice yo\'q -> 10008');
 
+  // 1d) CHECK — javobda o'quvchining TO'LIQ ismi yo'q (audit 2026-12-15, A10-F4): faktura ID taxmin qilinadi va kodsiz topiladi —
+  //     faqat qisqa ism (app.short_name qoidasi: familiya oldin bo'lsa ham ism + familiya bosh harfi).
+  state.invoices['S7__2026-09'] = { id: 'S7__2026-09', amount: 100000, status: 'unpaid', studentId: 'S7', studentName: 'Sinovova Aziza Bahodirovna', month: '2026-09' };
+  state.invoices['S8__2026-09'] = { id: 'S8__2026-09', amount: 100000, status: 'unpaid', studentId: 'S8', studentName: '  Aziza   Sinovova ', month: '2026-09' };
+  const cN1 = await handleUzum('check', { serviceId: SID, params: { invoice: 'S7__2026-09' } });
+  const cN2 = await handleUzum('check', { serviceId: SID, params: { invoice: 'S8__2026-09' } });
+  ok(cN1.status === 'OK' && cN1.data.account.student === 'Aziza S.' && !/Sinovova|Bahodirovna/.test(JSON.stringify(cN1)), 'CHECK: familiya oldin — faqat qisqa ism «Aziza S.» (to\'liq ism javobda yo\'q)');
+  ok(cN2.status === 'OK' && cN2.data.account.student === 'Aziza S.' && !/Sinovova/.test(JSON.stringify(cN2)), 'CHECK: ism oldin (ortiqcha bo\'sh joy bilan) — «Aziza S.»');
+  ok(c.data.account.student === 'Ali', 'CHECK: bitta so\'zli ism — o\'zgarmaydi');
+
   // 2) CREATE
   const cr = await handleUzum('create', { serviceId: SID, params: { invoice: INV }, transId: 'TX1', amount: AMT });
   ok(cr.status === 'CREATED' && cr.transId === 'TX1', 'CREATE -> CREATED');

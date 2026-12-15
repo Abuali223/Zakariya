@@ -44,7 +44,8 @@ SQL_LOG="$TMPD/sql.log"; KEEP=0
 trap 'rc=$?; [ "$KEEP" = 1 ] || rm -rf "$TMPD"; exit $rc' EXIT
 
 echo "==> 2/7 Paketlar (kerak bo'lsa) + oldindan tekshiruv (xizmatlar, kod papkasi)..."
-npm install --no-save @supabase/supabase-js @anthropic-ai/sdk ws >/dev/null 2>&1 || echo "   (npm o'tkazib yuborildi — paketlar mavjud)"
+# ANIQ versiyalar (audit 2026-12-15, A10-F6; supabase-js — sb/_core.js bilan bir xil, Anthropic SDK — ai-assistant/package.json ^0.68.0).
+npm install --no-save @supabase/supabase-js@2.119.2 @anthropic-ai/sdk@0.68.0 ws@8.23.0 >/dev/null 2>&1 || echo "   (npm o'tkazib yuborildi — paketlar mavjud)"
 # Xizmat YOQILGAN yoki ishlayotgan bo'lsa qayta ishga tushadi (iqror-auth: telefon+parol+OTP — avval deploy uni tashlab
 #   ketardi). Ataylab o'chirilgan (disabled va to'xtagan) yoki masklangan xizmatga tegilmaydi (masalan Eskiz shabloni hali
 #   tasdiqlanmagan auth; avval masklangan iqror-ai/iqror-pay deployni soxta «BOSHLANMADI» yoki restart xatosi bilan to'xtatardi).

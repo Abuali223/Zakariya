@@ -16,8 +16,12 @@
     "otpMaxPerTrustedIpHour": 300,
     "otpSmsTimeoutMs": 8000,
     "ticketTtlSec": 600,
+    "otpMaxGlobalPerHour": 400,
+    "otpMaxGlobalPerDay": 2000,
     "loginMaxFails": 10,
+    "loginMaxFailsPerPhone": 50,
     "loginLockMin": 15,
+    "gotrueUrl": "",
     "otpTemplate": "IQROR Academy tasdiqlash kodi: {code}. Hech kimga bermang.",
     "corsOrigin": "https://iqroacademy.uz, https://www.iqroacademy.uz",
     "health": { "backupLog": "/var/log/iqror-backup.log", "backupMaxAgeHours": 26, "payPort": 8790, "aiPort": 8791, "eskizCheck": true, "eskizBalance": false }

@@ -35,6 +35,8 @@
  *   kelgan SMS ishlaydi), urinish limitga va 60 s kutishga SANALADI. Ishonchli (maktab) IP'lar — auth.otpTrustedIps (net.cjs).
  *   Bloklangan hisob (users.status='blocked'): login -> { ok:false, status:'blocked' } (urinish sanalmaydi); parolni
  *   tiklash — SMS yuborilmaydi (noma'lum raqam kabi javob); telefon almashtirish — rad.
+ *   audit 2026-12-15: telefonga faqat uning sintetik email'li auth hisobi qatori (users.id) egalik qiladi (A10-F1); login lockout —
+ *   telefon + IP, telefon bo'yicha umumiy chegara bilan (A10-F2); OTP — butun tizim bo'yicha soatlik / kunlik chegara (A10-F3).
  *
  * Ishga tushirish:  cp config.example.json config.json (to'ldiring) ; node index.cjs
  * Batafsil: README.md
@@ -65,7 +67,7 @@ const redactPhone = p => { const d = String(p || '').replace(/\D/g, ''); return 
 // =====================================================================
 // SOF-ROQ handlerlar fabrikasi — deps inject qilinadi (test uchun soxta sb/anon/admin/eskiz).
 //   sb    : service_role supabase mijozi (.from(...), RLS chetlab)
-//   anon  : () => anon supabase mijozi (signInWithPassword — parol tekshiruvi/login)
+//   anon  : (ip?) => anon supabase mijozi (signInWithPassword — parol tekshiruvi/login; ip — mijoz IP'si, auth.gotrueUrl'da uzatiladi)
 //   admin : service_role mijoz (admin.auth.admin.createUser/updateUserById/deleteUser)
 //   eskiz : { send(phone,msg) } yoki null (DRY)
 //   verifyJwt(jwt) -> uid|null
@@ -88,9 +90,19 @@ function makeHandlers(deps) {
   const SMS_FAILED = 'SMS yuborilmadi. Birozdan so‘ng qayta urinib ko‘ring yoki maktabga murojaat qiling.';
   // Eskiz javobi noaniq (SMS navbatga qo'yilgan bo'lishi mumkin) — kod faol, foydalanuvchi kodni kiritish bosqichiga o'tadi.
   const SMS_UNCERTAIN = `SMS kechikishi mumkin: kod bir necha daqiqada kelmasa, ${OTP_RESEND} soniyadan so‘ng «Qayta yuborish»ni bosing yoki maktabga murojaat qiling.`;
+  // Umumiy (butun tizim: barcha raqam va IP) OTP chegarasi — audit 2026-12-15 (A10-F3). Ro'yxatdan o'tish kodi login'siz istalgan
+  //   ro'yxatda yo'q 998 raqamga yuboriladi: ko'p IP / ko'p raqamdan SMS «pompalash» (toll fraud) xarajati telefon/IP limitlaridan
+  //   tashqari shu bilan ham cheklanadi. Oshsa — aniq rad (SMS yuborilmaydi, kod yozilmaydi) va jurnalda ogohlantirish.
+  const OTP_MAX_GLOBAL_HOUR = Number(C.otpMaxGlobalPerHour || 400);
+  const OTP_MAX_GLOBAL_DAY = Number(C.otpMaxGlobalPerDay || 2000);
+  const OTP_BUSY = 'SMS kod yuborish vaqtincha to‘xtatildi (juda ko‘p so‘rov). Birozdan so‘ng urinib ko‘ring yoki maktabga murojaat qiling.';
   const BLOCKED_MSG = 'Hisobingiz bloklangan. Administratorga murojaat qiling.';
   const TICKET_TTL = Number(C.ticketTtlSec || 600);
+  // Login lockout — audit 2026-12-15 (A10-F2): xatolar TELEFON + IP bo'yicha sanaladi (loginMaxFails, 15 daqiqada 10) — begona
+  //   joydan ataylab kiritilgan xato parollar egasini HAMMA joydan bloklab qo'ymaydi (avval faqat telefon bo'yicha edi). Ko'p IP'dan
+  //   taqsimlangan parol tanlashga qarshi — telefon bo'yicha UMUMIY chegara (loginMaxFailsPerPhone, standart 50; loginMaxFails'dan kam emas).
   const LOGIN_MAX_FAILS = Number(C.loginMaxFails || 10);
+  const LOGIN_MAX_FAILS_PHONE = Math.max(LOGIN_MAX_FAILS, Number(C.loginMaxFailsPerPhone || 50));
   const LOGIN_LOCK_MIN = Number(C.loginLockMin || 15);
   const OTP_TPL = C.otpTemplate || DEF_OTP;
   const DRY = !eskiz;
@@ -109,6 +121,33 @@ function makeHandlers(deps) {
     const { data } = await sb.from('users').select('*').eq('phone', phone).limit(1);
     return (data && data[0]) || null;
   }
+  async function userById(uid) {
+    const { data } = await sb.from('users').select('*').eq('id', String(uid)).limit(1);
+    return (data && data[0]) || null;
+  }
+  // Ogohlantirish jurnali — bir turdagi qator daqiqasiga ko'pi bilan bir marta (hujum paytida jurnal to'lib ketmasin).
+  const warnAt = new Map();
+  const warnRare = (kind, ...a) => { const t = Date.now(); if (t - (warnAt.get(kind) || 0) < 60e3) return; warnAt.set(kind, t); console.error(...a); };
+  // TELEFON EGASI — audit 2026-12-15 (A10-F1). users.phone qatoriga FAQAT shu telefonning SINTETIK email'li auth hisobi
+  //   (users.id = auth_uid_by_email(phoneToEmail(phone))) bo'lsa ishoniladi. Avval mijoz o'z qatoriga begona telefonni yozib qo'ya
+  //   olardi (users_ins — endi reports-roles.sql'da yopiq): bunday (eski) qator parolni tiklash / ro'yxatdan o'tishda telefon
+  //   egasi deb olinmaydi. Natija: { row, trusted, unknown } — unknown: auth bazasini o'qib bo'lmadi (rpc xatosi).
+  async function phoneUser(canon) {
+    const row = await userByPhone(canon);
+    if (!row) return { row: null, trusted: false };
+    let uid;
+    try {
+      const { data, error } = await sb.rpc('auth_uid_by_email', { p_email: L.phoneToEmail(canon, DOMAIN) });
+      if (error) { console.error('auth_uid_by_email fail:', error.code || '', error.message || error); return { row, trusted: false, unknown: true }; }
+      uid = data ? String(data) : '';
+    } catch (e) { console.error('auth_uid_by_email exc:', e && e.message); return { row, trusted: false, unknown: true }; }
+    const trusted = !!uid && String(row.id) === uid;
+    if (!trusted) console.error('⚠️ telefon boshqa hisob qatorida (sintetik email egasi emas) — ishonilmaydi:', redactPhone(canon), 'users.id=' + String(row.id));
+    return { row, trusted };
+  }
+  const REG_TAKEN = { ok: false, error: 'Bu telefon allaqachon ro‘yxatdan o‘tgan. Kirish sahifasiga o‘ting.', redirect: 'login' };
+  // Telefon users'da boshqa (telefon egasi bo'lmagan) hisobga yozilgan — «kirish sahifasiga o'ting» emas (u yerda kira olmaydi).
+  const REG_FOREIGN = { ok: false, error: 'Bu telefon raqam tizimda boshqa hisobga yozilgan. Ro‘yxatdan o‘tish uchun maktab ma’muriyatiga murojaat qiling.' };
   // Hisob bloklanganmi (user-block.sql: status='blocked') — uid bo'yicha.
   async function isBlockedUid(uid) {
     const { data } = await sb.from('users').select('id,status').eq('id', String(uid)).limit(1);
@@ -116,6 +155,12 @@ function makeHandlers(deps) {
   }
   // GoTrue taqig'i (POST /block-user — ban_duration): parol bilan kirishda error.code 'user_banned' («User is banned»).
   const isBanned = e => !!e && (String(e.code || e.error_code || '') === 'user_banned' || /\buser is banned\b/i.test(String(e.message || e.msg || '')));
+  // GoTrue javob bera olmadi yoki so'rov chegarasi (audit 2026-12-15, A10-F2): nginx / GoTrue limiti (429), 5xx, tarmoq xatosi, JSON
+  //   bo'lmagan javob (supabase-js: AuthRetryableFetchError / AuthUnknownError). Bu «parol noto'g'ri» EMAS — urinish sanalmaydi
+  //   (aks holda limit yoki uzilish egasini xato parol deb bloklardi).
+  const isAuthUnavailable = e => !!e && (e.name === 'AuthRetryableFetchError' || e.name === 'AuthUnknownError'
+    || String(e.code || e.error_code || '') === 'over_request_rate_limit' || Number(e.status) === 429 || Number(e.status) >= 500);
+  const AUTH_BUSY = 'Kirish xizmati vaqtincha band. Birozdan so‘ng qayta urinib ko‘ring.';
   async function lastOtp(phone, purpose) {
     const { data } = await sb.from('otp_codes').select('*').eq('phone', phone).eq('purpose', purpose).order('createdAt', { ascending: false }).limit(1);
     return (data && data[0]) || null;
@@ -132,12 +177,16 @@ function makeHandlers(deps) {
     //     eng aniq xabar berish uchun (masalan «allaqachon ro'yxatdan o'tgan» — 60s throttle yashirmasin).
     let uid = null;
     if (purpose === 'register') {
-      // Spec: telefon band bo'lsa ANIQ ayt + login'ga yo'naltir (bu yerda enumeration ATAYLAB).
-      if (await userByPhone(canon)) return { ok: false, error: 'Bu telefon allaqachon ro‘yxatdan o‘tgan. Kirish sahifasiga o‘ting.', redirect: 'login' };
+      // Spec: telefon band bo'lsa ANIQ ayt + login'ga yo'naltir (bu yerda enumeration ATAYLAB). Telefon egasi bo'lmagan hisob
+      //   qatoridagi telefon (A10-F1) — «kirish»ga emas, maktabga yo'naltiriladi (u yerda kira olmaydi).
+      const pu = await phoneUser(canon);
+      if (pu.row) return (pu.trusted || pu.unknown) ? { ...REG_TAKEN } : { ...REG_FOREIGN };
     } else if (purpose === 'reset') {
       // Enumeration'ni oldini olish: user bo'lmasa ham ok (SMS yubormaymiz, otp yozmaymiz). Bloklangan hisob — xuddi shunday:
       //   parolni tiklash uni ochmaydi (pulli SMS behuda ketmasin); kirishga urinsa — «Hisobingiz bloklangan» deyiladi.
-      const u = await userByPhone(canon);
+      //   Telefon egasi bo'lmagan qator (A10-F1) — topilmagandek: kod yuborilmaydi (begona hisob parolini tiklab bo'lmaydi).
+      const pu = await phoneUser(canon);
+      const u = pu.trusted ? pu.row : null;
       if (!u || String(u.status || '') === 'blocked') return { ok: true, resendAfter: OTP_RESEND };
     } else if (purpose === 'change_phone') {
       uid = await verifyJwt(body.jwt);
@@ -157,6 +206,21 @@ function makeHandlers(deps) {
       const ipMax = TRUSTED.has(ip) ? OTP_MAX_TRUSTED_IP_HOUR : OTP_MAX_IP_HOUR;
       const { data: byIp } = await sb.from('otp_codes').select('id').eq('ip', ip).gte('createdAt', hourAgo);
       if ((byIp || []).length >= ipMax) return { ok: false, error: 'Juda ko‘p so‘rov. Keyinroq urinib ko‘ring.' };
+    }
+    // Umumiy chegara (A10-F3): butun tizim bo'yicha soatlik va kunlik kodlar soni (barcha maqsad — har SMS pulli). Aniq yuborilmagan
+    //   kod qatori o'chiriladi — bu yerda ham sanalmaydi (telefon/IP limitlari kabi). Sanab bo'lmasa — limitsiz (jurnalga yoziladi).
+    const otpCount = async since => {
+      const { count, error } = await sb.from('otp_codes').select('id', { count: 'exact', head: true }).gte('createdAt', since);
+      if (error) { console.error('OTP count fail:', error.code || '', error.message || error); return 0; }
+      return Number(count) || 0;
+    };
+    const gHour = await otpCount(hourAgo);
+    const gDay = gHour >= OTP_MAX_GLOBAL_HOUR ? 0 : await otpCount(new Date(Date.now() - 864e5).toISOString());
+    if (gHour >= OTP_MAX_GLOBAL_HOUR || gDay >= OTP_MAX_GLOBAL_DAY) {
+      warnRare('otp-global', `⚠️ OTP UMUMIY LIMIT: ${gHour >= OTP_MAX_GLOBAL_HOUR ? `soatlik ${gHour}/${OTP_MAX_GLOBAL_HOUR}` : `kunlik ${gDay}/${OTP_MAX_GLOBAL_DAY}`}`
+        + ' — SMS kodlar vaqtincha yuborilmayapti (SMS «pompalash» bo‘lishi mumkin: otp_codes jadvalida ip / phone bo‘yicha tekshiring;'
+        + ' chegara: auth.otpMaxGlobalPerHour / otpMaxGlobalPerDay).', 'maqsad:', purpose);
+      return { ok: false, error: OTP_BUSY };
     }
     const last = await lastOtp(canon, purpose);
     if (last && last.createdAt) {
@@ -277,7 +341,8 @@ function makeHandlers(deps) {
     const firstName = String(body.firstName || '').trim();
     const lastName = String(body.lastName || '').trim();
     if (!firstName || !lastName) return { ok: false, error: 'Ism va familiya majburiy.' };
-    if (await userByPhone(canon)) return { ok: false, error: 'Bu telefon allaqachon ro‘yxatdan o‘tgan. Kirish sahifasiga o‘ting.', redirect: 'login' };
+    const pu = await phoneUser(canon);
+    if (pu.row) return (pu.trusted || pu.unknown) ? { ...REG_TAKEN } : { ...REG_FOREIGN };   // A10-F1 (requestOtp bilan bir xil)
 
     const email = L.phoneToEmail(canon, DOMAIN);
     const displayName = (firstName + ' ' + lastName).trim();
@@ -326,21 +391,36 @@ function makeHandlers(deps) {
   async function login(body) {
     const canon = L.normPhone(body.phone);
     if (!canon) return { ok: false, error: 'Telefon yoki parol noto‘g‘ri.' };   // umumiy (qaysi biri — oshkor emas)
+    const ip = String(body._ip || '').slice(0, 64);
     const since = new Date(Date.now() - LOGIN_LOCK_MIN * 60e3).toISOString();
-    const { data: fails } = await sb.from('auth_login_attempts').select('id').eq('phone', canon).eq('ok', false).gte('at', since);
-    if ((fails || []).length >= LOGIN_MAX_FAILS) return { ok: false, locked: true, error: `Juda ko‘p urinish. ${LOGIN_LOCK_MIN} daqiqadan so‘ng urinib ko‘ring.` };
+    // A10-F2: shu telefon + shu IP'dan LOGIN_MAX_FAILS xato -> shu IP uchun blok; barcha IP'lardan LOGIN_MAX_FAILS_PHONE -> hamma uchun.
+    const { data: fails } = await sb.from('auth_login_attempts').select('ip').eq('phone', canon).eq('ok', false).gte('at', since);
+    const allFails = fails || [];
+    const ipFails = allFails.filter(a => String(a.ip || '') === ip).length;
+    if (ipFails >= LOGIN_MAX_FAILS || allFails.length >= LOGIN_MAX_FAILS_PHONE) {
+      if (allFails.length >= LOGIN_MAX_FAILS_PHONE) warnRare('login-phone', `⚠️ login: telefon bo‘yicha umumiy limit (${allFails.length} xato / ${LOGIN_LOCK_MIN} daq, ko‘p IP’dan — parol tanlash bo‘lishi mumkin):`, redactPhone(canon));
+      return { ok: false, locked: true, error: `Juda ko‘p urinish. ${LOGIN_LOCK_MIN} daqiqadan so‘ng urinib ko‘ring.` };
+    }
     const email = L.phoneToEmail(canon, DOMAIN);
-    const { data, error } = await anon().auth.signInWithPassword({ email, password: String(body.password || '') });
+    const { data, error } = await anon(ip).auth.signInWithPassword({ email, password: String(body.password || '') });
     if (error || !data || !data.session) {
       // GoTrue taqig'i (hisob bloklangan — POST /block-user): «parol noto'g'ri» DEMAYMIZ (odam «Parolni unutdingizmi?»ga o'tib
       //   behuda urinardi) va urinish sanalmaydi. Yangi ma'lumot ochilmaydi — GoTrue (/auth/v1/token, ommaviy anon kalit bilan)
       //   o'zi «User is banned» deb javob beradi; biz faqat shuni o'zbekchalaymiz.
       if (isBanned(error)) return { ok: false, status: 'blocked', error: BLOCKED_MSG };
-      await sb.from('auth_login_attempts').insert({ phone: canon, ok: false, ip: String(body._ip||'').slice(0,64) });
+      if (isAuthUnavailable(error)) {
+        warnRare('login-gotrue', '⚠️ login: GoTrue javob bermadi / so‘rov chegarasi (urinish sanalmadi):', String(error.status || error.name || ''), String(error.message || '').slice(0, 120));
+        return { ok: false, error: AUTH_BUSY };
+      }
+      await sb.from('auth_login_attempts').insert({ phone: canon, ok: false, ip });
       return { ok: false, error: 'Telefon yoki parol noto‘g‘ri.' };
     }
-    await sb.from('auth_login_attempts').insert({ phone: canon, ok: true, ip: String(body._ip||'').slice(0,64) });
-    const urow = await userByPhone(canon);
+    await sb.from('auth_login_attempts').insert({ phone: canon, ok: true, ip });
+    // Holat / rol — KIRGAN hisobning o'z qatoridan (GoTrue seansidagi uid), telefon bo'yicha emas (A10-F1): users.phone boshqa
+    //   hisob qatorida bo'lsa (eski self-insert) yoki o'z qatorida telefon yo'q / boshqacha bo'lsa ham to'g'ri qator tekshiriladi.
+    const sid = String((data.session.user && data.session.user.id) || (data.user && data.user.id) || '');
+    if (!sid) { console.error('login: GoTrue seansida uid yo‘q', redactPhone(canon)); return { ok: false, error: 'Server xatosi. Qayta urinib ko‘ring.' }; }
+    const urow = await userById(sid);
     // Tasdiqlanmagan (pending) / bloklangan hisobga TOKEN BERMAYMIZ (frontend gate'ga qo'shimcha
     //   server himoyasi). RLS ham is_staff()'да status='active' talab qiladi (defence-in-depth).
     const us = String((urow && urow.status) || 'active');
@@ -358,7 +438,10 @@ function makeHandlers(deps) {
   async function resetConfirm(body) {
     const t = L.verifyTicket(HMAC, body.ticket);
     if (!t || t.purpose !== 'reset' || !t.phone) return { ok: false, error: 'Tasdiqlash muddati tugagan. Qaytadan boshlang.' };
-    const urow = await userByPhone(t.phone);
+    // Parol FAQAT telefon egasi hisobida (sintetik email'li auth hisobi = users qatori) o'zgaradi (A10-F1): avval users.phone
+    //   bo'yicha topilgan BEGONA hisobning (o'ziga telefon yozib qo'ygan) paroli o'zgarardi.
+    const pu = await phoneUser(t.phone);
+    const urow = pu.trusted ? pu.row : null;
     if (!urow) return { ok: false, error: 'Foydalanuvchi topilmadi.' };
     // Bloklangan hisob (kod bloklashdan oldin olingan bo'lsa ham) — parol o'zgartirilmaydi.
     if (String(urow.status || '') === 'blocked') return { ok: false, status: 'blocked', error: BLOCKED_MSG };
@@ -472,9 +555,15 @@ function startServer() {
   if (!anonKey) { console.error('❌ config.anonKey (yoki auth.anonKey) majburiy — login uchun.'); process.exit(1); }
   const SMS = CFG.sms || {};
   const eskiz = (SMS.enabled === false || SMS.dryRun === true) ? null : makeEskiz(SMS);
+  // Parol tekshiruvi (login) — GoTrue. auth.gotrueUrl (masalan "http://127.0.0.1:8000" — Kong, nginx'siz) — audit 2026-12-15 (A10-F2):
+  //   nginx /auth/v1/token'ni IP bo'yicha cheklaydi; server supabaseUrl (https://api…) orqali kirsa, barcha telefon-loginlar BITTA
+  //   (server) IP'dan ko'rinadi (nginx.conf.example'dagi geo istisnosi shart). Kong'ga to'g'ridan-to'g'ri ulanganda mijoz IP'si
+  //   X-Forwarded-For bilan uzatiladi — GoTrue limiti (GOTRUE_RATE_LIMIT_HEADER=X-Forwarded-For) har mijozga alohida ishlaydi.
+  const loginUrl = AUTH.gotrueUrl || supaUrl;
+  const fwdIp = ip => (AUTH.gotrueUrl && /^[0-9A-Fa-f:.]{2,64}$/.test(String(ip || ''))) ? { global: { headers: { 'X-Forwarded-For': String(ip) } } } : {};
   const H = makeHandlers({
     sb, admin: sb, eskiz, cfg: AUTH,
-    anon: () => createClient(supaUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } }),
+    anon: ip => createClient(loginUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false }, ...fwdIp(ip) }),
     verifyJwt: jwt => verifyToken(db, jwt),
   });
   // «Moliya» → «Qarzdorlar» → «Eslatma» (direktor/moliya menejeri JWT bilan; Eskiz — OTP bilan bir xil sozlama).

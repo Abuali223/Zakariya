@@ -82,6 +82,45 @@ insert into public.users(id,role,verified,"assignedClasses") values ('u_hacker',
 reset role; reset app.uid;
 select count(*) as hacker_row_created from public.users where id='u_hacker';   -- 0 kutilади
 
+-- audit 2026-12-15 (A10-F1): self-insert BEGONA telefon / 'pending' holat bilan — rad (users_ins); oddiy self-insert
+--   (index.html askRole shakli, shim upsert'i kabi) — ishlaydi, telefon bo'sh, holat 'active'. Natija: PASS | … / FAIL | … qatorlari.
+set role postgres;
+delete from public.users where id in ('u_sq1','u_sq2','u_sq3','u_self1');
+\echo '--- SELF-INSERT: o''z qatoriga BEGONA TELEFON yoza OLMAYDI (BLOKLANADI) ---'
+set role authenticated; set app.uid='u_sq1';
+insert into public.users(id,role,verified,phone,"firstName","lastName",name) values ('u_sq1','parent',false,'998000000771','Sinov','Xodim','Sinov Xodim');
+reset role; reset app.uid;
+\echo '--- SELF-INSERT: holat ''pending'' (yangi xodim nomi bilan) yoza OLMAYDI (BLOKLANADI) ---'
+set role authenticated; set app.uid='u_sq2';
+insert into public.users(id,role,verified,status,"firstName","lastName",name) values ('u_sq2','parent',false,'pending','Sinov','Xodim','Sinov Xodim');
+reset role; reset app.uid;
+\echo '--- SELF-INSERT: shim upsert''i (ON CONFLICT DO UPDATE) orqali telefon + pending — ham BLOKLANADI ---'
+set role authenticated; set app.uid='u_sq3';
+insert into public.users(id,role,verified,status,phone) values ('u_sq3','student',false,'pending','998000000773')
+  on conflict (id) do update set phone=excluded.phone, status=excluded.status;
+reset role; reset app.uid;
+\echo '--- SELF-INSERT: oddiy (index.html askRole) — RUXSAT, telefon bo''sh, holat active ---'
+set role authenticated; set app.uid='u_self1';
+insert into public.users(id,email,name,role,verified,"createdAt") values ('u_self1','sinov.ota@example.org','Sinov Ota','parent',false,now())
+  on conflict (id) do update set email=excluded.email, name=excluded.name, role=excluded.role, verified=excluded.verified;
+\echo '--- ... keyin o''ziga telefon yoza OLMAYDI (users_upd, BLOKLANADI) ---'
+update public.users set phone='998000000774' where id='u_self1';
+reset role; reset app.uid;
+\pset format unaligned
+\pset tuples_only on
+select case when count(*) = 0 then 'PASS' else 'FAIL' end || ' | A10-F1 self-insert begona telefon bilan — rad (qator: ' || count(*) || ')'
+  from public.users where id = 'u_sq1' or phone = '998000000771';
+select case when count(*) = 0 then 'PASS' else 'FAIL' end || ' | A10-F1 self-insert status=pending bilan — rad (qator: ' || count(*) || ')'
+  from public.users where id = 'u_sq2';
+select case when count(*) = 0 then 'PASS' else 'FAIL' end || ' | A10-F1 self-insert upsert (telefon + pending) — rad (qator: ' || count(*) || ')'
+  from public.users where id = 'u_sq3' or phone = '998000000773';
+select case when count(*) = 1 and bool_and(phone is null and coalesce(status, 'active') = 'active') then 'PASS' else 'FAIL' end
+       || ' | A10-F1 oddiy self-insert (askRole) ishlaydi, telefon bo''sh, holat active; keyin telefon yozilmaydi ('
+       || coalesce(string_agg(coalesce(phone, '-') || '/' || coalesce(status, '-'), ','), 'qator yo''q') || ')'
+  from public.users where id = 'u_self1';
+\pset format aligned
+\pset tuples_only off
+
 \echo '--- PENDING o''qituvchi teachers ro''yxatini O''QIY OLMAYDI (is_staff active emas) (0) ---'
 set role authenticated; set app.uid='u_tp';
 select count(*) as pending_reads_teachers from public.teachers;

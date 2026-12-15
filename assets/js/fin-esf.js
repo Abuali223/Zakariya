@@ -53,7 +53,11 @@ export function esfSummary(s) {
   return [`${num(x.orgs)} ta tashkilot`, num(x.noAct) ? `${num(x.noAct)} tasiga dalolatnoma berilmagan` : 'dalolatnomalar berilgan',
     num(x.requested) ? `${num(x.requested)} ta ESF so‘rovi kutmoqda` : '', num(x.changed) ? `${num(x.changed)} ta ESF dan keyin hisob o‘zgargan` : ''].filter(Boolean).join('; ');
 }
-const csvCell = v => { const s = String(v == null ? '' : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+// CSV formula injeksiyasi (audit 2026-12-15, A10-F5): =, +, -, @, tab, CR bilan boshlangan MATN katagi (tashkilot / shartnoma nomi —
+//   qo'lda kiritiladi) Excel/Sheets'da formula bo'lib bajarilishi mumkin — oldiga ' qo'yiladi (admin.html csvSafe bilan bir xil qoida).
+//   Son (number) katak o'zgarmaydi — formula bo'la olmaydi (manfiy summa son bo'lib qoladi). CR ham qo'shtirnoq ichiga olinadi.
+const csvSafe = v => { const s = String(v == null ? '' : v); return typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
+const csvCell = v => { const s = csvSafe(v); return /[";\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 export function esfCsv(f) {
   f = f || {}; const se = f.seller || {}, bu = f.buyer || {};
   const lines = [['Sotuvchi', se.name, 'STIR', se.stir, 'Hisob', se.account, 'MFO', se.mfo], ['Xaridor', bu.name, 'STIR', bu.stir, 'Hisob', bu.account, 'MFO', bu.mfo],

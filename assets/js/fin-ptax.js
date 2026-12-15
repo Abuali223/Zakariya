@@ -57,7 +57,11 @@ export function ptaxPayLine(p, acc) {
   const need = num(p['need' + acc]), paid = num(p['paid' + acc]);
   return `${acc}: kerak ${som(need)}, muddatgacha o‘tkazilgan ${som(paid)}` + (paid < need ? `, qoldi ${som(need - paid)}` : '');
 }
-const csvCell = v => { const s = String(v == null ? '' : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+// CSV formula injeksiyasi (audit 2026-12-15, A10-F5): =, +, -, @, tab, CR bilan boshlangan MATN katagi (xodim ismi — HR kartasidan)
+//   Excel/Sheets'da formula bo'lib bajarilishi mumkin — oldiga ' qo'yiladi (admin.html csvSafe bilan bir xil qoida). Son (number)
+//   katak o'zgarmaydi — formula bo'la olmaydi. CR ham qo'shtirnoq ichiga olinadi.
+const csvSafe = v => { const s = String(v == null ? '' : v); return typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
+const csvCell = v => { const s = csvSafe(v); return /[";\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 export function ptaxCsv(s) {
   const head = ['Xodim', 'Kalit', 'Hisoblangan', 'JShDS', 'INPS', 'Ijtimoiy soliq', 'Qo‘lga'];
   const rows = ((s && s.people) || []).map(p => [p.name || '', p.e || (p.type + ':' + p.pid), num(p.amount), num(p.pit), num(p.inps), num(p.social), num(p.net)]);

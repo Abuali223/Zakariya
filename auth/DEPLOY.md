@@ -139,6 +139,21 @@ PG16'да tekshirildi** (`migration/test-auth-rls.sql`):
   bilan to'g'ridan-to'g'ri Supabase GoTrue'ga ham urinish mumkin. Himoya: (a) parol bcrypt + murakkab
   (8+/katta/kichik/raqam); (b) Supabase GoTrue'ning o'z rate-limit sozlamalari; (c) pending/blocked hisob
   RLS'да hech narsa ko'rmaydi. Supabase loyiha sozlamalarida GoTrue rate-limit yoqilganini tekshiring.
+  **audit 2026-12-15 (A10-F2) — serverda bajariladi:**
+  1. nginx: `migration/deploy/nginx.conf.example` dagi `geo $iqror_gotrue_internal` / `map` / `limit_req_zone iqror_gotrue_*`
+     (fayl boshi) va api server{} ichidagi `location = /auth/v1/token`, `location ~ ^/auth/v1/(signup|recover|otp|magiclink|resend|verify)$`
+     bloklarini ko'chiring → `sudo nginx -t && sudo systemctl reload nginx`. Token YANGILASH (`?grant_type=refresh_token`)
+     cheklanmaydi; parol bilan kirish — IP bo'yicha daqiqasiga 6 (navbat 20), xat/kod yuboradigan yo'llar — daqiqasiga 6 (navbat 10).
+  2. Auth-server login'i ham GoTrue'ga boradi. `config.json` → `"auth": { "gotrueUrl": "http://127.0.0.1:8000" }` (Kong, nginx'siz;
+     mijoz IP'si `X-Forwarded-For` bilan uzatiladi) → `sudo systemctl restart iqror-auth`. Sozlanmasa — nginx `geo` ro'yxatiga
+     serverning TASHQI IP'sini yozing (`api.iqror.uz` A yozuvi), aks holda barcha telefon-loginlar bitta IP'dan ko'rinib cheklanadi.
+  3. GoTrue'ning o'z IP limiti: Supabase `docker/docker-compose.yml` → `auth` xizmati `environment:` ga
+     `GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For` (nginx bu sarlavhani `$remote_addr` bilan O'ZI qo'yadi — mijoz soxtalashtira
+     olmaydi; Kong oxiriga o'z manzilini qo'shadi — kalit baribir har mijozga alohida) → Supabase docker papkasida (masalan
+     `/opt/iqror/supabase/docker` — `migration/deploy/RESTORE.md`) `sudo docker compose up -d auth`.
+     Sarlavha sozlanmasa GoTrue IP limitini umuman qo'llamaydi. Limitlar: `GOTRUE_RATE_LIMIT_TOKEN_REFRESH` (token so'rovlari, standart
+     5 daqiqada 150), `GOTRUE_RATE_LIMIT_VERIFY`, `GOTRUE_RATE_LIMIT_EMAIL_SENT` — kerak bo'lsa o'zgartiring. 2-bandsiz (auth-server
+     supabaseUrl orqali kirsa) barcha telefon-loginlar GoTrue uchun ham bitta kalit bo'ladi — shu sabab 2-band tavsiya etiladi.
 
 ## 6) Qolgan ochiq savollar / tavsiyalar
 

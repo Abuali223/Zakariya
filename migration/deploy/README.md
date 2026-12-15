@@ -285,6 +285,12 @@ sudo systemctl restart systemd-journald && journalctl --disk-usage
   OTP limitini HAQIQIY mijoz IP'si bo'yicha hisoblaydi (maktab IP'si — `auth/README.md`, `otpTrustedIps`).
 - `limit_req_zone … zone=iqror_authapi rate=10r/s` (fayl boshida, http darajasi) + `/authapi/` ichida `limit_req … burst=20 nodelay` —
   OTP/login «bombardimon»ini tarmoq darajasida sekinlashtiradi (oshsa 429).
+- GoTrue (audit 2026-12-15): fayl boshidagi `geo $iqror_gotrue_internal`, ikki `map` va `limit_req_zone iqror_gotrue_token` /
+  `iqror_gotrue_mail` + api server{} ichidagi `location = /auth/v1/token` va `location ~ ^/auth/v1/(signup|recover|otp|magiclink|resend|verify)$`
+  — sintetik email bilan GoTrue’ga to‘g‘ridan-to‘g‘ri parol tanlash va xat yuborishni IP bo‘yicha cheklaydi (daqiqasiga 6; navbat
+  20 / 10; token yangilash va OPTIONS — cheklanmaydi). Server o‘zi (127.0.0.1, ::1) — istisno; auth-server `supabaseUrl` orqali
+  (`https://api…`) kirsa — `geo` ga serverning TASHQI IP’sini yozing yoki `auth.gotrueUrl: "http://127.0.0.1:8000"` (auth/DEPLOY.md).
+  GoTrue’ning o‘z limiti — Supabase docker-compose `auth` xizmatiga `GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For`.
 - `gzip on` (server{} ichida — Ubuntu nginx.conf'idagi `gzip on;` bilan «duplicate» xatosi bermaydi): HTML, CSS, JS, JSON, SVG.
 - Sayt `/authapi/` ga O'Z domenidan murojaat qiladi — `location /authapi/` sayt server{} blokida ham bo'lishi kerak (namunada bor).
 - Qo'llash: namunadan kerakli qatorlarni `/etc/nginx/sites-available/iqror` ga ko'chiring → `sudo nginx -t && sudo systemctl reload nginx`.

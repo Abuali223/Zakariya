@@ -196,11 +196,19 @@ create policy users_upd on public.users for update using (app.is_admin() or id =
      and coalesce("assignedSubjects",'[]'::jsonb) = coalesce((app.users_me())."assignedSubjects", '[]'::jsonb)
      and coalesce("extraRoles",      '[]'::jsonb) = coalesce((app.users_me())."extraRoles", '[]'::jsonb)
   ));
+-- Self-INSERT'da telefon va holat ham QOTIRILADI (audit 2026-12-15, A10-F1): telefon BO'SH, holat 'active' (yoki bo'sh). Avval
+--   o'z-o'zini ro'yxatdan o'tkazgan istalgan hisob (email / Google) o'z qatoriga BEGONA telefonni (uq_users_phone — kim birinchi
+--   yozsa, o'sha «egasi») va status='pending' yozib qo'ya olardi: haqiqiy egasi ro'yxatdan o'ta olmasdi («allaqachon ro'yxatdan
+--   o'tgan»), «Parolni unutdingizmi?» hujumchining parolini o'zgartirardi, «Foydalanuvchilar»dagi «kutmoqda» qatori telefon
+--   bo'yicha HR yozuviga mos ko'rinib, tasdiqlansa hujumchi xodim rolini olardi. Yagona qonuniy mijoz self-insert'i
+--   (index.html askRole: email, name, role, verified=false) telefon / holat yozmaydi; telefonni FAQAT auth-server (service_role,
+--   OTP bilan tasdiqlangan) yoki admin yozadi; keyin o'zgartirish users_upd'da qotirilgan.
 drop policy if exists users_ins on public.users;
 create policy users_ins on public.users for insert with check (
   app.is_admin() or (id = app.uid() and role in ('parent','student') and verified = false
     and coalesce("staffRefType", '') = '' and coalesce("staffRefId", '') = '' and coalesce("staffCode", '') = ''
-    and coalesce("extraRoles", '[]'::jsonb) = '[]'::jsonb)
+    and coalesce("extraRoles", '[]'::jsonb) = '[]'::jsonb
+    and coalesce(phone, '') = '' and coalesce(nullif(status, ''), 'active') = 'active')
 );
 select app.chlog_attach('users', 'role,status,verified,staffRefType,staffRefId,staffCode,assignedClasses,assignedSubjects,homeroomClasses,childIds,childId,!phone,!email,blockedRole,blockedAt,blockedBy,extraRoles');
 

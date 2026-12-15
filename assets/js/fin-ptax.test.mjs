@@ -35,3 +35,16 @@ test('INPS reyestri CSV va hisobot tekshiruvi', () => {
   assert.match(ptaxReportCheck({ pit: 1, inps: 0, social: 0, filedOn: '2027-01-31' }, '2027-01-31').err, /sana/);
   assert.match(ptaxReportCheck({ pit: 1, inps: 0, social: 0, filedOn: '2027-02-05' }, '2027-01-31', '2027-02-02').err, /sana/);
 });
+
+test('INPS reyestri CSV: formula injeksiyasi neytrallanadi (audit 2026-12-15, A10-F5)', () => {
+  const csv = ptaxCsv({ people: [
+    { name: '=cmd|\' /C calc\'!A0', e: '@teachers:t1', amount: 100, pit: 12, inps: 1, social: 12, net: 88 },
+    { name: '+Sinov', e: '-staff:S1', amount: 5, pit: 0, inps: 0, social: 0, net: -3 },
+    { name: '\tSinov "Tab"', e: '\rstaff:S2', amount: 1, pit: 0, inps: 0, social: 0, net: 1 },
+    { name: 'Sinov Uch', e: 'staff:S3', amount: 1, pit: 0, inps: 0, social: 0, net: 1 },
+  ] }).split('\n');
+  assert.equal(csv[1], "'=cmd|' /C calc'!A0;'@teachers:t1;100;12;1;12;88");
+  assert.equal(csv[2], "'+Sinov;'-staff:S1;5;0;0;0;-3", 'manfiy SON (qo‘lga) — son bo‘lib qoladi');
+  assert.equal(csv[3], `"'\tSinov ""Tab""";"'\rstaff:S2";1;0;0;0;1`);
+  assert.equal(csv[4], 'Sinov Uch;staff:S3;1;0;0;0;1', 'oddiy matn — o‘zgarmaydi');
+});
