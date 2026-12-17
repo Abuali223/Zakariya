@@ -4865,6 +4865,10 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   oxirigacha (soxta sudo/systemctl/docker): --check hech narsani o'zgartirmaydi, bajarish, qayta ishga tushirish, auth / nginx /
   GoTrue qaytarish holatlari, CDN, Kong qayta ishga tushishi, reliz 57 — to'xtaydi. Mutatsiya: 4 ta xato qaytarilganda (CDN, 1-qadam
   sharti, Kong, javob solishtiruvi) tegishli sinov yiqildi.
+- **Prod (2026-12-17, egasi xabari):** deploy qilindi — kassa sinovi o'tdi; telefondan ro'yxatdan o'tish ishladi (OTP kodi,
+  A10-F1 telefon egasi tekshiruvi yangi raqamni to'smaydi, auth hisobi va users qatori yaratiladi). Ro'yxatdan o'tish parol bilan
+  kirish yo'lidan (`signInWithPassword`, `auth.gotrueUrl`) O'TMAYDI — uni alohida: telefon + parol bilan kirish. Kutilmoqda:
+  `server-1215.sh` natijasi (XULOSA) va undan keyin telefon + parol bilan kirish sinovi.
 
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
