@@ -23,7 +23,7 @@ VPS'da nusxalab ishga tushirasiz.
 | `iqror-pay.service` | To'lov serveri doimiy (systemd) | `/etc/systemd/system/` |
 | `iqror-sheets.service` | Google Sheets'ga avtomatik yozish (ixtiyoriy; o'rnatish — `sheets/README.md`) | `/etc/systemd/system/` |
 | `backup.sh` | Zaxira: maktab ma'lumotlari (`public` + `app`, Supabase konteyneridagi pg_dump — parol kerak emas) + kirish hisoblari (`auth`) + Storage fayllari va metama'lumoti + **sirlar** (`.env`, `config.json`'lar, nginx, unit'lar); 60 kun saqlanadi | bir martalik: `bash ~/iqror-repo/migration/deploy/backup.sh` (→ `~/iqror-backups`); har kuni: `sudo crontab -e` → `30 22 * * * bash /home/ubuntu/iqror-repo/migration/deploy/backup.sh >> /var/log/iqror-backup.log 2>&1` (→ `/opt/iqror/backups`; server UTC'da 22:30 = Toshkent 03:30) |
-| `server-1215.sh` (+ `server-1215-nginx.py`) | Reliz 58 (audit 2026-12-15) deploy'idan KEYINGI server qadamlari — avtomatik: auth `gotrueUrl`, nginx GoTrue chegarasi, `GOTRUE_RATE_LIMIT_HEADER`, begona telefon qatorlari (faqat tekshiruv), Node/xizmatlar. Har qadamda zaxira, tekshiruv, xato bo'lsa — o'zi qaytaradi | deploy'dan keyin: `bash ~/iqror-repo/migration/deploy/server-1215.sh --check`, so'ng `bash ~/iqror-repo/migration/deploy/server-1215.sh` (pastda) |
+| `server-1215.sh` (+ `server-1215-nginx.py`, `server-1215-compose.py`, `node-upgrade.sh`) | Reliz 58 (audit 2026-12-15) deploy'idan KEYINGI server qadamlari — avtomatik: auth `gotrueUrl`, nginx GoTrue chegarasi, `GOTRUE_RATE_LIMIT_HEADER`, begona telefon qatorlari (faqat tekshiruv), Node 20 → 24 LTS, xizmatlar holati. Har qadamda zaxira, tekshiruv, xato bo'lsa — o'zi qaytaradi | deploy'dan keyin: `bash ~/iqror-repo/migration/deploy/server-1215.sh --check`, so'ng `bash ~/iqror-repo/migration/deploy/server-1215.sh` (pastda) |
 | `RESTORE.md` | Zaxiradan tiklash (yangi serverda): sirlar, baza, auth, storage, xizmatlar, tekshirish ro'yxati, RTO jurnali, har chorak mashq | — |
 
 ## Tartib (qisqacha)
@@ -307,22 +307,37 @@ sudo'SIZ ishga tushiriladi (kerakli joyda o'zi `sudo` so'raydi). Qadamlar (har b
 bajarilgani «allaqachon» deb o'tkaziladi):
 1. **auth `gotrueUrl`** — `config.json` → `"auth": {"gotrueUrl": "http://127.0.0.1:8000"}` (faqat Kong javob bersa), zaxira
    `config.json.bak-1215-<vaqt>`, `iqror-auth` qayta ishga tushadi; `/health` javob bermasa — config qaytariladi.
-2. **nginx** — `nginx -T` (yuklangan sozlama) dan API (`supabaseUrl` xosti) server{} bloki topiladi; sayt fayli boshiga 0b bo'limi
-   (`geo` — 127.0.0.1, ::1, `hostname -I` va API xostining DNS manzillari — istisno), «location /auth/» oldiga ikki joy (proksi
-   sozlamalari aynan ko'chiriladi). Zaxira — `/etc/nginx/iqror-zaxira-1215/`; `nginx -t` → reload → API javoblari (health, token,
-   OPTIONS, rest) o'zgarishdan oldingisi bilan solishtiriladi — farq bo'lsa fayl qaytariladi. CDN / tashqi proksi ortida, fayl
-   tanilmasa (`^~ /auth/`, URI'li `proxy_pass`, bir nechta fayl …) — o'zgartirmaydi, «qo'lda» deydi (`nginx.conf.example` 0b).
-3. **GoTrue** — faqat 1-band amalda bo'lsa: compose loyiha papkasiga `docker-compose.override.yml`
-   (`GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For`) va FAQAT auth konteyneri qayta yaratiladi (`up -d --no-deps --pull never`).
-   Obraz versiyasi o'zgarmasligi tekshiriladi; IP o'zgarsa Kong qayta ishga tushiriladi (DNS keshi); GoTrue ishlamasa — override
-   olib tashlanib avvalgi holat qayta yaratiladi. Compose fayllari standart bo'lmasa yoki override bor bo'lsa — qo'lda (`auth/DEPLOY.md`).
+2. **nginx** — `nginx -T` (yuklangan sozlama) dan API (`supabaseUrl` xosti; sayt bilan bir domen bo'lishi ham mumkin) server{}
+   bloki topiladi. nginx'ning o'z joy tanlash qoidasi bo'yicha `/auth/v1/token` va `/auth/v1/signup` HOZIR qaysi joyga tushishi
+   aniqlanadi — o'sha joy shablon: `location /auth/`, `/auth/v1/`, `^~ /auth/` (bunda regex tekshirilmaydi — xat yo'llari olti ANIQ
+   joy), regex (`location ~ ^/auth/v1/(.*)$` — Supabase hujjati ko'rinishi; yangi joylar undan OLDIN), eski `location /`. Proksi
+   sozlamalari aynan ko'chiriladi (`include` ham; `proxy_pass http://h:p/auth/` kabi aynan bir xil URI — URI'siz). Sayt fayli
+   boshiga 0b bo'limi (`geo` — 127.0.0.1, ::1, `hostname -I` va API xostining DNS manzillari — istisno). Zaxira —
+   `/etc/nginx/iqror-zaxira-1215/`; `nginx -t` → reload → API javoblari (health, token, OPTIONS, rest) o'zgarishdan oldingisi bilan
+   solishtiriladi — farq bo'lsa fayl qaytariladi. CDN / tashqi proksi ortida yoki joy tanilmasa (URI'li / o'zgaruvchili
+   `proxy_pass`, ichki blok, bir nechta fayl …) — o'zgartirmaydi; ogohlantirishda SABAB va server{} dagi joylar ro'yxati (maxfiy
+   qiymatsiz) — shuni yuborsangiz, moslab beriladi.
+3. **GoTrue** — faqat 1-band amalda bo'lsa: `docker-compose.override.yml` ga (bor bo'lsa — MAVJUDIGA bitta qator, izohlar va
+   tartib saqlanadi; zaxira `…override.yml.bak-1215-<vaqt>`) `GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For`. Yozishdan OLDIN
+   `docker compose config --format json` bilan tekshiriladi: natija joriy holatdan FAQAT shu kalit bilan farq qilishi, mavjud
+   override auth'ni boshqa jihatdan o'zgartirmasligi shart (aks holda — tegmaydi, farqli kalit NOMLARINI aytadi). So'ng FAQAT
+   auth konteyneri qayta yaratiladi (`up -d --no-deps --pull never`); obraz versiyasi o'zgarmasligi tekshiriladi; IP o'zgarsa Kong
+   qayta ishga tushiriladi (DNS keshi); GoTrue ishlamasa — override avvalgi holatiga qaytarilib, konteyner avvalgidek qayta
+   yaratiladi. Override boshqa xizmatlarni ham o'zgartirsa (hali qo'llanmagan) — eslatma beradi.
 4. **Begona telefon qatorlari** — faqat o'qiydi (auth-server qoidasi: kanonik telefon faqat sintetik email egasiga); ro'yxat
    `~/iqror-telefon-tekshiruv-<vaqt>.txt` (0600; `--check` faqat sanaydi, fayl yaratmaydi) — chatga yubormang; tozalash —
    Direktor qarori bilan (`auth/README.md`).
-5. **Node va xizmatlar** — `node -v` (22+ kerak), `iqror-*` holati.
+5. **Node** — 22 dan eski bo'lsa `node-upgrade.sh` (alohida ham ishga tushiriladi, `--check` / `--yes`): faqat NodeSource apt
+   orqali o'rnatilgan bo'lsa; eski paket (`apt-get download`) va ombor fayli — `/var/backups/iqror-node-<vaqt>/`; ombor
+   `node_24.x` → `apt-get install nodejs` → ishlab turgan `iqror-*` xizmatlari birma-bir qayta ishga tushirilib tekshiriladi
+   (auth / pay / ai — `/health`, sheets — qayta-qayta yiqilmayaptimi); biror narsa ishlamasa — eski paket (`dpkg -i`) va ombor
+   qaytariladi, xizmatlar qayta ishga tushiriladi. Node 24 LTS — 2028-04 gacha qo'llab-quvvatlanadi; barcha Node sinovlari
+   Node 24 da o'tgan. Keyin `iqror-*` holati.
 
-Maxfiy qiymatlar ekranga chiqmaydi (anon kalit — 0600 vaqtinchalik faylda). Sinov: `node --test tests/server-1215.test.mjs`
-(yordamchi, `nginx -t`, jonli chegara va skript oxirigacha — soxta sudo/systemctl/docker bilan; orqaga qaytarish holatlari).
+Maxfiy qiymatlar ekranga chiqmaydi (anon kalit — 0600 vaqtinchalik faylda; compose natijasidan faqat kalit nomlari).
+Sinov: `node --test tests/server-1215.test.mjs` — 37 ta (nginx yordamchisi va turli `/auth/` ko'rinishlari, `nginx -t`, jonli
+chegara, override qo'shish va tekshiruvi, `node-upgrade.sh`, skript oxirigacha — soxta sudo/systemctl/docker/apt bilan; orqaga
+qaytarish holatlari).
 
 ## Xizmat papkasi (WorkingDirectory) — deploy yangi server kodini ishga tushirishi uchun
 `deploy.sh` kodni **`~/iqror-repo`** da yangilaydi (git). Namuna unit'lar (`iqror-*.service`) esa

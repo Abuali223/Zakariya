@@ -4868,8 +4868,35 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Prod (2026-12-17, egasi xabari):** deploy qilindi — kassa sinovi o'tdi; telefondan ro'yxatdan o'tish ishladi (OTP kodi,
   A10-F1 telefon egasi tekshiruvi yangi raqamni to'smaydi, auth hisobi va users qatori yaratiladi). Ro'yxatdan o'tish parol bilan
   kirish yo'lidan (`signInWithPassword`, `auth.gotrueUrl`) O'TMAYDI — uni alohida: telefon + parol bilan kirish — ishladi
-  (egasi, 2026-12-17). Kutilmoqda: `server-1215.sh` bajarilgani va natijasi (XULOSA); kirish sinovi skriptdan OLDIN bo'lgan
-  bo'lsa — skriptning 1-qadamidan (gotrueUrl → Kong) keyin yana bir marta.
+  (egasi, 2026-12-17).
+- **server-1215.sh natijasi (prod, 2026-12-15 23:30 Toshkent; egasi XULOSA'si):** ✅6 ⚠️3 ❌0. Bajarildi: auth `gotrueUrl` →
+  `http://127.0.0.1:8000`, iqror-auth qayta ishga tushdi — telefon + parol bilan kirish SHUNDAN KEYIN sinalgan (ishladi). Begona
+  telefon qatori: 0. O'tkazildi (xavfsiz, hech narsa o'zgarmadi): (a) nginx — API xosti saytning o'zi (`supabaseUrl` = asosiy
+  domen), uning server{} blokida «location /auth/» ko'rinishi tanilmadi; (b) GoTrue — compose papkasida `docker-compose.override.yml`
+  allaqachon bor (konteynerlar esa faqat docker-compose.yml bilan yaratilgan); (c) Node v20.20.2 (supabase-js 2.119 — 22+; Node 20
+  2026-04-30 dan EOL).
+- **server-1215.sh 2-raund (2026-12-17) — shu uch band ham avtomatik:**
+  - nginx yordamchisi nginx'ning o'z joy tanlash qoidasini takrorlaydi (aniq → eng uzun prefiks / ^~ → regex tartibi): shablon —
+    `/auth/v1/token` HOZIR tushadigan joy (`/auth/`, `/auth/v1/`, `^~` — xat yo'llari olti aniq joy, regex — Supabase hujjati
+    ko'rinishi, yangi joylar undan OLDIN; `include`; aynan bir xil URI'li proxy_pass — URI'siz). Tanilmasa — sabab va server{}
+    joylari ro'yxati (maxfiy qiymatsiz) ogohlantirishda — keyingi XULOSA'dan aniq moslash uchun.
+  - `server-1215-compose.py`: mavjud override'ga matn darajasida bitta qator (izohlar saqlanadi; map / ro'yxat / bo'lim yo'q
+    holatlari) + `docker compose config --format json` bilan tekshiruv (faqat shu kalit qo'shiladi; mavjud override auth'ni boshqa
+    jihatdan o'zgartirmaydi; boshqa xizmatlar o'zgarmaydi; farq bo'lsa — faqat kalit NOMLARI). Zaxira va qaytarish; override
+    boshqa xizmatlarni (hali qo'llanmagan) o'zgartirsa — eslatma.
+  - `node-upgrade.sh`: NodeSource → 24 LTS (2028-04 gacha); eski paket `apt-get download` bilan zaxiraga, ombor fayli nusxasi;
+    xizmatlar birma-bir `/health` bilan; xato bo'lsa `dpkg -i` eski paket + ombor + xizmatlar. server-1215.sh 5-qadami chaqiradi.
+    Oldindan: barcha 67 Node to'plami Node 24.24.0 da (nodejs.org, SHA256 tekshirilgan) — Node 22 dagi sonlar bilan bir xil, 0 fail.
+  - Sinov `tests/server-1215.test.mjs` — 37/37 (yangi: bitta domen regex / `^~` / identity URI / include — helper, `nginx -t`,
+    jonli nginx; override qo'shish — map / ro'yxat / bo'sh / tanilmaydigan; compose verify; override bilan e2e — qo'shish,
+    boshqa jihat (rad), allaqachon yozilgan, yiqilganda aynan qaytarish; node-upgrade — reja, yangilash, xizmat yiqilsa qaytarish,
+    o'rnatish xatosi, omborda 24 yo'q, eski paket yuklanmadi, 22+/apt emas/NodeSource yo'q; server-1215 → node-upgrade zanjiri;
+    `bash -n` deploy skriptlari). Mutatsiya: 10 ta xato qaytarilganda tegishli sinov yiqildi (regex e'tiborsiz, ^~ regex bilan,
+    joylar shablondan keyin, identity URI, override auth tekshiruvisiz, qaytarishda override tiklanmaydi, noto'g'ri indent, health
+    tekshiruvisiz, qaytarishda dpkg -i yo'q, eski paket zaxirasiz). Sinov gigiyenasi: yiqilgan sinov endi osilib qolmaydi (HTTP
+    serverlar unref, nginx jarayonlari chiqishda to'xtatiladi, har sinovga vaqt chegarasi).
+  - Ishlab chiqishda topilgan: `${…:-yo'q}` ichidagi apostrof bash sintaksisini buzardi (node-upgrade.sh) — tuzatildi va
+    `bash -n` sinovi qo'shildi; `sudo VAR=… cmd` o'rniga `sudo env VAR=… cmd` (sudoers siyosatidan qat'i nazar ishlaydi).
 
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).

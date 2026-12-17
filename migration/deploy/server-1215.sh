@@ -5,10 +5,11 @@
 #      (nginx'siz), mijoz IP'si X-Forwarded-For bilan uzatiladi; iqror-auth qayta ishga tushadi;
 #   2) nginx: GoTrue (/auth/v1/token, signup/recover/otp/magiclink/resend/verify) uchun IP bo'yicha so'rov chegarasi — API sayt
 #      fayliga (nginx.conf.example: 0b bo'limi va ikki «location»; server-1215-nginx.py);
-#   3) Supabase GoTrue: GOTRUE_RATE_LIMIT_HEADER=X-Forwarded-For (docker-compose.override.yml) — faqat auth konteyneri qayta
-#      yaratiladi. FAQAT 1-qadam amalda bo'lsa (aks holda GoTrue barcha telefon-loginlarni bitta server IP'si deb cheklardi);
+#   3) Supabase GoTrue: GOTRUE_RATE_LIMIT_HEADER=X-Forwarded-For (docker-compose.override.yml; bor bo'lsa — mavjudiga bitta qator,
+#      «docker compose config» bilan tekshirib; server-1215-compose.py) — faqat auth konteyneri qayta yaratiladi. FAQAT 1-qadam amalda bo'lsa (aks holda GoTrue barcha telefon-loginlarni bitta server IP'si deb cheklardi);
 #   4) begona telefon yozilgan users qatorlarini TOPISH (faqat o'qiydi; tozalash — Direktor qarori bilan, qo'lda);
-#   5) Node versiyasi va xizmatlar holati.
+#   5) Node: 22 dan eski bo'lsa — 24 LTS ga yangilaydi (node-upgrade.sh: NodeSource, eski paket zaxirasi, xizmatlar tekshiruvi,
+#      xato bo'lsa — qaytarish); xizmatlar holati.
 #   Har qadam: avval tekshiradi → o'zgartirishdan oldin ZAXIRA → keyin tekshiradi; xato bo'lsa — o'sha qadam ORQAGA qaytariladi
 #   (boshqa qadamlarga ta'sir qilmaydi). Qayta ishga tushirish xavfsiz: bajarilgan qadam «allaqachon» deb o'tkaziladi.
 #   Maxfiy qiymatlar ekranga chiqmaydi: config.json'dan faqat kerakli maydonlar o'qiladi; anon kalit — 0600 vaqtinchalik faylda.
@@ -18,7 +19,7 @@
 #     bash ~/iqror-repo/migration/deploy/server-1215.sh           # tekshiradi, rejani ko'rsatadi, «ha» deyilsa bajaradi
 #     bash ~/iqror-repo/migration/deploy/server-1215.sh --yes     # tasdiqsiz bajaradi
 #   Muhit: DB_CONT (standart supabase-db), AUTH_CONT (supabase-auth), KONG_URL (http://127.0.0.1:8000), AUTH_UNIT (iqror-auth),
-#   NGX_ETC (/etc/nginx).
+#   NGX_ETC (/etc/nginx), NODE_BIN (/usr/bin/node).
 # =====================================================================
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -41,7 +42,7 @@ if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; th
 fi
 command -v python3 >/dev/null || { echo "❌ python3 topilmadi"; exit 1; }
 command -v curl >/dev/null || { echo "❌ curl topilmadi"; exit 1; }
-[ -f "$HERE/server-1215-nginx.py" ] || { echo "❌ $HERE/server-1215-nginx.py topilmadi (repo to'liq yangilanganmi?)"; exit 1; }
+for f in server-1215-nginx.py server-1215-compose.py node-upgrade.sh; do [ -f "$HERE/$f" ] || { echo "❌ $HERE/$f topilmadi (repo to'liq yangilanganmi? avval: bash ~/iqror-repo/deploy.sh)"; exit 1; }; done
 echo "==> sudo huquqi (nginx, systemd, docker uchun)..."; sudo -v || { echo "❌ sudo kerak"; exit 1; }
 TMPW=$(mktemp -d); chmod 700 "$TMPW"
 cleanup(){ rm -f "$TMPW"/* 2>/dev/null; rmdir "$TMPW" 2>/dev/null; }
@@ -92,7 +93,8 @@ echo "==> Reja (har qadam o'zgartirishdan oldin yana tekshiriladi)"
 echo "   1) auth-server gotrueUrl: hozir «${GOTRUE_NOW:-yo‘q}» → «$KONG_URL» (Kong javobi: $KONG_CODE; config: ${CFG:-topilmadi})"
 echo "   2) nginx: API «${API_HOST:-noma‘lum}» — GoTrue so'rov chegarasi (zaxira, nginx -t, javoblar oldin/keyin solishtiriladi)"
 echo "   3) GoTrue «$AUTH_CONT»: GOTRUE_RATE_LIMIT_HEADER=X-Forwarded-For (faqat 1-qadam amalda bo'lsa; konteyner ~10–30 s qayta yaratiladi)"
-echo "   4) begona telefon qatorlari — faqat tekshiruv;  5) Node va xizmatlar holati"
+echo "   4) begona telefon qatorlari — faqat tekshiruv"
+echo "   5) Node: 22 dan eski bo'lsa → 24 LTS (node-upgrade.sh; xizmatlar qayta ishga tushadi, xato bo'lsa — qaytariladi); xizmatlar holati"
 if [ "$MODE" = apply ] && [ "$YES" != 1 ]; then
   read -r -p "Bajarilsinmi? (ha/yo'q): " ans; case "$ans" in ha|Ha|HA|h|y|yes) ;; *) echo "To'xtatildi — hech narsa o'zgarmadi."; exit 0;; esac
 fi
@@ -137,13 +139,13 @@ elif [ -z "$API_HOST" ]; then warn "API xosti (config.json supabaseUrl) aniqlanm
 elif ! sudo "$NGX_BIN" -T ${NGX_C[@]+"${NGX_C[@]}"} > "$TMPW/ngx.dump" 2>"$TMPW/ngx.err"; then
   warn "joriy nginx sozlamasi tekshiruvdan o'tmadi (nginx -T) — o'tkazildi: $(tail -1 "$TMPW/ngx.err")"
 else
-  SITES=""; ZONE=""; DONE=0; TODO=0; OTHER=0; BAD=""
+  SITES=""; ZONE=""; DONE=0; TODO=0; OTHER=0; BAD=""; WHY=""; DIAG=""
   eval "$(python3 "$HERE/server-1215-nginx.py" scan --dump "$TMPW/ngx.dump" --host "$API_HOST")"
   NS=$(printf '%s\n' $SITES | grep -c .)
   if [ "$TODO" = 0 ] && [ "$DONE" -gt 0 ] && [ -n "$ZONE" ]; then ok "nginx: GoTrue chegarasi allaqachon bor"
   elif [ "$NS" = 0 ]; then warn "nginx'da «server_name … $API_HOST» bloki topilmadi — o'tkazildi${BAD:+ (tanilmagan fayl: $BAD)}"
   elif [ "$NS" -gt 1 ]; then warn "«$API_HOST» bir nechta faylda ($SITES) — avtomatik tahrirlanmaydi; qo'lda: migration/deploy/nginx.conf.example (0b)"
-  elif [ "$TODO" = 0 ]; then warn "«$API_HOST» blokida proksi qiluvchi «location /auth/» topilmadi — o'tkazildi; qo'lda: nginx.conf.example (0b)"
+  elif [ "$TODO" = 0 ]; then warn "«$API_HOST» blokida GoTrue joyi tanilmadi (${WHY:-?}) — o'tkazildi; qo'lda: nginx.conf.example (0b). Joylar: ${DIAG:-?}"
   else
     SITE=$(sudo readlink -f "$SITES")
     # Istisno (geo) — serverning o'z manzillari va API xostining DNS manzillari (NAT ortidagi VPS server o'ziga ommaviy IP orqali kiradi).
@@ -195,6 +197,9 @@ else
 fi
 
 # ---------- 3) GoTrue: GOTRUE_RATE_LIMIT_HEADER ----------
+# docker-compose.override.yml ga (bor bo'lsa — mavjudiga bitta qator) qo'shiladi; «docker compose config --format json» bilan
+#   tekshiriladi: natija joriy holatdan FAQAT shu kalit bilan farq qilishi shart (server-1215-compose.py). So'ng FAQAT auth
+#   konteyneri qayta yaratiladi; ishlamasa — override avvalgi holatiga qaytariladi va konteyner avvalgidek qayta yaratiladi.
 echo; echo "==> 3/5 GoTrue: GOTRUE_RATE_LIMIT_HEADER"
 cur_hdr(){ sudo docker inspect "$AUTH_CONT" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^GOTRUE_RATE_LIMIT_HEADER=//p' | head -1; }
 lbl(){ sudo docker inspect "$AUTH_CONT" --format "{{ index .Config.Labels \"$1\" }}" 2>/dev/null; }
@@ -207,70 +212,71 @@ else
   else
     PROJ=$(lbl com.docker.compose.project); WD=$(lbl com.docker.compose.project.working_dir); FILES=$(lbl com.docker.compose.project.config_files); SVC=$(lbl com.docker.compose.service)
     PULL=(); DC=()
-    if sudo docker compose version >/dev/null 2>&1; then DC=(docker compose); sudo docker compose up --help 2>/dev/null | grep -q -- '--pull' && PULL=(--pull never)
-    elif command -v docker-compose >/dev/null 2>&1; then DC=(docker-compose); fi
+    if sudo docker compose version >/dev/null 2>&1; then DC=(docker compose); sudo docker compose up --help 2>/dev/null | grep -q -- '--pull' && PULL=(--pull never); fi
     # compose buyrug'i loyiha papkasida (root sifatida — papka faqat root'ga ochiq bo'lishi mumkin)
     dc(){ sudo sh -c 'cd "$1" || exit 97; shift; exec "$@"' sh "$WD" "${DC[@]}" "$@"; }
-    OVR="$WD/docker-compose.override.yml"; OVX=""
-    for f in docker-compose.override.yml docker-compose.override.yaml compose.override.yml compose.override.yaml; do sudo test -e "$WD/$f" && OVX="$WD/$f"; done
-    if [ -z "$PROJ" ] || [ -z "$WD" ] || [ -z "$SVC" ] || [ ${#DC[@]} = 0 ]; then warn "docker compose ma'lumoti topilmadi — o'tkazildi (qo'lda: auth/DEPLOY.md)"
+    cj(){ dc -p "$PROJ" "$@" config --format json 2>/dev/null; }
+    OVR="$WD/docker-compose.override.yml"; OVX=""; HAS_OVR=0
+    for f in docker-compose.override.yaml compose.override.yml compose.override.yaml; do sudo test -e "$WD/$f" && OVX="$WD/$f"; done
+    sudo test -e "$OVR" && HAS_OVR=1
+    FB=(-f "$WD/docker-compose.yml")
+    if [ -z "$PROJ" ] || [ -z "$WD" ] || [ -z "$SVC" ] || [ ${#DC[@]} = 0 ]; then warn "docker compose (v2) ma'lumoti topilmadi — o'tkazildi (qo'lda: auth/DEPLOY.md)"
     elif [ "$FILES" != "$WD/docker-compose.yml" ]; then warn "compose fayllari standart emas («$FILES») — avtomatik o'zgartirilmaydi; qo'lda: auth/DEPLOY.md"
-    elif [ -n "$OVX" ]; then warn "$OVX allaqachon bor — avtomatik tahrirlanmaydi; unga «$SVC» xizmati muhitiga GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For qo'shing"
+    elif [ -n "$OVX" ]; then warn "$OVX — nostandart nomli override; avtomatik tahrirlanmaydi; unga «$SVC» xizmati muhitiga GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For qo'shing"
+    elif ! cj "${FB[@]}" > "$TMPW/c0.json" || [ ! -s "$TMPW/c0.json" ]; then warn "«docker compose config --format json» ishlamadi — o'tkazildi (qo'lda: auth/DEPLOY.md)"
     else
-      FB=(-f "$WD/docker-compose.yml")
-      # Rejadagi obraz ishlayotgani bilan bir xilmi (aks holda qayta yaratish GoTrue versiyasini kutilmaganda almashtirardi)
-      WANT=$(dc -p "$PROJ" "${FB[@]}" config --format json 2>/dev/null | python3 -c '
-import json, sys
-try:
-    d = json.load(sys.stdin)
-    print(((d.get("services") or {}).get(sys.argv[1]) or {}).get("image", ""))
-except Exception:
-    pass' "$SVC")
-      [ -n "$WANT" ] || WANT=$(dc -p "$PROJ" "${FB[@]}" config 2>/dev/null | python3 -c '
-import re, sys
-svc, top, cur = sys.argv[1], None, None
-for line in sys.stdin:
-    if re.match(r"^\S", line):
-        top, cur = line.split(":")[0].strip(), None
-        continue
-    if top != "services":
-        continue
-    m = re.match(r"^  ([^\s:#][^:]*):\s*$", line)
-    if m:
-        cur = m.group(1).strip().strip("\"\x27")
-        continue
-    if cur == svc:
-        m = re.match(r"^    image:\s*(\S+)\s*$", line)
-        if m:
-            print(m.group(1).strip("\"\x27"))
-            break' "$SVC")
-      HAVE=$(sudo docker inspect -f '{{.Config.Image}}' "$AUTH_CONT" 2>/dev/null)
-      if [ -z "$WANT" ] || [ "$WANT" != "$HAVE" ]; then warn "compose'dagi GoTrue obrazi («${WANT:-?}») ishlayotganidan («$HAVE») farq qiladi — qayta yaratilmaydi (versiya almashmasin); qo'lda: auth/DEPLOY.md"
-      elif [ "$MODE" = check ]; then echo "   (tekshiruv) $OVR yoziladi va «$SVC» qayta yaratiladi (~10–30 s)"
+      IRC=0
+      if [ "$HAS_OVR" = 1 ]; then
+        sudo cat "$OVR" > "$TMPW/ovr.orig"; cj "${FB[@]}" -f "$OVR" > "$TMPW/c1.json"
+        python3 "$HERE/server-1215-compose.py" insert --file "$TMPW/ovr.orig" --service "$SVC" --out "$TMPW/ovr.new" > "$TMPW/ins.out"; IRC=$?
+        [ "$IRC" = 3 ] && cp "$TMPW/ovr.orig" "$TMPW/ovr.new"
       else
-        OWN=$(sudo stat -c '%U:%G' "$WD")
-        up(){ dc -p "$PROJ" "$@" up -d --no-deps ${PULL[@]+"${PULL[@]}"} "$SVC" >>"$TMPW/up.log" 2>&1; }
-        wait_ok(){ local i st; for i in $(seq 1 60); do st=$(sudo docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$AUTH_CONT" 2>/dev/null); { [ "$st" = healthy ] || { [ "$st" = running ] && [ "$i" -ge 10 ]; }; } && return 0; case "$st" in exited|dead) return 1;; esac; sleep 1; done; return 1; }
-        # Kong GoTrue manzilini DNS keshida saqlaydi: konteyner IP'si o'zgarsa (yoki Kong GoTrue'ga ulana olmasa) — Kong qayta
-        #   ishga tushiriladi (bir necha soniya API javob bermaydi)
-        cip(){ sudo docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$AUTH_CONT" 2>/dev/null | xargs; }
-        kong_restart(){ local k; k=$(sudo docker ps --filter "label=com.docker.compose.project=$PROJ" --filter "label=com.docker.compose.service=kong" --format '{{.Names}}' 2>/dev/null | head -1); [ -n "$k" ] && sudo docker restart "$k" >/dev/null 2>&1; }
-        kong_back(){
-          if [ -n "$OLDIP" ] && [ "$(cip)" != "$OLDIP" ]; then kong_restart && KR=" (GoTrue IP'si o'zgardi — Kong qayta ishga tushirildi)"; kong_ok 45; return; fi
-          kong_ok 15 && return 0; kong_restart && KR=" (Kong qayta ishga tushirildi)"; kong_ok 45; }
-        rollback(){ sudo rm -f "$OVR"; up "${FB[@]}"; wait_ok; kong_back; }
-        KR=""; OLDIP=$(cip)
-        if ! { printf '%s\n' "# server-1215.sh (audit 2026-12-15, A10-F2): GoTrue IP chegarasi — nginx / Kong bergan X-Forwarded-For bo'yicha." \
-                 "services:" "  $SVC:" "    environment:" "      GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For" | sudo tee "$OVR" >/dev/null \
-               && sudo chown "$OWN" "$OVR" && sudo chmod 0644 "$OVR"; }; then
-          sudo rm -f "$OVR"; fail "$OVR yozilmadi — o'zgarmadi"
-        elif up "${FB[@]}" -f "$OVR" && wait_ok && [ "$(cur_hdr)" = X-Forwarded-For ]; then
-          if kong_back; then ok "GoTrue qayta yaratildi: GOTRUE_RATE_LIMIT_HEADER=X-Forwarded-For ($OVR)$KR"
-          else rollback; fail "Kong yangi GoTrue'ga ulana olmadi — override olib tashlandi, avvalgi holat qayta yaratildi (docker logs $AUTH_CONT)"; fi
+        printf '%s\n' "# server-1215.sh (audit 2026-12-15, A10-F2): GoTrue IP chegarasi — nginx / Kong bergan X-Forwarded-For bo'yicha." \
+          "services:" "  $SVC:" "    environment:" "      GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For" > "$TMPW/ovr.new"
+        cp "$TMPW/c0.json" "$TMPW/c1.json"
+      fi
+      if [ "$IRC" != 0 ] && [ "$IRC" != 3 ]; then warn "$OVR tuzilmasi tanilmadi ($(cat "$TMPW/ins.out")) — o'tkazildi; unga «$SVC» xizmati muhitiga GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For qo'shing"
+      elif ! cj "${FB[@]}" -f "$TMPW/ovr.new" > "$TMPW/c2.json" || ! python3 "$HERE/server-1215-compose.py" verify --c0 "$TMPW/c0.json" --c1 "$TMPW/c1.json" --c2 "$TMPW/c2.json" --service "$SVC" > "$TMPW/ver.out"; then
+        warn "compose tekshiruvi o'tmadi ($(head -c 400 "$TMPW/ver.out" 2>/dev/null)) — o'zgartirilmadi; qo'lda: auth/DEPLOY.md"
+      else
+        PENDING=""; eval "$(grep -E '^PENDING=' "$TMPW/ver.out")"
+        WANT=$(python3 -c 'import json, sys; print(((json.load(open(sys.argv[1])).get("services") or {}).get(sys.argv[2]) or {}).get("image", ""))' "$TMPW/c2.json" "$SVC")
+        HAVE=$(sudo docker inspect -f '{{.Config.Image}}' "$AUTH_CONT" 2>/dev/null)
+        CHG=1; [ "$HAS_OVR" = 1 ] && cmp -s "$TMPW/ovr.orig" "$TMPW/ovr.new" && CHG=0
+        if [ -z "$WANT" ] || [ "$WANT" != "$HAVE" ]; then warn "compose'dagi GoTrue obrazi («${WANT:-?}») ishlayotganidan («$HAVE») farq qiladi — qayta yaratilmaydi (versiya almashmasin); qo'lda: auth/DEPLOY.md"
+        elif [ "$MODE" = check ]; then
+          if [ "$HAS_OVR" = 0 ]; then echo "   (tekshiruv) $OVR yaratiladi va «$SVC» qayta yaratiladi (~10–30 s)"
+          elif [ "$CHG" = 1 ]; then echo "   (tekshiruv) mavjud $OVR ga bitta qator qo'shiladi (zaxira bilan) va «$SVC» qayta yaratiladi (~10–30 s)"
+          else echo "   (tekshiruv) $OVR da sarlavha bor — «$SVC» shu fayl bilan qayta yaratiladi (~10–30 s)"; fi
         else
-          rollback
-          fail "GoTrue yangi muhit bilan ishga tushmadi — override olib tashlandi, avvalgi holat qayta yaratildi (docker logs $AUTH_CONT)"
+          OWN=$(sudo stat -c '%U:%G' "$WD")
+          up(){ dc -p "$PROJ" "$@" up -d --no-deps ${PULL[@]+"${PULL[@]}"} "$SVC" >>"$TMPW/up.log" 2>&1; }
+          wait_ok(){ local i st; for i in $(seq 1 60); do st=$(sudo docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$AUTH_CONT" 2>/dev/null); { [ "$st" = healthy ] || { [ "$st" = running ] && [ "$i" -ge 10 ]; }; } && return 0; case "$st" in exited|dead) return 1;; esac; sleep 1; done; return 1; }
+          # Kong GoTrue manzilini DNS keshida saqlaydi: konteyner IP'si o'zgarsa (yoki Kong GoTrue'ga ulana olmasa) — Kong qayta
+          #   ishga tushiriladi (bir necha soniya API javob bermaydi)
+          cip(){ sudo docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$AUTH_CONT" 2>/dev/null | xargs; }
+          kong_restart(){ local k; k=$(sudo docker ps --filter "label=com.docker.compose.project=$PROJ" --filter "label=com.docker.compose.service=kong" --format '{{.Names}}' 2>/dev/null | head -1); [ -n "$k" ] && sudo docker restart "$k" >/dev/null 2>&1; }
+          kong_back(){
+            if [ -n "$OLDIP" ] && [ "$(cip)" != "$OLDIP" ]; then kong_restart && KR=" (GoTrue IP'si o'zgardi — Kong qayta ishga tushirildi)"; kong_ok 45; return; fi
+            kong_ok 15 && return 0; kong_restart && KR=" (Kong qayta ishga tushirildi)"; kong_ok 45; }
+          OBAK=""
+          ovr_back(){ if [ -n "$OBAK" ]; then sudo cp -p "$OBAK" "$OVR"; elif [ "$HAS_OVR" = 0 ]; then sudo rm -f "$OVR"; fi; }
+          rollback(){ ovr_back; up "${FB[@]}"; wait_ok; kong_back; }
+          KR=""; OLDIP=$(cip); WOK=1
+          if [ "$CHG" = 1 ]; then
+            if [ "$HAS_OVR" = 1 ]; then OBAK="$OVR.bak-1215-$TS"; sudo cp -p "$OVR" "$OBAK" || { OBAK=""; WOK=0; }; fi
+            if [ "$WOK" = 1 ] && ! { sudo tee "$OVR" < "$TMPW/ovr.new" >/dev/null && { [ "$HAS_OVR" = 1 ] || { sudo chown "$OWN" "$OVR" && sudo chmod 0644 "$OVR"; }; }; }; then ovr_back; WOK=0; fi
+          fi
+          if [ "$WOK" != 1 ]; then fail "$OVR yozilmadi (yoki zaxirasi olinmadi) — o'zgarmadi"
+          elif up "${FB[@]}" -f "$OVR" && wait_ok && [ "$(cur_hdr)" = X-Forwarded-For ]; then
+            if kong_back; then ok "GoTrue qayta yaratildi: GOTRUE_RATE_LIMIT_HEADER=X-Forwarded-For ($OVR${OBAK:+; zaxira: $OBAK})$KR"
+            else rollback; fail "Kong yangi GoTrue'ga ulana olmadi — override avvalgi holatiga qaytarildi, GoTrue avvalgidek qayta yaratildi (docker logs $AUTH_CONT)"; fi
+          else
+            rollback
+            fail "GoTrue yangi muhit bilan ishga tushmadi — override avvalgi holatiga qaytarildi, GoTrue avvalgidek qayta yaratildi (docker logs $AUTH_CONT)"
+          fi
         fi
+        [ -n "$PENDING" ] && warn "eslatma: $OVR boshqa xizmatlarni ham o'zgartiradi ($PENDING) — ular hali bu fayl bilan ishga tushirilmagan; keyingi «docker compose up -d» da qo'llanadi (oldindan tekshirib qo'ying)"
       fi
     fi
   fi
@@ -298,10 +304,20 @@ fi
 
 # ---------- 5) Node va xizmatlar ----------
 echo; echo "==> 5/5 Node va xizmatlar"
-NODEV=$(/usr/bin/node -v 2>/dev/null || node -v 2>/dev/null); MAJ=$(printf '%s' "$NODEV" | sed -E 's/^v([0-9]+).*/\1/')
+NODE_BIN="${NODE_BIN:-/usr/bin/node}"; export NODE_BIN
+NODEV=$("$NODE_BIN" -v 2>/dev/null || node -v 2>/dev/null); MAJ=$(printf '%s' "$NODEV" | sed -E 's/^v([0-9]+).*/\1/')
 if [ -z "$NODEV" ]; then warn "node topilmadi"
 elif [ "${MAJ:-0}" -ge 22 ] 2>/dev/null; then ok "Node $NODEV"
-else warn "Node $NODEV — supabase-js 2.119 Node 22+ ni talab qiladi (engines). Xizmatlar hozir ishlayapti; Node'ni 22 LTS'ga yangilash tavsiya etiladi"; fi
+else
+  # supabase-js 2.119 Node 22+ ni talab qiladi; Node 20 — 2026-04-30 dan buyon xavfsizlik yangilanishi olmaydi
+  if [ "$MODE" = check ]; then NUA=(--check); else NUA=(--yes); fi
+  bash "$HERE/node-upgrade.sh" "${NUA[@]}" 2>&1 | sed 's/^/   │ /'; NRC=${PIPESTATUS[0]}
+  NODEV2=$("$NODE_BIN" -v 2>/dev/null)
+  if [ "$MODE" = check ]; then echo "   (tekshiruv) Node $NODEV → 24 LTS (node-upgrade.sh, reja yuqorida)"
+  elif [ "$NRC" = 0 ] && [ -n "$NODEV2" ] && [ "$NODEV2" != "$NODEV" ]; then ok "Node $NODEV → $NODEV2 (node-upgrade.sh)"
+  elif [ "$NRC" = 0 ]; then warn "Node $NODEV — avtomatik yangilanmadi (sababi yuqorida, node-upgrade.sh); supabase-js 2.119 Node 22+ ni talab qiladi"
+  else fail "Node yangilanmadi — avvalgi holatga qaytarildi (batafsil yuqorida, node-upgrade.sh)"; fi
+fi
 for s in iqror-auth iqror-pay iqror-ai iqror-sheets; do
   systemctl cat "$s" >/dev/null 2>&1 || continue
   st=$(systemctl is-active "$s" 2>/dev/null); en=$(systemctl is-enabled "$s" 2>/dev/null)

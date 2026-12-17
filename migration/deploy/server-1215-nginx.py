@@ -25,7 +25,8 @@
 import argparse, ipaddress, re, shlex, sys
 
 MARK = "# server-1215.sh (audit 2026-12-15, A10-F2): GoTrue — IP bo'yicha chegara (nginx.conf.example 0b)"
-MAIL_RE = '^/auth/v1/(signup|recover|otp|magiclink|resend|verify)$'
+MAIL_PATHS = ('signup', 'recover', 'otp', 'magiclink', 'resend', 'verify')
+MAIL_RE = '^/auth/v1/(' + '|'.join(MAIL_PATHS) + ')$'
 
 
 def strip_comment(line):
@@ -53,9 +54,9 @@ def blocks(lines):
     res, stack = [], []
     for i, raw in enumerate(lines):
         code = strip_comment(raw)
-        for m in re.finditer(r'[{}]', code):
-            if m.group() == '{':
-                head = code[:m.start()].strip()
+        for pos, ch in braces(code):
+            if ch == '{':
+                head = code[:pos].strip()
                 if not head and i > 0:  # «{» alohida satrda — sarlavha oldingi satrda
                     head = strip_comment(lines[i - 1]).strip()
                 stack.append((i, head))
@@ -65,6 +66,19 @@ def blocks(lines):
                 s, head = stack.pop()
                 res.append((s, i, ' '.join(head.split()), len(stack)))
     return None if stack else res
+
+
+def braces(code):
+    """Qo'shtirnoqdan tashqaridagi { va } (o'rni, belgi)."""
+    q = None
+    for i, ch in enumerate(code):
+        if q:
+            if ch == q:
+                q = None
+        elif ch in ('"', "'"):
+            q = ch
+        elif ch in '{}':
+            yield i, ch
 
 
 def server_names(lines, s, e):
@@ -99,9 +113,90 @@ def zone_defined(lines):
     return any(re.match(r'^\s*limit_req_zone\s.*\bzone=iqror_gotrue_token:', strip_comment(x)) for x in lines)
 
 
+def parse_loc(head):
+    """«location [=|^~|~|~*] arg» → (modifikator, arg); location emas — None."""
+    m = re.match(r'^location\s+(=|\^~|~\*|~)?\s*(\S.*)$', head)
+    if not m:
+        return None
+    arg = m.group(2).strip()
+    if len(arg) >= 2 and arg[0] == arg[-1] and arg[0] in '"\'':
+        arg = arg[1:-1]
+    return (m.group(1) or ''), arg
+
+
+def select_loc(uri, locs):
+    """nginx joy tanlash qoidasi (server{} ichidagi bevosita joylar): aniq (=) → eng uzun prefiks (^~ bo'lsa — shu) → regex
+       (fayldagi tartib bo'yicha birinchisi) → eng uzun prefiks. Natija: (joy | None, ishonchli) — Python'da kompilyatsiya
+       bo'lmagan regex uchrasa ishonchli=False."""
+    sure = True
+    for l in locs:
+        if l['mod'] == '=' and l['arg'] == uri:
+            return l, sure
+    best = None
+    for l in locs:
+        if l['mod'] in ('', '^~') and not l['arg'].startswith('@') and uri.startswith(l['arg']):
+            if best is None or len(l['arg']) > len(best['arg']):
+                best = l
+    if best is not None and best['mod'] == '^~':
+        return best, sure
+    for l in locs:
+        if l['mod'] in ('~', '~*'):
+            try:
+                if re.search(l['arg'], uri, re.I if l['mod'] == '~*' else 0):
+                    return l, sure
+            except re.error:
+                sure = False
+    return best, sure
+
+
+def template_inner(lines, l):
+    """Shablon joyi ichini ko'chirishga tayyorlaydi: (satrlar, None) yoki (None, sabab). Ko'chiriladi: proxy_pass (URI'siz),
+       include (ichida proksi deb olinadi — natija nginx -t va API javoblari bilan tekshiriladi), sarlavhalar, vaqtlar va h.k."""
+    ls, le = l['s'], l['e']
+    if ls == le:
+        return None, 'bir satrli blok'
+    if not re.match(r'^\s*location\b[^{]*\{\s*$', strip_comment(lines[ls])) or strip_comment(lines[le]).strip() != '}':
+        return None, "sarlavha yoki «}» alohida satrda emas"
+    inner = list(lines[ls + 1:le])
+    code = [strip_comment(x) for x in inner]
+    if any(list(braces(x)) for x in code):
+        return None, 'ichida ichki blok bor'
+    pp = [i for i, x in enumerate(code) if re.match(r'^\s*proxy_pass\s', x)]
+    if not pp:
+        if any(re.match(r'^\s*include\s', x) for x in code):
+            return inner, None
+        return None, "proksi emas (proxy_pass yo'q)"
+    if len(pp) > 1:
+        return None, 'bir nechta proxy_pass'
+    m = re.match(r'^(\s*proxy_pass\s+)(https?://[^/\s$;]+)(/[^\s;]*)?\s*;\s*$', code[pp[0]])
+    if not m:
+        return None, "proxy_pass tanilmadi (o'zgaruvchi yoki boshqa ko'rinish)"
+    if m.group(3):
+        # URI qismi faqat aynan bir xil (identity) bo'lsa — «location /auth/ { proxy_pass http://h:p/auth/; }»: URI'siz yoziladi
+        if l['mod'] != '' or m.group(3) != l['arg']:
+            return None, 'proxy_pass URI qismi bilan (%s)' % m.group(3)
+        inner[pp[0]] = m.group(1) + m.group(2) + ';'
+    return inner, None
+
+
+def loc_diag(lines, locs, tok):
+    """Qo'lda hal qilish uchun qisqa ro'yxat: /auth/v1/token qaysi joyga tushadi va server{} dagi joylar (maxfiy qiymatsiz)."""
+    out = []
+    for l in locs:
+        if l['s'] == l['e']:
+            first = strip_comment(lines[l['s']])
+            text = first[first.find('{') + 1:]
+        else:
+            text = ' '.join(strip_comment(x).strip() for x in lines[l['s'] + 1:l['e']])
+        m = re.search(r'\b(proxy_pass\s+[^;]+|return\s+[^;]+|try_files\s+[^;]+|include\s+[^;]+|root\s+[^;]+|alias\s+[^;]+)', text)
+        out.append(l['head'] + (' [' + ' '.join(m.group(1).split()) + ']' if m else ''))
+    return '/auth/v1/token → %s; joylar: %s' % (tok['head'] if tok else "yo'q", ', '.join(out))
+
+
 def analyse(lines, host):
-    """API (server_name'da host bor) server{} bloklari: [(s, e, holat, shablon)] — holat: done | todo | other;
-       shablon (todo uchun): (location bosh satri, yopuvchi satri). None — qavslar muvozanatsiz."""
+    """API (server_name'da host bor) server{} bloklari: [dict] — st: done | todo | other; todo uchun: tpl (shablon joy),
+       inner (ko'chiriladigan satrlar), mode (regex — xat yo'llari bitta regex joyda; exact — shablon «^~» bo'lsa regex
+       tekshirilmaydi, shu sabab olti aniq joy). other uchun: why (sabab), diag. None — qavslar muvozanatsiz."""
     bl = blocks(lines)
     if bl is None:
         return None
@@ -110,43 +205,34 @@ def analyse(lines, host):
     for (s, e, head, depth) in bl:
         if head != 'server' or host not in server_names(lines, s, e):
             continue
+        locs = []
+        for b in bl:
+            if s < b[0] and b[1] < e and b[3] == depth + 1:
+                p = parse_loc(b[2])
+                if p:
+                    locs.append({'s': b[0], 'e': b[1], 'head': b[2], 'mod': p[0], 'arg': p[1]})
+        locs.sort(key=lambda l: l['s'])
+        tok, sure1 = select_loc('/auth/v1/token', locs)
+        sig, sure2 = select_loc('/auth/v1/signup', locs)
+        r = {'s': s, 'e': e, 'st': 'other', 'tpl': None, 'inner': None, 'mode': None, 'why': '', 'diag': loc_diag(lines, locs, tok)}
         body = [strip_comment(x) for x in lines[s:e + 1]]
         if any(re.search(r'\blimit_req\s+zone=iqror_gotrue_token\b', x) for x in body) \
-                or any(re.match(r'^\s*location\s*=\s*/auth/v1/token\s*\{?\s*$', x) for x in body):
-            res.append((s, e, 'done', None))
-            continue
-        # server{} blokining BEVOSITA ichidagi joylar (depth = server chuqurligi + 1)
-        locs = [b for b in bl if s < b[0] and b[1] < e and b[3] == depth + 1]
-        tpl = None
-        for want in (r'^location /auth/$', r'^location /$'):
-            cand = [b for b in locs if re.match(want, b[2])]
-            if len(cand) == 1:
-                tpl = cand[0]
-                break
-            if len(cand) > 1:
-                break
-        if tpl is None or not template_ok(lines, tpl):
-            res.append((s, e, 'other', None))
-            continue
-        res.append((s, e, 'todo', (tpl[0], tpl[1])))
+                or any(l['mod'] == '=' and l['arg'] == '/auth/v1/token' for l in locs):
+            r['st'] = 'done'
+        elif not (sure1 and sure2):
+            r['why'] = "regex joyni tekshirib bo'lmadi"
+        elif tok is None:
+            r['why'] = "/auth/v1/token hech qaysi joyga tushmaydi"
+        elif sig is not tok:
+            r['why'] = '/auth/v1/token va /auth/v1/signup turli joylarda'
+        else:
+            inner, why = template_inner(lines, tok)
+            if inner is None:
+                r['why'] = why
+            else:
+                r.update(st='todo', tpl=tok, inner=inner, mode='exact' if tok['mod'] == '^~' else 'regex')
+        res.append(r)
     return res
-
-
-def template_ok(lines, tpl):
-    """Shablon joyi ko'chirishga yaroqlimi: ko'p satrli, ichki bloklarsiz, proxy_pass — URI qismisiz (http(s)://xost[:port])."""
-    ls, le = tpl[0], tpl[1]
-    if ls == le:
-        return False
-    inner = [strip_comment(x) for x in lines[ls + 1:le]]
-    # sarlavha va «{» bir satrda, undan keyin hech narsa yo'q; yopuvchi «}» — alohida satrda
-    if not re.match(r'^\s*location\s+/(auth/)?\s*\{\s*$', strip_comment(lines[ls])) or strip_comment(lines[le]).strip() != '}':
-        return False
-    if any('{' in x or '}' in x for x in inner):
-        return False
-    pp = [x for x in inner if re.match(r'^\s*proxy_pass\s', x)]
-    if len(pp) != 1:
-        return False
-    return re.match(r'^\s*proxy_pass\s+https?://[^/\s$;]+\s*;\s*$', pp[0]) is not None
 
 
 def http_section(ips):
@@ -203,7 +289,7 @@ def cmd_scan(a):
             continue
         if cur is not None:
             files[cur].append(line)
-    sites, zone, done, todo, other = [], '', 0, 0, 0
+    sites, zone, done, todo, other, whys, diags = [], '', 0, 0, 0, [], []
     for f in order:
         lines = files[f]
         if not zone and zone_defined(lines):
@@ -214,11 +300,16 @@ def cmd_scan(a):
             continue
         if res:
             sites.append(f)
-        for (_s, _e, st, _t) in res:
-            done += st == 'done'
-            todo += st == 'todo'
-            other += st == 'other'
+        for r in res:
+            done += r['st'] == 'done'
+            todo += r['st'] == 'todo'
+            other += r['st'] == 'other'
+            if r['st'] == 'other' and r['why']:
+                whys.append(r['why'])
+                diags.append(r['diag'])
     print('SITES=%s' % shlex.quote(' '.join(sites)))
+    print('WHY=%s' % shlex.quote(' | '.join(dict.fromkeys(whys))))
+    print('DIAG=%s' % shlex.quote(' | '.join(dict.fromkeys(diags))[:900]))
     print('ZONE=%s' % shlex.quote(zone))
     print('DONE=%d' % done)
     print('TODO=%d' % todo)
@@ -236,25 +327,29 @@ def cmd_patch(a):
     if not res:
         print('nginx: «server_name … %s» bloki topilmadi' % a.host)
         return 4
-    todo = [r for r in res if r[2] == 'todo']
+    todo = [r for r in res if r['st'] == 'todo']
     has_zone = zone_defined(lines)
     if not todo:
-        if any(r[2] == 'done' for r in res) and (has_zone or a.no_http):
+        if any(r['st'] == 'done' for r in res) and (has_zone or a.no_http):
             print("nginx: GoTrue chegarasi allaqachon bor — o'zgartirilmadi")
             return 3
-        print("nginx: «%s» blokida proksi qiluvchi «location /auth/» topilmadi — qo'lda (nginx.conf.example)" % a.host)
+        bad = [r for r in res if r['st'] == 'other' and r['why']] or res
+        print("nginx: «%s» blokida GoTrue joyi tanilmadi (%s) — %s" % (a.host, bad[0]['why'] or '?', bad[0]['diag']))
         return 4
-    for (_s, _e, _st, (ls, le)) in sorted(todo, key=lambda r: -r[3][0]):
+    for r in sorted(todo, key=lambda r: -r['tpl']['s']):
+        ls = r['tpl']['s']
         ind = re.match(r'^(\s*)', lines[ls]).group(1)
-        inner = lines[ls + 1:le]
+        inner = r['inner']
         step = '    '
         add = [ind + MARK,
                ind + 'location = /auth/v1/token {',
                ind + step + 'limit_req zone=iqror_gotrue_token burst=20 nodelay;',
-               ind + step + 'limit_req_status 429;'] + inner + [ind + '}',
-               ind + 'location ~ ' + MAIL_RE + ' {',
-               ind + step + 'limit_req zone=iqror_gotrue_mail burst=10 nodelay;',
                ind + step + 'limit_req_status 429;'] + inner + [ind + '}']
+        mail = [('location ~ ' + MAIL_RE)] if r['mode'] == 'regex' else ['location = /auth/v1/' + x for x in MAIL_PATHS]
+        for h in mail:
+            add += [ind + h + ' {',
+                    ind + step + 'limit_req zone=iqror_gotrue_mail burst=10 nodelay;',
+                    ind + step + 'limit_req_status 429;'] + inner + [ind + '}']
         lines[ls:ls] = add
     if not has_zone and not a.no_http:
         lines[0:0] = http_section(a.ips or '')
