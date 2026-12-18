@@ -20,12 +20,26 @@ alter table public.config add column if not exists "refundPin" text;
 drop policy if exists tr_ins on public.teacher_ratings;
 --    «Sotuvchi» (sales-role.sql) ish hisobi o'qituvchiga baho qo'ymaydi (ko'rish va o'zgartirish — faqat ota-onalar ismi va telefoni).
 --    Rol users qatoridan (app.role_set zanjirda keyinroq — reports-roles.sql — yaratiladi).
+--    FAQAT FARZANDI BOG'LANGAN HISOB (audit 2026-12-17, R7-4): avval har qanday hisob (farzandsiz ota-ona, tasdiq kutayotgan xodim, users
+--    qatori yo'q yangi kirish) o'qituvchiga 1 yulduz qo'yib, ommaviy saytdagi reytingni tushira olardi (bir necha hisob bilan — 5.0 -> 1.8).
+--    Endi baho faqat faol (bloklanmagan) bog'lanishi va maktabdagi farzandi bor hisobdan (app.has_active_child) va "studentId" — o'z
+--    farzandi (app.owns_child = studentId ∈ app.my_child_sids()). Ikkalasi zanjirda keyinroq (bus-access.sql, rls-timing.sql) aniqlanadi —
+--    shuning uchun plpgsql o'ram (chaqiruv paytida topiladi). Faqat yozuvda (INSERT / UPDATE) — o'qish policy'siga tegmaydi.
+create or replace function app.rating_child_ok(p_sid text) returns boolean
+language plpgsql stable security definer set search_path = public, app, pg_temp as $$
+begin
+  return coalesce(p_sid, '') <> '' and app.has_active_child() and app.owns_child(p_sid);
+end $$;
+revoke all on function app.rating_child_ok(text) from public, anon;
+grant execute on function app.rating_child_ok(text) to authenticated, service_role;
 create policy tr_ins on public.teacher_ratings for insert
-  with check (uid = app.uid() and id = uid || '__' || "teacherId" and coalesce((select u.role from public.users u where u.id = app.uid()), '') <> 'sales');
+  with check (uid = app.uid() and id = uid || '__' || "teacherId" and coalesce((select u.role from public.users u where u.id = app.uid()), '') <> 'sales'
+              and app.rating_child_ok("studentId"));
 drop policy if exists tr_upd on public.teacher_ratings;
 create policy tr_upd on public.teacher_ratings for update
   using (uid = app.uid() and id = uid || '__' || "teacherId")
-  with check (uid = app.uid() and id = uid || '__' || "teacherId" and coalesce((select u.role from public.users u where u.id = app.uid()), '') <> 'sales');
+  with check (uid = app.uid() and id = uid || '__' || "teacherId" and coalesce((select u.role from public.users u where u.id = app.uid()), '') <> 'sales'
+              and app.rating_child_ok("studentId"));
 --    O'chirish ham: sotuvchiga aylangan hisob eski bahosini o'chira olmaydi (o'qituvchining ochiq reytingi o'zgarardi); Direktor — o'chiradi.
 drop policy if exists tr_del on public.teacher_ratings;
 create policy tr_del on public.teacher_ratings for delete

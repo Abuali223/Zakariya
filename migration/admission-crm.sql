@@ -205,10 +205,24 @@ grant select on public.deleted_records to authenticated;
 grant all on public.deleted_records to service_role;
 drop policy if exists dr_sel on public.deleted_records;
 create policy dr_sel on public.deleted_records for select using (app.is_admin());
+-- O'QUVCHI O'CHIRILSA — OTA-ONA BOG'LANISHLARI HAM (audit 2026-12-17, R7-3): avval child_claims'ga hech narsa tegmasdi — bog'lanish
+--   'active' qolib, shu ID keyinroq BOSHQA bolaga berilsa (qo'lda / import) unga jim o'tardi va eski oila yangi bolaning maxfiy kartasi,
+--   baho va davomatini ko'rardi. Endi arxivga yozilgach: shu o'quvchi kalitidagi (doc id / studentId) bog'lanish boshqa mavjud qatorga
+--   tegishli bo'lmasa (claim_row bo'sh — kod bilan tekshiriladi, payer-code-mask.sql) — faol bog'lanish 'revoked' ("updatedAt" = o'chirish
+--   vaqti: restore_deleted_student aynan shularni qaytaradi), kutilayotgan so'rov — o'chiriladi (tasdiqlanadigan bola yo'q). To'qnash
+--   kalitli qolgan o'quvchining o'z (kodi mos) bog'lanishiga tegilmaydi.
 create or replace function app.archive_deleted_row() returns trigger
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 begin
   insert into public.deleted_records(tbl, "rowId", row, "deletedBy") values (tg_table_name, old.id, to_jsonb(old), app.uid());
+  if tg_table_name = 'students' then
+    update public.child_claims cc set status = 'revoked', "updatedAt" = now()
+     where cc."studentId" in (old.id, to_jsonb(old) ->> 'studentId') and coalesce(nullif(cc.status, ''), 'active') = 'active'
+       and app.claim_row(cc."studentId", cc.code) is null;
+    delete from public.child_claims cc
+     where cc."studentId" in (old.id, to_jsonb(old) ->> 'studentId') and cc.status = 'pending'
+       and app.claim_row(cc."studentId", cc.code) is null;
+  end if;
   return old;
 end $$;
 revoke all on function app.archive_deleted_row() from public, anon, authenticated;

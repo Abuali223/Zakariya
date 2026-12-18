@@ -872,7 +872,7 @@ const T = {
     kab_login:"Kabinetdan foydalanish uchun avval tizimga kiring (Kirish tugmasi).",
     kab_prompt:"Farzandingizning maktab bergan ID raqamini kiriting (bir nechtasini qo‘shishingiz mumkin):",
     kab_ph:"Masalan: IQ-1004",kab_save:"Saqlash",kab_change:"ID ni o‘zgartirish",kab_add:"Qo‘shish",
-    kab_code_ph:"Maxfiy kod",kab_code_need:"Maxfiy kodni kiriting (maktabdan oling).",kab_code_bad:"Kod noto‘g‘ri. Maktab ma’muriyatidan oling.",kab_code_changed:"Bu kod almashtirilgan — yangi kodni maktabdan oling.",kab_pending:"So‘rov Direktorga yuborildi: siz o‘quvchi kodlarini ko‘radigan xodimsiz, shuning uchun farzand bog‘lanishini Direktor tasdiqlaydi. Tasdiqlangach farzandingiz shu yerda ko‘rinadi.",kab_pending_chip:"Direktor tasdig‘ini kutmoqda",kab_noclaim:"Bu ish hisobi — farzand biriktirilmaydi. Farzandingiz bo‘lsa, alohida ota-ona hisobidan foydalaning.",
+    kab_code_ph:"Maxfiy kod",kab_code_need:"Maxfiy kodni kiriting (maktabdan oling).",kab_code_bad:"Kod noto‘g‘ri. Maktab ma’muriyatidan oling.",kab_code_changed:"Bu kod almashtirilgan — yangi kodni maktabdan oling.",kab_pending:"So‘rov Direktorga yuborildi: farzand bog‘lanishini Direktor tasdiqlaydi (farzand boshqa hisobga allaqachon bog‘langan yoki siz o‘quvchi kodlarini ko‘radigan xodimsiz). Tasdiqlangach farzandingiz shu yerda ko‘rinadi.",kab_pending_chip:"Direktor tasdig‘ini kutmoqda",kab_noclaim:"Bu ish hisobi — farzand biriktirilmaydi. Farzandingiz bo‘lsa, alohida ota-ona hisobidan foydalaning.",
     kab_children:"Farzandlaringiz",kab_remove:"Olib tashlash",kab_remove_q:"Bu farzand ro‘yxatdan olib tashlansinmi?",
     kab_dup:"Bu ID allaqachon qo‘shilgan.",
     kab_saveerr:"Saqlashda xatolik. Keyinroq urinib ko‘ring.",
@@ -975,7 +975,7 @@ const T = {
     kab_login:"Чтобы пользоваться кабинетом, сначала войдите (кнопка «Войти»).",
     kab_prompt:"Введите ID, выданный школой вашему ребёнку (можно добавить несколько):",
     kab_ph:"Например: IQ-1004",kab_save:"Сохранить",kab_change:"Изменить ID",kab_add:"Добавить",
-    kab_code_ph:"Секретный код",kab_code_need:"Введите секретный код (получите в школе).",kab_code_bad:"Неверный код. Обратитесь в администрацию школы.",kab_code_changed:"Этот код заменён — получите новый код в школе.",kab_pending:"Запрос отправлен директору: вы сотрудник, который видит коды учеников, поэтому привязку ребёнка подтверждает директор. После подтверждения ребёнок появится здесь.",kab_pending_chip:"Ожидает подтверждения директора",kab_noclaim:"Это рабочая учётная запись — ребёнка привязать нельзя. Используйте отдельную родительскую учётную запись.",
+    kab_code_ph:"Секретный код",kab_code_need:"Введите секретный код (получите в школе).",kab_code_bad:"Неверный код. Обратитесь в администрацию школы.",kab_code_changed:"Этот код заменён — получите новый код в школе.",kab_pending:"Запрос отправлен директору: привязку ребёнка подтверждает директор (ребёнок уже привязан к другой учётной записи или вы сотрудник, который видит коды учеников). После подтверждения ребёнок появится здесь.",kab_pending_chip:"Ожидает подтверждения директора",kab_noclaim:"Это рабочая учётная запись — ребёнка привязать нельзя. Используйте отдельную родительскую учётную запись.",
     kab_children:"Ваши дети",kab_remove:"Убрать",kab_remove_q:"Убрать этого ребёнка из списка?",
     kab_dup:"Этот ID уже добавлен.",
     kab_saveerr:"Ошибка сохранения. Попробуйте позже.",
@@ -2612,7 +2612,10 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
             <button id="auth-out" style="background:transparent;color:var(--ink);border:1px solid var(--border);padding:8px 12px;border-radius:10px;font-weight:600;cursor:pointer">Chiqish</button></span>`;
         nav.appendChild(w);
         document.getElementById('auth-login').onclick=()=>openPhoneAuth('login');
-        document.getElementById('auth-out').onclick=()=>signOut(auth);
+        // Chiqishda Service Worker keshi ham tozalanadi (audit 2026-12-17, R7-5): umumiy qurilmada keyingi foydalanuvchiga hech narsa qolmasin.
+        document.getElementById('auth-out').onclick=()=>{ let p=Promise.resolve();
+          try{ if(window.caches && caches.keys) p=caches.keys().then(ks=>Promise.all(ks.filter(k=>/^iqror-/.test(k)).map(k=>caches.delete(k)))).catch(()=>{}); }catch(e){}
+          p.then(()=>signOut(auth)); };
         document.getElementById('auth-pickrole').onclick=()=>{ if(currentUser) askRole(currentUser); };
         document.getElementById('auth-kab').onclick=()=>{ location.hash='#kabinet'; };
       }

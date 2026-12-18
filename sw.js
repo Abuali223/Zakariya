@@ -2,8 +2,23 @@
    Onlaynda doim yangi kontent (fresh), oflaynda keshdan ishlaydi.
    Firebase/Google so'rovlariga tegmaydi (boshqa origin).
    MUHIM: kod fayllari (HTML/JS/JSON) uchun fetch {cache:'reload'} — brauzer HTTP/CDN
-   keshini chetlab, serverdan DOIM yangi oladi (deploy darhol ko'rinadi). */
-const V = 'iqror-v4';
+   keshini chetlab, serverdan DOIM yangi oladi (deploy darhol ko'rinadi).
+   XAVFSIZLIK (audit 2026-12-17, R7-5 / R9-4): API sayt bilan BITTA domenda (prod) — eski versiya har bir navigatsiyani (shu jumladan
+   imzolangan /storage/v1/object/sign/... tibbiy ma'lumotnoma va cheklar, token=... havolalar) Cache Storage'ga yozib, chiqishdan va
+   havola muddati tugagandan keyin ham oflaynda qaytarardi. Endi faqat ilovaning O'Z sahifalari (sayt ildizidagi *.html, /, /admin/,
+   /verify/) va statik fayllari (/sb, /vendor, /assets, /uploads, manifest, ikonlar) keshlanadi — ro'yxat bo'yicha. API yo'llari
+   (/storage, /rest, /auth*, /realtime, /functions, /graphql, /pg, /ai, /pay) va token= li har qanday so'rovga SW UMUMAN tegmaydi
+   (brauzer o'zi yuboradi; keshga yozilmaydi, oflayn javob ham yo'q). Sahifa kaliti so'rov satrisiz (/verify.html?id=... — id keshga
+   yozilmaydi). Kesh nomi oshirildi: eski keshlar (iqror-v4 — u yerda maxfiy fayl qolgan bo'lishi mumkin) activate'da o'chiriladi;
+   chiqishda (index.html / admin.html) keshlar ham tozalanadi. Sinov: tests/sw.test.cjs. */
+const V = 'iqror-v5';
+
+// Ilova sahifalari: sayt ildizidagi .html, ildiz «/», /admin/ va /verify/ (index.html bilan yoki usiz).
+const PAGE_RE = /^\/(?:[A-Za-z0-9_-]+\.html|(?:admin|verify)(?:\/(?:index\.html)?)?)?$/;
+// Statik fayllar: faqat repo papkalari (deploy.sh shularni joylaydi) va ildizdagi manifest / ikonlar.
+const STATIC_RE = /^\/(?:(?:sb|vendor|assets|uploads)\/[A-Za-z0-9_./-]+\.(?:html|js|mjs|css|json|webmanifest|png|jpe?g|gif|webp|svg|ico|woff2?|ttf)|manifest\.json|icon-[0-9]+\.png)$/;
+// Hech qachon: API / fayl xizmati yo'llari va token li so'rovlar (yo'l ro'yxatda bo'lsa ham).
+const PRIVATE_RE = /^\/(?:storage|rest|realtime|functions|graphql|pg|auth[^/]*|ai|pay)(?:\/|$)/i;
 
 self.addEventListener('install', () => { self.skipWaiting(); });
 
@@ -20,26 +35,31 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // faqat o'z origin
+  if (PRIVATE_RE.test(url.pathname) || /token=/i.test(url.search) || /token=/i.test(url.hash)) return;
 
-  // Kod/ma'lumot (HTML/JS/JSON) — HAR DOIM serverdan yangi (brauzer keshi chetlanadi).
-  const isCode = req.mode === 'navigate' || /\.(?:html|js|json|webmanifest)$/.test(url.pathname);
-  // Statik aktivlar (rasm/css/shrift) — oddiy (kesh foydali).
-  const isAsset = /\.(?:png|jpg|jpeg|svg|css|ico|woff2?|ttf)$/.test(url.pathname);
+  const isPage = PAGE_RE.test(url.pathname);
+  const isStatic = !isPage && STATIC_RE.test(url.pathname);
+  if (!isPage && !isStatic) return;   // ro'yxatda yo'q — brauzer o'zi (SW keshlamaydi va javob bermaydi)
+
+  // Kod/ma'lumot (HTML/JS/JSON) — HAR DOIM serverdan yangi (brauzer keshi chetlanadi). Rasm/css/shrift — oddiy (kesh foydali).
+  const isCode = isPage || /\.(?:html|js|mjs|json|webmanifest)$/.test(url.pathname);
+  // Sahifa kaliti — so'rov satrisiz (masalan /verify.html?id=… dagi hujjat kodi keshga yozilmaydi; HTML bir xil).
+  const key = isPage ? url.origin + url.pathname : req;
 
   e.respondWith((async () => {
     try {
       const fresh = await fetch(req, isCode ? { cache: 'reload' } : undefined);
-      if (fresh && fresh.status === 200 && (isCode || isAsset)) {
+      if (fresh && fresh.status === 200 && !fresh.redirected) {
         const cache = await caches.open(V);
-        cache.put(req, fresh.clone());
+        cache.put(key, fresh.clone());
       }
       return fresh;
     } catch (err) {
-      const cached = await caches.match(req);
+      const cached = await caches.match(key);
       if (cached) return cached;
-      if (req.mode === 'navigate') {
-        // Avval AYNI sahifani (masalan admin.html) keshdan; bo'lmasa bosh sahifa.
-        const idx = (await caches.match(req.url)) || (await caches.match('/index.html')) || (await caches.match('/'));
+      if (isPage) {
+        // Avval AYNI sahifa (masalan admin.html); bo'lmasa bosh sahifa.
+        const idx = (await caches.match(url.origin + '/index.html')) || (await caches.match(url.origin + '/'));
         if (idx) return idx;
       }
       throw err;

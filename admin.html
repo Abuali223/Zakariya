@@ -875,14 +875,19 @@ let db;
 try{ db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
 catch(e){ db = getFirestore(app); }
 // Rasmni Storage'ga yuklaydi. Storage SDK faqat kerak bo'lganda (rasm yuklashда) yuklanadi.
+// Faqat JPG / PNG / WEBP / GIF (audit 2026-12-17, R7-6): public bucket saytning o'z domenidan beriladi — SVG (faol kontent) yuklanmasin.
+//   Kengaytma fayl TURIDAN olinadi (nomdagisi emas) — baza ham shu shaklni talab qiladi (audit-4.sql iqror_admin_insert, bucket turlari).
+const IMG_TYPES = { 'image/jpeg':'jpg', 'image/jpg':'jpg', 'image/png':'png', 'image/webp':'webp', 'image/gif':'gif' };
 let _storage=null;
 async function uploadImage(folder, file){
+  const type = String((file && file.type) || '').toLowerCase(), ext = IMG_TYPES[type];
+  if(!ext) throw new Error('Faqat JPG, PNG, WEBP yoki GIF rasm yuklanadi');
   const { getStorage, ref, uploadBytes, getDownloadURL } = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-storage.js");
   if(!_storage) _storage = getStorage(app);
-  const clean = (file.name||'rasm').replace(/[^a-zA-Z0-9._-]/g,'_');
-  const path = `images/${folder}/${Date.now()}_${clean}`;
+  const clean = ((file.name||'rasm').replace(/\.[^.]*$/,'').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,80)) || 'rasm';
+  const path = `images/${folder}/${Date.now()}_${clean}.${ext}`;
   const r = ref(_storage, path);
-  await uploadBytes(r, file, { contentType: file.type });
+  await uploadBytes(r, file, { contentType: type==='image/jpg' ? 'image/jpeg' : type });
   return await getDownloadURL(r);
 }
 // Video hajmi chegarasi (A8-04): fayl api.iqror.uz/storage ga BITTA so'rov bilan ketadi, nginx esa kattaroq so'rovni 413 bilan
@@ -1982,7 +1987,10 @@ function show(which){ const b=$('#boot'); if(b) b.style.display='none'; $('#logi
 }
 
 $('#btn-bell').addEventListener('click',()=>{ if(BADGES.enrollments>0 || BADGES.applications===0) openTab('enrollments'); else openTab('applications'); });
-$('#btn-logout').addEventListener('click',()=>signOut(auth));
+// Chiqishda Service Worker keshi ham tozalanadi (audit 2026-12-17, R7-5): umumiy qurilmada keyingi foydalanuvchiga oldingi seansdan
+//   hech narsa qolmasin (eski sw.js imzolangan tibbiy fayl / cheklarni ham keshlagan; yangisi faqat sayt sahifalari va statik fayllarni).
+function swCachesClear(){ try{ if(window.caches && caches.keys) return caches.keys().then(ks=>Promise.all(ks.filter(k=>/^iqror-/.test(k)).map(k=>caches.delete(k)))).catch(()=>{}); }catch(e){} return Promise.resolve(); }
+$('#btn-logout').addEventListener('click',()=>{ swCachesClear().then(()=>signOut(auth)); });
 $('#btn-pass').addEventListener('click', openProfile);
 // PKG-11: 🔍 global qidiruv — sarlavha tugmasi yoki «/» (matn maydonida emas va boshqa oyna ochiq bo'lmasa).
 $('#btn-search').addEventListener('click', ()=>openGlobalSearch());
@@ -4703,7 +4711,9 @@ async function renderReferralQueue(el){
 //   lavozim) har o'quvchining kodini ko'radi — kabinetda ID + kod bilan farzand bog'lasa, bog'lanish Direktor tasdig'igacha 'pending'
 //   (claim_child; aks holda istalgan bolaning sog'liq, baho, davomat ma'lumotini «ota-ona» sifatida ochib olardi). Kartadagi ota-ona ismi
 //   va telefoni xodimnikiga solishtiriladi; tasdiq — bog'lanish faollashadi, rad — so'rov o'chadi (child_claim_decide; «O‘zgarishlar tarixi»da).
-APPROVAL_QUEUES.push({ key:'childlink', title:'Xodim hisobiga farzand bog‘lash', roles:['director'],
+//   audit 2026-12-17 (R7-1): shu navbatga farzandi BOSHQA hisobga allaqachon bog'langan har qanday hisobning so'rovi ham tushadi (ikkinchi
+//   ota-ona, o'quvchining o'z hisobi, xodimning shaxsiy hisobi) — kartada allaqachon bog'langan hisoblar ham ko'rsatiladi.
+APPROVAL_QUEUES.push({ key:'childlink', title:'Farzand bog‘lash (Direktor tasdig‘i)', roles:['director'],
   count: async()=>{ const s=await getDocs(query(collection(db,'child_claims'), where('status','==','pending'))); return s.size; },
   render: renderChildLinkQueue });
 async function renderChildLinkQueue(el){
@@ -4714,6 +4724,8 @@ async function renderChildLinkQueue(el){
   cache.students=students;
   const byS={}; students.forEach(s=>{ byS[String(s._id)]=s; if(s.studentId) byS[String(s.studentId)]=s; });
   const byU={}; users.forEach(u=>{ byU[String(u._id)]=u; });
+  const linked={}; try{ const ac=await getDocs(query(collection(db,'child_claims'), where('status','==','active')));
+    ac.docs.forEach(d=>{ const x=d.data()||{}, s=byS[String(x.studentId)], k=s?String(s._id):String(x.studentId); (linked[k]=linked[k]||[]).push(String(x.uid)); }); }catch(e){}
   const priv={}; await Promise.all(rows.map(async r=>{ const s=byS[String(r.studentId)]; if(!s) return;
     try{ const d=await getDoc(doc(db,'student_private',String(s._id))); if(d.exists()) priv[r._id]=d.data()||{}; }catch(e){} }));
   const d9=v=>String(v||'').replace(/\D/g,'').slice(-9);
@@ -4722,18 +4734,19 @@ async function renderChildLinkQueue(el){
     const ph=[p.parentPhone,p.parentPhone2].filter(Boolean), mine=d9(u.phone), match=!!mine && ph.some(x=>d9(x)===mine);
     const parents=[p.fatherName?'Ota: '+esc(p.fatherName):'', p.motherName?'Ona: '+esc(p.motherName):''].filter(Boolean).join(' · ');
     return `<div class="card" style="padding:12px 16px;margin-bottom:10px" data-cl-card="${esc(r._id)}">
-      <div>Xodim: <b>${esc(u.name||u.email||u.phone||r.uid)}</b> <span class="small muted">· ${esc(roles||'—')}${u.phone?' · '+esc(pmPrettyPhone(u.phone)):''}</span></div>
+      <div>Hisob: <b>${esc(u.name||u.email||u.phone||r.uid)}</b> <span class="small muted">· ${esc(roles||'—')}${u.phone?' · '+esc(pmPrettyPhone(u.phone)):''}</span></div>
+      ${(()=>{ const o=(linked[s?String(s._id):String(r.studentId)]||[]).filter(x=>x!==String(r.uid)); return o.length?`<div class="small" style="margin-top:4px">Allaqachon bog‘langan: ${o.map(x=>{ const w=byU[x]||{}; return '<b>'+esc(w.name||w.email||w.phone||x)+'</b>'+(w.phone?' ('+esc(pmPrettyPhone(w.phone))+')':''); }).join(', ')}</div>`:''; })()}
       <div class="small" style="margin-top:4px">Farzand: ${s?`<b>${esc(s.name||r.studentId)}</b> · ${esc(classLabelOf(s))} · ${esc(r.studentId)}`:`<b>${esc(r.studentId)}</b>`}</div>
       <div class="small" style="margin-top:4px">Kartadagi ota-ona: ${parents||'—'}${ph.length?' · tel.: '+ph.map(x=>esc(pmPrettyPhone(x))).join(', '):''} ${match?'<span class="chip" style="background:#E7F6EC;color:#1E7B3A">✓ telefon mos</span>':'<span class="chip" style="background:#FDECEC;color:#B42318">telefon mos emas — tekshiring</span>'}</div>
       <div class="small muted" style="margin-top:4px">So‘ralgan: ${esc(fmtDT(r.created))}</div>
       <div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm gold" data-clok="${esc(r._id)}">✅ Tasdiqlash</button><button class="btn sm ghost" data-clno="${esc(r._id)}">✖ Rad etish</button></div></div>`; };
-  el.innerHTML='<div class="small muted" style="margin-bottom:8px">O‘IBDO‘ va qabulxona xodimi har o‘quvchining kodini ko‘radi — shuning uchun ularning hisobiga farzand faqat Direktor tasdig‘i bilan bog‘lanadi (tasdiqlansa, farzandning baho, davomat va sog‘liq ma’lumoti kabinetda ochiladi). Haqiqiy farzandi ekanini tekshiring.</div>'+rows.map(card).join('');
+  el.innerHTML='<div class="small muted" style="margin-bottom:8px">O‘IBDO‘ va qabulxona xodimi har o‘quvchining kodini ko‘radi — shuning uchun ularning hisobiga, shuningdek boshqa hisobga allaqachon bog‘langan farzandga (ikkinchi ota-ona, o‘quvchining o‘z hisobi) bog‘lanish faqat Direktor tasdig‘i bilan (tasdiqlansa, farzandning baho, davomat va sog‘liq ma’lumoti kabinetda ochiladi). Haqiqiy ota-ona (vasiy) yoki o‘quvchining o‘zi ekanini tekshiring.</div>'+rows.map(card).join('');
   const run=async(b, id, ok)=>{ b.disabled=true;
     try{ const r=await rpc('child_claim_decide',{ p_id:id, p_approve:ok });
-      if(r && r.ok){ toast(ok?'Tasdiqlandi ✓ — farzand xodimning kabinetida ko‘rinadi':'Rad etildi — so‘rov o‘chirildi'); renderApprovals(); }
+      if(r && r.ok){ toast(ok?'Tasdiqlandi ✓ — farzand shu hisob kabinetida ko‘rinadi':'Rad etildi — so‘rov o‘chirildi'); renderApprovals(); }
       else { toast(({not_pending:'Allaqachon ko‘rib chiqilgan', not_found:'Topilmadi (xodim so‘rovni bekor qilgan bo‘lishi mumkin)'})[r&&r.reason]||'Bo‘lmadi',true); b.disabled=false; } }
     catch(e){ toast(String(e.code)==='42501'?String(e.message):('Xatolik: '+errMsg(e)),true); b.disabled=false; } };
-  el.querySelectorAll('[data-clok]').forEach(b=>b.addEventListener('click',()=>{ if(!confirm('Bu xodim shu o‘quvchining haqiqiy ota-onasi (vasiysi)mi? Tasdiqlansa, u farzandning baho, davomat va sog‘liq ma’lumotini kabinetda ko‘radi.')) return; run(b, b.dataset.clok, true); }));
+  el.querySelectorAll('[data-clok]').forEach(b=>b.addEventListener('click',()=>{ if(!confirm('Bu hisob egasi shu o‘quvchining haqiqiy ota-onasi (vasiysi) yoki o‘quvchining o‘zimi? Tasdiqlansa, u farzandning baho, davomat va sog‘liq ma’lumotini kabinetda ko‘radi.')) return; run(b, b.dataset.clok, true); }));
   el.querySelectorAll('[data-clno]').forEach(b=>b.addEventListener('click',()=>{ if(!confirm('So‘rov rad etilsinmi?')) return; run(b, b.dataset.clno, false); }));
 }
 // Faktura yaratish oldidan: shu oyga ta'sir qilishi mumkin bo'lgan TASDIQLANMAGAN so'rovlar (chegirma, to'langan tavsiya).
@@ -6453,7 +6466,7 @@ function openFormNow(name, row, prefill, afterSaveCb){
         <div class="img-prev" data-k="${f.k}">${v?`<img src="${esc(v)}" alt="">`:'<span>Rasm yo‘q</span>'}</div>
         <div class="img-actions">
           <input type="hidden" name="${f.k}" value="${esc(v)}">
-          <input type="file" accept="image/*" class="img-file" data-k="${f.k}" style="display:none">
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="img-file" data-k="${f.k}" style="display:none">
           <button type="button" class="btn sm img-pick" data-k="${f.k}">📷 Rasm tanlash</button>
           <button type="button" class="btn sm danger img-clear" data-k="${f.k}" style="${v?'':'display:none'}">O‘chirish</button>
         </div>
@@ -6917,7 +6930,7 @@ function wireImages(name){
     btn.onclick=()=>file.click();
     file.onchange=async()=>{
       const f=file.files[0]; if(!f) return;
-      if(!/^image\//.test(f.type)){ toast('Faqat rasm fayli',true); file.value=''; return; }
+      if(!IMG_TYPES[String(f.type||'').toLowerCase()]){ toast('Faqat JPG, PNG, WEBP yoki GIF rasm (SVG va boshqa turlar yuklanmaydi)',true); file.value=''; return; }
       if(f.size>5*1024*1024){ toast('Rasm 5MB dan katta bo‘lmasin',true); file.value=''; return; }
       const prev=$('#m-form .img-prev[data-k="'+k+'"]');
       prev.innerHTML='<span>Yuklanmoqda…</span>';
@@ -7376,6 +7389,12 @@ function openUserEditor(u, CLS, roleOpts, opts){
       let fresh=null; try{ fresh=await getDoc(doc(db,'users',u._id)); }catch(e){ fresh=null; }
       if(fresh && fresh.exists() && String((fresh.data()||{}).status||'')==='blocked'){
         toast('Bu hisob shu orada bloklangan — o‘zgarish saqlanmadi. Ro‘yxat yangilandi.',true); cache.users=null; close(); renderUsers(); return; }
+      // Sinf rahbarligi (homeroomClasses) ham har saqlashda ANIQ yoziladi (audit 2026-12-17, R7-2): ilgari ham xodim bo'lgan (kutilmayotgan)
+      //   hisobda — bazadagi joriy qiymat («Sinflar» bo'limida biriktirilgan; eskirgan ro'yxat nusxasi emas); ota-ona / o'quvchi / rolsiz /
+      //   kutilayotgan hisob xodimga ko'tarilganda — BO'SH (o'zi yozib qo'ygan begona sinf rahbarligi xodimga o'tmasin).
+      { const cur=(fresh && fresh.exists()) ? (fresh.data()||{}) : u;
+        const wasStaff=!['parent','student','staff',''].includes(String(cur.role||'')) && String(cur.status||'')!=='pending';
+        patch.homeroomClasses = (wasStaff && Array.isArray(cur.homeroomClasses)) ? cur.homeroomClasses : []; }
       // Tanlangan davomat/maosh yozuvi bazada HALI BORMI (ro'yxat ochilgandan beri o'chirilgan bo'lishi mumkin)? Aks holda
       //   setDoc (upsert) nomsiz «arvoh» xodim yaratib, hisobni unga bog'lab qo'yardi.
       if(changedLink && nId){ let ex=null; try{ ex=await getDoc(doc(db, nType==='teacher'?'teachers':'staff', nId)); }catch(e){ ex=null; }

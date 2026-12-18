@@ -580,12 +580,14 @@ select zz.chk('H04 blokdan chiqarish: buxgalter va sotuvchi bog''lanishi qaytmay
   || coalesce((select string_agg(id || ':' || status, ',' order by id) from public.child_claims where uid in ('U_ACCB', 'U_PAR3', 'U_SALB2')), '-'),
   '^true/true \| U_ACCB=true/0/accountant,U_PAR3=true/1/parent,U_SALB2=true/0/sales \| U_ACCB__IQ-S02:revoked,U_PAR3__IQ-S08:active,U_SALB2__IQ-S02:revoked$');
 select zz.as('U_PAR2', $q$with d as (delete from public.teacher_ratings where id = 'U_PAR2__IQT-S01' returning 1) select count(*)::text from d$q$) as h05d \gset
-select zz.chk('H05 o''qituvchiga baho: sotuvchi qo''ya olmaydi, ota-ona qo''yadi (nazorat); sotuvchiga aylangan hisob eski bahosini o''zgartira ham, o''chira ham olmaydi',
+-- audit 2026-12-17 (R7-4): nazorat — farzandi bog'langan ota-ona (U_PAR, IQ-S01) o'z farzandi nomidan; farzandsiz ota-ona (U_PAR0) endi qo'ya olmaydi.
+select zz.chk('H05 o''qituvchiga baho: sotuvchi qo''ya olmaydi, farzandi bog''langan ota-ona o''z farzandi nomidan qo''yadi (nazorat), farzandsiz ota-ona — yo''q; sotuvchiga aylangan hisob eski bahosini o''zgartira ham, o''chira ham olmaydi',
   zz.ins('U_SAL', $q$insert into public.teacher_ratings (id, "teacherId", uid, stars) values ('U_SAL__IQT-S01', 'IQT-S01', 'U_SAL', 5) returning id$q$) || ' | '
+  || zz.ins('U_PAR', $q$insert into public.teacher_ratings (id, "teacherId", uid, "studentId", stars) values ('U_PAR__IQT-S01', 'IQT-S01', 'U_PAR', 'IQ-S01', 4) returning id$q$) || ' | '
   || zz.ins('U_PAR0', $q$insert into public.teacher_ratings (id, "teacherId", uid, stars) values ('U_PAR0__IQT-S01', 'IQT-S01', 'U_PAR0', 4) returning id$q$) || ' | '
   || zz.as('U_PAR2', $q$update public.teacher_ratings set stars = 1 where id = 'U_PAR2__IQT-S01' returning id$q$) || ' | '
   || :'h05d' || ' ' || (select count(*)::text from public.teacher_ratings where id = 'U_PAR2__IQT-S01'),
-  '^ERR 42501 [^|]* \| U_PAR0__IQT-S01 \| ERR 42501 [^|]* \| 0 1$');
+  '^ERR 42501 [^|]* \| U_PAR__IQT-S01 \| ERR 42501 [^|]* \| ERR 42501 [^|]* \| 0 1$');
 select zz.chk('H06 xabarnoma muharriri: ro''yxatdagi sotuvchi — emas (o''qiy / o''zgartira olmaydi); ro''yxatdagi qabulxona — muharrir (nazorat)',
   zz.as('U_SAL', 'select app.is_notify_editor()::text') || ' ' || zz.as('U_REC', 'select app.is_notify_editor()::text') || ' | '
   || zz.cnt('U_SAL', 'public.notify_settings') || ' ' || zz.as('U_SAL', $q$with u as (update public.notify_settings set "tgText" = 'zz' returning 1) select count(*)::text from u$q$),

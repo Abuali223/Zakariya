@@ -140,8 +140,14 @@ select zz.chk('C06 o''qituvchi + qo''shimcha qabulxona lavozimi -> pending',
 select zz.chk('C07 oddiy o''qituvchi (kod ko''rmaydi) — darhol faol (xodim-ota-ona yo''li o''zgarmagan)',
   zz.as('U_TP', format($q$select (public.claim_child('IQ-1103', %L)->>'ok')$q$, zz.code('IQ-1103')))
   || ' ' || zz.try($q$select status from public.child_claims where uid = 'U_TP'$q$), '^true active$');
-select zz.chk('C08 oddiy ota-ona — darhol faol', zz.as('U_PA', format($q$select (public.claim_child('IQ-1103', %L)->>'ok')$q$, zz.code('IQ-1103')))
-  || ' ' || zz.try($q$select status from public.child_claims where uid = 'U_PA'$q$), '^true active$');
+-- audit 2026-12-17 (R7-1): IQ-1103 ga o'qituvchi-ota-ona (U_TP, C07) allaqachon bog'langan — ikkinchi hisob (oddiy ota-ona ham) Direktor
+--   tasdig'iga ('pending', sabab 'linked'); Direktor tasdiqlagach faol (C18, T03, R08 shu faol bog'lanishga tayanadi). Bog'lanmagan bolaga
+--   birinchi ota-ona darhol faol bo'lishi — test-audit-12-c5.sql K03.
+select zz.chk('C08 oddiy ota-ona — bola boshqa hisobga (U_TP) bog''langan: Direktor tasdig''iga (pending, linked); tasdiqlangach faol',
+  zz.as('U_PA', format($q$select (r->>'ok') || '|' || coalesce(r->>'reason', '-') from (select public.claim_child('IQ-1103', %L) r) x$q$, zz.code('IQ-1103')))
+  || ' ' || zz.try($q$select status from public.child_claims where uid = 'U_PA'$q$)
+  || ' ' || zz.as('U_DIR', $q$select public.child_claim_decide('U_PA__IQ-1103', true) ->> 'status'$q$)
+  || ' ' || zz.try($q$select status from public.child_claims where uid = 'U_PA'$q$), '^false\|linked pending active active$');
 select zz.chk('C09 Direktor — darhol faol (u baribir hamma o''quvchini ko''radi)',
   zz.as('U_DIR', format($q$select (public.claim_child('IQ-1104', %L)->>'ok')$q$, zz.code('IQ-1104'))) || ' ' || zz.try($q$select status from public.child_claims where uid = 'U_DIR'$q$), '^true active$');
 select zz.chk('C10 buxgalter — avvalgidek rad', zz.as('U_ACC', format($q$select public.claim_child('IQ-1104', %L)->>'error'$q$, zz.code('IQ-1104'))), '^Buxgalter hisobiga');

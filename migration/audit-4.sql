@@ -320,11 +320,48 @@ create policy grades_upd on public.grades for update
 
 -- roles[4] storage: HR o'qituvchi rasmini yuklay olsin (storage.objects INSERT
 --   admin-only edi). storage sxemasi faqat Supabase'da mavjud -> guard bilan.
+-- FAQAT RASM VA VIDEO (audit 2026-12-17, R7-6): public bucket saytning O'Z domenidan beriladi — HR / O'IBDO' SVG (yoki HTML) yuklasa,
+--   u asosiy domenda faol kontent bo'lib ochilardi (skript — kirgan foydalanuvchi seansi localStorage'da). Endi:
+--   * yo'l — faqat panel shakli (admin.html uploadImage / uploadVideo): images/<bo'lim>/<vaqt>_<nom>.(jpg|jpeg|png|webp|gif) yoki
+--     videos/<bo'lim>/<vaqt>_<nom>.<video kengaytmasi>; nomda faqat harf / raqam / . _ - (SVG, HTML, XML, JS nomi o'tmaydi);
+--   * tur (metadata.mimetype — yozuvda bo'lsa) — image/jpeg|png|webp|gif yoki video/*;
+--   * bucket sozlamasi allowed_mime_types (pastda) — Supabase storage yuklashdan OLDIN Content-Type'ni o'zi tekshiradi (storage RLS
+--     tekshiruvi metadata'siz bo'lishi mumkin — shuning uchun ikkalasi).
 do $$ begin
   drop policy if exists iqror_admin_insert on storage.objects;
   create policy iqror_admin_insert on storage.objects for insert
-    with check ( bucket_id = 'public' and (app.is_admin() or app.is_hr() or app.is_zavuch()) );
+    with check ( bucket_id = 'public' and (app.is_admin() or app.is_hr() or app.is_zavuch())
+                 and name ~* '^(images/[a-z0-9_-]{1,64}/[0-9]{1,20}_[a-z0-9._-]{0,200}\.(jpe?g|png|webp|gif)|videos/[a-z0-9_-]{1,64}/[0-9]{1,20}_[a-z0-9._-]{0,200}\.(mp4|m4v|mov|qt|webm|ogv|ogg|3gp|3g2|mkv|avi|wmv|mpe?g|flv|m2ts|mts))$'
+                 and (coalesce(metadata ->> 'mimetype', '') = ''
+                      or lower(metadata ->> 'mimetype') ~ '^(image/(jpeg|jpg|png|webp|gif)|video/[a-z0-9.+-]+)(;.*)?$') );
 exception when undefined_table then null; when undefined_object then null; when others then null; end $$;   -- storage sxemasi yo'q bo'lsa (invalid_schema_name 3F000) -> 'others' tutadi
+-- Bucket darajasida ham (haqiqiy Supabase; sinov o'rinbosarida ustun yo'q — o'tkaziladi): public bucket'ga faqat shu turlar. Bucket
+--   yo'q bo'lsa yaratilmaydi (Supabase / import-auth-storage.cjs yaratadi); hajm chegarasi va «public» belgisi o'zgarmaydi.
+--   Bucket sozlamasini o'zgartirib bo'lmasa (huquq) — deploy to'xtamaydi, OGOHLANTIRISH (RLS yo'l qoidasi baribir ishlaydi).
+do $$
+begin
+  if to_regclass('storage.buckets') is null then return; end if;
+  if exists (select 1 from information_schema.columns
+              where table_schema = 'storage' and table_name = 'buckets' and column_name = 'allowed_mime_types') then
+    execute $q$update storage.buckets set allowed_mime_types = array['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'video/*']
+                where id = 'public' and allowed_mime_types is distinct from array['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'video/*']$q$;
+  end if;
+exception when others then
+  raise notice 'OGOHLANTIRISH: public bucket fayl turlari (allowed_mime_types) o''rnatilmadi: % — Supabase Studio''da qo''lda: image/jpeg, image/png, image/webp, image/gif, video/*', sqlerrm;
+end $$;
+-- Shu tuzatishdan OLDIN yuklangan faol kontent (SVG / HTML / XML / JS) — faqat sanaladi (o'chirilmaydi: rasmiy logotip bo'lishi ham
+--   mumkin). > 0 bo'lsa — OGOHLANTIRISH: Direktor / texnik «Storage → public» da ko'rib chiqadi.
+do $$
+declare n int;
+begin
+  if to_regclass('storage.objects') is null then return; end if;
+  execute $q$select count(*) from storage.objects where bucket_id = 'public'
+               and (name ~* '\.(svgz?|html?|xhtml|xht|xml|xsl|js|mjs)$' or lower(coalesce(metadata ->> 'mimetype', '')) ~ '(svg|html|xml|javascript)')$q$ into n;
+  if n > 0 then
+    raise notice 'OGOHLANTIRISH: public bucket''da % ta faol kontent fayli (SVG / HTML / XML / JS) bor — asosiy domendan ochilsa skript ishlaydi; Storage''da ko''rib chiqing (audit 2026-12-17, R7-6)', n;
+  end if;
+exception when others then null;   -- faqat ma'lumot uchun sanoq: o'qib bo'lmasa deploy to'xtamaydi
+end $$;
 
 -- rls[7]/roles[15]: avans harakati jurnalini (credit_ledger) moliya/kassir/zavuch ham O'QISIN —
 --   ular "To'lov/avans tarixi" va Buxgalteriyani yuritadi (ilgari faqat direktor+ota-ona ko'rardi).

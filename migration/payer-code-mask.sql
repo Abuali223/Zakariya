@@ -135,11 +135,27 @@ create trigger trg_student_code_prev after insert or update of code on public.st
 -- ---------- 3) Ota-ona bog'lanishi ----------
 -- claim_row(kalit, kod) — parent-link-canon.sql bilan bir xil, faqat to'qnash kalitda bog'lanishdagi kod qatorning JORIY kodi YOKI
 --   shu qatorning almashtirilgan (eski) kodi bo'lsa ham — o'sha qator (bog'lanish o'sha kod joriy paytda claim_child orqali yozilgan).
+--   ESKI O'QUVCHI BOG'LANISHI YANGI O'QUVCHIGA O'TMAYDI (audit 2026-12-17, R7-3): kalit bitta qatorga mos kelsa ham bog'lanishdagi kod
+--   tekshiriladi — o'sha qatorning joriy yoki eski kodi bo'lsa — o'sha qator. Kod mos kelmasa (bo'sh kod — security-2b childIds
+--   ko'chirmasi, 6 belgili audit-4 dan oldingi kod, student_code_prev dan oldin almashtirilgan kod) qator faqat shu kalit ostida
+--   tiklanmagan O'CHIRILGAN o'quvchi bo'lmasa beriladi (deleted_records): avval o'chirilgan bolaning (s77, IQ-S77) bog'lanishi xuddi shu
+--   ID berilgan YANGI bolaga (s88) jim o'tib, boshqa oilaning maxfiy kartasi, baho va davomatini ochardi. Eski (kodsiz) bog'lanishlar
+--   ishlayveradi — kalit hech qachon boshqa bolaga tegishli bo'lmagan bo'lsa. Tana bitta SELECT (rls-plpgsql.sql uni plpgsql'ga o'giradi).
+create index if not exists deleted_records_students_sid_idx on public.deleted_records ((row ->> 'studentId')) where tbl = 'students';
 create or replace function app.claim_row(p_key text, p_code text) returns text
 language sql stable security definer set search_path = public, app, pg_temp as $$
   select case
-    when (select count(*) from public.students s where s.id = p_key or s."studentId" = p_key) = 1
-      then (select s.id from public.students s where s.id = p_key or s."studentId" = p_key)
+    when (select count(*) from public.students s where s.id = p_key or s."studentId" = p_key) = 1 then (
+      select s.id from public.students s
+       where (s.id = p_key or s."studentId" = p_key)
+         and case when coalesce(p_code, '') <> ''
+                       and (exists (select 1 from public.student_codes sc where sc.id = s.id and upper(sc.code) = upper(p_code))
+                            or exists (select 1 from public.student_code_prev pc where pc."studentDocId" = s.id and pc.code = upper(p_code)))
+                  then true
+                  else not exists (select 1 from public.deleted_records d
+                                    where d.tbl = 'students' and d."restoredAt" is null
+                                      and (d."rowId" = p_key or d.row ->> 'studentId' = p_key))
+             end)
     when coalesce(p_code, '') <> '' then (
       select min(s.id) from public.students s join public.student_codes sc on sc.id = s.id
        where (s.id = p_key or s."studentId" = p_key)
@@ -159,9 +175,18 @@ grant execute on function app.claim_row(text, text) to authenticated, service_ro
 --   Endi ularning bog'lanishi 'pending' yoziladi — owns_child, Telegram va e'lonlar faqat 'active'ni hisoblaydi; Direktor haqiqiy farzandi
 --   ekanini tekshirib «✅ Tasdiqlash»da tasdiqlaydi (child_claim_decide, audit-11-elon.sql). Javob: ok=false, pending=true. Direktor
 --   kutmaydi (u baribir hamma o'quvchini ko'radi — bog'lanish unga yangi huquq bermaydi); oddiy ota-ona va boshqa xodim — avvalgidek.
+--   BOSHQA HISOBGA BOG'LANGAN BOLA (audit 2026-12-17, R7-1): yuqoridagi qoida faqat SO'RAYOTGAN hisobning rolini ko'rardi — kodni ko'radigan
+--   xodim ikkinchi (shaxsiy, o'zi ro'yxatdan o'tkazgan «ota-ona») hisob bilan istalgan bolani Direktorsiz ulab, tibbiy karta, baho va
+--   davomatni o'qirdi. Endi qoida BOLA bo'yicha ham: bolada boshqa (bloklanmagan) hisobning FAOL bog'lanishi bo'lsa — yangi bog'lanish
+--   ham Direktor tasdig'iga ('pending', reason 'linked'). Ikki ota-onali oila ishlayveradi: birinchi ota-ona darhol, ikkinchisi (va
+--   o'quvchining o'z hisobi) — Direktor bir marta tasdiqlagach. Tanlov sababi: telefon mosligi (kartadagi raqam) istisno qilinmadi —
+--   qabulxona kartadagi telefonni o'zi tahrirlay oladi (priv_upd). Qoldiq xavf: hali hech kim bog'lanmagan bolaga BIRINCHI bog'lanish
+--   avvalgidek darhol (kod — yagona isbot). Allaqachon bog'langan ota-onaga xabar (Telegram navbati) — keyingi ish (notify_queue
+--   turlari telegram.sql da cheklangan). Direktor — darhol (yuqoridagi kabi).
 create or replace function public.claim_child(p_sid text, p_code text)
 returns jsonb language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare v_uid text := app.uid(); v_fails int; v_ok boolean; v_canon text; v_doc text; v_sidraw text; v_n int; v_review boolean;
+        v_linked boolean;
 begin
   if v_uid is null then
     raise exception 'auth required' using errcode = '42501';
@@ -216,24 +241,105 @@ begin
   -- Kod ko'radigan xodim — Direktor tasdig'igacha 'pending' (yuqoridagi izoh). Javob bog'lanishning HAQIQIY holatidan: avvalgi so'rov
   --   hali kutilayotgan bo'lsa — yana «kutmoqda» (ikkinchi qator yaratilmaydi), Direktor tasdiqlagan bo'lsa — ok.
   v_review := app.is_zavuch() or app.is_reception();
+  -- R7-1: shu bolaga (aynan shu qator — claim_row) boshqa bloklanmagan hisobning FAOL bog'lanishi bormi (o'zining eski kalitli
+  --   bog'lanishi hisoblanmaydi). Direktor — tekshirilmaydi.
+  v_linked := not v_review and not app.is_admin() and exists (
+    select 1 from public.child_claims cc join public.students s on s.id = v_doc
+     where cc.uid <> v_uid and coalesce(nullif(cc.status, ''), 'active') = 'active'
+       and cc."studentId" in (s.id, s."studentId")
+       and not exists (select 1 from public.users u where u.id = cc.uid and u.status = 'blocked')
+       and app.claim_row(cc."studentId", cc.code) = v_doc);
   -- Avval bekor qilingan bog'lanish (masalan, hisob vaqtincha «Sotuvchi» bo'lgan, keyin ota-onaga qaytarilgan) JORIY to'g'ri kod bilan
   --   yangi so'rovdek qayta ochiladi (aks holda «on conflict do nothing» uni 'revoked' qoldirib, ok qaytarardi va kabinet «kod
   --   noto'g'ri» derdi). Qo'riqchi (child_claim_staff_gate) ish hisobini rad etadi, kod ko'radigan xodimni 'pending' qiladi.
   update public.child_claims
-     set status = case when v_review then 'pending' else 'active' end, code = p_code,
+     set status = case when v_review or v_linked then 'pending' else 'active' end, code = p_code,
          "approvedBy" = null, "approvedAt" = null, "updatedAt" = now()
    where uid = v_uid and "studentId" = v_canon and status = 'revoked';
   insert into public.child_claims(id, uid, "studentId", code, status)
-    values (v_uid || '__' || v_canon, v_uid, v_canon, p_code, case when v_review then 'pending' else 'active' end)
+    values (v_uid || '__' || v_canon, v_uid, v_canon, p_code, case when v_review or v_linked then 'pending' else 'active' end)
     on conflict do nothing;
   if exists (select 1 from public.child_claims cc where cc.uid = v_uid and cc."studentId" = v_canon and cc.status = 'pending') then
     return jsonb_build_object('ok', false, 'pending', true, 'studentId', v_canon,
-      'error', 'Farzand bog''lanishi Direktor tasdig''ini kutmoqda (o''quvchi kodlarini ko''radigan xodim hisobi). Tasdiqlangach farzandingiz kabinetda ko''rinadi.');
+      'reason', case when v_review then 'staff' when v_linked then 'linked' else 'review' end,
+      'error', case
+        when v_review then 'Farzand bog''lanishi Direktor tasdig''ini kutmoqda (o''quvchi kodlarini ko''radigan xodim hisobi). Tasdiqlangach farzandingiz kabinetda ko''rinadi.'
+        when v_linked then 'Bu farzand boshqa hisobga allaqachon bog''langan — yangi bog''lanishni Direktor tasdiqlaydi. Tasdiqlangach farzandingiz kabinetda ko''rinadi.'
+        else 'Farzand bog''lanishi Direktor tasdig''ini kutmoqda. Tasdiqlangach farzandingiz kabinetda ko''rinadi.' end);
   end if;
   return jsonb_build_object('ok', true, 'studentId', v_canon);
 end $$;
 revoke all on function public.claim_child(text, text) from public, anon;
 grant execute on function public.claim_child(text, text) to authenticated;
+
+-- Foydalanuvchi qatori o'chirilsa — uning bog'lanishlari bekor qilinadi (audit 2026-12-17, R7-3). «O'chirish» faqat users qatorini
+--   o'chiradi: kirish hisobi (GoTrue) va muddati tugamagan JWT qoladi, faol bog'lanish esa (my_child_sids users qatorini talab qilmaydi)
+--   farzandning maxfiy kartasi, sog'liq va telefonlarini ochiq qoldirardi — har yangi kirishda ham. Hisob qayta ro'yxatdan o'tsa,
+--   farzandni JORIY kod bilan qayta ulaydi (claim_child bekor qilingan bog'lanishni qayta ochadi, barcha qoidalar bilan).
+create or replace function app.users_delete_claims() returns trigger
+language plpgsql security definer set search_path = public, app, pg_temp as $$
+begin
+  update public.child_claims set status = 'revoked', "updatedAt" = now()
+   where uid = old.id and coalesce(nullif(status, ''), 'active') in ('active', 'pending');
+  return null;
+end $$;
+revoke all on function app.users_delete_claims() from public, anon, authenticated;
+drop trigger if exists trg_users_delete_claims on public.users;
+create trigger trg_users_delete_claims after delete on public.users
+  for each row execute function app.users_delete_claims();
+
+-- Himoya to'ri — HAR DEPLOYDA (idempotent; R7-3): shu tuzatishdan OLDIN o'chirilgan o'quvchi / foydalanuvchidan qolgan bog'lanishlar
+--   (o'chirishda endi trigger bekor qiladi — admission-crm.sql archive_deleted_row va yuqoridagi users_delete_claims):
+--   (1) users qatori yo'q hisobning faol / kutilayotgan bog'lanishi -> 'revoked';
+--   (2) hech bir o'quvchi qatoriga tegishli bo'lmagan FAOL bog'lanish (claim_row bo'sh: o'quvchi o'chirilgan yoki kalit boshqa bolaga
+--       qayta berilgan) -> 'revoked'; "updatedAt" — shu kalitli tiklanmagan o'chirish vaqti (o'quvchi tiklansa bog'lanish ham qaytadi —
+--       restore_deleted_student), bo'lmasa hozir;
+--   (3) kalitiga mos o'quvchi umuman yo'q KUTILAYOTGAN so'rov — o'chiriladi (tasdiqlansa ham hech kimni ko'rsatmasdi).
+--   Xavfsizlik: o'quvchilar yoki foydalanuvchilar jadvali bo'sh bo'lsa, yoki son barcha faol / kutilayotgan bog'lanishlarning 1/5 idan
+--   (kamida 5) ko'p bo'lsa (tiklash / import jarayoni) — tegilmaydi ("skipped": true, OGOHLANTIRISH). NOTICE — faqat sonlar (ism / kod yo'q).
+--   Qaytaradi: {"users": (1), "students": (2), "pending": (3), "total": faol + kutilayotgan, "skipped": bool}.
+create or replace function app.child_claims_orphan_cleanup() returns jsonb
+language plpgsql volatile security definer set search_path = public, app, pg_temp as $$
+declare v_all int; v_u int; v_s int; v_p int;
+begin
+  select count(*) into v_all from public.child_claims where coalesce(nullif(status, ''), 'active') in ('active', 'pending');
+  select count(*) into v_u from public.child_claims cc
+   where coalesce(nullif(cc.status, ''), 'active') in ('active', 'pending') and not exists (select 1 from public.users u where u.id = cc.uid);
+  select count(*) into v_s from public.child_claims cc
+   where coalesce(nullif(cc.status, ''), 'active') = 'active' and exists (select 1 from public.users u where u.id = cc.uid)
+     and app.claim_row(cc."studentId", cc.code) is null;
+  select count(*) into v_p from public.child_claims cc
+   where cc.status = 'pending' and exists (select 1 from public.users u where u.id = cc.uid)
+     and not exists (select 1 from public.students s where s.id = cc."studentId" or s."studentId" = cc."studentId");
+  if v_u + v_s + v_p > 0
+     and (not exists (select 1 from public.students) or not exists (select 1 from public.users) or v_u + v_s + v_p > greatest(5, v_all / 5)) then
+    return jsonb_build_object('users', v_u, 'students', v_s, 'pending', v_p, 'total', v_all, 'skipped', true);
+  end if;
+  update public.child_claims cc set status = 'revoked', "updatedAt" = now()
+   where coalesce(nullif(cc.status, ''), 'active') in ('active', 'pending') and not exists (select 1 from public.users u where u.id = cc.uid);
+  update public.child_claims cc set status = 'revoked',
+         "updatedAt" = coalesce((select max(d."deletedAt") from public.deleted_records d
+                                  where d.tbl = 'students' and d."restoredAt" is null
+                                    and (d."rowId" = cc."studentId" or d.row ->> 'studentId' = cc."studentId")), now())
+   where coalesce(nullif(cc.status, ''), 'active') = 'active' and app.claim_row(cc."studentId", cc.code) is null;
+  delete from public.child_claims cc
+   where cc.status = 'pending' and not exists (select 1 from public.students s where s.id = cc."studentId" or s."studentId" = cc."studentId");
+  return jsonb_build_object('users', v_u, 'students', v_s, 'pending', v_p, 'total', v_all, 'skipped', false);
+end $$;
+revoke all on function app.child_claims_orphan_cleanup() from public, anon, authenticated;
+do $r73$
+declare r jsonb := app.child_claims_orphan_cleanup();
+begin
+  if (r ->> 'skipped')::boolean then
+    raise notice 'OGOHLANTIRISH: farzand bog''lanishlari — users qatori yo''q hisobniki: % ta, o''quvchisi yo''q / boshqa bolaga o''tgan: % ta, o''quvchisiz kutilayotgan so''rov: % ta (jami faol / kutilayotgan: %) — g''ayrioddiy ko''p, avtomatik bekor qilinmadi; ko''rib chiqing',
+      r ->> 'users', r ->> 'students', r ->> 'pending', r ->> 'total';
+  elsif (r ->> 'users')::int + (r ->> 'students')::int + (r ->> 'pending')::int > 0 then
+    raise notice 'OGOHLANTIRISH: farzand bog''lanishlari bekor qilindi — users qatori yo''q hisobniki: % ta, o''quvchisi yo''q / boshqa bolaga o''tgan: % ta; o''quvchisiz kutilayotgan so''rov o''chirildi: % ta (audit 2026-12-17, R7-3; ota-ona farzandini JORIY kod bilan qayta ulaydi)',
+      r ->> 'users', r ->> 'students', r ->> 'pending';
+  else
+    raise notice 'Farzand bog''lanishlari: o''chirilgan o''quvchi / foydalanuvchidan qolgan bog''lanish yo''q (0)';
+  end if;
+end $r73$;
 
 -- ---------- 4) Yashirish qoidasi ----------
 -- Kodga o'xshash harflar: kiril А, Б / В, С, Д, Е, Ф va O (kiril / lotin — nol o'rniga yozilgan) -> 0-9/A-F; so'ng KATTA harf.
@@ -511,10 +617,15 @@ revoke all on function app.payer_codes_fix_notice() from public, anon, authentic
 --   tuzatilgan — rekey_payroll_id arxivni o'zgartirmaydi), guard_private_teacher_link butun tiklashni 23503 bilan bekor qilardi —
 --   o'quvchini paneldan umuman tiklab bo'lmasdi. Endi bunday bog'lanish bo'sh qoldiriladi (o'chgan xodimga «xodim farzandi»
 --   chegirmasi yopishmasin) va javobda qaytariladi ('teacherUnlinked') — Direktor kartadan qayta tanlaydi.
+--   OTA-ONA BOG'LANISHLARI (audit 2026-12-17, R7-3): o'quvchi o'chirilganda uning faol bog'lanishlari bekor qilinadi (archive_deleted_row,
+--   "updatedAt" = o'chirish vaqti). Tiklashda AYNAN shu o'chirishda bekor qilinganlari qaytariladi — kod tekshiruvi claim_row'da (tiklangan
+--   o'quvchiga tegishli bo'lsa); kod ko'radigan xodimniki — child_claim_staff_gate bilan 'pending'; ish hisobi (buxgalter / sotuvchi)
+--   qaytarilmaydi (user_unblock kabi). Javobda 'claims' — qaytarilganlar soni. «ID qayta berilmaydi» qo'riqchisi (id-guards.sql,
+--   guard_student_key_reuse) tiklashni o'tkazadi — iqror.student_restore belgisi (faqat shu funksiya qo'yadi).
 create or replace function public.restore_deleted_student(p_id text) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare a record; p record; v_code text; v_cid text; v_sid text; v_priv boolean := false; v_rot boolean := false;
-        v_pr public.student_private; v_unl text;
+        v_pr public.student_private; v_unl text; v_cl int := 0; c record;
 begin
   if not app.is_admin() then raise exception 'Faqat direktor tiklay oladi' using errcode = '42501'; end if;
   select * into a from public.deleted_records where id = p_id and tbl = 'students' for update;
@@ -534,7 +645,9 @@ begin
                           and abs(extract(epoch from s."deletedAt" - d."deletedAt")) < abs(extract(epoch from a."deletedAt" - d."deletedAt")))
      order by abs(extract(epoch from d."deletedAt" - a."deletedAt")), d."deletedAt" desc limit 1;
   end if;
+  perform set_config('iqror.student_restore', '1', true);
   insert into public.students select * from jsonb_populate_record(null::public.students, a.row);
+  perform set_config('iqror.student_restore', '', true);
   if nullif(v_code, '') is not null then
     insert into public.student_codes(id, code, "updatedAt") values (a."rowId", v_code, now())
       on conflict (id) do update set code = excluded.code, "updatedAt" = now();
@@ -578,7 +691,18 @@ begin
     v_priv := true;
   end if;
   update public.deleted_records set "restoredAt" = now(), "restoredBy" = app.uid() where id = a.id;
-  return jsonb_build_object('ok', true, 'id', a."rowId", 'private', v_priv, 'codeChanged', v_rot, 'teacherUnlinked', v_unl);
+  -- Shu o'chirishda bekor qilingan bog'lanishlar (arxiv tiklangan deb belgilangach — claim_row eski kodsiz bog'lanishni ham taniydi).
+  --   Har biri alohida: qo'riqchi rad etgani (ish hisobi — 42501) bekor qilingan bo'lib qoladi, tiklash to'xtamaydi.
+  for c in select cc.id from public.child_claims cc
+            where cc."studentId" in (a."rowId", a.row ->> 'studentId') and cc.status = 'revoked' and cc."updatedAt" = a."deletedAt"
+              and app.claim_row(cc."studentId", cc.code) = a."rowId" loop
+    begin
+      update public.child_claims set status = 'active', "updatedAt" = now() where id = c.id;
+      v_cl := v_cl + 1;
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
+  return jsonb_build_object('ok', true, 'id', a."rowId", 'private', v_priv, 'codeChanged', v_rot, 'teacherUnlinked', v_unl, 'claims', v_cl);
 end $$;
 revoke all on function public.restore_deleted_student(text) from public, anon;
 grant execute on function public.restore_deleted_student(text) to authenticated, service_role;

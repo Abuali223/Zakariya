@@ -11,8 +11,8 @@ do $iqror_guard$ begin raise exception 'iqror: teacher-ratings.sql ALOHIDA ishga
 -- Bir foydalanuvchi bir ustozga BITTA ovoz (id = uid__teacherId, upsert).
 -- O'rtacha reyting TRIGGER orqali teachers.rating/votes'ga avtomatik yoziladi
 -- (ommaviy sayt teachers_public'dan shu qiymatni ko'rsatadi).
--- 5-sinf cheklovi — klient tomonда (UX); bu yerда har kirgan foydalanuvchi
--- o'zi nomidan ovoz bera oladi (past sinf ovozi xavfsizlik xatari emas).
+-- 5-sinf cheklovi — klient tomonда (UX). Ovoz berish (tr_ins / tr_upd) — faqat farzandi bog'langan hisob, o'z farzandi nomidan
+-- (AMALDAGI ta'rif — audit-3.sql; audit 2026-12-17, R7-4). Kim baholagani — faqat o'zi va Direktor (tr_sel, pastda).
 -- Idempotent.
 -- =====================================================================
 create table if not exists public.teacher_ratings (
@@ -37,9 +37,11 @@ drop policy if exists tr_ins on public.teacher_ratings;
 create policy tr_ins on public.teacher_ratings for insert with check (uid = app.uid());
 drop policy if exists tr_upd on public.teacher_ratings;
 create policy tr_upd on public.teacher_ratings for update using (uid = app.uid()) with check (uid = app.uid());
--- SELECT: yuboruvchi O'ZINIKINI; xodimlar (is_staff) — sharhlarni ko'rish uchun.
+-- SELECT: yuboruvchi O'ZINIKINI va Direktor. Avval barcha xodim (is_staff — o'qituvchi, qabulxona, kurator …) kim (uid, farzandi —
+--   "studentId") qaysi o'qituvchiga qancha baho qo'yganini ko'rardi (audit 2026-12-17, R7-4): ota-ona baholayotgani anonim emasdi
+--   (o'qituvchi past baho qo'ygan oilani bilardi). Panelda xom jadval o'qilmaydi; qolganlar — faqat yig'ma reyting (teachers_public).
 drop policy if exists tr_sel on public.teacher_ratings;
-create policy tr_sel on public.teacher_ratings for select using (uid = app.uid() or app.is_staff());
+create policy tr_sel on public.teacher_ratings for select using (uid = app.uid() or app.is_admin());
 -- DELETE: o'zi yoki Direktor.
 drop policy if exists tr_del on public.teacher_ratings;
 create policy tr_del on public.teacher_ratings for delete using (uid = app.uid() or app.is_admin());

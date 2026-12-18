@@ -203,13 +203,45 @@ create policy users_upd on public.users for update using (app.is_admin() or id =
 --   bo'yicha HR yozuviga mos ko'rinib, tasdiqlansa hujumchi xodim rolini olardi. Yagona qonuniy mijoz self-insert'i
 --   (index.html askRole: email, name, role, verified=false) telefon / holat yozmaydi; telefonni FAQAT auth-server (service_role,
 --   OTP bilan tasdiqlangan) yoki admin yozadi; keyin o'zgartirish users_upd'da qotirilgan.
+--   Sinf / fan / farzand maydonlari ham (audit 2026-12-17, R7-2; users_upd bilan bir xil ro'yxat): self-insert'da BO'SH. Avval yangi
+--   hisob o'z qatoriga homeroomClasses / assignedClasses / assignedSubjects (va eski childIds / childId) yozib qo'ya olardi —
+--   Direktor uni xodimga ko'targanda «Foydalanuvchilar → Tahrirlash» homeroomClasses'ga tegmasdi: begona sinfning rahbari bo'lib qolib,
+--   o'sha sinf bemor ma'lumotnomalari, hamshira yozuvlari, davomati va Telegram e'lonlariga kirardi.
 drop policy if exists users_ins on public.users;
 create policy users_ins on public.users for insert with check (
   app.is_admin() or (id = app.uid() and role in ('parent','student') and verified = false
     and coalesce("staffRefType", '') = '' and coalesce("staffRefId", '') = '' and coalesce("staffCode", '') = ''
     and coalesce("extraRoles", '[]'::jsonb) = '[]'::jsonb
+    and coalesce("homeroomClasses", '[]'::jsonb) = '[]'::jsonb and coalesce("assignedClasses", '[]'::jsonb) = '[]'::jsonb
+    and coalesce("assignedSubjects", '[]'::jsonb) = '[]'::jsonb and coalesce("childIds", '[]'::jsonb) = '[]'::jsonb
+    and coalesce("childId", '') = ''
     and coalesce(phone, '') = '' and coalesce(nullif(status, ''), 'active') = 'active')
 );
+-- Bir martalik tozalash (HAR DEPLOYDA xavfsiz, idempotent; R7-2): shu tuzatishdan OLDIN o'z-o'zini ro'yxatdan o'tkazgan hisob qatorida
+--   qolgan sinf / fan biriktiruvi — faqat xodim bo'lmagan rollarda (ota-ona, o'quvchi, rolsiz, «tayinlanmagan xodim» 'staff'); bloklangan
+--   hisob (avvalgi roli "blockedRole"da — blokdan chiqarilganda sinflari qaytishi kerak) va haqiqiy xodim rollariga TEGILMAYDI.
+--   Zanjirda change_log yozilmaydi (iqror.migrating) — son NOTICE'da. Qaytaradi: tozalangan qatorlar soni.
+create or replace function app.users_nonstaff_class_cleanup() returns int
+language plpgsql volatile security definer set search_path = public, app, pg_temp as $$
+declare n int;
+begin
+  update public.users u
+     set "homeroomClasses" = '[]'::jsonb, "assignedClasses" = '[]'::jsonb, "assignedSubjects" = '[]'::jsonb
+   where coalesce(u.role, '') in ('', 'parent', 'student', 'staff')
+     and coalesce(u.status, '') <> 'blocked' and coalesce(u."blockedRole", '') = ''
+     and (coalesce(u."homeroomClasses", '[]'::jsonb) <> '[]'::jsonb or coalesce(u."assignedClasses", '[]'::jsonb) <> '[]'::jsonb
+          or coalesce(u."assignedSubjects", '[]'::jsonb) <> '[]'::jsonb);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function app.users_nonstaff_class_cleanup() from public, anon, authenticated;
+do $r72$
+declare n int := app.users_nonstaff_class_cleanup();
+begin
+  if n > 0 then
+    raise notice 'OGOHLANTIRISH: % ta ota-ona / o''quvchi / rolsiz hisob qatoridan sinf / fan biriktiruvi tozalandi (audit 2026-12-17, R7-2 — xodimga ko''tarilganda begona sinf rahbari bo''lib qolmasin)', n;
+  end if;
+end $r72$;
 select app.chlog_attach('users', 'role,status,verified,staffRefType,staffRefId,staffCode,assignedClasses,assignedSubjects,homeroomClasses,childIds,childId,!phone,!email,blockedRole,blockedAt,blockedBy,extraRoles');
 
 -- 4) Ikki kishilik tasdiq: qo'shimcha O'IBDO' roli bilan O'ZI kiritgan monitoring ballini o'zi tasdiqlay olmaydi

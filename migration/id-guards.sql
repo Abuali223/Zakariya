@@ -155,6 +155,36 @@ end $$;
 drop trigger if exists trg_student_keys on public.students;
 create trigger trg_student_keys before update on public.students
   for each row execute function app.guard_student_keys();
+-- O'quvchi ID'si QAYTA BERILMAYDI — bazada (audit 2026-12-17, R7-3). Yangi qator (yoki bo'sh studentId to'ldirilganda) kaliti (id /
+--   studentId) TIKLANMAGAN o'chirilgan o'quvchiniki (deleted_records) yoki o'quvchisi qolmagan ota-ona bog'lanishiniki (child_claims) bo'lsa —
+--   rad (23505 — panel «ID band» deb taniydi). Avval faqat admin.html student_history bilan tekshirardi: qabulxona REST orqali (yoki
+--   import / qo'lda kiritilgan ID bilan) o'chirilgan bolaning ID'sini yangi bolaga berib, eski oilaning bog'lanishini, faktura, avans va
+--   davomatini unga o'tkazardi. O'chirilgan o'quvchini qaytarish — «Tiklash» (restore_deleted_student; iqror.student_restore belgisi).
+--   Upsert'ning UPDATE yo'li (qator bor) — kalit o'zgarmaydi (guard_student_keys). SQL / server (app.uid() bo'sh) — tekshiruvsiz.
+create or replace function app.guard_student_key_reuse()
+  returns trigger language plpgsql security definer
+  set search_path = public, app, pg_temp as $$
+declare k text;
+begin
+  if app.uid() is null or coalesce(current_setting('iqror.student_restore', true), '') = '1' then return new; end if;
+  if tg_op = 'INSERT' and exists (select 1 from public.students s where s.id = new.id) then return new; end if;
+  foreach k in array array[new.id, nullif(btrim(coalesce(new."studentId", '')), '')] loop
+    continue when k is null or (tg_op = 'UPDATE' and k in (old.id, coalesce(old."studentId", '')));
+    if (to_regclass('public.deleted_records') is not null
+        and exists (select 1 from public.deleted_records d where d.tbl = 'students' and d."restoredAt" is null
+                     and (d."rowId" = k or d.row ->> 'studentId' = k)))
+       or (exists (select 1 from public.child_claims cc where cc."studentId" = k)
+           and not exists (select 1 from public.students s where s.id <> new.id and (s.id = k or s."studentId" = k))) then
+      raise exception 'O''quvchi ID''si «%» avval o''chirilgan o''quvchiga tegishli bo''lgan (ota-ona bog''lanishi / tarix bor) — qayta berilmaydi. Boshqa ID tanlang yoki o''chirilgan o''quvchini «Tiklash» bilan qaytaring.', k
+        using errcode = '23505';
+    end if;
+  end loop;
+  return new;
+end $$;
+revoke all on function app.guard_student_key_reuse() from public, anon, authenticated;
+drop trigger if exists trg_student_key_reuse on public.students;
+create trigger trg_student_key_reuse before insert or update of id, "studentId" on public.students
+  for each row execute function app.guard_student_key_reuse();
 
 create or replace function app.guard_row_id()
   returns trigger language plpgsql
