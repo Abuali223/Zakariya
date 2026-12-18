@@ -68,26 +68,38 @@ test('A6-06: «Qaytarilgan (shu davrda)» — faktura va avans qaytarishi; birik
   assert.deepEqual({ ...F.cashRefundSums(null) }, { total: 0, credit: 0 });
 });
 
-test('A6-09: yillik prognoz — o‘rtacha ma’lumot bor oylar bo‘yicha', () => {
+test('A6-09: o‘quv yili prognozi — 2-sentyabr – 30-iyun (sentyabr–iyun), o‘rtacha ma’lumot bor oylar bo‘yicha', () => {
   // tizim 2026-sentabrda ishga tushgan: sentabr–noyabr, har oy 10 mln yig'ilgan
   const INV = [
     { month: '2026-09', amount: 10e6, status: 'paid' }, { month: '2026-10', amount: 10e6, status: 'paid', paidAmount: null },
     { month: '2026-11', amount: 12e6, status: 'partial', paidAmount: 10e6 }, { month: '2026-11', amount: 5e6, status: 'canceled' },
-    { month: '2025-12', amount: 99e6, status: 'paid' }, { month: '2026-12', amount: 7e6, status: 'pending', paidAmount: 0 } ];
+    { month: '2026-08', amount: 99e6, status: 'paid' }, { month: '2026-12', amount: 7e6, status: 'pending', paidAmount: 0 } ];
   const f = F.finForecast(INV, '2026-11', paidAmt);
-  assert.equal(f.ytd, 30e6);
-  assert.equal(f.n, 3, 'yanvar–avgust (ma’lumotsiz) bo‘luvchiga kirmaydi');
-  assert.equal(f.avgM, 10e6, 'avval 30 mln / 11 = 2,7 mln edi');
-  assert.equal(f.remaining, 1);
-  assert.equal(f.projected, 40e6);
+  assert.equal(f.year, '2026–2027');
+  assert.equal(f.ytd, 30e6, 'avgust 2026 (o‘tgan o‘quv yili yozi) va dekabr (M dan keyin) kirmaydi');
+  assert.equal(f.n, 3);
+  assert.equal(f.avgM, 10e6);
+  assert.equal(f.remaining, 7, 'dekabr–iyun');
+  assert.equal(f.projected, 100e6);
   assert.equal(f.ok, true);
+  // dekabr: kalendar yili tugasa ham o'quv yili davom etadi (avval «Yil yakunlandi» chiqardi)
+  const d = F.finForecast(INV, '2026-12', paidAmt);
+  assert.equal(d.year, '2026–2027'); assert.equal(d.n, 4); assert.equal(d.remaining, 6);
+  // yanvar — o'sha o'quv yili (2026–2027) davom etadi
+  assert.equal(F.finForecast(INV, '2027-01', paidAmt).year, '2026–2027');
   // faqat bitta oy ma'lumot — prognoz yo'q; bekor qilingan oy sanalmaydi
   const g = F.finForecast([{ month: '2026-11', amount: 10e6, status: 'paid' }, { month: '2026-10', amount: 9e6, status: 'canceled' }], '2026-11', paidAmt);
   assert.equal(g.n, 1); assert.equal(g.ok, false);
-  // to'liq yil — o'rtacha 12 oyga, qolgan 0
-  const full = Array.from({ length: 12 }, (_, i) => ({ month: `2027-${String(i + 1).padStart(2, '0')}`, amount: 1e6, status: 'paid' }));
-  const h = F.finForecast(full, '2027-12', paidAmt);
-  assert.equal(h.n, 12); assert.equal(h.remaining, 0); assert.equal(h.projected, 12e6);
+  // to'liq o'quv yili sentyabr–iyun (10 oy) — iyunda va yozda qolgan 0; iyul–avgust hisob-fakturasi kirmaydi
+  const full = Array.from({ length: 12 }, (_, i) => { const m = (8 + i) % 12 + 1, yy = m >= 9 ? 2027 : 2028; return { month: `${yy}-${String(m).padStart(2, '0')}`, amount: 1e6, status: 'paid' }; });
+  const h = F.finForecast(full, '2028-06', paidAmt);
+  assert.equal(h.year, '2027–2028'); assert.equal(h.n, 10); assert.equal(h.remaining, 0); assert.equal(h.projected, 10e6);
+  for (const M of ['2028-07', '2028-08']) {
+    const s2 = F.finForecast(full, M, paidAmt);
+    assert.equal(s2.year, '2027–2028', M + ' — yozgi ta’til, o‘quv yili 30-iyunda yakunlangan');
+    assert.equal(s2.n, 10); assert.equal(s2.remaining, 0);
+  }
+  assert.equal(F.finForecast(full, '2028-09', paidAmt).year, '2028–2029');
   const e = F.finForecast([], '2026-11', paidAmt);
   assert.equal(e.n, 0); assert.equal(e.avgM, 0); assert.equal(e.ok, false);
 });

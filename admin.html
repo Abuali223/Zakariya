@@ -2581,12 +2581,18 @@ function cashRefundSums(list){ let total=0, credit=0;
 //   Avval yil boshidan o'tgan KALENDAR oylariga bo'linardi: tizim yil o'rtasida ishga tushgan (oldingi tarix Google jadvalda qolgan) —
 //   noyabrda 3 oylik yig'im 11 ga bo'linib, «Qolgan oy uchun» ~4 baravar kam chiqardi. 2 oydan kam ma'lumot — prognoz yo'q (ok:false).
 //   Qolgan oylar — kalendar bo'yicha (12 − M oyi).
+// O'quv yili prognozi: maktab yili 2-sentyabrdan 30-iyungacha (10 oy: sentyabr–iyun). M ('YYYY-MM') qaysi o'quv yiliga
+//   tegishli bo'lsa, o'sha yil olinadi: sentyabr–dekabr — shu yil boshlangan, yanvar–avgust — o'tgan yil boshlangan o'quv yili.
+//   Iyul–avgust (yozgi ta'til) — o'quv yili 30-iyunda yakunlangan: qolgan oy 0. Yozgi oylar hisob-fakturasi o'quv yili
+//   prognoziga kirmaydi. Buxgalteriya (bosh kitob, 31.12 qoldiq, kassa kitobi) kalendar yili bo'yicha qoladi.
 function finForecast(INV, M, paidAmt){
-  const year=String(M||'').slice(0,4), mNo=parseInt(String(M||'').slice(5,7),10)||1;
-  const rows=(INV||[]).filter(i=>i && String(i.month||'').startsWith(year+'-') && i.month<=M && i.status!=='canceled' && i.status!=='reversed');
-  const ytd=rows.reduce((s,i)=>s+(Number(paidAmt(i))||0),0), n=new Set(rows.map(i=>i.month)).size;
-  const avgM=n?ytd/n:0, remaining=Math.max(0,12-mNo);
-  return { year, ytd, n, avgM, remaining, projected:ytd+avgM*remaining, ok:n>=2 };
+  const mm=String(M||'').slice(0,7), y=parseInt(mm.slice(0,4),10)||0, mNo=parseInt(mm.slice(5,7),10)||1;
+  const sy=mNo>=9?y:y-1, from=`${sy}-09`, to=`${sy+1}-06`, upto=mm<to?mm:to;
+  const rows=(INV||[]).filter(i=>{ if(!i||i.status==='canceled'||i.status==='reversed') return false; const im=String(i.month||'').slice(0,7); return im>=from && im<=upto; });
+  const ytd=rows.reduce((s,i)=>s+(Number(paidAmt(i))||0),0), n=new Set(rows.map(i=>String(i.month).slice(0,7))).size;
+  const idx=(mNo+3)%12;                         // sentyabr=0 ... iyun=9, iyul=10, avgust=11
+  const avgM=n?ytd/n:0, remaining=Math.max(0,9-idx);
+  return { year:`${sy}–${sy+1}`, ytd, n, avgM, remaining, projected:ytd+avgM*remaining, ok:n>=2 };
 }
 // Kassadagi boshqa daromad qatori nomi (finance_other_income items; «Buxgalteriya» A4 hisoboti, A6-02 — 2-raund): statiyaning to'liq
 //   nomi emas, kassa operatsiyasining qisqa nomi (fin_op_rules: in_sale — «Forma va tovarlar», in_other — «Boshqa kirim»). IN-06 ning
@@ -10633,18 +10639,18 @@ async function renderFinance(){
       ${cashTot>0?`<div class="fin-stack" style="margin-top:16px">${pmStack}</div>`:'<div style="height:8px"></div>'}
       <div class="fin-pm">${PAYERR?`<div class="small" style="color:#B42318">To‘lov yozuvlari o‘qilmadi (${esc(PAYERR)}) — usul bo‘yicha taqsimot ko‘rsatilmadi.</div>`:pmLegend}</div></div>`;
 
-    // ---- Yillik prognoz ---- (A6-09: o'rtacha — shu yil hisob-fakturasi bor oylar bo'yicha, finForecast; 2 oydan kam — prognoz yo'q)
+    // ---- O'quv yili prognozi ---- (A6-09: o'rtacha — shu o'quv yili (2-sentyabr – 30-iyun) hisob-fakturasi bor oylar bo'yicha, finForecast; 2 oydan kam — prognoz yo'q)
     const FC=finForecast(INV, M, paidAmt), year=FC.year, ytd=FC.ytd, avgM=FC.avgM, remaining=FC.remaining, projected=FC.projected;
     const prog=pct(ytd, projected);
-    const fcCard=FC.ok?`<div class="card"><div class="cls-card-head"><h3>Yillik prognoz</h3><span class="cls-count">${esc(year)} yil</span></div>
+    const fcCard=FC.ok?`<div class="card"><div class="cls-card-head"><h3>O‘quv yili prognozi</h3><span class="cls-count" title="O‘quv yili: 2-sentyabrdan 30-iyungacha (sentyabr–iyun, 10 oy)">${esc(year)} o‘quv yili</span></div>
       <div class="fin-fc">
         <div class="fc-big">${fmtC(projected)} <small>kutilmoqda</small></div>
         <div class="fc-sub">joriy o‘rtacha sur‘at bo‘yicha (${fmtC(avgM)}/oy · ${FC.n} oylik ma’lumot)</div>
         <div class="fc-bar"><i style="width:${prog}%"></i></div>
         <div class="fc-meta"><span>Yig‘ildi: <b>${fmtC(ytd)}</b></span><span>${prog}%</span></div>
-        ${remaining>0?`<div class="fc-note">Qolgan ${remaining} oy uchun ~${fmtC(avgM*remaining)} kutilmoqda.</div>`:'<div class="fc-note">Yil yakunlandi.</div>'}
+        ${remaining>0?`<div class="fc-note">Qolgan ${remaining} oy uchun ~${fmtC(avgM*remaining)} kutilmoqda.</div>`:'<div class="fc-note">O‘quv yili 30-iyunda yakunlandi.</div>'}
       </div></div>`
-      :`<div class="card"><div class="cls-card-head"><h3>Yillik prognoz</h3><span class="cls-count">${esc(year)} yil</span></div>
+      :`<div class="card"><div class="cls-card-head"><h3>O‘quv yili prognozi</h3><span class="cls-count" title="O‘quv yili: 2-sentyabrdan 30-iyungacha (sentyabr–iyun, 10 oy)">${esc(year)} o‘quv yili</span></div>
       <div class="fin-fc">
         <div class="fc-sub">Prognoz uchun kamida 2 oylik ma’lumot kerak (hozir: ${FC.n} oy).</div>
         <div class="fc-meta"><span>Yig‘ildi: <b>${fmtC(ytd)}</b></span></div>
