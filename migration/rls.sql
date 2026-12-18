@@ -98,6 +98,8 @@ create policy grades_upd on grades for update using (app.is_admin() or app.is_te
 alter table attendance enable row level security;
 drop policy if exists att_sel on attendance;
 create policy att_sel on attendance for select using (app.is_admin() or app.owns_child("studentId") or app.is_kurator_for("classKey") or app.is_homeroom_for("classKey"));
+-- DIQQAT: att_ins / att_upd ning AMALDAGI ta'rifi — audit-11-talim.sql (5-bo'lim; audit 2026-12-17, R2-4): kurator / sinf rahbari faqat
+--   joriy o'quv yili va hozir shu sinfdagi o'quvchi satrini yozadi (sinf kalitlari har yili qayta ishlatiladi); o'tgan yil — Direktor / O'IBDO'.
 drop policy if exists att_ins on attendance;
 create policy att_ins on attendance for insert with check (app.is_admin() or app.is_kurator_for("classKey") or app.is_homeroom_for("classKey"));
 drop policy if exists att_upd on attendance;
@@ -119,6 +121,8 @@ create policy mon_del on monitoring for delete using (app.is_admin() or app.is_z
 alter table characteristics enable row level security;
 drop policy if exists char_sel on characteristics;
 create policy char_sel on characteristics for select using (app.is_class_staff("classKey") or app.owns_child("studentId"));
+-- DIQQAT: char_ins / char_upd / char_del (shuningdek note_* va sum_* — pastda) AMALDAGI ta'rifi — audit-11-talim.sql (5-bo'lim; audit
+--   2026-12-17, R2-4): sinf xodimi faqat joriy o'quv yili va hozir shu sinfdagi o'quvchi yozuvini yozadi / o'chiradi (app.class_rec_open).
 drop policy if exists char_ins on characteristics;
 create policy char_ins on characteristics for insert with check (app.can_write_general("classKey"));
 drop policy if exists char_upd on characteristics;
@@ -133,6 +137,7 @@ create policy note_sel on subject_notes for select using (
   app.can_write_general("classKey")
   or (app.is_teacher_for_class("classKey") and app.teacher_has_subject(subject))
   or app.owns_child("studentId"));
+-- DIQQAT: note_ins / note_upd / note_del AMALDAGI ta'rifi — audit-11-talim.sql (5-bo'lim; audit 2026-12-17, R2-4).
 drop policy if exists note_ins on subject_notes;
 create policy note_ins on subject_notes for insert with check (
   app.is_admin() or app.is_zavuch() or (app.is_teacher_for_class("classKey") and app.teacher_has_subject(subject)));
@@ -148,6 +153,7 @@ create policy note_del on subject_notes for delete using (
 alter table student_summaries enable row level security;
 drop policy if exists sum_sel on student_summaries;
 create policy sum_sel on student_summaries for select using (app.is_class_staff("classKey") or app.owns_child("studentId"));
+-- DIQQAT: sum_ins / sum_upd / sum_del AMALDAGI ta'rifi — audit-11-talim.sql (5-bo'lim; audit 2026-12-17, R2-4).
 drop policy if exists sum_ins on student_summaries;
 create policy sum_ins on student_summaries for insert with check (app.can_write_general("classKey"));
 drop policy if exists sum_upd on student_summaries;

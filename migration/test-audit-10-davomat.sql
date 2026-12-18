@@ -158,8 +158,12 @@ select zz.chk('D24 yangi sinf (5-B) kuratori saqlaydi; eski (5-A) kuratori shu o
   zz.as('U_K5B', zz.up('IQ-0502', 'uz-5-B', '{"02":"present","03":"absent"}'))
   || '|' || zz.as('U_K5A', format($q$with x as (update public.attendance set days = '{"02":"absent"}' where id = %L returning 1) select count(*)::text from x$q$, 'IQ-0502__' || current_setting('zz.m')))
   || '|' || zz.as('U_K5A', zz.up('IQ-0502', 'uz-5-A', '{"01":"present"}', current_setting('zz.nm'))), '^1\|0\|ERR 42501 Davomat: «IQ-0502»');
-select zz.chk('D25 o''tgan oy tarixi o''sha (5-A) sinfida qoladi: 5-A kuratori tuzatadi, sinf kaliti o''zgarmaydi',
-  zz.as('U_K5A', format($q$with x as (update public.attendance set days = '{"03":"present","04":"late"}' where id = %L returning "classKey") select string_agg("classKey", ',') from x$q$, 'IQ-0502__' || current_setting('zz.pm'))), '^uz-5-A$');
+-- audit 2026-12-17, R2-4: sinf xodimi faqat HOZIR shu sinfdagi o'quvchi satrini yozadi (sinf kalitlari har yili qayta ishlatiladi) — eski
+--   5-A kuratori 5-B ga o'tgan o'quvchining o'tgan oy satrini endi tuzata olmaydi (sinf sahifasi ham uni ko'rsatmaydi); Direktor tuzatadi.
+select zz.chk('D25 o''tgan oy tarixi o''sha (5-A) sinfida qoladi (sinf kaliti o''zgarmaydi): eski 5-A kuratori — 0 qator (o''quvchi endi 5-B da), Direktor tuzatadi',
+  zz.as('U_K5A', format($q$with x as (update public.attendance set days = '{"03":"present","04":"late"}' where id = %L returning "classKey") select count(*)::text from x$q$, 'IQ-0502__' || current_setting('zz.pm')))
+  || '|' || zz.as('U_DIR', format($q$with x as (update public.attendance set days = '{"03":"present","04":"late"}' where id = %L returning "classKey") select string_agg("classKey", ',') from x$q$, 'IQ-0502__' || current_setting('zz.pm'))),
+  '^0\|uz-5-A$');
 
 -- Mustaqil tekshiruv (G2 2-raund): eski (obyekt bo'lmagan) kunlar satri Direktorning sinf almashtirishini to'xtatmaydi; kunlar YOZILSA — tekshiriladi
 set local iqror.migrating = '1';

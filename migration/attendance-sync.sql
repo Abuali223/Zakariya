@@ -17,7 +17,7 @@ do $iqror_guard$ begin raise exception 'iqror: attendance-sync.sql ALOHIDA ishga
 --    Endi students'da sinf maydonlari (grade/classLetter/track/lang) o'zgarganda o'sha o'quvchining
 --    JORIY va keyingi davr satrlari yangi kalitga o'tkaziladi:
 --      attendance — month  >= joriy oy (Toshkent);
---      monitoring — period >= joriy oy;
+--      monitoring — period >= joriy oy, eski / yangi sinf raundi qulflangan (yopilgan) satrdan tashqari (audit 2026-12-17, R2-2);
 --      grades     — year    = joriy o'quv yili (sentabr–avgust, 'YYYY-YYYY').
 --    O'tgan davrlar (tarix) o'zgartirilmaydi. Kalit formulasi admin.html classKeyOf() bilan AYNAN bir xil.
 --
@@ -68,8 +68,15 @@ begin
   if coalesce(array_length(v_sids, 1), 0) = 0 then return new; end if;
   update public.attendance set "classKey" = v_new
    where "studentId" = any(v_sids) and month >= v_mon and "classKey" is distinct from v_new;
-  update public.monitoring set "classKey" = v_new
-   where "studentId" = any(v_sids) and period >= v_mon and "classKey" is distinct from v_new;
+  -- Monitoring (audit 2026-12-17, R2-2): eski YOKI yangi sinf raundi QULFLANGAN (yangi qoida davri, raund yopilgan —
+  --   app.monitoring_round_locked, bonus-100.sql) satr KO'CHIRILMAYDI. Avval ko'chirilardi: monitoring_guard Direktor / O'IBDO' uchun
+  --   qabul qiluvchi sinfning yopilgan raundini ko'rib BUTUN o'quvchi yangilanishini rad etardi (sinf umuman almashmasdi), qabulxona
+  --   uchun esa qulf tekshirilmay satr yopilgan raundga yozilardi. Endi har rolda bir xil: o'quvchi sinfi o'zgaradi, qulflangan raund
+  --   satri o'z joyida qoladi (raund qayta ochilsa — audit-11-talim.sql bir martalik tuzatishi keyingi deployda ko'chiradi). Ko'chgan
+  --   satrning ASL sinfi "origClassKey" da saqlanadi (monitoring_guard, R2-1) — qabul qiluvchi sinf talabi o'zgarmaydi.
+  update public.monitoring m set "classKey" = v_new
+   where m."studentId" = any(v_sids) and m.period >= v_mon and m."classKey" is distinct from v_new
+     and not app.monitoring_round_locked(m.period, m."classKey") and not app.monitoring_round_locked(m.period, v_new);
   -- O'quv yili yozuvlari (choraklik baho, tavsifnoma, fan izohlari) faqat O'QUV YILI ICHIDA (sentyabr–iyun) ko'chiriladi —
   --   o'quvchi yil o'rtasida boshqa sinfga o'tsa, shu yilning yozuvlari u bilan ketadi. IYUL–AVGUSTda sinf o'zgarishi =
   --   yangi o'quv yiliga o'tkazish (5-A -> 6-A): v_ay hali TUGAGAN yil, uning yozuvlari eski sinfda qolishi kerak

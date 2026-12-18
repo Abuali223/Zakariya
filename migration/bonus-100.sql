@@ -77,10 +77,21 @@ language sql immutable set search_path = pg_catalog as $$
 $$;
 
 -- 4) O'quvchining oy monitoringi: o'rtacha (faqat tasdiqlangan), qamrov n / required, to'liqmi.
---    5–9-sinf: required = chegirma fanlari; boshqalar: shu sinf/oyda monitoring o'tkazilgan fanlar soni.
+--    5–9-sinf: required = chegirma fanlari; boshqalar: o'quvchining O'Z yozuvlari sinf(lar)ida shu oyda monitoring o'tkazilgan fanlar.
+--    audit 2026-12-17, R2-1: avval «boshqalar» (0–4, 10–11, 13 …) uchun o'quvchining HOZIRGI sinf kalitidagi fanlar olinardi. Sinf
+--      almashtirilsa: (a) o'tgan oy (lag) yozuvlari eski sinfda qoladi — ko'chgan bola yangi sinf fanlari bilan o'lchanib, o'tgan oyda
+--      haqli bo'lgan 20% / 100 ball bonusini yo'qotardi; (b) joriy oy yozuvlarini sync_student_class_rows (attendance-sync.sql) yangi
+--      sinf kalitiga ko'chiradi — ko'chgan bolaning eski sinf fanlari qabul qiluvchi sinf «talab»iga qo'shilib, o'sha sinfning BARCHA
+--      o'quvchilari to'liq qamrovni yo'qotardi (bonus_propose -> not_eligible, fakturada 20% yo'q).
+--    Endi har yozuvning ASL sinfi — "origClassKey" (sinf ko'chishida monitoring_guard eski kalitni shu yerda saqlaydi; mijoz yoza
+--    olmaydi), bo'lmasa "classKey". O'quvchi talabi — o'z yozuvlari asl sinf(lar)ida shu oyda o'tkazilgan fanlar birlashmasi (shu oyda
+--    yozuvi yo'q — hozirgi sinf). Ko'chirilgan satr qabul qiluvchi sinf talabini o'zgartirmaydi. admin.html pmLoadCtx (monFullFn,
+--    clsSlugs / monKeys) bilan AYNAN bir xil. Bu fix oldidan ko'chirilgan satrlarda asl kalit yo'q (bilib bo'lmaydi) — avvalgidek.
+alter table public.monitoring add column if not exists "origClassKey" text;
+create index if not exists idx_mon_orig on public.monitoring ("origClassKey") where "origClassKey" is not null;
 create or replace function app.monitoring_avg(p_sid text, p_period text) returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
-declare s record; v_req text[]; v_ck text; v_avg numeric; v_n int; v_r int;
+declare s record; v_req text[]; v_cks text[]; v_avg numeric; v_n int; v_r int;
 begin
   select st.grade, coalesce(nullif(st.lang, ''), 'uz') as lang, st."classLetter", st.track into s
     from public.students st where st."studentId" = p_sid or st.id = p_sid
@@ -88,9 +99,18 @@ begin
   if not found then return jsonb_build_object('avg', null, 'n', 0, 'required', 0, 'full', false); end if;
   v_req := app.mon_disc_slugs(s.grade, s.lang);
   if v_req is null then
-    v_ck := app.student_class_key(s.lang, s.grade, s."classLetter", s.track);
+    -- O'quvchining shu oydagi (kalitli) yozuvlari asl sinflari (holatidan qat'i nazar — talab ham shunday yig'iladi).
+    select array_agg(distinct coalesce(nullif(m."origClassKey", ''), m."classKey")) into v_cks
+      from public.monitoring m
+     where m."studentId" = p_sid and m.period = p_period
+       and coalesce(nullif(m."origClassKey", ''), nullif(m."classKey", '')) is not null
+       and app.mon_slug_of(m.id, m."studentId", m.period) is not null;
+    v_cks := coalesce(v_cks, array[app.student_class_key(s.lang, s.grade, s."classLetter", s.track)]);
+    -- Shu sinf(lar)da o'tkazilgan fanlar — satrning asl sinfi bo'yicha (birinchi shart — indeks uchun: idx_mon_class / idx_mon_orig).
     select array_agg(distinct app.mon_canon(app.mon_slug_of(m.id, m."studentId", m.period))) into v_req
-      from public.monitoring m where m."classKey" = v_ck and m.period = p_period
+      from public.monitoring m
+     where (m."classKey" = any(v_cks) or m."origClassKey" = any(v_cks)) and m.period = p_period
+       and coalesce(nullif(m."origClassKey", ''), m."classKey") = any(v_cks)
        and app.mon_slug_of(m.id, m."studentId", m.period) is not null;
   end if;
   v_r := coalesce(array_length(v_req, 1), 0);
@@ -154,6 +174,15 @@ language sql stable security definer set search_path = public, app, pg_temp as $
 $$;
 revoke all on function app.bonus_rule_period(text) from public, anon, authenticated;
 
+-- Raund QULFI (yangi qoida davri va raund yopilgan) — monitoring_guard qulfi bilan AYNAN bir xil shart (audit 2026-12-17, R2-2).
+--   Sinf ko'chishi (sync_student_class_rows, audit-11-talim.sql bir martalik tuzatishi) eski YOKI yangi sinf raundi qulflangan satrni
+--   ko'chirmaydi; monitoring_guard ham sinf ko'chishida ikkala raundni shu shart bilan tekshiradi.
+create or replace function app.monitoring_round_locked(p_period text, p_class text) returns boolean
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select app.bonus_rule_period(p_period) and coalesce((app.monitoring_round_state(p_period, p_class)->>'closed')::boolean, false)
+$$;
+revoke all on function app.monitoring_round_locked(text, text) from public, anon, authenticated;
+
 -- 6) Monitoring: kim kiritdi / tasdiqladi (mijoz qiymati e'tiborsiz) + raund qulfi (yangi qoida davrlarida).
 alter table public.monitoring add column if not exists "enteredAt"  timestamptz;
 alter table public.monitoring add column if not exists "enteredBy"  text;
@@ -161,18 +190,29 @@ alter table public.monitoring add column if not exists "approvedAt" timestamptz;
 alter table public.monitoring add column if not exists "approvedBy" text;
 create or replace function app.monitoring_guard() returns trigger
 language plpgsql security definer set search_path = public, app, pg_temp as $$
-declare v_period text; v_ck text; v_st jsonb; v_auth boolean;
+declare v_period text; v_ck text; v_st jsonb; v_auth boolean; v_chg boolean; v_move boolean;
 begin
   v_period := case when tg_op = 'DELETE' then old.period else new.period end;
   v_ck := case when tg_op = 'DELETE' then old."classKey" else new."classKey" end;
+  -- audit 2026-12-17, R2-2: SINF KO'CHISHI (faqat "classKey" o'zgaradi — ball, holat, fan o'zgarmaydi) rolga BOG'LIQ EMAS. Uni
+  --   sync_student_class_rows (SECURITY DEFINER, o'quvchi sinfini o'zgartirganning JWT'si bilan) qiladi: avval qulf faqat Direktor /
+  --   O'IBDO' / o'qituvchiga qo'llanardi — Direktorning sinf almashtirishi qabul qiluvchi sinfning yopilgan raundi sababli BUTUNLAY rad
+  --   etilardi (42501), qabulxonada esa (v_auth yolg'on) satr YOPILGAN raundga yozilib ketardi. Endi ko'chishda eski va yangi sinf
+  --   raundi har rolda bir xil tekshiriladi (app.monitoring_round_locked; sync_student_class_rows qulflangan satrni o'zi ko'chirmaydi —
+  --   o'quvchi sinfi baribir o'zgaradi). UPDATE'da RLS (USING) begona qatorni triggerdan OLDIN chiqaradi — bu yerga faqat haqli yozuvchi
+  --   yoki sinf ko'chishi yetib keladi, begonaga raund holati aytilmaydi. Ko'chish ball kiritish emas — o'qituvchi muddati (T0) qo'llanmaydi.
+  v_chg := tg_op = 'UPDATE' and new."classKey" is distinct from old."classKey";
+  v_move := v_chg and new.score is not distinct from old.score and new.status is not distinct from old.status
+            and new.subject is not distinct from old.subject;
   -- Qulf: faqat yozishga haqli foydalanuvchiga (BEFORE trigger RLS'dan oldin — begonaga raund holati aytilmasin).
-  v_auth := app.is_admin() or app.is_zavuch() or app.is_teacher_for_class(v_ck);
+  v_auth := v_move or app.is_admin() or app.is_zavuch() or app.is_teacher_for_class(v_ck);
   if not app.is_system() and v_auth and app.bonus_rule_period(v_period) then
     v_st := app.monitoring_round_state(v_period, v_ck);
-    if coalesce((v_st->>'closed')::boolean, false) then
+    -- Satr yopilgan raunddan CHIQARILMAYDI ham (avval faqat yangi sinf raundi tekshirilardi).
+    if coalesce((v_st->>'closed')::boolean, false) or (v_chg and app.monitoring_round_locked(v_period, old."classKey")) then
       raise exception 'Bu sinf monitoring raundi yopilgan — o''zgartirish uchun direktor raundni qayta ochishi kerak' using errcode = '42501';
     end if;
-    if not (app.is_admin() or app.is_zavuch()) and (v_st->>'entryDeadline') is not null and now() > (v_st->>'entryDeadline')::timestamptz then
+    if not v_move and not (app.is_admin() or app.is_zavuch()) and (v_st->>'entryDeadline') is not null and now() > (v_st->>'entryDeadline')::timestamptz then
       raise exception 'Monitoring kiritish muddati tugagan (%). O''zgartirish — O''IBDO'' orqali', to_char(((v_st->>'entryDeadline')::timestamptz) at time zone 'Asia/Tashkent', 'DD.MM.YYYY HH24:MI')
         using errcode = '42501';
     end if;
@@ -182,6 +222,8 @@ begin
     new."enteredBy" := app.uid(); new."enteredAt" := now();
     if new.status = 'approved' then new."approvedBy" := app.uid(); new."approvedAt" := now();
     else new."approvedBy" := null; new."approvedAt" := null; end if;
+    -- audit 2026-12-17, R2-1: asl sinf kaliti faqat sinf ko'chishida qo'yiladi (pastda) — mijoz yuborgan qiymat e'tiborsiz.
+    if not app.is_system() then new."origClassKey" := null; end if;
   else
     if new.score is distinct from old.score then new."enteredBy" := app.uid(); new."enteredAt" := now();
     else new."enteredBy" := old."enteredBy"; new."enteredAt" := old."enteredAt"; end if;
@@ -189,6 +231,14 @@ begin
       new."approvedBy" := app.uid(); new."approvedAt" := now();
     elsif new.status = 'approved' then new."approvedBy" := old."approvedBy"; new."approvedAt" := old."approvedAt";
     else new."approvedBy" := null; new."approvedAt" := null; end if;
+    -- R2-1: "classKey" o'zgarsa (sinf ko'chishi, deploydagi tuzatish, qo'lda) — yozuvning ASL sinfi saqlanadi: app.monitoring_avg /
+    --   admin.html monFullFn talabni shu kalit bo'yicha yig'adi (qabul qiluvchi sinf talabi ko'chgan bolaning eski sinf fanlari bilan
+    --   kengaymaydi, ko'chgan bola esa o'z sinfi talabi bilan o'lchanadi). Mijoz o'zgartira olmaydi; baza (migratsiya) — aniq qiymat bilan.
+    if v_chg and (not app.is_system() or new."origClassKey" is not distinct from old."origClassKey") then
+      new."origClassKey" := coalesce(nullif(old."origClassKey", ''), old."classKey");
+    elsif not app.is_system() then
+      new."origClassKey" := old."origClassKey";
+    end if;
   end if;
   return new;
 end $$;

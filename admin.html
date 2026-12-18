@@ -12565,19 +12565,23 @@ function computeSiblingSet(students, privOf, scoreFn, canBillFn, monPctFn, heldF
   const tenHolders=new Set(); const conflicts=[];
   const famBill={};   // sid -> oiladagi FAKTURAGA TUSHADIGAN bolalar soni (qayta hisoblash: 3+ oilada slot raqobati yo'q)
   Object.values(comp).forEach(members=>{
-    const ms=members.map(meta); const size=members.length;
+    const ms=members.map(meta);
     const elig=ms.filter(m=>m.eligible10);
     // Audit M5: 2-vs-3+ chegaraси FAKTURA CHIQADIGAN (billable) bolalar soni bo'yicha bo'lsin —
     //   members.length emas. Fakturasiz bola (narx yo'q + zaxira summа yo'q) oila hajmini shishirib,
-    //   2 to'lovchi aka-ukani 3+ bandiga surib, ortiqcha 10% berib yuborardi. CAP esa XOM a'zolar soni
-    //   bo'yicha qoladi (umumiy telefon = begona oila sanity tekshiruvi).
-    const billCount=ms.filter(m=>m.billable).length;
+    //   2 to'lovchi aka-ukani 3+ bandiga surib, ortiqcha 10% berib yuborardi.
+    // Audit 2026-12-17 (R2-5): CAP (umumiy telefon = begona oila sanity tekshiruvi) ham FAKTURAGA TUSHADIGAN bolalar soni bo'yicha.
+    //   Avval XOM a'zolar soni olinardi — pmLoadCtx BARCHA o'quvchilarni (arxiv, bitiruvchilar ham) beradi: 3 ta o'qiyotgan farzand + 6 ta
+    //   bitirgan aka-opa (bir telefon, bir familiya) = 9 > 8 -> oila avtomatik 10% olmasdi. Fakturasiz bola chegirma olmaydi va tier'ga ham
+    //   kirmaydi — CAP'ni ham shishirmasin (canBillFn berilmasa — hamma fakturaga tushadi, avvalgidek).
+    const billCount=ms.filter(m=>m.billable).length, size=billCount;
     ms.forEach(m=>{ famBill[m.sid]=(size>CAP)?0:billCount; });
     if(size>CAP){
-      // Kimligi ko'rinsin — admin begona bolani «Yo‘q» bilan chiqarishi yoki aka-ukaga «Ha» qo'yishi uchun.
-      const phCnt={}; members.forEach(s=>{ (info[s.studentId||s._id].phones||[]).forEach(p=>{ phCnt[p]=(phCnt[p]||0)+1; }); });
+      // Kimligi ko'rinsin — admin begona bolani «Yo‘q» bilan chiqarishi yoki aka-ukaga «Ha» qo'yishi uchun (fakturaga tushadiganlar).
+      const bm=members.filter((s,i)=>ms[i].billable);
+      const phCnt={}; bm.forEach(s=>{ (info[s.studentId||s._id].phones||[]).forEach(p=>{ phCnt[p]=(phCnt[p]||0)+1; }); });
       const ph=Object.keys(phCnt).sort((a,b)=>phCnt[b]-phCnt[a])[0]||'';
-      const who=members.slice(0,12).map(s=>`${s.name||''} (${s.studentId||s._id})`).join(', ')+(size>12?` …yana ${size-12}`:'');
+      const who=bm.slice(0,12).map(s=>`${s.name||''} (${s.studentId||s._id})`).join(', ')+(size>12?` …yana ${size-12}`:'');
       conflicts.push(`Oila hajmi ${size} > ${CAP} (umumiy telefon …${ph.slice(-4)}): ${who} — avtomatik chegirma berilmadi; begona bolani «💸 Chegirma so‘rash» → «Aka-uka — oiladan chiqarish» bilan chiqaring yoki aka-ukaga «Aka-uka 10% — majburan» so‘rang`);
     } else if(billCount>=3){
       // 3+ (fakturaga tushadigan) aka-uka -> HAR BIR mos o'quvchiga 10%.
@@ -12973,10 +12977,14 @@ async function pmLoadCtx(month, students, amount, held){
   // Har o'quvchi sinf+til -> chegirma fanlar to'plami (5-9 uchun; boshqasига cheklov yo'q).
   const stMeta={}; students.forEach(s=>{ stMeta[String(s.studentId||s._id)]={grade:Number(s.grade)||0, lang:s.lang||'uz', ck:classKeyOf(s)}; });
   // KRITIK (o'qilmasa XATO): avval jim bo'sh bo'lib BARCHA 20%/100% chegirmalar yo'qolib, to'liq narx yozilardi.
-  //   Yangi qoida (config/finance.bonusApprovalFrom, D1): to'liq qamrov — 5–9-sinf chegirma fanlari / boshqa sinflarda shu
-  //   sinf/oyda o'tkazilgan barcha fanlar TASDIQLANGAN (bazadagi app.monitoring_avg bilan bir xil); 100% — tasdiqli bonus bilan.
+  //   Yangi qoida (config/finance.bonusApprovalFrom, D1): to'liq qamrov — 5–9-sinf chegirma fanlari / boshqa sinflarda o'quvchining
+  //   O'Z yozuvlari sinf(lar)ida shu oyda o'tkazilgan barcha fanlar TASDIQLANGAN (bazadagi app.monitoring_avg bilan bir xil); 100% — tasdiqli bonus bilan.
   const bonusNewRule=!!bonusFrom && String(month)>=bonusFrom;
-  const monAgg={}, monAppr={}, clsSlugs={};
+  // Audit 2026-12-17 (R2-1): sinf fanlari (clsSlugs) yozuvning ASL sinfi bo'yicha — origClassKey (sinf almashtirilganda baza joriy oy satrini
+  //   yangi sinfga ko'chiradi va eski kalitni shu yerda saqlaydi), bo'lmasa classKey; monKeys — o'quvchining o'z yozuvlari asl sinflari.
+  //   Avval talab o'quvchining HOZIRGI sinfi (stMeta.ck) fanlari edi: ko'chgan bola o'tgan oy (eski sinfda qolgan) 20% ini yo'qotardi, ko'chirilgan
+  //   satr esa qabul qiluvchi sinf talabiga eski sinf fanlarini qo'shib, BUTUN sinfning 20% / 100% ini o'chirardi.
+  const monAgg={}, monAppr={}, clsSlugs={}, monKeys={};
   { const ms=await getDocs(query(collection(db,'monitoring'), where('period','==',monMonth)));
     ms.docs.forEach(d=>{ const x=d.data()||{}; const sid=String(x.studentId||''); if(!sid) return;
       const pre=`${sid}__${monMonth}__`, pfx=String(d.id).startsWith(pre);
@@ -12985,7 +12993,8 @@ async function pmLoadCtx(month, students, amount, held){
       if(bonusNewRule && !pfx) return;
       const raw=pfx?String(d.id).slice(pre.length):monSlug(x.subject||'');
       const slug=bonusNewRule?monCanon(raw):raw, alias=(slug!==raw);
-      if(x.classKey) (clsSlugs[x.classKey]=clsSlugs[x.classKey]||new Set()).add(slug);
+      const hk=x.origClassKey||x.classKey;
+      if(hk){ (clsSlugs[hk]=clsSlugs[hk]||new Set()).add(slug); (monKeys[sid]=monKeys[sid]||new Set()).add(hk); }
       if(x.status!=='approved') return; const sc=Number(x.score); if(x.score==null||x.score===''||!isFinite(sc)) return;
       const m=stMeta[sid]; const allow=m?monDiscountSlugs(m.grade,m.lang,!bonusNewRule):null;
       if(allow && !allow.has(slug)) return;   // belgilangan fanlar tashqarisi -> chegirmaga kirmaydi
@@ -12993,7 +13002,9 @@ async function pmLoadCtx(month, students, amount, held){
       if(ap.has(slug)){ const o=ap.get(slug); if(alias || !o.alias) return; ag.sum-=o.sc; ag.cnt--; }   // «Informatika» yozuvi taxallusdan ustun (app.monitoring_avg bilan bir xil)
       ap.set(slug, {sc, alias}); ag.sum+=sc; ag.cnt++; }); }
   const monScoreFn=sid=>{ const a=monAgg[String(sid)]; return (a&&a.cnt)?(a.sum/a.cnt):null; };
-  const monFullFn=sid=>{ const m=stMeta[String(sid)]; if(!m) return false; const req=monDiscountSlugs(m.grade,m.lang)||clsSlugs[m.ck]||new Set();
+  // R2-1: talab — o'quvchining O'Z yozuvlari asl sinf(lar)ida shu oyda o'tkazilgan fanlar birlashmasi (shu oyda yozuvi yo'q — hozirgi sinf).
+  const monFullFn=sid=>{ const m=stMeta[String(sid)]; if(!m) return false; let req=monDiscountSlugs(m.grade,m.lang);
+    if(!req){ req=new Set(); (monKeys[String(sid)]||new Set([m.ck])).forEach(k=>(clsSlugs[k]||new Set()).forEach(sl=>req.add(sl))); }
     const ap=monAppr[String(sid)]||new Map(); return req.size>0 && [...req].every(sl=>ap.has(sl)); };
   const bonusBy={};
   if(bonusNewRule){ const bs=await getDocs(query(collection(db,'monitoring_bonus'), where('period','==',monMonth)));
