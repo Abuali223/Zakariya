@@ -34,6 +34,12 @@ do $iqror_guard$ begin raise exception 'iqror: fin-matrix.sql ALOHIDA ishga tush
 --   Ichki o'tkazma — statiyasi pul oqimida «ichki» (fin_articles."cfLine": OP-01 bankdan naqd, OP-02 bankka topshirish, OP-03 ekvayring
 --     hisob-kitobi, OP-04 o'z hisoblari / korporativ karta, OP-05 valyuta; kassada bankka / bankdan orderlarning statiyasi qat'iy — shu):
 --     qator belgilanadi — daromad ham, xarajat ham emas (RP-08 dagi qoida); bank tomoni F3.2 gacha tizimda yo'q.
+--   Qayta audit 2026-12-17 (R5-2): bank ko'chirmasi (F3.2) — manba «bank»: tasdiqlangan, boshqa yozuvga bog'lanmagan qatorlar (xarajat
+--     hujjati, kassa orderi, to'lov, qaytarish bilan bog'langani — o'sha manbada sanaladi), usul — bank. Kirmaydi: ichki o'tkazmalar
+--     (sof oqimga ta'sir qilmaydi, ikki tomonda — kassa / karta — ham bor), maosh va avans (OP-09 / OP-08 — maosh va avans to'lovlari
+--     manbasida, ko'chirma qatori ularga bog'lanmaydi) va korporativ karta qatorlari (karta sarfi xarajat emas — chek «Buxgalteriya»da).
+--     Bog'lanmagan o'quv to'lovi (IN-01…03) — bosh kitobdagi kabi aniqlanmagan (OP-16). Oldin hujjatsiz bank harakatlari (ijara, soliqlar,
+--     bank komissiyasi, yetkazib beruvchi qaytargan pul) matritsada umuman yo'q edi.
 --   Qabul mezoni (reja F2.5): Jami = Σ hujjatlar — «sources» har manba bo'yicha hujjatlar soni va jami (matritsa qatorlari yig'indisi
 --     shunga teng), kassa uchun mustaqil nazorat — order sarlavhalari summasi, maosh taqsimoti uchun — «Maosh» hisoblash qatori.
 --   Lavozim -> statiya — buxgalter tasdig'iga (Sh-8 qo'shimcha savoli): o'qituvchilar ro'yxati — EX-01; «Xodimlar»dagi lavozim nomi
@@ -168,6 +174,16 @@ begin
       left join public.staff st on pl."personType" = 'staff' and st.id = pl."refId"
      where pl."runId" = any(v_m)
     union all
+    -- qayta audit 2026-12-17 (R5-2): bank ko'chirmasi — boshqa manbaga bog'lanmagan tasdiqlangan qatorlar (yuqoridagi izoh)
+    select 'bank', l.dir,
+           case when l.dir = 'in' and l."articleId" in ('IN-01', 'IN-02', 'IN-03') then 'OP-16' else coalesce(l."articleId", '') end,
+           'bank', to_char(l.day, 'YYYY-MM'), l.amount, false, l.id, ''
+      from public.fin_bank_lines l
+      join public.fin_bank_accounts b on b.id = l."accountId" and b.kind = 'bank'
+      left join public.fin_articles a on a.id = l."articleId"
+     where l.state = 'done' and l."linkSrc" is null and l.day between v_from and v_to
+       and coalesce(a."cfLine", '') <> 'ichki' and coalesce(l."articleId", '') not in ('OP-08', 'OP-09')
+    union all
     -- vedomost tasdiqlanmagan oy — «Maosh» hisoblash qatori taqsimlanmagan
     select 'payroll', 'out', '', 'accrual', right(e.id, 7), e.amount, false, e.id, '#unsplit'
       from public.expenses e
@@ -220,7 +236,7 @@ begin
                           from rw join rf on rf.dir = rw.dir and rf.art = rw.art
                           left join public.fin_articles a on a.id = rw.art), '[]'::jsonb),
       'sources', coalesce((select jsonb_agg(jsonb_build_object('key', sr.src, 'docs', sr.n, 'total', sr.total, 'byMonth', sr.bym)
-                                            order by array_position(array['kassa', 'payments', 'expenses', 'refunds', 'salary', 'advances', 'payroll'], sr.src))
+                                            order by array_position(array['kassa', 'payments', 'expenses', 'refunds', 'salary', 'advances', 'bank', 'payroll'], sr.src))
                              from sr), '[]'::jsonb),
       'kassaHeader', (select jsonb_build_object('in', kh.hin, 'out', kh.hout, 'docs', kh.n) from kh),
       'payroll', jsonb_build_object(

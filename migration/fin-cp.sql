@@ -23,7 +23,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-cp.sql ALOHIDA ishga tushiril
 --     va tushumlar — kassa orderlari (KO-1 / KO-2: tomon — kontragent, bank yoki ta'sischi; o'tkazilgan; sinov kassasi va bekor
 --     qilinganlari — yo'q), «Buxgalteriya» xarajat hujjatlari (fin_exp_docs: bank, karta, orderisiz naqd; bekor qilinganlari — yo'q) va
 --     hujjatsiz eski yozuvlar (expenses: kontragent ko'rsatilgan, kassa orderidan ko'chmagan). Kassa orderidan «Buxgalteriya»ga
---     ko'chgan qatorlar ("cashDocId") qayta sanalmaydi — order o'zi ko'chirmada. Davr boshigacha va davr oxirigacha jamlar (olindi /
+--     ko'chgan qatorlar ("cashDocId") qayta sanalmaydi — order o'zi ko'chirmada. Qayta audit 2026-12-17 (R5-2): bank ko'chirmasi —
+--     shu kontragentning tasdiqlangan, boshqa yozuvga bog'lanmagan qatorlari (xarajat hujjati, kassa orderi, to'lov, qaytarish bilan
+--     bog'langani — o'sha manbada); ichki o'tkazmalarsiz (pul oqimida «ichki»: OP-01…05) va korporativ karta qatorlarisiz (karta sarfi
+--     xarajat emas — chek o'zi «Buxgalteriya» hujjati). Oldin ko'chirmada «bank o'tkazmalari» va'da qilinardi, lekin faqat hujjat bilan
+--     kiritilganlari chiqardi (hujjatsiz ijara to'lovi, yetkazib beruvchi qaytargan pul — yo'q). Davr boshigacha va davr oxirigacha jamlar (olindi /
 --     berildi), davr qatorlari (sana, hujjat, operatsiya, statiyalar, usul, asos / izoh). Hisob-kitob qoldig'i (qarz) — bosh kitob
 --     bilan (4-bosqich): bu ko'chirmada faqat pul harakati.
 --     Kim: Moliya menejeri, buxgalter, Direktor (fin:cp_rights). Davr — 3 yilgacha (fin:period).
@@ -199,7 +203,7 @@ grant execute on function public.fin_cp_save(jsonb) to authenticated;
 -- ---------- RPC: RP-10 kontragent ko'chirmasi ----------
 --   Javob: { cp, org, chief, me, from, to, today, masked, opening {in, out}, totals {in, out, n}, closing {in, out}, rows [...],
 --            articles {id: {uz, ru}} }
---   rows: { day, src (cash | exp | legacy), ref, doc, method (cash | bank | card | ''), op, opName, opNameRu, arts [statiya], text, in, out } —
+--   rows: { day, src (cash | exp | legacy | bank), ref, doc, method (cash | bank | card | ''), op, opName, opNameRu, arts [statiya], text, in, out } —
 --   sana, o'tkazilgan / kiritilgan vaqt va kalit tartibida. in — kontragentdan olingan (KO-1), out — unga berilgan / to'langan.
 create or replace function public.fin_cp_statement(p_id text, p_from date, p_to date, p_file boolean default false) returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
@@ -256,6 +260,18 @@ begin
            coalesce(e.note, ''), 0, coalesce(e.amount, 0)
       from public.expenses e
      where e."counterpartyId" = v_cp.id and e."cashDocId" is null and e."expDocId" is null
+    union all
+    -- qayta audit 2026-12-17 (R5-2): bank ko'chirmasi — tasdiqlangan, boshqa yozuvga bog'lanmagan (bog'langani — o'sha manbada), ichki
+    --   o'tkazmalarsiz (pul oqimida «ichki»), korporativ karta qatorlarisiz; asos — to'lov maqsadi
+    select l.day, l."decidedAt", 'bank', l.id, 'Bank ko''chirmasi' || case when l."docNo" <> '' then ' № ' || l."docNo" else '' end,
+           'bank', 'bank_' || l.dir, case when l.dir = 'in' then 'Bank orqali tushum' else 'Bank o''tkazmasi' end,
+           case when l.dir = 'in' then 'Поступление на счёт' else 'Банковский перевод' end,
+           case when l."articleId" is not null then jsonb_build_array(l."articleId") else '[]'::jsonb end,
+           l.purpose, case when l.dir = 'in' then l.amount else 0 end, case when l.dir = 'out' then l.amount else 0 end
+      from public.fin_bank_lines l
+      join public.fin_bank_accounts b on b.id = l."accountId" and b.kind = 'bank'
+      left join public.fin_articles a on a.id = l."articleId"
+     where l."counterpartyId" = v_cp.id and l.state = 'done' and l."linkSrc" is null and coalesce(a."cfLine", '') <> 'ichki'
   )
   select jsonb_build_object(
            'opening', jsonb_build_object('in', coalesce(sum(s.amt_in) filter (where s.day < p_from), 0),

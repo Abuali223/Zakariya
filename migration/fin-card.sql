@@ -67,7 +67,9 @@ create trigger trg_fin_card_line_guard before insert or update of "articleId", "
 
 -- Hisobot qilinmagan sarf (FIFO): chek biriktirilmagan sarf qatorlari (chiqim, statiyasi OP-04 / EX-40 emas — tasniflanmagani ham
 --   sarf), sotuvchi qaytargan pul (kirim OP-06) eng eskisidan kamaytiradi. rest — qolgan summa; ortib qolgan qaytim — oxirgi qator
---   (lineId null, rest manfiy) bo'lib qaytadi.
+--   (lineId null, rest manfiy) bo'lib qaytadi. Qayta audit 2026-12-17 (R5-1): bekor qilingan chekka bog'liq qolgan qator (eski holat;
+--   endi chek bekor qilinganda bog'lanish o'zi bekor bo'ladi — app.fin_bank_exp_follow) — hisobot qilinmagan (oldin «hisobot berilgan»
+--   bo'lib, 10 maktab kunlik muddat nazoratidan chiqib qolardi).
 create or replace function app.fin_card_open(p_acc text)
 returns table("lineId" text, day date, amount numeric, rest numeric, "partyName" text, purpose text, rev int, state text)
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
@@ -77,7 +79,8 @@ begin
    where l."accountId" = p_acc and l.dir = 'in' and l."articleId" = 'OP-06';
   for r in
     select l.* from public.fin_bank_lines l
-     where l."accountId" = p_acc and l.dir = 'out' and coalesce(l."articleId", '') not in ('OP-04', 'EX-40') and l."linkSrc" is null
+     where l."accountId" = p_acc and l.dir = 'out' and coalesce(l."articleId", '') not in ('OP-04', 'EX-40')
+       and (l."linkSrc" is null or not exists (select 1 from public.fin_exp_docs d where d.id = l."linkId" and d.status = 'posted'))
      order by l.day, l."createdAt", l.id
   loop
     v_take := least(v_ref, r.amount);
@@ -120,7 +123,9 @@ begin
                  sum(l.amount) filter (where l.dir = 'in' and coalesce(l."articleId", 'OP-04') = 'OP-04') as topup,
                  sum(l.amount) filter (where l.dir = 'out' and coalesce(l."articleId", '') not in ('OP-04', 'EX-40')) as spent,
                  sum(l.amount) filter (where l.dir = 'out' and l."articleId" = 'EX-40') as fees,
-                 sum(l.amount) filter (where l.dir = 'out' and l."linkSrc" is not null) as reported
+                 -- audit 2026-12-17 (R5-1): bekor qilingan chekka bog'liq qolgan sarf — hisobot berilmagan (app.fin_card_open)
+                 sum(l.amount) filter (where l.dir = 'out' and l."linkSrc" is not null
+                                         and exists (select 1 from public.fin_exp_docs d where d.id = l."linkId" and d.status = 'posted')) as reported
             from public.fin_bank_lines l where l."accountId" = a.id) s on true
         left join lateral (
           select sum(f.rest) as unrep, count(f."lineId") as n, min(f.day) as oldest,
@@ -162,7 +167,8 @@ begin
                                           'docId', l."linkId", 'docLabel', m.label, 'docDay', m.day) order by l.day desc, l.id)
         from public.fin_bank_lines l
         left join app.fin_card_manual(l.day - 30, l.day + 30) m on m.src = 'exp' and m.id = l."linkId"
-       where l."accountId" = a.id and l."linkSrc" = 'exp' and l.day >= v_today - 90), '[]'::jsonb),
+       where l."accountId" = a.id and l."linkSrc" = 'exp' and l.day >= v_today - 90
+         and exists (select 1 from public.fin_exp_docs d where d.id = l."linkId" and d.status = 'posted')), '[]'::jsonb),   -- R5-1
     'refunds', coalesce((
       select jsonb_agg(jsonb_build_object('lineId', l.id, 'day', l.day, 'amount', l.amount, 'partyName', l."partyName") order by l.day desc, l.id)
         from public.fin_bank_lines l

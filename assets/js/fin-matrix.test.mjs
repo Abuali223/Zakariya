@@ -179,3 +179,10 @@ test('lavozim -> statiya: admin.html dagi har «Xodimlar» lavozimi server ro‘
   assert.equal(pos.length, 24);
   assert.deepEqual(missing, []);
 });
+
+// qayta audit 2026-12-17 (R5-2): server «bank» manbasini qaytaradi (bog'lanmagan bank ko'chirmasi qatorlari) — nazorat varag'ida nomi bilan
+test('R5-2: bank ko‘chirmasi manbasi nomi', () => {
+  assert.equal(SOURCE_LBL.bank, 'Bank ko‘chirmasi (boshqa manbaga bog‘lanmagan)');
+  const M = { kind: 'calendar', year: 2027, months: [], rows: [], sources: [{ key: 'bank', docs: 2, total: 5200000 }], payroll: { byMonth: [] } };
+  assert.equal(controlCheck(M).srcTotal, 5200000);
+});

@@ -50,6 +50,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-bank.sql ALOHIDA ishga tushir
 --     «$» — so'z oxiri), umumiy soliq qoidasi aniq xarajat qoidalaridan keyin. F4 — 5710 hisob-kitobi bor qator qayta tasniflanmaydi.
 --     F5 — bog'langan yozuvga zid statiya rad (fin:bank_link_article). F8 — bir nechta faol karta bo'lsa karta cheki avtomatik
 --     moslanmaydi (qaysi kartaniki ekani noma'lum — qo'lda). F11 — tavsiyani tasdiqlash versiya bilan (p.items: [{id, rev}]).
+--   Qayta audit 2026-12-17: R5-1 — xarajat hujjati tuzatilsa / bekor qilinsa bog'langan qator yangi hujjatga o'tadi yoki qayta tasniflanadi
+--     (app.fin_bank_exp_follow); R5-3 — INPS alohida tizim qoidasi (sys_out_inps → OP-25, 6520); R5-4 — ota-onaga qaytarish «↩ Qaytarish»
+--     yozuviga bog'lanadi (linkSrc 'refund' → refunds.id); R5-5 — bank (karta emas) hisobida OP-06 / OP-07 yo'q (fin:bank_accountable);
+--     R5-6 — tomon tarixida bir nechta statiya bo'lsa «oldingi qaror» iboralardan keyin; R6-1 — yopilgan davr qatori o'zgarmaydi
+--     (fin_bank_line_set: fin_lock_check).
 --   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
@@ -171,12 +176,12 @@ create table if not exists public.fin_bank_rules (
 
 -- Qator tasnifi: state — open (tavsiya yo'q), auto (tizim tavsiya qildi, tasdiqlanmagan), done (tasdiqlangan / qo'lda belgilangan).
 --   "articleId" — statiya; "linkSrc"/"linkId" — qo'lda kiritilgan yozuv (exp — xarajat hujjati, ko1 — KO-1 «Bankdan naqd», ko2 — KO-2
---   «Bankka topshirish», pay — bank orqali to'lov), har yozuv faqat bitta qatorga; "classSrc" — tavsiya manbai (match — yozuvga
+--   «Bankka topshirish», pay — bank orqali to'lov; refund — ota-onaga naqdsiz qaytarish, audit 2026-12-17 R5-4), har yozuv faqat bitta qatorga; "classSrc" — tavsiya manbai (match — yozuvga
 --   moslash, rule — qoida, history — shu tomonning oldingi qarori, manual — qo'lda); note — izoh (EX-49 va OP-16 da majburiy).
 alter table public.fin_bank_lines drop column if exists status;
 alter table public.fin_bank_lines add column if not exists state text not null default 'open' check (state in ('open', 'auto', 'done'));
 alter table public.fin_bank_lines add column if not exists "articleId" text references public.fin_articles (id);
-alter table public.fin_bank_lines add column if not exists "linkSrc" text check ("linkSrc" in ('exp', 'ko1', 'ko2', 'pay'));
+alter table public.fin_bank_lines add column if not exists "linkSrc" text check ("linkSrc" in ('exp', 'ko1', 'ko2', 'pay', 'refund'));
 alter table public.fin_bank_lines add column if not exists "linkId" text;
 alter table public.fin_bank_lines add column if not exists "classSrc" text check ("classSrc" in ('match', 'rule', 'history', 'manual'));
 alter table public.fin_bank_lines add column if not exists "ruleId" text references public.fin_bank_rules (id);
@@ -194,6 +199,17 @@ do $$ begin
   end if;
 end $$;
 create unique index if not exists fin_bank_lines_link_uq on public.fin_bank_lines ("linkSrc", "linkId") where "linkSrc" is not null;
+-- Qayta audit 2026-12-17 (R5-4): yangi yozuv turi — 'refund' (ota-onaga naqdsiz qaytarish, public.refunds.id). Mavjud bazada ustun bor,
+--   yuqoridagi «add column if not exists» cheklovni yangilamaydi — eski cheklov (refund'siz) almashtiriladi; takror ishga tushirishda — hech narsa.
+do $$ begin
+  if exists (select 1 from pg_constraint where conrelid = 'public.fin_bank_lines'::regclass and conname = 'fin_bank_lines_linkSrc_check'
+              and pg_get_constraintdef(oid) not like '%refund%') then
+    alter table public.fin_bank_lines drop constraint "fin_bank_lines_linkSrc_check";
+  end if;
+  if not exists (select 1 from pg_constraint where conrelid = 'public.fin_bank_lines'::regclass and conname = 'fin_bank_lines_linkSrc_check') then
+    alter table public.fin_bank_lines add constraint "fin_bank_lines_linkSrc_check" check ("linkSrc" in ('exp', 'ko1', 'ko2', 'pay', 'refund'));
+  end if;
+end $$;
 create index if not exists fin_bank_lines_open_idx on public.fin_bank_lines ("accountId", state) where state <> 'done';
 create index if not exists fin_bank_lines_cp_idx on public.fin_bank_lines ("counterpartyId", dir) where state = 'done';
 
@@ -224,7 +240,8 @@ $$;
 revoke all on function app.fin_bank_key(date, text, numeric, text, text, text, text) from public, anon, authenticated;
 
 -- Qo'lda kiritilgan bank yozuvlari (solishtirish uchun): out — «Buxgalteriya» xarajat hujjati (bank, o'tkazilgan), KO-1 «Bankdan naqd»
---   (o'tkazilgan; sinov kassasi — yo'q); in — KO-2 «Bankka topshirish», bank orqali o'quvchi to'lovi (app.fin_receipts, provider bank).
+--   (o'tkazilgan; sinov kassasi — yo'q), ota-onaga naqdsiz qaytarish (refunds); in — KO-2 «Bankka topshirish», bank orqali o'quvchi
+--   to'lovi (app.fin_receipts, provider bank).
 create or replace function app.fin_bank_manual(p_from date, p_to date)
 returns table(src text, id text, dir text, day date, amount numeric, "docNo" text, label text)
 language sql stable security definer set search_path = public, app, pg_temp as $$
@@ -242,6 +259,16 @@ language sql stable security definer set search_path = public, app, pg_temp as $
   select 'pay', r.id, 'in', r.day, r.amount, '', 'Bank orqali to''lov'
     from app.fin_receipts(p_from, p_to) r
    where r.provider = 'bank' and r.amount > 0
+  union all
+  -- Qayta audit 2026-12-17 (R5-4): ota-onaga naqdsiz qaytarish (Direktor — «↩ Qaytarish»: fin_refund_credit / refund_invoice; kassa orderisiz,
+  --   usuli naqd emas) — bank chiqimi shu yozuvga bog'lanadi, bosh kitobda o'quvchi (S) kaliti bilan (fin-gl-sync.sql). Nomida o'quvchi
+  --   ismi yo'q — faqat kodi (bank ekranini Moliya menejeri va buxgalter ham ko'radi, FD-28).
+  select 'refund', f.id, 'out', (f."createdAt" at time zone 'Asia/Tashkent')::date, f.amount, '',
+         'Qaytarish (' || case f.target when 'credit' then 'avans' when 'invoice' then 'faktura' else 'aniqlanmagan to''lov' end || ')'
+           || case when coalesce(f."studentId", '') <> '' then ' — o''quvchi ' || f."studentId" else '' end
+    from public.refunds f
+   where f."createdAt" >= (p_from::timestamp at time zone 'Asia/Tashkent') and f."createdAt" < ((p_to + 1)::timestamp at time zone 'Asia/Tashkent')
+     and f."cashDocId" is null and coalesce(f.method, '') <> 'cash' and coalesce(f.amount, 0) > 0
 $$;
 revoke all on function app.fin_bank_manual(date, date) from public, anon, authenticated;
 
@@ -337,12 +364,15 @@ language sql immutable set search_path = public, app, pg_temp as $$
 $$;
 revoke all on function app.fin_bank_art_fits(text, text) from public, anon, authenticated;
 
--- Qo'lda kiritilgan yozuvdan statiya: KO-1 bankdan naqd — OP-01, KO-2 bankka topshirish — OP-02, bank to'lovi — IN-01,
+-- Qo'lda kiritilgan yozuvdan statiya: KO-1 bankdan naqd — OP-01, KO-2 bankka topshirish — OP-02, bank to'lovi — IN-01, qaytarish —
+--   OP-15 (biriktirilmagan to'lovniki — OP-16),
 --   xarajat hujjati — hujjatdagi statiya (bir nechta turli statiya bo'lsa — null: tasnif hujjat bo'yicha); F3.5: karta cheki
 --   (usuli korporativ karta) — OP-06: karta qatori xarajat emas, chek — hisobdor sarfining hisoboti.
 create or replace function app.fin_bank_link_article(p_src text, p_id text) returns text
 language sql stable security definer set search_path = public, app, pg_temp as $$
   select case p_src when 'ko1' then 'OP-01' when 'ko2' then 'OP-02' when 'pay' then 'IN-01'
+                    -- audit 2026-12-17 (R5-4): qaytarish — o'quv to'lovi / avans OP-15, biriktirilmagan to'lov OP-16
+                    when 'refund' then (select case when f.target = 'payment' then 'OP-16' else 'OP-15' end from public.refunds f where f.id = p_id)
                     when 'exp' then (select case when min(d.method) = 'card' then 'OP-06'
                                                  when count(distinct e.v ->> 'articleId') = 1 then min(e.v ->> 'articleId') end
                                        from public.fin_exp_docs d, jsonb_array_elements(d.lines) e(v) where d.id = p_id) end
@@ -350,24 +380,27 @@ $$;
 revoke all on function app.fin_bank_link_article(text, text) from public, anon, authenticated;
 
 -- Tavsiya: 1) foydalanuvchi qoidalari (navbat bo'yicha), 2) shu tomonning oxirgi tasdiqlangan qarori (kontragent, tomon hisob raqami
---   yoki STIR; OP-16 «aniqlanmagan» — namuna emas), 3) tizim qoidalari. Statiya yo'nalishga mos kelmasa — qoida o'tkazib yuboriladi.
+--   yoki STIR; OP-16 «aniqlanmagan» — namuna emas; audit 2026-12-17 R5-6: tarixida bir nechta statiya bo'lsa — 3-dan keyin), 3) tizim qoidalari. Statiya yo'nalishga mos kelmasa — qoida o'tkazib yuboriladi.
 --   Audit 2026-12-15 (F3): matn bir marta so'zlarga bo'linadi, qoida iboralari — oldindan bo'lingan "wordsTok" (app.fin_bank_words_hit
 --   qoidasi: bo'lak so'z boshidan, «$» — so'z oxirigacha).
 create or replace function app.fin_bank_suggest(p_dir text, p_purpose text, p_party text, p_stir text, p_acc text, p_cp text, p_skip text default null)
 returns table("articleId" text, "ruleId" text, "counterpartyId" text, src text)
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
 declare v_tok text := ' ' || app.fin_bank_tok(coalesce(p_purpose, '') || ' ' || coalesce(p_party, '')) || ' '; r record; v_sys boolean;
+        v_hist text; v_n int;
 begin
   foreach v_sys in array array[false, true] loop
     if v_sys then
-      select l."articleId" as aid into r
+      -- Qayta audit 2026-12-17 (R5-6): tomon tarixida BITTA statiya bo'lsa — oldingi qaror (avvalgidek); bir nechta bo'lsa (g'aznachilik —
+      --   bir hisob raqamiga JShDS, ijtimoiy soliq, mol-mulk solig'i …) — avval tizim qoidalari (iboralar), mos kelmasa — oxirgi qaror.
+      --   Oldin oxirgi qaror iboralardan ustun edi: JShDS to'lovi oxirgi marta tasdiqlangan mol-mulk solig'i (OP-14) bo'lib tavsiya qilinardi.
+      select count(distinct l."articleId"), (array_agg(l."articleId" order by l."decidedAt" desc, l.id))[1] into v_n, v_hist
         from public.fin_bank_lines l
        where l.state = 'done' and l."articleId" is not null and l."articleId" <> 'OP-16' and l.dir = p_dir and l.id is distinct from p_skip
          and ((p_cp is not null and l."counterpartyId" = p_cp) or (coalesce(p_acc, '') <> '' and l."partyAccount" = p_acc)
-              or (coalesce(p_stir, '') <> '' and l."partyStir" = p_stir))
-       order by l."decidedAt" desc, l.id limit 1;
-      if found then
-        return query select r.aid, null::text, p_cp, 'history'::text;
+              or (coalesce(p_stir, '') <> '' and l."partyStir" = p_stir));
+      if v_n = 1 then
+        return query select v_hist, null::text, p_cp, 'history'::text;
         return;
       end if;
     end if;
@@ -384,6 +417,9 @@ begin
       return;
     end if;
   end loop;
+  if v_hist is not null then   -- R5-6: bir nechta statiyali tomon, iboralar mos kelmadi — oxirgi qaror
+    return query select v_hist, null::text, p_cp, 'history'::text;
+  end if;
 end $$;
 revoke all on function app.fin_bank_suggest(text, text, text, text, text, text, text) from public, anon, authenticated;
 
@@ -464,7 +500,9 @@ begin
       update public.fin_bank_lines l
          set "articleId" = case when r.dir = 'out' then 'OP-06' else 'OP-04' end, "ruleId" = null, "classSrc" = 'rule', state = 'auto'
        where l.id = r.id;
-    elsif s."articleId" is not null then
+    -- audit 2026-12-17 (R5-5): bank (karta emas) hisobida hisobdor avansi / hisob-kitobi (OP-06 / OP-07) tavsiya qilinmaydi — 4230 hisobdor
+    --   xodimsiz yozilardi (qoida yoki karta qatorlari tarixidan kelgan tavsiya; qo'lda ham rad — fin_bank_line_set)
+    elsif s."articleId" is not null and (v_card or s."articleId" not in ('OP-06', 'OP-07')) then
       update public.fin_bank_lines l
          set "articleId" = s."articleId", "ruleId" = s."ruleId", "classSrc" = s.src, state = 'auto',
              "counterpartyId" = coalesce(l."counterpartyId", s."counterpartyId")
@@ -481,6 +519,48 @@ begin
          is not distinct from (x."articleId", x."linkSrc", x."linkId", x."classSrc", x."ruleId", x."counterpartyId");
 end $$;
 revoke all on function app.fin_bank_autorun(text, text, text) from public, anon, authenticated;
+
+-- Qayta audit 2026-12-17 (R5-1): xarajat hujjati tuzatilsa («Tuzatish» — fin_exp_save replaces) yoki bekor qilinsa (fin_exp_void) — unga
+--   bog'langan ko'chirma qatori eski (bekor) hujjatga bog'liq qolmaydi. Oldin qolardi: bank qatori bosh kitobga eski statiya bilan yozilib
+--   turar, yangi hujjat esa «bog'lanmagan» edi; karta sarfi «hisobot berilgan» bo'lib qolar (10 maktab kunlik muddat nazorati chetlab
+--   o'tilardi), yangi chek esa 4230 ni hisobdorsiz yopib, solishtiruvni (oy qulfini) to'sardi.
+--   Endi: yangi hujjat o'sha usulda (bank hisobi — bank o'tkazmasi, korporativ karta — karta cheki), summasi qator summasiga teng va sanasi
+--   qatordan ±30 kun ichida (qo'lda bog'lash qoidasi — fin_bank_line_set) bo'lsa — bog'lanish yangi hujjatga o'tadi (statiya — yangi
+--   hujjatdan, F5 qoidasi bilan; qator holati va qaror egasi saqlanadi, versiya oshadi); aks holda (bekor qilish, usul / summa / sana mos
+--   emas) qator qarori bekor qilinadi va tizim uni qayta tasniflaydi («Qarorni bekor qilish» kabi; izoh saqlanadi) — tasdiqlangan qator
+--   yana tasdiq kutadi. Qator kuni yopilgan davrda bo'lsa — rad (fin:locked: yopilgan davr bosh kitobi jim o'zgarmaydi, Direktor davrni
+--   qayta ochadi); faqat karta qatorining bog'lanishini ko'chirish bundan mustasno — uning yozuvi (Dt 4230 [E] Kt 5530) chekka bog'liq emas.
+--   Qulf tartibi: chaqiruvchi (xarajat hujjati) → iqror_bank:<hisob> → qator (fin_bank_line_set bilan bir xil yo'nalish).
+create or replace function app.fin_bank_exp_follow(p_old text, p_new text) returns void
+language plpgsql security definer set search_path = public, app, pg_temp as $$
+declare v_l public.fin_bank_lines%rowtype; v_d public.fin_exp_docs%rowtype; v_card boolean; v_art text;
+begin
+  select * into v_l from public.fin_bank_lines l where l."linkSrc" = 'exp' and l."linkId" = p_old;
+  if not found then return; end if;
+  perform pg_advisory_xact_lock(hashtext('iqror_bank:' || v_l."accountId"));
+  select * into v_l from public.fin_bank_lines l where l.id = v_l.id for update;
+  if v_l."linkSrc" is distinct from 'exp' or v_l."linkId" is distinct from p_old then return; end if;   -- shu orada o'zgargan
+  v_card := exists (select 1 from public.fin_bank_accounts a where a.id = v_l."accountId" and a.kind = 'card');
+  select * into v_d from public.fin_exp_docs d
+   where d.id = p_new and d.status = 'posted' and d.origin = 'form' and d.method = case when v_card then 'card' else 'bank' end
+     and d.amount = v_l.amount and d.date between v_l.day - 30 and v_l.day + 30;
+  if found then
+    if not v_card then perform app.fin_lock_check(v_l.day, 'Xarajat hujjatiga bog''langan bank ko''chirmasi qatori'); end if;
+    v_art := case when v_card then 'OP-06'
+                  else coalesce(app.fin_bank_link_article('exp', v_d.id),
+                                case when exists (select 1 from jsonb_array_elements(v_d.lines) e(v) where e.v ->> 'articleId' = v_l."articleId")
+                                     then v_l."articleId" end) end;
+    update public.fin_bank_lines set "linkId" = v_d.id, "articleId" = v_art, rev = rev + 1 where id = v_l.id;
+  else
+    perform app.fin_lock_check(v_l.day, 'Xarajat hujjatiga bog''langan bank ko''chirmasi qatori');
+    update public.fin_bank_lines
+       set state = 'open', "articleId" = null, "linkSrc" = null, "linkId" = null, "classSrc" = null, "ruleId" = null,
+           "decidedBy" = null, "decidedByName" = '', "decidedAt" = null, rev = rev + 1
+     where id = v_l.id;
+    perform app.fin_bank_autorun(v_l."accountId", null, v_l.id);
+  end if;
+end $$;
+revoke all on function app.fin_bank_exp_follow(text, text) from public, anon, authenticated;
 
 -- Qator — mijozga (statiya, yozuv, kontragent va qoida nomlari bilan).
 create or replace function app.fin_bank_line_json(p_id text) returns jsonb
@@ -509,7 +589,10 @@ insert into public.fin_bank_rules (id, name, dir, words, "articleId", priority, 
   ('sys_out_acq_fee',  'Ekvayring komissiyasi', 'out', 'ekvayring komissiya;эквайринг;эквайер;ekvayr', 'EX-41', 502, true),
   ('sys_out_cash',     'Bankdan naqd olish', 'out', 'naqd pul$;naqd pulni;naqd pullar;наличн;pul cheki;денежный чек;kassaga', 'OP-01', 505, true),
   ('sys_out_salary',   'Ish haqi kartaga', 'out', 'ish haqi;иш ҳақи;иш хаки;заработн;зарплат;oylik maosh;ойлик маош;plastik kartaga;пластиковые карт', 'OP-09', 520, true),
-  ('sys_out_pit',      'JShDS va INPS', 'out', 'jshds;жшдс;ндфл;jismoniy shaxslardan olinadigan daromad;daromad solig;inps;инпс;shaxsiy jamg''arib;индивидуальн накопит', 'OP-12', 530, true),
+  ('sys_out_pit',      'JShDS', 'out', 'jshds;жшдс;ндфл;jismoniy shaxslardan olinadigan daromad;daromad solig', 'OP-12', 530, true),
+  -- audit 2026-12-17 (R5-3): INPS — alohida statiya OP-25 (6520; maosh hisobidagi INPS bilan bir hisobvaraq). JShDS qoidasidan keyin:
+  --   ikkalasi bitta to'lov maqsadida bo'lsa (kam uchraydi) — avvalgidek OP-12.
+  ('sys_out_inps',     'INPS (shaxsiy jamg''arib boriladigan pensiya badali)', 'out', 'inps;инпс;shaxsiy jamg''arib;индивидуальн накопит', 'OP-25', 532, true),
   ('sys_out_soc',      'Ijtimoiy soliq', 'out', 'ijtimoiy soliq;ижтимоий солиқ;социальный налог;соц. налог;соцналог', 'OP-13', 531, true),
   ('sys_out_tax',      'Boshqa soliqlar', 'out', 'mol-mulk solig;налог на имущ;yer solig;земельн;foyda solig;налог на прибыль;aylanmadan olinadigan;налог с оборота;qo''shilgan qiymat solig;налог на добавленную;soliq;солиқ;налог', 'OP-14', 690, true),
   ('sys_out_own',      'O''z hisoblari va korporativ karta', 'out', 'o''z hisob;собственн счет;korporativ kart;корпоративн карт;kartani to''ldirish;пополнение карт;пополнение корпоратив', 'OP-04', 550, true),
@@ -1058,6 +1141,10 @@ begin
   if p ? 'rev' and (p ->> 'rev') is distinct from v_l.rev::text then
     raise exception 'Qatorni boshqa foydalanuvchi yoki tizim o''zgartirdi — ro''yxatni yangilang' using errcode = '40001', hint = 'fin:bank_line_changed';
   end if;
+  -- Qayta audit 2026-12-17 (R6-1): yopilgan davrdagi qator qayta tasniflanmaydi va qarori bekor qilinmaydi (fin:locked; kassa hujjatlari,
+  --   5710 hisob-kitobi va ko'chirmani bekor qilish bilan bir xil qoida). Oldin mumkin edi: bosh kitob farqni joriy oyga yozardi, davr keyin
+  --   qayta ochilsa sverka yangi versiyani asl sanaga qaytarib, eskisining stornosi joriy oyda qolardi — oy ikki marta hisoblanardi.
+  perform app.fin_lock_check(v_l.day, 'Bank ko''chirmasi qatori');
 
   if coalesce((p ->> 'reset')::boolean, false) then
     update public.fin_bank_lines
@@ -1076,7 +1163,7 @@ begin
   if length(v_note) > 500 then
     raise exception 'Izoh 500 belgidan uzun' using errcode = '22023', hint = 'fin:bank_note';
   end if;
-  if (v_src is null) <> (v_lid is null) or (v_src is not null and v_src not in ('exp', 'ko1', 'ko2', 'pay')) then
+  if (v_src is null) <> (v_lid is null) or (v_src is not null and v_src not in ('exp', 'ko1', 'ko2', 'pay', 'refund')) then
     raise exception 'Qo''lda kiritilgan yozuv noto''g''ri ko''rsatilgan' using errcode = '22023', hint = 'fin:bank_link';
   end if;
   if v_aid is null and v_src is null then
@@ -1122,6 +1209,13 @@ begin
     end if;
     if (v_art."needsNote" or v_aid = 'OP-16') and length(v_note) < 5 then
       raise exception '«%» uchun izoh yozing (kamida 5 belgi)', v_art."nameUz" using errcode = '22023', hint = 'fin:bank_note_req';
+    end if;
+    -- Qayta audit 2026-12-17 (R5-5): hisobdor avansi va hisob-kitobi (OP-06 / OP-07, 4230 [E hisobdor]) — faqat kassa (KO-2 «Hisobdorga
+    --   avans», egasi bilan) va korporativ karta (egasi — karta egasi) orqali. Bank hisobi qatorida xodim yo'q: 4230 hisobdorsiz yozilib,
+    --   solishtiruv abadiy farq qilardi (oy qulfi to'silardi).
+    if v_aid in ('OP-06', 'OP-07') and not exists (select 1 from public.fin_bank_accounts a where a.id = v_l."accountId" and a.kind = 'card') then
+      raise exception 'Hisobdor avansi (%) bank hisobidan yozilmaydi — hisobdor xodim faqat kassa (KO-2 «Hisobdorga avans») yoki korporativ karta orqali kuzatiladi. Xodimga bank o''tkazmasi bo''lsa — OP-22 (xodimlar bilan boshqa hisob-kitob) yoki OP-08 (ish haqi avansi)', v_aid
+        using errcode = '22023', hint = 'fin:bank_accountable';
     end if;
   end if;
   -- F3.5: korporativ karta qatori xarajat emas — faqat karta statiyalari; chek biriktirilsa statiya OP-06 (trg_fin_card_line_guard ham)

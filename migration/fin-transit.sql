@@ -36,6 +36,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-transit.sql ALOHIDA ishga tus
 --     tegmaydi — fin-bank.sql); cit (bankka topshirilgan naqd) — komissiyasiz, yalpi = sof (F6); cit da bir kunlik ikki KO-2 —
 --     ustma-ust emas, fin_ch_auto rad etilgan qatorni o'tkazib yuboradi (F7). GL-2b — qaytarib berilgan ('refunded') biriktirilmagan
 --     onlayn to'lov kanal tushumi bo'lib qoladi (app.fin_ch_moves; RP-08 va bosh kitob bilan bir xil).
+--   Qayta audit 2026-12-17 (R8-6): kanal oyini yopish (fin_ch_close — qulf iqror_ch:<kanal>) va hisob-kitob yozuvini o'zgartirish
+--     (fin_ch_settle, bank qatori o'zgarsa trg_fin_ch_line_guard — oldin faqat iqror_bank:<hisob>) parallel bo'lsa yopilayotgan oydan
+--     hisob-kitob o'chib, oy baribir yopilardi (yopilgan oy surati keyingi hisobdan farq qiladi). Endi yozuvchilar ham iqror_ch:<kanal>
+--     (eski va yangi kanal, tartib bilan) oladi — bank hisobi qulfidan KEYIN, «yopilganmi?» tekshiruvidan OLDIN; yopish faqat kanal qulfini
+--     oladi. Qulf tartibi: iqror_bank:<hisob> (fin_ch_auto — barcha hisoblar, tartib bilan, oldindan) → iqror_ch:<kanal>.
 --   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
@@ -330,6 +335,9 @@ begin
   if (new."articleId", new.state, new.amount, new.day, new.dir) is not distinct from (old."articleId", old.state, old.amount, old.day, old.dir) then
     return new;
   end if;
+  -- audit 2026-12-17 (R8-6): kanal navbati (fin_ch_close bilan bir kalit) — chaqiruvchining bank hisobi qulfidan keyin, «yopilganmi?»
+  --   tekshiruvidan oldin: yopish shu orada tugagan bo'lsa — rad (yangi surat bilan ko'riladi), boshlanmagan bo'lsa — bizni kutadi
+  perform pg_advisory_xact_lock(hashtext('iqror_ch:' || v_s.channel));
   if app.fin_ch_closed(v_s.channel, app.fin_ch_month_of(old.day)) then
     raise exception 'Bu qator % oyi yopilgan «%» kanali hisob-kitobida — avval kanal oyini qayta ochish kerak (faqat Direktor)',
       to_char(old.day, 'MM.YYYY'), (select c.name from public.fin_channels c where c.id = v_s.channel)
@@ -500,7 +508,7 @@ language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
   v_uid text := app.uid(); v_l public.fin_bank_lines%rowtype; v_s public.fin_ch_settlements%rowtype; v_c public.fin_channels%rowtype;
   v_m date; v_ch text; v_mode text; v_gross numeric; v_fee numeric; v_rate numeric; v_ok boolean; v_from date; v_to date; v_note text;
-  v_id text; v_src text;
+  v_id text; v_src text; v_x text;
 begin
   if not (app.is_admin() or app.fin_list2()) then
     raise exception 'Ruxsat yo''q' using errcode = '42501', hint = 'fin:ch_rights';
@@ -520,7 +528,14 @@ begin
   end if;
   v_m := app.fin_ch_month_of(v_l.day);
   select * into v_s from public.fin_ch_settlements where "lineId" = v_l.id for update;
-  if found and p ? 'rev' and (p ->> 'rev') is distinct from v_s.rev::text then
+  -- audit 2026-12-17 (R8-6): eski va yangi kanal navbati (fin_ch_close bilan bir kalit, tartib bilan) — bank hisobi qulfidan keyin, quyidagi
+  --   «yopilganmi?» tekshiruvlaridan oldin. Oldin tekshiruv kanal qulfisiz edi: yopish shu orada o'tib, yopilgan oydan hisob-kitob o'chardi.
+  v_ch := nullif(btrim(coalesce(p ->> 'channel', '')), '');
+  for v_x in select distinct c.v from unnest(array[v_s.channel, case when not coalesce((p ->> 'remove')::boolean, false) then v_ch end]) c(v)
+              where c.v is not null order by 1 loop
+    perform pg_advisory_xact_lock(hashtext('iqror_ch:' || v_x));
+  end loop;
+  if v_s.id is not null and p ? 'rev' and (p ->> 'rev') is distinct from v_s.rev::text then
     raise exception 'Yozuvni boshqa foydalanuvchi o''zgartirdi — ro''yxatni yangilang' using errcode = '40001', hint = 'fin:ch_changed';
   end if;
   if v_s.id is not null and app.fin_ch_closed(v_s.channel, v_m) then
@@ -534,7 +549,6 @@ begin
     return jsonb_build_object('ok', true, 'removed', v_s.id is not null);
   end if;
 
-  v_ch := nullif(btrim(coalesce(p ->> 'channel', '')), '');
   select * into v_c from public.fin_channels where id = v_ch;
   if not found or not v_c.active then
     raise exception 'Kanal topilmadi' using errcode = '22023', hint = 'fin:ch_channel';
@@ -630,6 +644,15 @@ begin
     raise exception 'Oy ko''rsatilmagan' using errcode = '22023', hint = 'fin:period';
   end if;
   v_end := (v_m + interval '1 month')::date - 1;
+  -- audit 2026-12-17 (R8-6): hisob-kitob yozuvi endi kanal qulfini ham oladi (iqror_bank → iqror_ch). Barcha bank hisoblari oldindan,
+  --   tartib bilan qulflanadi — sikl ichida kanal qulfidan keyin boshqa hisob qulfini kutib, bank qatorini o'zgartirayotgan seans bilan
+  --   (iqror_bank → trigger iqror_ch) o'zaro qulflanib qolmasin
+  for r in select distinct l."accountId" as acc from public.fin_bank_lines l
+            where app.fin_ch_line_ok(l.dir, l."articleId") and l.day between v_m and v_end
+              and not exists (select 1 from public.fin_ch_settlements s where s."lineId" = l.id)
+            order by 1 loop
+    perform pg_advisory_xact_lock(hashtext('iqror_bank:' || r.acc));
+  end loop;
   select o."lockedThrough" into v_lock from public.fin_org o where o.id = 'main';
   for r in select l.id, l.day from public.fin_bank_lines l
             where app.fin_ch_line_ok(l.dir, l."articleId") and l.day between v_m and v_end

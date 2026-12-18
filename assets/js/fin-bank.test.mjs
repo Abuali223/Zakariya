@@ -350,3 +350,75 @@ test('bitta «Получатель» ustuni (oluvchi hisobi yo‘q) — oddiy to
   const H = detectHeader(splitCsv('Дата;Получатель;Счет;Сумма\n08.01.2027;Sinov;00000000000000000101;100'));
   assert.equal(H.map.partyName, 1); assert.equal(H.map.partyAccount, 2); assert.equal(H.map.payeeName, undefined);
 });
+
+// ---------------------------------------------------------------- qayta audit 2026-12-17 (C4): R1b-2, R1b-3, R5-4, R5-5 (to'qima ma'lumot)
+const OWN2 = '20208000900000000001', PA = '20208000900000000101', PB = '20208000900000000202';
+test('R1b-3: summa oldidagi «+» ishorasi — son (oldin null: kirim «summa yo‘q» bo‘lib tushardi)', async () => {
+  const { numAmbiguous } = await import('./fin-bank.js');
+  assert.equal(parseNum('+1 500 000,00'), 1500000);
+  assert.equal(parseNum('+5'), 5);
+  assert.equal(parseNum('+12 500 so‘m'), 12500);
+  assert.equal(parseNum('+-5'), null);
+  assert.equal(numAmbiguous('+1,234'), true);
+  assert.equal(numAmbiguous('+1 234,00'), false);
+  const r = [['Дата', 'Сумма', 'Назначение'], ['02.01.2027', '+1 500 000,00', 'Kirim'], ['03.01.2027', '-12 000 000,00', 'Chiqim']];
+  assert.deepEqual(buildLines(r, 0, detectHeader(r).map).lines.map(l => l.dir + ':' + l.amount), ['in:1500000', 'out:12000000']);
+});
+test('R1b-2: ikki tomonli ko‘chirma lotincha «Dt / Kt» (va «debet / kredit») sarlavhalari bilan — to‘lovchi / oluvchi ustunlari', () => {
+  const rows = [['Sana', 'Raqam', 'Hisob raqami Dt', 'Nomi Dt', 'Hisob raqami Kt', 'Nomi Kt', 'Summa', "To'lov maqsadi"],
+    ['02.01.2027', '101', PA, 'Sinov Ota-ona', OWN2, 'Sinov Maktab', '1500000.00', "O'quv to'lovi"],
+    ['03.01.2027', '102', OWN2, 'Sinov Maktab', PB, 'Sinov Ijara', '12000000.00', 'Ijara']];
+  const H = detectHeader(rows);
+  assert.deepEqual(H.map, { day: 0, docNo: 1, payerAccount: 2, payerName: 3, payeeAccount: 4, payeeName: 5, amount: 6, purpose: 7 });
+  const P = buildLines(rows, H.row, H.map, { account: OWN2 });
+  assert.deepEqual(P.lines.map(l => l.dir + ':' + l.amount + ':' + l.partyName + ':' + l.partyAccount),
+    ['in:1500000:Sinov Ota-ona:' + PA, 'out:12000000:Sinov Ijara:' + PB]);
+  assert.deepEqual(detectHeader([['Sana', 'Hisob debet', 'Hisob kredit', 'Summa']]).map, { day: 0, payerAccount: 1, payeeAccount: 2, amount: 3 });
+  // «Summa (debet) / (kredit)» — hali ham summa ustunlari (tomon emas)
+  assert.deepEqual(detectHeader([['Sana', 'Summa (debet)', 'Summa (kredit)', 'Maqsad']]).map, { day: 0, debit: 1, credit: 2, purpose: 3 });
+});
+test('R1b-2: bitta ishorasiz summa ustuni, tomon ustunlari yo‘q — yo‘nalish taxmin qilinmaydi (hammasi kirim emas); foydalanuvchi tanlasa — o‘sha', async () => {
+  const { unsignedAmount } = await import('./fin-bank.js');
+  const r = [['Sana', 'Kontragent', 'Summa', 'Maqsad'], ['02.01.2027', 'Sinov Ota-ona', '1500000.00', "O'quv to'lovi"], ['03.01.2027', 'Sinov Ijara', '12000000.00', 'Ijara']];
+  const H = detectHeader(r);
+  assert.equal(unsignedAmount(r, H.row, H.map), true);
+  const P = buildLines(r, H.row, H.map, { account: OWN2 });
+  assert.deepEqual(P.lines, []);
+  assert.deepEqual(P.skipped.map(s => s.row + ':' + s.why), ['2:yo‘nalish aniqlanmadi', '3:yo‘nalish aniqlanmadi']);
+  assert.deepEqual(buildLines(r, H.row, H.map, { account: OWN2, unsigned: 'in' }).lines.map(l => l.dir), ['in', 'in']);
+  assert.deepEqual(buildLines(r, H.row, H.map, { account: OWN2, unsigned: 'out' }).lines.map(l => l.dir), ['out', 'out']);
+  // ishorali ustun (manfiy yoki «+» bor) — avvalgidek: minus — chiqim
+  const s = [['Sana', 'Summa'], ['02.01.2027', '1 000'], ['03.01.2027', '-2 000']];
+  assert.equal(unsignedAmount(s, 0, detectHeader(s).map), false);
+  assert.deepEqual(buildLines(s, 0, detectHeader(s).map).lines.map(l => l.dir + ':' + l.amount), ['in:1000', 'out:2000']);
+  // debet / kredit yoki ikki tomonli — bu qoida qo'llanmaydi
+  const dc = [['Дата', 'Дебет', 'Кредит'], ['01.02.2027', '', '5']];
+  assert.equal(unsignedAmount(dc, 0, detectHeader(dc).map), false);
+  // ikki qatorli (birlashgan) sarlavha: tomon ustunlari tanilmadi — qatorlar kirim deb o'qilmaydi
+  const two = [['Дата', 'Номер', 'Плательщик', '', '', 'Получатель', '', '', 'Сумма', 'Назначение платежа'],
+    ['', '', 'Счет', 'ИНН', 'Наименование', 'Счет', 'ИНН', 'Наименование', '', ''],
+    ['02.01.2027', '101', PA, '000000101', 'Sinov Ota-ona', OWN2, '000000001', 'Sinov Maktab', '1500000.00', "O'quv to'lovi"],
+    ['03.01.2027', '102', OWN2, '000000001', 'Sinov Maktab', PB, '000000202', 'Sinov Ijara', '12000000.00', 'Ijara']];
+  const H2 = detectHeader(two), P2 = buildLines(two, H2.row, H2.map, { account: OWN2 });
+  assert.equal(P2.lines.filter(l => l.dir === 'in').length, 0);
+  assert.equal(P2.skipped.filter(s => s.why === 'yo‘nalish aniqlanmadi').length, 2);
+});
+test('R1b-2: tomon hisob raqami — tanlangan hisobning o‘zi (ustunlar xato tanilgan) — qator belgilanadi', () => {
+  const r = [['Sana', 'Hisob raqami', 'Debet', 'Kredit', 'Maqsad'], ['02.01.2027', OWN2, '', '100', 'A'], ['03.01.2027', PA, '200', '', 'B']];
+  const L = buildLines(r, 0, detectHeader(r).map, { account: OWN2 }).lines;
+  assert.deepEqual(L.map(l => !!l.selfParty), [true, false]);
+  assert.equal(buildLines(r, 0, detectHeader(r).map).lines.some(l => l.selfParty), false);   // hisob tanlanmagan — belgi yo'q
+});
+test('R5-4 / R5-5: qator so‘rovida qaytarish yozuvi (refund); bank hisobi qatoriga OP-06 / OP-07 tanlanmaydi, karta qatoriga — OP-06', async () => {
+  const { lineArtOk, ACC_ARTS } = await import('./fin-bank.js');
+  assert.deepEqual(linePayload({ id: 'bl_1', rev: 1 }, { articleId: 'OP-15', link: 'refund:rf_1' }),
+    { id: 'bl_1', rev: 1, articleId: 'OP-15', counterpartyId: null, note: '', linkSrc: 'refund', linkId: 'rf_1' });
+  assert.deepEqual(ACC_ARTS, ['OP-06', 'OP-07']);
+  assert.equal(lineArtOk({ id: 'OP-06', kind: 'OP' }, 'out', false), false);
+  assert.equal(lineArtOk({ id: 'OP-07', kind: 'OP' }, 'in', false), false);
+  assert.equal(lineArtOk({ id: 'OP-17', kind: 'OP' }, 'out', false), true);
+  assert.equal(lineArtOk({ id: 'EX-10', kind: 'EX' }, 'out', false), true);
+  assert.equal(lineArtOk({ id: 'EX-10', kind: 'EX' }, 'in', false), false);
+  assert.equal(lineArtOk({ id: 'OP-06', kind: 'OP' }, 'out', true), true);
+  assert.equal(lineArtOk({ id: 'EX-10', kind: 'EX' }, 'out', true), false);
+});

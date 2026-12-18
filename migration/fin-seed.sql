@@ -187,6 +187,15 @@ insert into public.fin_articles (id, kind, "nameUz", "nameRu", "accountCode", "f
   ('OP-23', 'OP', 'Boshlang‘ich qoldiq (texnik)', 'Начальные остатки (технические)', '0000', '', '', false, false, 323),
   ('OP-24', 'OP', 'Sotish uchun tovar xaridi', 'Закупка товаров для перепродажи', '2910', '', 'O·020', true, false, 324)
 on conflict (id) do nothing;
+-- Audit 2026-12-17 (R5-3): INPS — bank orqali alohida to'lov (Xalq banki, shaxsiy jamg'arib boriladigan pensiya hisobvaraqlari). Maosh
+--   hisobida u JShDS ichidan 6520 [TX INPS] ga o'tkaziladi (fin-gl-payroll.sql, PR-26), bank to'lovi esa OP-12 «JShDS va INPS» bilan 6410
+--   ga yozilardi: 6410 da ortiqcha, 6520 da kam to'langan ko'rinib, maosh soliqlari moduli (fin-paytax.sql) «kam to'langan» derdi. Alohida
+--   statiya — 6520 (bosh kitobda TX INPS bilan; fin-gl-sync.sql), tizim qoidasi — sys_out_inps (fin-bank.sql). Faqat bank (kassadan emas).
+--   Katalog: OP 25 = 76 statiya. BUXGALTER TASDIG'IGA: nomi, pul oqimi satri (OP-12 dagi kabi O·030) va OP-12 nomidagi «va INPS».
+insert into public.fin_articles (id, kind, "nameUz", "nameRu", "accountCode", "form2Line", "cfLine", "cashOutAllowed", "needsNote", "sortOrder") values
+  ('OP-25', 'OP', 'INPS — shaxsiy jamg‘arib boriladigan pensiya badali (faqat bank)', 'ИНПС — взносы на индивидуальные накопительные пенсионные счета (только банк)',
+   '6520', '', 'O·030', false, false, 312)
+on conflict (id) do nothing;
 
 -- ---------- 3) «Buxgalteriya» bo'limidagi 21 eski xarajat toifasi → standart statiya (§4.4 «Moslik») ----------
 insert into public.fin_category_map (category, "articleId") values

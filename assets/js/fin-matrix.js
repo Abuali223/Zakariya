@@ -20,6 +20,8 @@ export const METHOD_LBL = { cash: 'Naqd', bank: 'Bank', card: 'Karta / terminal'
   other: 'Boshqa / usuli noma’lum', accountable: 'Hisobdor orqali (avans hisoboti)', accrual: 'Hisoblangan maosh (vedomost)' };
 export const SOURCE_LBL = { kassa: 'Kassa: KO-1 / KO-2 (naqd)', payments: 'O‘quv to‘lovlari (kassa orderisiz)', expenses: '«Buxgalteriya» xarajatlari (kassa orderisiz)',
   refunds: 'Qaytarishlar (kassa orderisiz)', salary: 'Maosh to‘lovlari (kassa orderisiz)', advances: 'Avans to‘lovlari (kassa orderisiz)',
+  // qayta audit 2026-12-17 (R5-2): bank ko'chirmasi — boshqa manbaga bog'lanmagan tasdiqlangan qatorlar (ichki o'tkazma, maosh, kartasiz)
+  bank: 'Bank ko‘chirmasi (boshqa manbaga bog‘lanmagan)',
   payroll: 'Maosh taqsimoti (vedomost, hisoblash)' };
 const RUN_LBL = { draft: 'qoralama', submitted: 'tasdiqda', approved: 'tasdiqlangan', returned: 'qaytarilgan' };
 const MO = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyun', 'Iyul', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'];

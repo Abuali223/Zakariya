@@ -104,10 +104,11 @@ select zz.clock('2027-01-04 10:00+05');
 select zz.chk('A1 anon kassa hujjatlarini o''qiy olmaydi', zz.as(null, 'select count(*)::text from public.cash_docs'), '^ERR 42501');
 select zz.chk('A2 anon hisobvaraqlar rejasini o''qiy olmaydi', zz.as(null, 'select count(*)::text from public.gl_accounts'), '^ERR 42501');
 select zz.chk('A3 o''qituvchi statiyalarni ko''rmaydi (RLS)', zz.as('U_TCH', 'select count(*)::text from public.fin_articles'), '^0$');
-select zz.chk('A4 kassir 75 statiyani ko''radi', zz.as('U_KAS', 'select count(*)::text from public.fin_articles'), '^75$');
+-- qayta audit 2026-12-17 (R5-3): + OP-25 (INPS, faqat bank) — 76 statiya, OP 25
+select zz.chk('A4 kassir 76 statiyani ko''radi', zz.as('U_KAS', 'select count(*)::text from public.fin_articles'), '^76$');
 select zz.chk('A5 buxgalter hisobvaraqlarni ko''radi', zz.as('U_ACC', 'select (count(*) > 80)::text from public.gl_accounts'), '^true$');
-select zz.chk('A6 statiyalar: IN 7, EX 44, OP 24',
-  (select string_agg(kind || '=' || n, ',' order by kind) from (select kind, count(*) n from public.fin_articles group by kind) x), '^EX=44,IN=7,OP=24$');
+select zz.chk('A6 statiyalar: IN 7, EX 44, OP 25',
+  (select string_agg(kind || '=' || n, ',' order by kind) from (select kind, count(*) n from public.fin_articles group by kind) x), '^EX=44,IN=7,OP=25$');
 select zz.chk('A7 kassadan xarajat qilib bo''lmaydigan statiyalar',
   (select string_agg(id, ',' order by id) from public.fin_articles where kind = 'EX' and not "cashOutAllowed"),
   '^EX-01,EX-02,EX-03,EX-04,EX-05,EX-06,EX-36,EX-40,EX-41,EX-43,EX-44,EX-45,EX-46,EX-47$');
@@ -635,8 +636,9 @@ select zz.chk('H5 holat: g''aznachi — kassa operatori', zz.as('U_TRE', $q$sele
 select zz.chk('H6 sinov kassasi alohida: o''z boshlang''ich qoldig''i va raqamlari',
   left(zz.as('U_DIR', $q$select public.kassa_opening_set('{"desk":"sinov","amount":0,"startDay":"2028-01-03"}')::text$q$), 0) ||
   zz.rcpt('U_KAS', format('{"desk":"sinov","op":"in_bank","amount":777,"partyType":"bank","partyId":"%s","basis":"Sinov cheki","clientRef":"h6-000001"}', zz.id('cp_bank'))), '"no": 1[,}].*"desk": "sinov"|"desk": "sinov".*"no": 1[,}]');
-select zz.chk('H8 ma''lumotnomalar: 23 qoida (+ «Kamomadni qoplash (xodim)», acc-4; + «Ortiqcha sarfni qoplash», F2.6), 75 statiya, tashkilot, kassirlar',
-  zz.as('U_KAS', $q$select jsonb_array_length(r -> 'rules') || ':' || jsonb_array_length(r -> 'articles') || ':' || (r -> 'org' ->> 'id') || ':' || jsonb_array_length(r -> 'operators') from public.kassa_refs() r$q$), '^23:75:main:4$');
+-- qayta audit 2026-12-17 (R5-3): + OP-25 (INPS) — 76 statiya
+select zz.chk('H8 ma''lumotnomalar: 23 qoida (+ «Kamomadni qoplash (xodim)», acc-4; + «Ortiqcha sarfni qoplash», F2.6), 76 statiya, tashkilot, kassirlar',
+  zz.as('U_KAS', $q$select jsonb_array_length(r -> 'rules') || ':' || jsonb_array_length(r -> 'articles') || ':' || (r -> 'org' ->> 'id') || ':' || jsonb_array_length(r -> 'operators') from public.kassa_refs() r$q$), '^23:76:main:4$');
 select zz.chk('H8b ma''lumotnomalar: o''qituvchi ko''ra olmaydi', zz.as('U_TCH', $q$select public.kassa_refs()::text$q$), '^ERR 42501');
 -- Har bir ochiq moliya funksiyasi (public.kassa_* / fin_*) bo'sh ma'lumot bilan chaqirilganda ham AVVAL ruxsatni tekshiradi:
 --   begona rol (o'qituvchi, zavuch) va bloklangan hisob (roli moliya menejeri + kassir bo'lsa ham) faqat «ruxsat yo'q» (42501) oladi.

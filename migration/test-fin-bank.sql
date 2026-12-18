@@ -353,6 +353,7 @@ select zz.chk('H2 oldindan ko''rishda tavsiya (komissiya — EX-40, qoida; noma'
   || (zz.js(zz.imp('U_FM', zz.get('H2')::jsonb)) #>> '{counts,auto}') || ' | ' || zz.st(zz.lid('2027-02-09', 2500)) || ' | ' || zz.st(zz.lid('2027-02-09', 40000)),
   '^EX-40:rule,- \| 1 \| auto:EX-40:rule:- \| open:-:-:-$');
 
+-- qayta audit 2026-12-17 (R5-3): tizim qoidalari 32 ta (+ sys_out_inps — INPS alohida, OP-25)
 select zz.chk('H3 huquqlar: anon — yopiq; kassir va o''qituvchi — rad (belgilash, tasdiqlash, qayta tasniflash, nomzodlar, qoidalar); Moliya menejeri qoida o''zgartira olmaydi; qoidalar jadvaliga to''g''ridan-to''g''ri yozish va ichki funksiyalar yopiq',
   zz.set(null, jsonb_build_object('id', zz.get('L_XAR'), 'articleId', 'EX-32')) || ' | '
   || zz.set('U_KAS', jsonb_build_object('id', zz.get('L_XAR'), 'articleId', 'EX-32')) || ' | '
@@ -362,7 +363,7 @@ select zz.chk('H3 huquqlar: anon — yopiq; kassir va o''qituvchi — rad (belgi
   || (zz.js(zz.rules('U_FM')) ->> 'canEdit') || ':' || jsonb_array_length(zz.js(zz.rules('U_FM')) -> 'rules') || ' | '
   || zz.as('U_DIR', $q$insert into public.fin_bank_rules (id, name, words, "articleId") values ('q', 'Sinov', 'zz', 'EX-40') returning id$q$) || ' | '
   || zz.as('U_DIR', format('select app.fin_bank_autorun(%L)::text', zz.get('ACC'))) || ' | ' || zz.st(zz.get('L_XAR')),
-  '^ERR 42501 \[\] permission denied.* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rule_rights\].* \| false:31 \| ERR 42501 .* \| ERR 42501 .* \| open:-:-:-$');
+  '^ERR 42501 \[\] permission denied.* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rights\].* \| ERR 42501 \[fin:bank_rule_rights\].* \| false:32 \| ERR 42501 .* \| ERR 42501 .* \| open:-:-:-$');
 
 select zz.chk('H4 belgilash tekshiruvlari: qator yo''q, eski versiya, bo''sh tanlov, noma''lum statiya, chiqimga IN statiya, izohsiz OP-16 va EX-49, summasi boshqa yozuv, bank orqali bo''lmagan hujjat, chala bog''lanish, nofaol kontragent; qator o''zgarmadi',
   zz.set('U_FM', '{"id": "yoq", "articleId": "EX-32"}') || ' | '

@@ -24,7 +24,12 @@ do $iqror_guard$ begin raise exception 'iqror: fin-recon.sql ALOHIDA ishga tushi
 --     o'sha summadagi juftsiz kabinet qatori bilan. Farq turlari: missing_sys (kabinetda bor, tizimda yo'q), missing_cab (tizimda bor,
 --     kabinetda yo'q), amount (summa boshqa), day (kun boshqa), status (biri bekor qilingan, ikkinchisi — yo'q); manual — qo'lda
 --     kiritilgan to'lov kabinet qatoriga summa va kun bo'yicha mos keldi (ma'lumot uchun, farq emas).
---   Kun (app.fin_rc_days): tizim — app.fin_receipts (kassa hisobotlari bilan bir xil ta'rif: qaytarilgani — qaytarilgan kuni manfiy),
+--   Qayta audit 2026-12-17 (R4-4): biriktirilmagan to'lov keyin egasiga qaytarib berilgan ('refunded') — kanal (kabinet) tomonidan tushum
+--     bo'lib QOLADI (pul kanalga tushgan, qaytarish — alohida bank / naqd chiqimi): tizim tomoni app.fin_ch_moves (5710 kanal oyi, RP-08,
+--     bosh kitob — GL-2) bilan bir xil. Oldin app.fin_receipts / app.pay_was_receipt bo'yicha olinardi — qaytarilgan to'lov tizimdan
+--     tushib qolib, kabinet kuni tushuntirilmagan farq («missing_sys») ko'rsatar, RP-11 kunlik jami 5710 oyidan farq qilardi. Kassa
+--     hisobotlari (app.fin_receipts, admin.html cashByMethod) o'zgarmaydi: ularda qaytarish hujjati o'zi chiqim.
+--   Kun (app.fin_rc_days): tizim — app.fin_ch_moves tushumlari (app.fin_receipts + qaytarib berilgan biriktirilmagan; qaytarilgani — qaytarilgan kuni manfiy),
 --     kabinet — muvaffaqiyatli qatorlar kabinet kunida (tizimda qaytarilgan va kabinetda bekor qilingan juftlik — tizim kabi: tushgan kuni
 --     +, qaytarilgan kuni −), farq = tizim − kabinet. Holat: nodata (shu kun hech bir yuklangan fayl davriga kirmaydi), ok, diff
 --     (tushuntirilmagan farq), explained (farq bor, izoh yozilgan).
@@ -115,7 +120,9 @@ language sql stable security definer set search_path = public, app, pg_temp as $
                 then (p."reversedAt" at time zone 'Asia/Tashkent')::date end as rev_day
       from public.payments p, ch
      where p.provider = any (ch.providers)
-       and app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
+       and (app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
+            -- audit 2026-12-17 (R4-4): qaytarib berilgan biriktirilmagan to'lov — kanal tushumi (app.fin_ch_moves bilan bir xil)
+            or (coalesce(p.status, '') = 'refunded' and app.counts_as_receipt(p.id, 'applied', p.provider, p.amount)))
        and ((coalesce(p."receivedAt", p."createdAt") >= ((p_from - 3)::timestamp at time zone 'Asia/Tashkent')
              and coalesce(p."receivedAt", p."createdAt") < ((p_to + 36)::timestamp at time zone 'Asia/Tashkent')
              and app.pay_rday(p."createdAt", p."receivedAt", p.raw) between p_from - 3 and p_to + 3)
@@ -182,9 +189,10 @@ returns table(day date, sys numeric, "sysN" int, cab numeric, "cabN" int, diff n
 language sql stable security definer set search_path = public, app, pg_temp as $$
   with d as (select g::date as day from generate_series(p_from, p_to, interval '1 day') g),
   it as (select * from app.fin_rc_items(p_ch, p_from, p_to, true)),
-  s as (select r.day, sum(r.amount) as amt, count(*) filter (where r.amount > 0) as n
-          from app.fin_receipts(p_from, p_to) r join public.fin_channels c on c.id = p_ch and r.provider = any (c.providers)
-         group by r.day),
+  -- audit 2026-12-17 (R4-4): tizim — 5710 kanal tushumi (app.fin_ch_moves: fin_receipts + qaytarib berilgan biriktirilmagan to'lov)
+  s as (select m.day, sum(m.amount) as amt, count(*) filter (where m.amount > 0) as n
+          from app.fin_ch_moves(p_from, p_to) m where m.channel = p_ch and m.kind = 'rcpt'
+         group by m.day),
   c as (select x.day, sum(x.amt) as amt, count(*) filter (where x.amt > 0) as n
           from (select i."cabDay" as day, i."cabAmount" as amt from it i where i."cabState" = 'ok'
                 union all select i."cabDay", i."cabAmount" from it i where i."cabState" = 'cancel' and i."revDay" is not null

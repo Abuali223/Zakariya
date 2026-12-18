@@ -511,6 +511,12 @@ begin
       if r.dir = 'out' then v_lines := app.fin_gl_swap(v_lines); end if;
     -- karta sarfi chekka bog'langan (OP-06): Dt 4230 [E — karta egasi] Kt 5530; chek o'zi Dt xarajat Kt 4230 yozadi
     elsif r.akind = 'card' and r."linkSrc" = 'exp' then
+      -- qayta audit 2026-12-17 (R5-1): chek bekor qilingan (eski holat — endi bekor qilishda bog'lanish o'zi bekor bo'ladi): sarf hisobot
+      --   qilinmagan (app.fin_card_open) — ogohlantirish; yozuv o'zgarmaydi (karta sarfi chekdan qat'i nazar hisobdorga avans)
+      if not exists (select 1 from public.fin_exp_docs e where e.id = r."linkId" and e.status = 'posted') then
+        perform app.fin_gl_prob('bank_exp_void', 'warn', 'bank_line', r.id, r.day, r.amount,
+          'Karta sarfi bekor qilingan chekka bog''langan — sarf hisobot qilinmagan: yangi chekni biriktiring');
+      end if;
       v_lines := jsonb_build_array(app.fin_gl_ln('4230', r.amount, 0, 'OP-06', jsonb_build_object('E', r.holder)),
                                    app.fin_gl_ln(v_main, 0, r.amount, 'OP-06', jsonb_build_object('B', r."accountId")));
       if r.dir = 'in' then v_lines := app.fin_gl_swap(v_lines); end if;
@@ -518,19 +524,46 @@ begin
     elsif r.akind = 'bank' and r."linkSrc" = 'exp' then
       select * into d from public.fin_exp_docs e where e.id = r."linkId";
       select coalesce(sum((x ->> 'amount')::numeric), 0) into v_dsum from jsonb_array_elements(coalesce(d.lines, '[]'::jsonb)) x;
+      -- qayta audit 2026-12-17 (R5-1): bekor qilingan (yoki yo'q) hujjatga bog'liq qolgan qator (eski holat — endi tuzatish / bekor qilish
+      --   bog'lanishni o'zi ko'chiradi yoki bekor qiladi) — ogohlantirish (oldin qator statiyasi bilan jim yozilardi, yangi hujjat esa
+      --   «bog'lanmagan» edi); statiyasi bo'lsa — avvalgidek shu statiya bilan yoziladi (5110 ko'chirma bilan mos qoladi)
+      if d.id is null or d.status is distinct from 'posted' then
+        perform app.fin_gl_prob('bank_exp_void', 'warn', 'bank_line', r.id, r.day, r.amount,
+          'Bank qatori bekor qilingan (yoki topilmagan) xarajat hujjatiga bog''langan — qatorni yangi hujjatga bog''lang yoki qarorini bekor qiling');
+      end if;
       if d.id is not null and d.status = 'posted' and abs(v_dsum - r.amount) < 0.01
          and not exists (select 1 from jsonb_array_elements(d.lines) x where app.fin_gl_art_acc(x ->> 'articleId') is null) then
         v_lines := '[]'::jsonb;
         for v_k, v_v in select x ->> 'articleId', (x ->> 'amount')::numeric from jsonb_array_elements(d.lines) x order by (x ->> 'lineNo')::int loop
           v_acc := app.fin_gl_art_acc(v_k);
-          v_lines := v_lines || app.fin_gl_ln(v_acc, v_v, 0, v_k, jsonb_build_object('C', d."counterpartyId"))
+          -- audit 2026-12-17 (R5-3): INPS (OP-25) — 6520 da maosh hisobidagi bilan bir xil soliq tahlili (TX INPS)
+          v_lines := v_lines || app.fin_gl_ln(v_acc, v_v, 0, v_k, jsonb_build_object('C', d."counterpartyId")
+                                              || case when v_k = 'OP-25' then jsonb_build_object('TX', 'INPS') else '{}'::jsonb end)
                              || app.fin_gl_ln(v_main, 0, v_v, v_k, jsonb_build_object('B', r."accountId"));
         end loop;
         if r.dir = 'in' then v_lines := app.fin_gl_swap(v_lines); end if;
       elsif v_art is null then
-        perform app.fin_gl_prob('bank_exp_mismatch', 'warn', 'bank_line', r.id, r.day, r.amount,
-          'Bog''langan xarajat hujjati bekor qilingan yoki summasi / statiyasi mos emas — qatorga statiya qo''ying');
+        if d.status = 'posted' then   -- bekor qilingan hujjat — yuqorida ogohlantirildi
+          perform app.fin_gl_prob('bank_exp_mismatch', 'warn', 'bank_line', r.id, r.day, r.amount,
+            'Bog''langan xarajat hujjati bekor qilingan yoki summasi / statiyasi mos emas — qatorga statiya qo''ying');
+        end if;
         continue;
+      end if;
+    -- qayta audit 2026-12-17 (R5-4): ota-onaga qaytarish «↩ Qaytarish» yozuviga bog'langan — o'quvchi kaliti bilan (oldin S yo'q edi:
+    --   4010 − 6310 solishtiruvi o'quvchi bo'yicha farq qilib, oy qulfini to'sardi): o'quv to'lovi / avans qaytarishi — Dt 6310 [S, INV]
+    --   (OP-15), biriktirilmagan to'lov qaytarishi — Dt 6390 [PAY] (OP-16); Kt 5110
+    elsif r.akind = 'bank' and r."linkSrc" = 'refund' then
+      select * into d from public.refunds f where f.id = r."linkId";
+      if d.id is null then
+        perform app.fin_gl_prob('bank_refund_missing', 'warn', 'bank_line', r.id, r.day, r.amount,
+          'Bog''langan qaytarish yozuvi topilmadi — qatorni qayta belgilang (qator statiyasi bilan yozildi)');
+      else
+        v_art := case when d.target = 'payment' then 'OP-16' else 'OP-15' end;
+        v_an := case when d.target = 'payment' then jsonb_build_object('PAY', d."targetId")
+                     else jsonb_build_object('S', d."studentId", 'INV', case when d.target = 'invoice' then d."targetId" end) end;
+        v_lines := jsonb_build_array(app.fin_gl_ln(app.fin_gl_art_acc(v_art), r.amount, 0, v_art, v_an),
+                                     app.fin_gl_ln(v_main, 0, r.amount, v_art, jsonb_build_object('B', r."accountId")));
+        if r.dir = 'in' then v_lines := app.fin_gl_swap(v_lines); end if;
       end if;
     end if;
     if v_lines is null then
@@ -578,11 +611,19 @@ begin
           continue;
         elsif v_x = '4230' and r.akind = 'card' then
           v_an := jsonb_build_object('E', r.holder);
+        elsif v_x = '4230' then
+          -- qayta audit 2026-12-17 (R5-5): bank hisobidan hisobdor avansi (OP-06 / OP-07) — xodim (E) yo'q, 4230 solishtiruvi farq qiladi
+          --   (endi qo'lda ham, tavsiya bilan ham qo'yilmaydi — eski qator)
+          perform app.fin_gl_prob('bank_accountable', 'warn', 'bank_line', r.id, r.day, r.amount,
+            'Bank hisobidan hisobdor avansi (4230) — hisobdor xodim yo''q: qatorni qayta tasniflang (OP-22 yoki kassa / korporativ karta orqali)');
         elsif v_x = '5710' then
           v_an := jsonb_build_object('CH', 'cit');
         elsif v_x = '6310' then
-          perform app.fin_gl_prob('bank_refund_party', 'info', 'bank_line', r.id, r.day, r.amount,
-            'Ota-onaga bank orqali qaytarish: o''quvchi (S) belgilanmagan — 6310 tomon bo''yicha');
+          -- qayta audit 2026-12-17 (R5-4): info → warn — o'quvchi kalitisiz 6310 o'quvchi solishtiruvini buzadi (oy qulfi to'siladi)
+          perform app.fin_gl_prob('bank_refund_party', 'warn', 'bank_line', r.id, r.day, r.amount,
+            'Ota-onaga bank orqali qaytarish «↩ Qaytarish» yozuviga bog''lanmagan — o''quvchi (S) yo''q, 4010 − 6310 solishtiruvi farq qiladi: qatorni qaytarish yozuviga bog''lang');
+        elsif v_art = 'OP-25' then
+          v_an := v_an || jsonb_build_object('TX', 'INPS');   -- audit 2026-12-17 (R5-3): 6520, maosh hisobidagi INPS bilan bir tahlil
         end if;
         v_lines := jsonb_build_array(app.fin_gl_ln(v_x, r.amount, 0, v_art, v_an), app.fin_gl_ln(v_main, 0, r.amount, v_art, jsonb_build_object('B', r."accountId")));
         if r.dir = 'in' then v_lines := app.fin_gl_swap(v_lines); end if;

@@ -24,7 +24,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-exp.sql ALOHIDA ishga tushiri
 --   Qoidalar: kim — Direktor yoki Moliya menejeri (avvalgi «Buxgalteriya» huquqi: app.is_admin() / app.is_finance()). Statiya — usulga
 --     qarab (app.fin_exp_article_ok): naqd — kassa «Xarajat»i ro'yxati ("cashOutAllowed", CT-23); bank / karta — EX (ish haqi EX-01…05,
 --     ijtimoiy soliq hisoblash EX-06, eskirish EX-44, hisobdan chiqarish EX-45, imtiyoz solig'i EX-47 — yo'q: ular to'lov emas yoki o'z
---     oynasidan) + OP-17 (yetkazib beruvchi), OP-18 (asosiy vosita), OP-24 (sotish uchun tovar); faqat bank — OP-12/13/14 (soliqlar).
+--     oynasidan) + OP-17 (yetkazib beruvchi), OP-18 (asosiy vosita), OP-24 (sotish uchun tovar); faqat bank — OP-12/13/14 (soliqlar) va OP-25 (INPS).
 --     Ichki o'tkazma (OP-01…05, shu jumladan korporativ kartani to'ldirish OP-04), maosh (OP-08/09 — «Maosh berish»), qaytarish (OP-15 —
 --     «↩ Qaytarish»), qarz va ta'sischi — xarajat emas. Bank o'tkazmasida kontragent va hujjat № majburiy. Sana — bugundan keyin emas,
 --     2 yildan eski emas; yopilgan davr — rad (expenses trigeri, fin:locked). Naqd — kassa qoidalari o'zgarmaydi (app.kassa_cash_guard:
@@ -36,7 +36,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-exp.sql ALOHIDA ishga tushiri
 --     Hujjatsiz yozuvni to'g'ridan-to'g'ri (REST) yozish huquqi (exp_ins / exp_upd / exp_del — Direktor, Moliya menejeri) hozircha
 --     O'ZGARMAYDI: reja F2.9 «Huquqlar II» — avval detektor haftasi (o'zgarishlar jurnalida hujjatsiz to'g'ridan-to'g'ri yozuvlar 0),
 --     keyin huquq qaytarib olinadi; eski (keshdagi) sahifa deploydan keyin ham ishlaydi. Kassa qoidalari (naqd) — avvalgidek trigerda.
---   Qulflar (reja §4.17): L0 iqror_doc:<clientRef> → takror tekshiruvi kaliti (usul + kontragent) → qatorlar.
+--   Qulflar (reja §4.17): L0 iqror_doc:<clientRef> → takror tekshiruvi kaliti (usul + kontragent) → qatorlar → (bog'langan ko'chirma
+--     qatori bo'lsa) iqror_bank:<hisob> → qator.
+--   Audit 2026-12-17 (R5-1): hujjat tuzatilsa yoki bekor qilinsa — unga bog'langan bank / karta ko'chirmasi qatori ham (app.fin_bank_exp_follow,
+--     fin-bank.sql): yangi hujjat o'sha usulda, summasi teng, sanasi ±30 kun bo'lsa — bog'lanish unga o'tadi; aks holda qator qarori bekor
+--     qilinib qayta tasniflanadi. Qator kuni yopilgan davrda bo'lsa — rad (fin:locked).
 --   HOLAT: run-all.sql'da jonli zanjirda (2026-12-14 dan; docs/moliya/ishga-tushirish.md §3.2) (kassa moduli bilan birga).
 -- =====================================================================
 
@@ -121,7 +125,7 @@ language sql stable set search_path = public, app, pg_temp as $$
            when p_method in ('bank', 'card') then
                 (p_art.kind = 'EX' and p_art.id not in ('EX-01', 'EX-02', 'EX-03', 'EX-04', 'EX-05', 'EX-06', 'EX-44', 'EX-45', 'EX-47'))
              or p_art.id in ('OP-17', 'OP-18', 'OP-24')
-             or (p_method = 'bank' and p_art.id in ('OP-12', 'OP-13', 'OP-14'))
+             or (p_method = 'bank' and p_art.id in ('OP-12', 'OP-13', 'OP-14', 'OP-25'))   -- OP-25 INPS (audit 2026-12-17, R5-3)
            else false end, false)
 $$;
 revoke all on function app.fin_exp_article_ok(public.fin_articles, text) from public, anon, authenticated;
@@ -421,6 +425,11 @@ begin
               left(coalesce(v_lbl || ': ', '') || v_txt, 300), v_method, v_line ->> 'articleId', v_cpid, v_id);
   end loop;
   perform set_config('iqror.fin_exp_rpc', '', true);
+  -- audit 2026-12-17 (R5-1): tuzatilgan hujjatga bog'langan ko'chirma qatori yangi hujjatga o'tadi (o'sha usul, summa, ±30 kun) yoki
+  --   qarori bekor qilinib qayta tasniflanadi — bekor hujjatga bog'liq qolmaydi (app.fin_bank_exp_follow, fin-bank.sql)
+  if v_old.id is not null then
+    perform app.fin_bank_exp_follow(v_old.id, v_id);
+  end if;
   return app.fin_exp_json(v_id) || jsonb_build_object('ok', true, 'dup', false);
 end $$;
 revoke all on function public.fin_exp_save(jsonb) from public, anon;
@@ -448,6 +457,8 @@ begin
        set status = 'void', "voidReason" = v_reason, "voidedBy" = v_uid, "voidedByName" = app.fin_exp_who(v_uid), "voidedAt" = now()
      where id = v_doc.id;
     perform set_config('iqror.fin_exp_rpc', '', true);
+    -- audit 2026-12-17 (R5-1): bekor qilingan hujjatga bog'langan ko'chirma qatorining qarori bekor qilinadi (qayta tasniflanadi)
+    perform app.fin_bank_exp_follow(v_doc.id, null);
     return app.fin_exp_json(v_doc.id) || jsonb_build_object('ok', true, 'dup', false);
   end if;
   select * into v_row from public.expenses e where e.id = v_id for update;
