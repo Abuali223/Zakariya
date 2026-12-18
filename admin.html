@@ -1906,6 +1906,9 @@ $('#google-btn').addEventListener('click', async ()=>{
 //   kelsa ham panel boshidan qurilmaydi: avval har qaytishda xodim birinchi bo'limga tushardi va saqlanmagan kiritish o'chardi.
 let bootUid=null;
 onAuthStateChanged(auth, async user=>{
+  // Audit 2026-12-17 (R9-1): anonim seans — o'quv platformasining (oquv-platforma.html) o'z hisobi, panel uchun «kirilmagan» holat:
+  //   kirish oynasi ko'rsatiladi, seans CHIQARILMAYDI (avval «panelga kirish huquqi yo'q» deb uni chiqarib, platforma sinxronini uzardi).
+  if(user && user.isAnonymous) user=null;
   // Chiqish / seans tugashi (boshqa varaqda chiqish ham): ochilgan ota-ona raqamlari va joriy bo'lim tozalanadi — umumiy kompyuterda
   //   keyingi odam ularni kirish oynasi ortida (DevTools) ko'rmasin; kech kelgan javob ham chizilmaydi (VIEW_GEN).
   if(!user){ bootUid=null; try{ VIEW_GEN++; }catch(e){} try{ SALES_OPEN.clear(); SALES_OPEN_UID=''; }catch(e){} try{ const v=$('#view'); if(v) v.innerHTML=''; }catch(e){} show('login'); return; }

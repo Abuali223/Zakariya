@@ -225,6 +225,17 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --        sinov kassasi bosh kitobga tushmaydi, gl_entries / gl_lines o'qish — faqat Direktor, fin_gl_entry_get niqoblaydi; aylanma
 --        qaydnoma offBalance, ochilish — boshlang'ich qoldiq; 4-shakl komissiya; nazorat Dt = Kt BT siz; xarajat / avans oy qulfi;
 --        apply_to_invoice 0 — rad; ota-ona ma'lumotnomasi (qaytarishlar, bo'lingan to'lov, 'reattr', davom etayotgan davr kaliti 'end').
+--   59 — qayta audit tuzatishlari (2026-12-17, SESSIYA §140): maosh — app.salary_owed = app.salary_carry, to'lov chegarasi ikki tomonlama
+--        (app.salary_carry_x), navbat xodim bo'yicha (iqror_salpay:<kalit> — kassa_cash_guard / kassa_link_prelock ham), payroll_lines.inputs /
+--        kept, payroll_approved (qayta ochilgan oy — tuzatilmagan xodim oxirgi tasdiqlangan qiymatda), HR o'z kartasi va Kamera ID takrori,
+--        payroll_key_info lines / balance, bosh kitob soliq yozuvi — payroll_lines.pit; to'lovlar — inv_paid_guard Direktorga ham,
+--        credit_sweep_student, adjust_credit p_expected, reverse_payment taqsimot bo'yicha, split_payment tiyin aniqligi va davr qulfi;
+--        bosh kitob — keyingi davr teskari yozuvidan oldinga qaytmaydi, qayta ochilgan oy tasdiqlari bekor, boshlang'ich qoldiq kun
+--        qulfidan ozod, MC-1 oydan chiqadigan yozuvlar, 1C / tahlil juftlari (app.fin_gl_entry_pairs), yangi manbalar payment/match,
+--        credit/reattr, credit/sick, credit/recompute, F3.7 taqsimoti avans qo'llashdan OLDIN (ortiqcha — 6310), qo'lda jurnal S = studentId;
+--        bank — app.fin_bank_exp_follow, OP-25 INPS (6520, sys_out_inps), linkSrc 'refund', OP-06 / OP-07 faqat karta, tarix taklifi,
+--        fin_bank_line_set davr qulfi, kanal qulfi (iqror_ch), RP-09 / RP-10 bank qatorlari, fin_rc_items / fin_rc_days qaytarilgan tushum;
+--        KO-4 pkcs7 cheklovi kanonik ko'rinishda.
 --   51 — F5.6: muvofiqlik taqvimi va eslatmalar (fin-compliance.sql): CL-21, CL-13, CL-15, CL-25 va §4.12 davriy ishlari, muddat va holat
 --        (bajarildi / taalluqli emas — sabab bilan), oy yopish — bosh kitob qulfidan; fin_cal_marks, fin_cal_state, fin_cal_mark.
 --   50 — F5.5: nazorat hisobotlari (fin-gl-control.sql, RP-21): butunlik (aylanma Dt = Kt, 1-shakl, 4-shakl, hisoblash matritsasi = 270,
@@ -243,5 +254,5 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 58 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 59 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

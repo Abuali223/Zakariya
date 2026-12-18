@@ -183,7 +183,7 @@ oxirgi urinish xato — qizil). Javobda kalit, token, parol, manzil, email, tele
 ```bash
 cd auth
 cp config.example.json config.json      # to'ldiring (serviceRoleKey/anonKey/hmacSecret/eskiz)
-npm install
+npm ci                                    # package-lock.json dagi aniq versiyalar (serverda — deploy.sh o'zi o'rnatadi)
 node index.cjs                            # 127.0.0.1:8792 da tinglaydi
 npm test                                  # birlik testlar (tashqi xizmatsiz)
 ```

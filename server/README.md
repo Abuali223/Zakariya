@@ -16,7 +16,7 @@ almashtirishni beradi — biznes-mantiq (AI promptlari, Click imzosi) **o'zgarma
 
 ## O'rnatish (VPS'da)
 ```bash
-cd server && npm install          # @supabase/supabase-js
+cd server && npm ci               # @supabase/supabase-js — package-lock.json dagi aniq versiya (serverda — deploy.sh o'zi o'rnatadi)
 # keyin har bir xizmat config.json'ida:
 #   "backend": "supabase", "supabaseUrl": "...", "serviceRoleKey": "..."
 ```

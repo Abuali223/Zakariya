@@ -100,6 +100,7 @@ insert into public.users (id, email, name, role, status, verified, "extraRoles",
   ('U_LN','ln@example.org','Sinov Eski Rolsiz',null,'active',false,'[]','[]','[]','["Fizika"]',null,null),
   ('U_LST','lst@example.org','Sinov Eski Xodim Kutadi','staff','pending',false,'[]','["uz-7-B"]','[]','[]',null,null),
   ('U_LT','lt@example.org','Sinov Haqiqiy Rahbar','teacher','active',true,'[]','["uz-7-B"]','["uz-7-B"]','[]',null,null),
+  ('U_LSX','lsx@example.org','Sinov Rolsiz Xodim Qoshimcha Oqituvchi','staff','active',true,'["teacher"]','["uz-7-B"]','["uz-7-B"]','[]',null,null),
   ('U_LB','lb@example.org','Sinov Bloklangan Oqituvchi',null,'blocked',true,'[]','["uz-5-A"]','["uz-5-A"]','[]',null,'teacher'),
   ('U_BLK','bk@example.org','Sinov Bloklangan Ota',null,'blocked',true,'[]','[]','[]','[]',null,'parent');
 insert into public.classes (id, grade, lang, letter) values ('uz-5-A',5,'uz','A'), ('uz-7-B',7,'uz','B') on conflict (id) do nothing;
@@ -193,10 +194,10 @@ select zz.chk('U04 ko''tarilgan hisob begona sinf (7-B) rahbari emas: ma''lumotn
   '^teacher \[\] false 00$');
 insert into zz_t select 'u05a', zz.q($q$select app.users_nonstaff_class_cleanup()::text$q$);
 insert into zz_t select 'u05b', zz.q($q$select app.users_nonstaff_class_cleanup()::text$q$);
-select zz.chk('U05 tozalash: ota-ona / o''quvchi / rolsiz / kutilayotgan xodim qatoridagi sinflar tozalanadi (4); haqiqiy rahbar va bloklangan o''qituvchi — tegilmaydi; qayta — 0',
+select zz.chk('U05 tozalash: ota-ona / o''quvchi / rolsiz / kutilayotgan xodim qatoridagi sinflar tozalanadi (4); haqiqiy rahbar, bloklangan o''qituvchi va qo''shimcha rolli rolsiz xodim — tegilmaydi; qayta — 0',
   pg_temp.v('u05a') || '/' || pg_temp.v('u05b') || ' ' || (select string_agg(id || '=' || "homeroomClasses"::text || "assignedClasses"::text || "assignedSubjects"::text, ',' order by id)
-     from public.users where id in ('U_LP','U_LS','U_LN','U_LST','U_LT','U_LB')),
-  '^4/0 U_LB=\["uz-5-A"\]\["uz-5-A"\]\[\],U_LN=\[\]\[\]\[\],U_LP=\[\]\[\]\[\],U_LS=\[\]\[\]\[\],U_LST=\[\]\[\]\[\],U_LT=\["uz-7-B"\]\["uz-7-B"\]\[\]$');
+     from public.users where id in ('U_LP','U_LS','U_LN','U_LST','U_LSX','U_LT','U_LB')),
+  '^4/0 U_LB=\["uz-5-A"\]\["uz-5-A"\]\[\],U_LN=\[\]\[\]\[\],U_LP=\[\]\[\]\[\],U_LS=\[\]\[\]\[\],U_LST=\[\]\[\]\[\],U_LSX=\["uz-7-B"\]\["uz-7-B"\]\[\],U_LT=\["uz-7-B"\]\["uz-7-B"\]\[\]$');
 
 -- ===================== (S) R7-3: o'chirilgan o'quvchi / foydalanuvchi bog'lanishi =====================
 insert into zz_t select 's01', zz.as('U_DIR', $q$with d as (delete from public.students where id = 's77' returning 1) select count(*)::text from d$q$);

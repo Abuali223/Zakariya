@@ -49,15 +49,18 @@ cleanup(){ rm -f "$TMPW"/* 2>/dev/null; rmdir "$TMPW" 2>/dev/null; }
 trap cleanup EXIT
 HDR="$TMPW/apikey.hdr"; : > "$HDR"; chmod 600 "$HDR"
 
-# ---------- 0) Deploy qilinganmi (moliya relizi 58) ----------
+# ---------- 0) Deploy qilinganmi (moliya relizi 58 yoki yangiroq) ----------
+#   Reliz 58 dan keyingi har reliz ham (masalan 59) — skript qadamlari keyingi relizlarda ham kerak bo'lishi mumkin (avval faqat aynan
+#   58 qabul qilinardi: 59 deploy qilingach skript «kerak: 58» deb to'xtardi).
 echo "==> 0/5 Deploy holati"
 if ! sudo docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$DB_CONT"; then echo "❌ Baza konteyneri «$DB_CONT» ishlamayapti (DB_CONT=… bilan bering)"; exit 1; fi
 VER=$(sudo docker exec "$DB_CONT" psql -U postgres -d postgres -XAtc "select app.kassa_version()" 2>/dev/null | tr -d '[:space:]')
-if [ "$VER" != "58" ]; then
-  echo "❌ Bazadagi moliya relizi: ${VER:-noma‘lum} (kerak: 58). Avval deploy:  bash ~/iqror-repo/deploy.sh  — so'ng shu skriptni qayta ishga tushiring."
+case "$VER" in ''|*[!0-9]*) VER_OK=0;; *) if [ "$VER" -ge 58 ]; then VER_OK=1; else VER_OK=0; fi;; esac
+if [ "$VER_OK" != 1 ]; then
+  echo "❌ Bazadagi moliya relizi: ${VER:-noma‘lum} (kerak: 58 yoki yangiroq). Avval deploy:  bash ~/iqror-repo/deploy.sh  — so'ng shu skriptni qayta ishga tushiring."
   exit 1
 fi
-ok "baza relizi 58 (deploy qilingan)"
+ok "baza relizi $VER (deploy qilingan)"
 
 # ---------- Rejani yig'ish (faqat o'qish) ----------
 # auth config.json: iqror-auth unit'ining ishchi papkasi (deploy.sh bilan bir xil qoida) + auth/config.json

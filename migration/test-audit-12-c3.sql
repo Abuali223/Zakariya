@@ -209,8 +209,15 @@ select zz.chk('A2.1 yanvar yopildi va qulflandi (5 tasdiq)',
   || ' ' || zz.q($x$select (select count(*) from jsonb_object_keys(confirms))::text from public.gl_month_closes where id = '2027-01'$x$),
   '^locked 5$');
 select zz.clock('2027-02-10 10:00+05');
+-- Kun qulfi (pul jadvallari 31.01 gacha) ostidagi qator qayta tasniflanmaydi (fin_bank_line_set: yopilgan davr qulfi — audit 2026-12-17,
+--   R6-1 ning bank qismi, C4). Tuzatish uchun Direktor kun qulfini orqaga suradi — bosh kitobning yanvar oyi esa QULFLANGANICHA qoladi:
+--   sverka farqni fevralda (teskari yozuv + v2) yozadi; yanvar keyin qayta ochilsa — v2 yanvarga qaytmasligi kerak (A2.4).
+select zz.chk('A2.2a kun qulfi ostidagi bank qatorini qayta tasniflash — rad (fin:locked)',
+  zz.as('U_ACC', $x$select public.fin_bank_line_set('{"id":"bl1","articleId":"EX-10"}'::jsonb)::text$x$),
+  '^ERR 42501 \[fin:locked\]');
+select null from (select zz.as('U_DIR', $x$select public.fin_period_lock('2026-12-31', 'Yanvar bank qatori tasnifini tuzatish')::text$x$)) x;
 select null from (select zz.as('U_ACC', $x$select public.fin_bank_line_set('{"id":"bl1","articleId":"EX-10"}'::jsonb)::text$x$)) x;
-select zz.chk('A2.2 qayta tasnif: fevralda teskari yozuv va v2',
+select zz.chk('A2.2 qayta tasnif (kun qulfi ochilgach, bosh kitob yanvari qulflangan): fevralda teskari yozuv va v2',
   zz.sync() || ' | ' || zz.srcents('bank_line', 'bl1'),
   '^1/1/0/1/0 \| auto@2027-01-20:v1:post:500000 ; reverse@2027-02-10:v1:post_x:500000 ; auto@2027-02-10:v2:post:500000$');
 select zz.clock('2027-02-20 10:00+05');

@@ -229,6 +229,9 @@ begin
      set "homeroomClasses" = '[]'::jsonb, "assignedClasses" = '[]'::jsonb, "assignedSubjects" = '[]'::jsonb
    where coalesce(u.role, '') in ('', 'parent', 'student', 'staff')
      and coalesce(u.status, '') <> 'blocked' and coalesce(u."blockedRole", '') = ''
+     -- 'staff' (rolsiz xodim) + Direktor bergan qo'shimcha rol (extraRoles: o'qituvchi / kurator / O'IBDO') — app.u_has bo'yicha rahbarlik
+     --   huquqi haqiqiy (Direktor sozlagan) — tegilmaydi; ota-ona / o'quvchi / rolsizda qo'shimcha rol hisobga olinmaydi (app.u_has)
+     and not (coalesce(u.role, '') = 'staff' and jsonb_typeof(u."extraRoles") = 'array' and u."extraRoles" <> '[]'::jsonb)
      and (coalesce(u."homeroomClasses", '[]'::jsonb) <> '[]'::jsonb or coalesce(u."assignedClasses", '[]'::jsonb) <> '[]'::jsonb
           or coalesce(u."assignedSubjects", '[]'::jsonb) <> '[]'::jsonb);
   get diagnostics n = row_count;

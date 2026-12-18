@@ -353,7 +353,7 @@ sudo systemctl restart systemd-journald && journalctl --disk-usage
 
 ## Deploy'dan keyingi server qadamlari — `server-1215.sh` (reliz 58, audit 2026-12-15)
 ```bash
-bash ~/iqror-repo/deploy.sh                                   # avval deploy (baza relizi 58 bo'ladi)
+bash ~/iqror-repo/deploy.sh                                   # avval deploy (baza relizi 58 yoki yangiroq)
 bash ~/iqror-repo/migration/deploy/server-1215.sh --check     # faqat tekshiradi — hech narsa o'zgarmaydi
 bash ~/iqror-repo/migration/deploy/server-1215.sh             # rejani ko'rsatadi, «ha» deyilsa bajaradi
 ```

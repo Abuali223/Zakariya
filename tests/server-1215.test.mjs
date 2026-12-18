@@ -698,7 +698,7 @@ async function e2eEnv(scenario = {}, opts = {}) {
   if (opts.override != null) fs.writeFileSync(path.join(WD, 'docker-compose.override.yml'), opts.override, { mode: 0o640 });
   const stateFile = path.join(T, 'state.json');
   fs.writeFileSync(stateFile, JSON.stringify({
-    ver: '58', phone_n: scenario.phone_n || '0', scenario, calls: [], broken: false,
+    ver: '59', phone_n: scenario.phone_n || '0', scenario, calls: [], broken: false,
     kong_ip_cache: '172.30.0.5',
     compose_base: {
       auth: { image: 'supabase/gotrue:v2.170.0', environment: { GOTRUE_API_HOST: '0.0.0.0', GOTRUE_API_PORT: '9999' } },
@@ -902,13 +902,13 @@ test('server-1215.sh: GoTrue IP\'si o\'zgarsa — Kong qayta ishga tushiriladi (
   } finally { await e.close(); }
 });
 
-test('server-1215.sh: baza relizi 58 emas — hech narsa qilinmaydi', { skip: E2E_SKIP, timeout: 240000 }, async () => {
+test('server-1215.sh: baza relizi 58 dan eski — hech narsa qilinmaydi', { skip: E2E_SKIP, timeout: 240000 }, async () => {
   const e = await e2eEnv({});
   try {
     const st = e.readState(); st.ver = '57'; fs.writeFileSync(path.join(e.T, 'state.json'), JSON.stringify(st));
     const r = await e.run('--yes');
     assert.equal(r.code, 1);
-    assert.match(r.out, /Bazadagi moliya relizi: 57 \(kerak: 58\)/);
+    assert.match(r.out, /Bazadagi moliya relizi: 57 \(kerak: 58 yoki yangiroq\)/);
     assert.equal(fs.readFileSync(e.siteFile, 'utf8'), e.site);
     assert.deepEqual(cfgBaks(e), []);
   } finally { await e.close(); }

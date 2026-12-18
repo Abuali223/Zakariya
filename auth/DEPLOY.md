@@ -76,8 +76,10 @@ Auth bazasi `SUPABASE_URL` originidan olinadi (`<origin>/authapi`); boshqa bo'ls
    «Xizmat papkasi» bo'limi. `deploy.sh` endi `auth/` ni ham yangilaydi (xizmat papkasiga ham yozadi) va `iqror-auth`
    YOQILGAN yoki ishlayotgan bo'lsa qayta ishga tushiradi — o'chirilgan/masklangan auth'ga tegmaydi):
    ```bash
-   cd /opt/iqror/auth && cp config.example.json config.json   # to'ldiring (yuqoridagi jadval)
-   npm install
+   # /opt/iqror — xizmat foydalanuvchisiniki (0750): fayllar papka EGASI nomidan (odatda iqror; boshqa bo'lsa — o'sha nom)
+   sudo -u iqror cp /opt/iqror/auth/config.example.json /opt/iqror/auth/config.json
+   sudo -u iqror nano /opt/iqror/auth/config.json            # to'ldiring (yuqoridagi jadval)
+   # node paketlarini deploy.sh o'zi o'rnatadi (auth/package-lock.json bo'yicha `npm ci`, aniq versiyalar) — qo'lda `npm install` kerak emas
    sudo cp ~/iqror-repo/migration/deploy/iqror-auth.service /etc/systemd/system/
    sudo systemctl daemon-reload && sudo systemctl enable --now iqror-auth
    curl -s http://127.0.0.1:8792/health     # -> ok

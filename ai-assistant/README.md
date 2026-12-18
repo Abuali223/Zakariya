@@ -23,7 +23,7 @@ esa AI'ga umuman berilmaydi.
 ## 1. Tayyorgarlik
 ```bash
 cd ai-assistant
-npm install
+npm ci                                    # package-lock.json dagi aniq versiyalar (serverda — deploy.sh o'zi o'rnatadi)
 cp config.example.json config.json      # to'ldiring
 ```
 `config.json`:

@@ -6,7 +6,7 @@
 --             o'quvchining ochiq fantom fakturasiga avans sarflanmaydi;
 --   (C) R8-5  adjust_credit(p_expected): oyna ochilgandan keyin avans o'zgargan bo'lsa (to'lov kelgan) — 'stale', hech narsa yozilmaydi;
 --   (D) R4-7  reverse_payment provayder qaytarishida to'lovning O'Z taqsimoti bo'yicha qaytaradi (naqd to'langan faktura qarzga aylanmaydi;
---             avans orqali boshqa oyga o'tgan qism o'sha fakturadan);
+--             avans qismi — avansdan; avans keyin boshqa oyga sarflangan bo'lsa — «unrecovered», qo'lda qaytarish navbati);
 --   (E) R4-6  split_payment yig'indisi tiyin aniqligida (± 0.5 emas) — qoldiq yo'qolmaydi, bosh kitob taqsimotni ko'radi;
 --   (F) R4-5  split_payment yopilgan davr qulfini tekshiradi (assign_payment kabi).
 --   R8-7 (reattribute_avans / split_payment o'zaro qulflanishi) — parallel seanslar kerak: migration/test-audit-12-c2-race.sh.
@@ -213,18 +213,21 @@ select zz.chk('D02 Uzum qaytardi (reverse_payment, server): pul AVANSDAN olindi,
 select zz.chk('D03 qayta yuborilgan qaytarish — dup, ikki marta olinmaydi',
   zz.jf(zz.as('SYSTEM', $q$select public.reverse_payment('T-U__2027-01', 1000000, 'uzum', 'uzum_c2u01')::text$q$), 'dup') || ' | ' || zz.inv('T-U__2027-01') || ' | ' || zz.cr('T-U'),
   '^true \| T-U__2027-01=paid:1000000/1000000 \| 0$');
---   (b) Click 1 500 000 noyabrga (aniq): 1 000 000 noyabrga, ortig'i 500 000 avans orqali oktyabrga (credit_sweep); Click bekor qildi ->
---       ikkala fakturadan ham qaytariladi (avval: noyabrdan 1 000 000, qolgan 500 000 bo'sh avansdan -> «qo'lda qaytarish», oktyabr esa
---       qaytarilgan pul bilan «qisman to'langan» qolardi).
-select zz.chk('D04 Click 1 500 000 noyabrga: noyabr to''landi, ortig''i oktyabrga (taqsimot ikki qator)',
+--   (b) Click 1 500 000 noyabrga (aniq): 1 000 000 noyabrga, ortig'i 500 000 avansga, avans shu zahoti oktyabrga (credit_sweep).
+--       Taqsimot (R4-1, audit-5.sql: avans qo'llashdan OLDIN yoziladi) — noyabr puldan + ortig'i fakturasiz 6310 qatori; avansning
+--       oktyabrga o'tishi — alohida avans harakati (bosh kitobda PR-08). Click bekor qildi -> taqsimot bo'yicha: noyabrdan 1 000 000,
+--       avans qismi (500 000) — avansdan; avans oktyabrga sarflangani uchun olinmagani «unrecovered» (qo'lda qaytarish navbati,
+--       needsManualReverse — Direktor oktyabrdan qaytaradi; avvalgi qoida ham shunday edi). Asosiy R4-7 holati (to'lov puli avansda,
+--       faktura boshqa pul bilan to'langan) — D01/D02.
+select zz.chk('D04 Click 1 500 000 noyabrga: noyabr to''landi, ortig''i avans (6310) qatori, avans oktyabrga qo''llandi',
   zz.jf(zz.as('SYSTEM', $q$select public.apply_to_invoice('T-V__2026-11', 1500000, 'click', 'c2v01')::text$q$), 'overflow') || ' | '
   || zz.inv('T-V__2026-11') || ' ' || zz.inv('T-V__2026-10') || ' | ' || zz.cr('T-V') || ' | '
   || zz.q($q$select string_agg(coalesce("invoiceId", '-') || ':' || trim_scale("fromCash") || '/' || trim_scale("fromCredit"), ',' order by "invoiceId") from public.payment_allocations where "paymentId" = 'click_c2v01'$q$),
-  '^500000 \| T-V__2026-11=paid:1000000/1000000 T-V__2026-10=partial:500000/1000000 \| 0 \| T-V__2026-10:500000/0,T-V__2026-11:1000000/0$');
-select zz.chk('D05 Click bekor (reverse_payment, server): noyabrdan 1 000 000, oktyabrdan 500 000 — ikkalasi qarzga qaytdi, avansga tegilmadi, unrecovered 0',
+  '^500000 \| T-V__2026-11=paid:1000000/1000000 T-V__2026-10=partial:500000/1000000 \| 0 \| T-V__2026-11:1000000/0,-:500000/0$');
+select zz.chk('D05 Click bekor (reverse_payment, server): noyabrdan 1 000 000; avans qismi sarflangan — 500 000 qo''lda qaytarish navbatiga (unrecovered)',
   zz.jx(zz.as('SYSTEM', $q$select public.reverse_payment('T-V__2026-11', 1500000, 'click', 'click_c2v01')::text$q$), array['studentId']) || ' | '
   || zz.inv('T-V__2026-11') || ' ' || zz.inv('T-V__2026-10') || ' | ' || zz.cr('T-V'),
-  '^\{"ok": true, "alloc": true, "status": "pending", "newPaid": 0, "invoices": \[\{"id": "T-V__2026-10", "from": 500000, "status": "pending", "newPaid": 0\}\], "fromCredit": 0, "fromInvoice": 1500000, "unrecovered": 0\} \| T-V__2026-11=pending:0/1000000 T-V__2026-10=pending:0/1000000 \| 0$');
+  '^\{"ok": true, "alloc": true, "status": "pending", "newPaid": 0, "invoices": \[\], "fromCredit": 500000, "fromInvoice": 1000000, "unrecovered": 500000\} \| T-V__2026-11=pending:0/1000000 T-V__2026-10=partial:500000/1000000 \| 0$');
 select zz.chk('D06 taqsimotsiz / qo''lda qaytarish (mrev: kaliti, moliya menejeri) — avvalgi qoida (avval shu fakturadan)',
   zz.jf(zz.as('SYSTEM', $q$select public.apply_to_invoice('T-V__2026-11', 400000, 'click', 'c2v02-noalloc')::text$q$), 'status') || ' | '
   || zz.jx(zz.as('U_FM', $q$select public.reverse_payment('T-V__2026-11', 100000, 'click', 'mrev:c2v02')::text$q$), array['studentId']) || ' | ' || zz.inv('T-V__2026-11'),

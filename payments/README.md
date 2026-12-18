@@ -17,7 +17,7 @@ kabinetda darhol «To'landi» ko'rinadi.
 ## 2. Sozlash
 ```bash
 cd payments
-npm install
+npm ci                                    # package-lock.json dagi aniq versiyalar (serverda — deploy.sh o'zi o'rnatadi)
 cp config.example.json config.json
 ```
 `config.json`:

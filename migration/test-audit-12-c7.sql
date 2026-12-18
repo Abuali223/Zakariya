@@ -22,7 +22,7 @@ do $g$ begin
 end $g$;
 set local iqror.migrating = '1';
 insert into public.users (id, email, role, status, phone) values
-  ('C7-P1', 'c7p1@example.org', 'parent', 'active', '+998 90 000 93 01'), ('C7-P2', 'c7p2@example.org', 'parent', 'active', null),
+  ('C7-P1', 'c7p1@example.org', 'parent', 'active', '+998 00 000 93 01'), ('C7-P2', 'c7p2@example.org', 'parent', 'active', null),
   ('C7-DIR', 'c7dir@example.org', 'director', 'active', null), ('C7-FIN', 'c7fin@example.org', 'finance_mgr', 'active', null)
 on conflict (id) do update set role = excluded.role, status = excluded.status, phone = excluded.phone;
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus") values
@@ -30,7 +30,7 @@ insert into public.students (id, "studentId", name, grade, "classLetter", lang, 
   ('C7-S3', 'IQ-9303', 'Singil Sinov', 3, 'A', 'uz', ''), ('C7-S4', 'IQ-9304', 'Qoshni Sinov', 4, 'A', 'uz', ''),
   ('C7-S5', 'IQ-9305', 'Kutgan Sinov', 6, 'A', 'uz', '');
 insert into public.student_private (id, "parentPhone") values
-  ('C7-S1', '+998 90 000 93 01'), ('C7-S2', '+998 90 000 93 01'), ('C7-S3', '+998 90 000 93 09'), ('C7-S4', '+998 90 000 93 01'), ('C7-S5', '+998 90 000 93 01');
+  ('C7-S1', '+998 00 000 93 01'), ('C7-S2', '+998 00 000 93 01'), ('C7-S3', '+998 00 000 93 09'), ('C7-S4', '+998 00 000 93 01'), ('C7-S5', '+998 00 000 93 01');
 set local iqror.migrating = '';
 
 create schema if not exists zz;
@@ -80,7 +80,7 @@ select zz.as('C7-P1', format($q$select public.claim_child('IQ-9301', %L)->>'ok'$
 select (public.tg_token_new('C7-P1', 'parent', 'h-c7a', 600)->>'ok') as t00b \gset
 select (public.tg_start('h-c7a', 777001, 777001)->>'ok') as t00c \gset
 select (public.tg_consent(777001)->>'ok') as t00d \gset
-select (public.tg_contact(777001, 777001, '998900009301', 'uz')->>'ok') as t00e \gset
+select (public.tg_contact(777001, 777001, '998000009301', 'uz')->>'ok') as t00e \gset
 select zz.chk('T00 tayyorgarlik: katta farzand bog''landi, Telegram ulandi (studentIds = [S1])',
   :'t00a' || '|' || :'t00b' || '|' || :'t00c' || '|' || :'t00d' || '|' || :'t00e'
   || '|' || coalesce((select "studentIds"::text from public.telegram_links where "tgUserId" = 777001), '-'), '^true\|true\|true\|true\|true\|\["C7-S1"\]$');
@@ -98,7 +98,7 @@ select zz.chk('T04 singil (kartada boshqa raqam) — yo''q; boshqa oila bolasi (
   zz.rcp('IQ-9303') || '|' || zz.rcp('IQ-9304') || '|' || zz.rcp('IQ-9305'), '^-\|-\|-$');
 select zz.chk('T05 R9-2: ishchi xaritasi (tg_recipients_bulk) — ikkala farzand ham; R9-5: bog''lanish raqami ham',
   coalesce((select string_agg(r.student_key || '->' || r.chat_id || '/' || coalesce(to_jsonb(r) ->> 'phone', '?'), ',' order by r.student_key) from public.tg_recipients_bulk() r), '-'),
-  '^IQ-9301->777001/998900009301,IQ-9302->777001/998900009301$');
+  '^IQ-9301->777001/998000009301,IQ-9302->777001/998000009301$');
 select zz.chk('T06 R9-2: sinf e''loni (faqat Telegram) — ukaning sinfi (2-B) ota-onaga boradi (avval — hech kimga)',
   coalesce((select string_agg(chat_id::text, ',') from public.tg_announce_recipients('["uz-2-B"]'::jsonb)), '-')
   || '|' || coalesce((select string_agg(chat_id::text, ',') from public.tg_announce_recipients('["uz-3-A"]'::jsonb)), '-')
@@ -108,7 +108,7 @@ select zz.chk('T07 R9-2: kabinet kartasi — faol; qamrab olingan: Aka, Uka; xab
 select zz.chk('T08 Direktor statistikasi (tg_stats): ulangan o''quvchilar — 2 (aka va uka)', zz.as('C7-DIR', $q$select (public.tg_stats()->>'connected')$q$), '^2$');
 
 -- 3) Akaning kartasidagi raqam o'zgardi -> unga xabar to'xtaydi; kartada «raqami o'zgargan»
-update public.student_private set "parentPhone" = '+998 90 000 93 07' where id = 'C7-S1';
+update public.student_private set "parentPhone" = '+998 00 000 93 07' where id = 'C7-S1';
 select zz.chk('T09 akaning kartasidagi raqam o''zgardi — unga Telegram yo''q, ukaga — bor', zz.rcp('IQ-9301') || '|' || zz.rcp('IQ-9302'), '^-\|777001$');
 select zz.chk('T10 kabinet kartasi: qamrab olingan — Uka; raqami o''zgargan — Aka; xabar bormaydigan (hisob bo''yicha) — Aka, Singil', zz.card('C7-P1'),
   '^active\|\["Uka"\]\|\["Aka"\]\|\["Aka", "Singil"\]$');
@@ -116,7 +116,7 @@ select zz.chk('T10 kabinet kartasi: qamrab olingan — Uka; raqami o''zgargan �
 select (public.tg_token_new('C7-P1', 'parent', 'h-c7b', 600)->>'ok') as t11a \gset
 select (public.tg_start('h-c7b', 777002, 777002)->>'ok') as t11b \gset
 select (public.tg_consent(777002)->>'ok') as t11c \gset
-select (public.tg_contact(777002, 777002, '998900009309', 'uz')->>'ok') as t11d \gset
+select (public.tg_contact(777002, 777002, '998000009309', 'uz')->>'ok') as t11d \gset
 select zz.chk('T11 onasi ulandi (o''sha kabinet hisobi, boshqa Telegram, singilning kartasidagi raqam) — singilga Telegram bor',
   :'t11a' || '|' || :'t11b' || '|' || :'t11c' || '|' || :'t11d' || '|' || zz.rcp('IQ-9303'), '^true\|true\|true\|true\|777002$');
 select zz.chk('T12 kartalar: onasiniki — Singil; otasiniki — Uka (Aka raqami o''zgargan); xabar bormaydigan — faqat Aka',

@@ -159,8 +159,10 @@ begin
     v_status := coalesce(v_inv.status, '');
   end if;
 
-  -- R4-7: ortig'i avans orqali boshqa oy fakturalariga o'tgan bo'lsa (app.credit_sweep — taqsimotda o'sha faktura qatori) — o'sha qism shu
-  --   fakturalardan qaytariladi (o'quvchi navbat qulfi ostida, qatorlar qulflanib; boshqa o'quvchiniki bo'lib qolgan faktura — o'tkaziladi).
+  -- R4-7: taqsimotda shu to'lovning boshqa oy fakturasi qatori bo'lsa (bu relizgacha yozilgan taqsimot: ortiqcha avans orqali
+  --   app.credit_sweep bilan o'tgan qism o'sha fakturaga «puldan» yozilardi) — o'sha qism shu fakturalardan qaytariladi (o'quvchi navbat
+  --   qulfi ostida, qatorlar qulflanib; boshqa o'quvchiniki bo'lib qolgan faktura — o'tkaziladi). Yangi taqsimotda ortiqcha — fakturasiz
+  --   6310 qatori (audit-5.sql, R4-1): u avansdan qaytariladi; avans shu orada sarflangan bo'lsa — «unrecovered» (qo'lda qaytarish navbati).
   --   Fakturadan olib bo'lmagani (shu orada qaytarilgan / bekor qilingan) — avvalgidek avansdan.
   if v_alloc is not null then
     v_need := v_from_credit;
