@@ -440,6 +440,7 @@
   .ktt-row{display:flex;gap:10px;font-size:13.5px;padding:3px 0}
   .ktt-time{color:var(--muted);min-width:52px;flex:0 0 auto}
   .ktt-subj{color:var(--ink);font-weight:500;overflow-wrap:anywhere}
+  .ktt-meta{display:block;font-size:12px;color:var(--muted);font-weight:400}
   @media(max-width:560px){ .ktt-grid{grid-template-columns:1fr} }
   .khw-list{display:flex;flex-direction:column;gap:10px}
   .khw-item{background:var(--bg);border-radius:10px;padding:12px 14px}
@@ -901,7 +902,7 @@ const T = {
     rate_title:"Ustozlarga baho",rate_hint:"Har bir ustozga 1–5 yulduz qo‘ying. Sizdan bitta ovoz — istalgan vaqt o‘zgartirsangiz bo‘ladi.",rate_g5:"Reyting qo‘yish 5-sinfdan boshlab mumkin.",rate_thanks:"Rahmat! Bahoyingiz qabul qilindi.",rate_err:"Saqlanmadi. Qayta urining.",
     exam_title:"📅 Imtihon jadvali",exam_loading:"Yuklanmoqda…",exam_none:"Hozircha imtihon rejalashtirilmagan.",
     kab_pay_title:"To‘lovlar",kab_pay_loading:"To‘lovlar yuklanmoqda…",kab_pay_none:"Hozircha to‘lov hisob-fakturasi yo‘q.",kab_pay_paid:"To‘landi",kab_pay_soon:"To‘lov tez orada ulanadi",kab_pay_note:"Tugmani bosib Click yoki Uzum ilovasi orqali to‘lang. To‘lov qabul qilingach, holat avtomatik «To‘landi» bo‘ladi.",som:"so‘m",
-    kab_tt_title:"Dars jadvali",kab_tt_loading:"Jadval yuklanmoqda…",kab_tt_none:"Dars jadvali hali kiritilmagan.",
+    kab_tt_title:"Dars jadvali",kab_tt_loading:"Jadval yuklanmoqda…",kab_tt_none:"Dars jadvali hali kiritilmagan.",kab_tt_room:"xona",
     kab_wd_mon:"Dushanba",kab_wd_tue:"Seshanba",kab_wd_wed:"Chorshanba",kab_wd_thu:"Payshanba",kab_wd_fri:"Juma",kab_wd_sat:"Shanba",
     kab_gr_title:"Baholar",kab_gr_loading:"Baholar yuklanmoqda…",kab_gr_none:"Hozircha baho kiritilmagan.",
     kab_gr_avg:"O‘rtacha",kab_gr_subjects:"Fanlar",kab_gr_quarters:"Choraklar",
@@ -1007,7 +1008,7 @@ const T = {
     rate_title:"Оценка учителей",rate_hint:"Поставьте каждому учителю 1–5 звёзд. Один голос от вас — можно изменить в любое время.",rate_g5:"Оценивать можно с 5 класса.",rate_thanks:"Спасибо! Ваша оценка принята.",rate_err:"Не сохранено. Попробуйте ещё раз.",
     exam_title:"📅 Расписание экзаменов",exam_loading:"Загрузка…",exam_none:"Экзамены пока не запланированы.",
     kab_pay_title:"Оплаты",kab_pay_loading:"Загрузка оплат…",kab_pay_none:"Пока нет счетов на оплату.",kab_pay_paid:"Оплачено",kab_pay_soon:"Оплата скоро будет подключена",kab_pay_note:"Нажмите кнопку и оплатите через приложение Click или Uzum. После оплаты статус автоматически станет «Оплачено».",som:"сум",
-    kab_tt_title:"Расписание",kab_tt_loading:"Загрузка расписания…",kab_tt_none:"Расписание пока не внесено.",
+    kab_tt_title:"Расписание",kab_tt_loading:"Загрузка расписания…",kab_tt_none:"Расписание пока не внесено.",kab_tt_room:"каб.",
     kab_wd_mon:"Понедельник",kab_wd_tue:"Вторник",kab_wd_wed:"Среда",kab_wd_thu:"Четверг",kab_wd_fri:"Пятница",kab_wd_sat:"Суббота",
     kab_gr_title:"Оценки",kab_gr_loading:"Загрузка оценок…",kab_gr_none:"Оценки пока не внесены.",
     kab_gr_avg:"Средний",kab_gr_subjects:"Предметы",kab_gr_quarters:"Четверти",
@@ -2017,7 +2018,7 @@ async function renderKabTimetable(s){
   const has = days && WD.some(([k])=>(days[k]||[]).length);
   if(!has){ box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_tt_title)}</div><div class="cls-empty" style="margin:0;padding:16px">${esc(t.kab_tt_none)}</div></div>`; return; }
   const dayCol=([k,l])=>{ const rows=days[k]||[]; if(!rows.length) return '';
-    return `<div class="ktt-day"><div class="ktt-day-h">${esc(l)}</div>${rows.map(r=>`<div class="ktt-row"><span class="ktt-time">${esc(r.time||'')}</span><span class="ktt-subj">${esc(r.subject||'')}</span></div>`).join('')}</div>`; };
+    return `<div class="ktt-day"><div class="ktt-day-h">${esc(l)}</div>${rows.map(r=>`<div class="ktt-row"><span class="ktt-time">${esc(r.time||'')}</span><span class="ktt-subj">${esc(r.subject||'')}${(r.teacher||r.room)?`<span class="ktt-meta">${[r.teacher?esc(r.teacher):'', r.room?esc(t.kab_tt_room)+' '+esc(r.room):''].filter(Boolean).join(' · ')}</span>`:''}</span></div>`).join('')}</div>`; };
   box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_tt_title)}</div><div class="ktt-grid">${WD.map(dayCol).join('')}</div></div>`;
 }
 // Uy vazifalari: farzand sinfining vazifalari + o'qituvchi qo'ygan belgi (homework_marks: «Bajardi» / «Bajarmadi»; belgisiz — «Tekshirilmagan»).

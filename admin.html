@@ -209,7 +209,12 @@
   .tt-day{border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--bg)}
   .tt-day-h{font-weight:700;font-size:14px;color:var(--teal);margin-bottom:10px}
   .tt-rows{display:flex;flex-direction:column;gap:7px;margin-bottom:8px}
-  .tt-row{display:flex;gap:7px;align-items:center}
+  .tt-row{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding-bottom:6px;border-bottom:1px dashed var(--border-2)}
+  .tt-row input[name=tt_teacher]{flex:1 1 140px;min-width:0}
+  .tt-row input[name=tt_room]{width:84px;flex:0 0 auto}
+  .tt-row.clash input{border-color:#D97706;background:#FFFBF2}
+  .tt-warn{margin:0 20px 4px;padding:10px 14px;border-radius:10px;background:#FFFBF2;border:1px solid #F5D28A;color:#92400E;font-size:13.5px}
+  .tt-warn ul{margin:6px 0 0 18px;padding:0}
   .tt-row input{border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:13.5px;background:#fff;width:auto}
   .tt-row input[name=tt_time]{width:84px;flex:0 0 auto}
   .tt-row input[name=tt_subject]{flex:1;min-width:0}
@@ -5046,8 +5051,32 @@ async function renderProfile(){
 /* ---- Dars jadvali ---- */
 const WEEKDAYS=[['mon','Dushanba'],['tue','Seshanba'],['wed','Chorshanba'],['thu','Payshanba'],['fri','Juma'],['sat','Shanba']];
 function ttRow(r){ r=r||{time:'',subject:''};
-  return `<div class="tt-row"><input name="tt_time" placeholder="Vaqt" value="${esc(r.time||'')}"><input name="tt_subject" placeholder="Fan" value="${esc(r.subject||'')}"><button type="button" class="x tt-del">×</button></div>`;
+  return `<div class="tt-row"><input name="tt_time" placeholder="Vaqt" value="${esc(r.time||'')}"><input name="tt_subject" placeholder="Fan" value="${esc(r.subject||'')}"><button type="button" class="x tt-del">×</button>
+    <input name="tt_teacher" list="tt-teachers" placeholder="O‘qituvchi (ixtiyoriy)" value="${esc(r.teacher||'')}"><input name="tt_room" placeholder="Xona" value="${esc(r.room||'')}"></div>`;
 }
+// TT-CLASH:BEGIN — dars jadvali to'qnashuvlari (2026-12-18). Sof; sinovi: assets/js/tt-clash.test.mjs (blok shu fayldan o'qiladi).
+//   Bir kun va bir vaqtda: bitta o'qituvchi ikki sinfda, bitta xona ikki sinfda yoki bir sinfda ikki dars. Vaqt va ismlar
+//   bo'shliq / katta-kichik harfsiz solishtiriladi («08:30 - 09:15» = «08:30-09:15»). Vaqti yo'q dars tekshirilmaydi.
+//   ck — saqlanayotgan sinf, days — uning yangi jadvali, others — [{ classKey, days }] (boshqa sinflar, bazadagi holati), label(k) — sinf nomi.
+function ttNorm(v){ return String(v==null?'':v).toLowerCase().replace(/[\u2013\u2014]/g,'-').replace(/\s+/g,' ').replace(/ ?- ?/g,'-').replace(/\./g,':').replace(/(^|[^\d])0(\d:)/g,'$1$2').trim(); }
+function ttClashes(ck, days, others, label){
+  const L=k=>(label?label(k):k)||k, out=[], DAYS=['mon','tue','wed','thu','fri','sat'];
+  const rowsOf=d=>Array.isArray(d)?d.filter(r=>r && String(r.subject||'').trim()):[];
+  DAYS.forEach(dk=>{
+    const mine=rowsOf((days||{})[dk]), seen={};
+    mine.forEach((r,i)=>{ const t=ttNorm(r.time); if(!t) return;
+      if(seen[t]!=null) out.push({ day:dk, time:String(r.time).trim(), kind:'class', who:L(ck), idx:i, other:ck });
+      else seen[t]=i; });
+    (others||[]).forEach(o=>{ if(!o || String(o.classKey||'')===String(ck)) return;
+      rowsOf((o.days||{})[dk]).forEach(x=>{ const t=ttNorm(x.time); if(!t) return;
+        mine.forEach((r,i)=>{ if(ttNorm(r.time)!==t) return;
+          const te=ttNorm(r.teacher), ro=ttNorm(r.room);
+          if(te && te===ttNorm(x.teacher)) out.push({ day:dk, time:String(r.time).trim(), kind:'teacher', who:String(r.teacher).trim(), idx:i, other:o.classKey });
+          if(ro && ro===ttNorm(x.room)) out.push({ day:dk, time:String(r.time).trim(), kind:'room', who:String(r.room).trim(), idx:i, other:o.classKey }); }); }); });
+  });
+  return out;
+}
+// TT-CLASH:END
 function wireTT(){
   document.querySelectorAll('.tt-add').forEach(b=>b.onclick=()=>{ const box=$('.tt-rows',b.closest('.tt-day')); const d=document.createElement('div'); d.innerHTML=ttRow(); const el=d.firstElementChild; box.appendChild(el); el.querySelector('.tt-del').onclick=()=>el.remove(); });
   document.querySelectorAll('.tt-del').forEach(x=>x.onclick=()=>x.closest('.tt-row').remove());
@@ -5064,6 +5093,10 @@ async function renderTimetable(){
   await loadDefinedClasses();
   const {classes,keys}=classGroupsMap(students);
   $('#tt-class').innerHTML=`<option value="">— tanlang —</option>`+keys.map(k=>`<option value="${esc(k)}">${esc(classes[k].label)}</option>`).join('');
+  // O'qituvchi maydoni uchun tavsiyalar — faol o'qituvchilar ismi (o'qilmasa — oddiy matn maydoni)
+  try{ const us=await loadCol('users', null); const names=[...new Set(us.filter(u=>uHas(u,'teacher') && String(u.status||'active')==='active').map(u=>String(u.name||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+    const dl=document.createElement('datalist'); dl.id='tt-teachers'; dl.innerHTML=names.map(n=>`<option value="${esc(n)}"></option>`).join(''); $('#view').appendChild(dl); }catch(e){}
+  const tLabel=k=>(classes[k]&&classes[k].label)||String(k||'');
   const load=async()=>{
     const ck=$('#tt-class').value; if(!ck){ $('#tt-body').innerHTML=`<div class="cls-empty" style="margin:0">Sinfni tanlang.</div>`; return; }
     const cls=classes[ck];
@@ -5073,13 +5106,37 @@ async function renderTimetable(){
     const dayBlock=(dk,dl)=>`<div class="tt-day" data-day="${dk}"><div class="tt-day-h">${esc(dl)}</div><div class="tt-rows">${(days[dk]||[]).map(ttRow).join('')}</div><button type="button" class="btn sm tt-add">+ Dars</button></div>`;
     $('#tt-body').innerHTML=`<div class="card"><div class="cls-card-head"><h3>${esc(cls.label)}</h3><span class="cls-count">Haftalik jadval</span></div>
       <div class="tt-grid">${WEEKDAYS.map(d=>dayBlock(d[0],d[1])).join('')}</div>
+      <div id="tt-warn"></div>
       <div style="padding:14px 20px;border-top:1px solid var(--border-2);display:flex;justify-content:flex-end"><button class="btn gold" id="tt-save">Saqlash</button></div></div>`;
     wireTT();
+    // To'qnashuv topilsa — ro'yxat ko'rsatiladi, tugma «Baribir saqlash»ga aylanadi (ikkinchi bosish saqlaydi); jadval o'zgarsa — qayta tekshiriladi.
+    let force=false;
+    const resetForce=()=>{ if(!force) return; force=false; const b=$('#tt-save'); if(b) b.textContent='Saqlash'; };
+    const ttCard=$('#tt-body .card');   // har sinf yuklanishida yangi kartochka — eski tinglovchilar qolmaydi
+    ttCard.addEventListener('input', resetForce); ttCard.addEventListener('click', e=>{ if(e.target.closest('.tt-add,.tt-del')) resetForce(); });
     $('#tt-save').onclick=async()=>{
       const btn=$('#tt-save'); btn.disabled=true; btn.textContent='Saqlanmoqda…';
-      const out={};
-      WEEKDAYS.forEach(([dk])=>{ out[dk]=[...document.querySelectorAll('.tt-day[data-day="'+dk+'"] .tt-row')].map(r=>({time:r.querySelector('[name=tt_time]').value.trim(),subject:r.querySelector('[name=tt_subject]').value.trim()})).filter(x=>x.subject); });
-      try{ await setDoc(doc(db,'timetable',ck),{classKey:ck,days:out},{merge:true}); toast('Jadval saqlandi ✓'); }
+      const out={}, rowEls={};
+      WEEKDAYS.forEach(([dk])=>{ const els=[...document.querySelectorAll('.tt-day[data-day="'+dk+'"] .tt-row')], v=x=>x.value.trim();
+        const pairs=els.map(r=>{ const o={time:v(r.querySelector('[name=tt_time]')),subject:v(r.querySelector('[name=tt_subject]'))}, te=v(r.querySelector('[name=tt_teacher]')), ro=v(r.querySelector('[name=tt_room]'));
+          if(te) o.teacher=te; if(ro) o.room=ro; return [o, r]; }).filter(([o])=>o.subject);
+        out[dk]=pairs.map(p=>p[0]); rowEls[dk]=pairs.map(p=>p[1]); });
+      document.querySelectorAll('.tt-row.clash').forEach(r=>r.classList.remove('clash'));
+      if(!force){
+        let others=[], okRead=true;
+        try{ const sn=await getDocs(collection(db,'timetable')); others=sn.docs.map(d=>({ classKey:(d.data()||{}).classKey||d.id, days:(d.data()||{}).days||{} })); }catch(e){ okRead=false; }
+        const cl=ttClashes(ck, out, others, tLabel);
+        if(cl.length){
+          cl.forEach(c=>{ const el=(rowEls[c.day]||[])[c.idx]; if(el) el.classList.add('clash'); });
+          const dn=dk=>(WEEKDAYS.find(w=>w[0]===dk)||['',dk])[1];
+          const txt=c=>c.kind==='teacher'?`${esc(c.who)} — shu vaqtda ${esc(tLabel(c.other))} sinfida ham dars beradi`
+            :(c.kind==='room'?`${esc(c.who)} xonasi — shu vaqtda ${esc(tLabel(c.other))} sinfi ham band qilgan`:'shu sinfda bir vaqtda ikki dars');
+          $('#tt-warn').innerHTML=`<div class="tt-warn"><b>⚠ To‘qnashuv: ${cl.length} ta.</b> Tuzating yoki «Baribir saqlash»ni bosing.<ul>${cl.slice(0,12).map(c=>`<li>${esc(dn(c.day))}, ${esc(c.time)}: ${txt(c)}</li>`).join('')}${cl.length>12?`<li>… yana ${cl.length-12} ta</li>`:''}</ul></div>`;
+          force=true; btn.disabled=false; btn.textContent='Baribir saqlash'; return;
+        }
+        $('#tt-warn').innerHTML=okRead?'':`<div class="tt-warn">Boshqa sinflar jadvali o‘qilmadi — to‘qnashuv tekshirilmadi.</div>`;
+      }
+      try{ await setDoc(doc(db,'timetable',ck),{classKey:ck,days:out},{merge:true}); toast('Jadval saqlandi ✓'); if(force) $('#tt-warn').innerHTML=''; force=false; }
       catch(e){ toast('Xatolik: '+errMsg(e),true); }
       btn.disabled=false; btn.textContent='Saqlash';
     };
