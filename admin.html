@@ -11734,6 +11734,18 @@ function histCands(pays, phone){ const k=phoneKey(phone); if(k.length<7) return 
     && String(x.studentId||'').trim() && phoneKey(x.payerPhone)===k).map(x=>String(x.studentId).trim()))]; }
 // PAY-WHY:END
 
+// Audit 2026-12-17 (R4-6): bo'lish ulushlari — har biri butun so'mga yaxlitlanadi, yaxlitlash qoldig'i (kasr summali to'lov, masalan Click
+//   1 000 000,40; farq < 1 so'm) OXIRGI o'quvchiga qo'shiladi: yig'indi to'lov summasiga tiyin aniqligida teng (server split_payment < 0.01
+//   talab qiladi). Avval ± 0.5 farq qabul qilinib, qoldiq jim yo'qolardi va bosh kitob taqsimotni ko'rmasdi. Qaytadi: { allocs, ok }.
+function splitAllocsExact(picked, total){
+  const allocs=Object.keys(picked||{}).filter(sid=>(Number(picked[sid])||0)>0).map(sid=>({sid, amount:Math.round(Number(picked[sid])||0)}));
+  total=Number(total)||0;
+  if(!allocs.length) return { allocs, ok:false };
+  const sum=allocs.reduce((a,x)=>a+x.amount,0), rem=Math.round((total-sum)*100)/100;
+  if(rem!==0 && Math.abs(rem)<1){ const last=allocs[allocs.length-1]; last.amount=Math.round((last.amount+rem)*100)/100; }
+  const sum2=allocs.reduce((a,x)=>a+x.amount,0);
+  return { allocs, ok: Math.abs(sum2-total)<0.005 && allocs.every(a=>a.amount>0) };
+}
 // Biriktirilmagan Click to'lovini o'quvchiga QO'LDA biriktirish (balansga qo'llash).
 async function openAssign(payment, students, reload){
   if(!payment) return;
@@ -11801,9 +11813,9 @@ async function openAssign(payment, students, reload){
 
   // ---- Bir nechaga bo'lib (split): har o'quvchiga qismini ----
   const doSplit=async()=>{ if(busy) return;
-    const allocs=Object.keys(picked).filter(sid=>(Number(picked[sid])||0)>0).map(sid=>({sid, amount:Math.round(Number(picked[sid])||0)}));
-    if(!allocs.length) return; const sum=allocs.reduce((a,x)=>a+x.amount,0);
-    if(Math.abs(sum-total)>0.5){ toast('Yig‘indi to‘lov summasiga TENG bo‘lishi kerak',true); return; }
+    const { allocs, ok:exact }=splitAllocsExact(picked, total);   // R4-6: yaxlitlash qoldig'i oxirgi o'quvchiga
+    if(!allocs.length) return;
+    if(!exact){ toast('Yig‘indi to‘lov summasiga TENG bo‘lishi kerak',true); return; }
     if(!confirm(`${fmtSom(total)} — ${allocs.length} o‘quvchiga bo‘lib biriktirilsinmi?\n\n${allocs.map(a=>`${(sById[a.sid]||{}).name||a.sid}: ${fmtSom(a.amount)}`).join('\n')}`)) return;
     busy=true; const dob=$('#as-do'); if(dob){ dob.disabled=true; dob.textContent='Biriktirilmoqda…'; }
     try{
@@ -12020,7 +12032,11 @@ async function openPayHistory(sid, name){
     // [High A] ATOMIK: student_credit yangilash + credit_ledger audit qatori BITTA tranzaksiyada
     // (adjust_credit RPC, migration/adjust-credit.sql). Eski yo'l 2 alohida yozuv edi -> jurnal
     // uzilса "balans o'zgardi-yu nega o'zgargani yozilmadi" bo'lardi. Endi ikkovi birga yoki hech biri.
-    try{ const res=await rpc('adjust_credit', { p_sid:String(sid), p_new_credit:nv, p_note:'Admin qo‘lda tuzatdi (takror hisoblangan avans)', p_ref:'adj_'+Date.now()+'_'+Math.random().toString(36).slice(2,8) });
+    // Audit 2026-12-17 (R8-5): p_expected — oynada KO'RSATILGAN avans. Shu orada to'lov kelib (yoki avans qo'llanib) avans o'zgargan bo'lsa,
+    //   server yozmaydi ('stale') — tarix yangilanadi, Direktor yangi qiymatni ko'rib qaytadan kiritadi (avval mutlaq qiymat eski ko'rinishdan
+    //   yozilib, oraliqda kelgan to'lov jim o'chib ketardi).
+    try{ const res=await rpc('adjust_credit', { p_sid:String(sid), p_new_credit:nv, p_note:'Admin qo‘lda tuzatdi (takror hisoblangan avans)', p_ref:'adj_'+Date.now()+'_'+Math.random().toString(36).slice(2,8), p_expected:credit });
+      if(res && res.ok===false && res.reason==='stale'){ toast(`Avans shu orada o‘zgardi (${fmtSom(credit)} → ${fmtSom(res.old)}) — hech narsa yozilmadi. Tarix yangilandi: to‘g‘ri summani qaytadan kiriting`,true); openPayHistory(sid, name); return; }
       if(res && res.ok===false && res.reason && res.reason!=='no-change'){ throw new Error(res.reason); }
       toast('Avans tuzatildi ✓'); openPayHistory(sid, name); }
     catch(e){ toast('Xatolik: '+errMsg(e),true); }
@@ -13394,6 +13410,22 @@ async function renderFeedback(){
   $('#fb-f-status').addEventListener('change',draw);
   draw();
 }
+// Audit 2026-12-17 (R8-4): «Hisob-fakturalar yaratish» — yangi faktura FAQAT INSERT (createDoc). Avval batch.set (shim: upsert — INSERT …
+//   ON CONFLICT DO UPDATE) {paidAmount:0, status:'pending'} bilan yozilardi: ikki oynada (qurilmada) bir vaqtda bosilsa, ikkinchisi mavjud
+//   fakturalarni birinchisidan OLDIN o'qigan bo'lib, oraliqda tushgan Click / naqd to'lovni o'chirib yuborardi (Direktor inv_paid_guard'dan
+//   o'tardi; endi baza ham rad etadi). true — yaratildi; false — shu id bilan faktura allaqachon bor (23505: boshqa oyna yaratgan) — tegilmaydi.
+async function pmCreateInvoice(id, inv){
+  try{ await createDoc(doc(db,'invoices',id), inv); return true; }
+  catch(e){ if(String((e&&e.code)||'')==='23505' || /duplicate key|already exists/i.test(String((e&&e.message)||''))) return false; throw e; }
+}
+// Audit 2026-12-17 (R2-3): generatsiyadan keyin avansni ochiq qarzga qo'llash — server qoidasi bilan (credit_sweep_student -> app.credit_sweep,
+//   audit-10-tolov.sql): o'quvchining biror ochiq fakturasi holat bo'yicha «kerak emas» oyga tushsa (muzlatilgandan / chiqqandan keyingi oy —
+//   shu oy emas, OLDINGI oy fantomi ham) — avans TURADI. Avval apply_payment(sid, 0) to'g'ridan-to'g'ri chaqirilib, faqat SHU OY fantomi
+//   (phantomSids) tekshirilardi. Qaytadi: { applied, held, credit }. RPC yo'q (eski baza) -> avvalgi yo'l.
+async function pmSweepCredit(sid){
+  try{ return await rpc('credit_sweep_student', { p_sid:String(sid) }); }
+  catch(e){ if(!rpcMissing(e)) throw e; await applyPaymentClient(String(sid), 0); return { ok:true, applied:true, legacy:true }; }
+}
 async function renderPayments(){
   $('#view').innerHTML = `<div class="page-head"><h2>To‘lovlar</h2></div>
     ${accRO()?`<p class="small muted" style="margin:-8px 0 14px"><b>Faqat ko‘rish</b> (buxgalter): hisob-fakturalar, to‘lovlar (kassa, bank, Click/Uzum), qaytarishlar va avanslar. To‘lov qabul qilish va biriktirish — kassir va moliya menejeri, hisob-fakturalar — Direktor.</p>`:`<p class="small muted" style="margin:-8px 0 14px">Har oy uchun hisob-faktura yarating. Narx <b>«Narx jadvali»</b>dan (sinf/yo‘nalish bo‘yicha) olinadi, chegirmalar (xodim farzandi, grant, kontrakt, monitoring, aka-uka, kasal kun) <b>avtomatik</b> hisoblanadi. Ota-ona kabinetida <b>Click/Uzum</b> orqali to‘laydi.</p>`}
@@ -13750,6 +13782,10 @@ async function renderPayments(){
     if(!month){ toast('Oyni tanlang',true); return; }
     const btn=$('#pm-gen'); btn.disabled=true; btn.dataset.busy='1'; btn.textContent='Yaratilmoqda…';
     try{
+      // Audit 2026-12-17 (R2-3): o'quvchilar (holat, faollashtirish / to'xtatish sanasi, to'xtatilgan davrlar) shu yerda YANGIDAN o'qiladi —
+      //   sahifa ochilgandan keyin (boshqa oynada) muzlatilgan / chiqarilgan o'quvchiga faktura yaratilmasin, fantom tekshiruvi eski holat bilan
+      //   qilinmasin.
+      students=await loadCol('students','order'); cache.students=students;
       // --- Chegirma dvigateli konteksti (narx, maxfiy maydonlar, kasal kun, aka-uka, referral) ---
       //   Aka-uka 10% bilan to'langan (mavjud) faktura oila slotini ushlaydi — yangi yaratiladigan aka-uka fakturasi ham 10% olmasin
       //   (audit 2026-12-15, A3-F3). Mavjudlar ro'yxati (existing) pastda, yozishdan oldin alohida o'qiladi (avvalgidek).
@@ -13769,9 +13805,9 @@ async function renderPayments(){
       const repairLedger=[];
       snap.docs.forEach(d=>{ const x=d.data()||{}; (Array.isArray(x.referralUsedIds)?x.referralUsedIds:[]).forEach(nid=>{
         if(nid && !ledgerIds.has(String(nid))){ ledgerIds.add(String(nid)); repairLedger.push({id:String(nid), referrerId:String(x.studentId||'')}); } }); });
-      let created=0, discounted=0, referrals=0; const skipped=[], fallbackList=[], sickCarryList=[], sickLostList=[];
+      let created=0, discounted=0, referrals=0, raced=0; const skipped=[], fallbackList=[], sickCarryList=[], sickLostList=[];
+      const todo=[];   // R8-4: yaratiladigan fakturalar — pastda bittadan INSERT (pmCreateInvoice)
       for(let i=0;i<students.length;i+=400){
-        const batch=writeBatch(db); let wrote=false;
         students.slice(i,i+400).forEach(s=>{ const sid=s.studentId||s._id; const id=`${sid}__${month}`; if(existing.has(id))return;
           const t=computeTuition(s, privOf(sid), ctx);
           if(t.skip){ if(!t.statusSkip) skipped.push(`${s.name||sid}: ${t.skipReason==='contract_amount_missing'?'kontrakt summasi kiritilmagan':('narx topilmadi ['+t.priceKey+']')}`); return; }   // sinov/muzlatilgan/chiqdi -> jim o'tkaziladi
@@ -13788,10 +13824,14 @@ async function renderPayments(){
             referralUsedIds:rRef.usedIds,   // qaysi referrallar BU invoice'da ishlatilgani (repair/audit uchun)
             status:t.status, provider:t.isGrant?'grant':'', paidAmount:0, createdAt:serverTimestamp() };
           if(t.status==='paid') inv.paidAt=serverTimestamp();
-          batch.set(doc(db,'invoices',id), inv); created++; wrote=true; if(t.discount>0) discounted++;
-          // Referral ledgeri SHU BATCHDA (invoice bilan birga commit bo'ladi) — alohida oxirgi batch desync bermasin.
-          if(rRef.usedIds.length) rRef.usedIds.forEach(nid=>{ batch.set(doc(db,'referral_ledger',String(nid)), {referrerId:sid, amount:refUnit, month, appliedAt:serverTimestamp()}); referrals++; }); });
-        if(wrote) await batch.commit();
+          todo.push({ id, sid, inv, disc:t.discount>0, refs:rRef.usedIds }); });
+      }
+      // R8-4: har faktura — sof INSERT; shu orada boshqa oyna yaratgan bo'lsa (23505) — tegilmaydi (to'lovi saqlanadi), uning referral
+      //   qatorlari ham yozilmaydi (o'sha oyna yozadi). Referral ledgeri faktura yaratilgandan KEYIN darhol (avvalgidek shu faktura bilan).
+      for(const x of todo){
+        if(!(await pmCreateInvoice(x.id, x.inv))){ raced++; continue; }
+        created++; if(x.disc) discounted++;
+        for(const nid of x.refs){ await setDoc(doc(db,'referral_ledger',String(nid)), {referrerId:x.sid, amount:refUnit, month, appliedAt:serverTimestamp()}); referrals++; }
       }
       // Yetishmayotgan ledger qatorlarini tiklaymiz (REPAIR — mavjud invoice'lar uchun).
       for(let i=0;i<repairLedger.length;i+=400){ const b=writeBatch(db); repairLedger.slice(i,i+400).forEach(x=>{ b.set(doc(db,'referral_ledger',x.id), {referrerId:x.referrerId, amount:refUnit, month, appliedAt:serverTimestamp()}); referrals++; }); await b.commit(); }
@@ -13808,16 +13848,20 @@ async function renderPayments(){
         const so=stById[String(x.studentId||'')]; const bi=so?billingInterval(so, month):null;
         if(bi && bi.skip){ phantomSids.add(String(x.studentId)); (statusSkipCertain(bi.code, month, curTM)?phantom:phantomRev).push(so.name||x.studentId); } });
       students.forEach(so=>{ const bi=billingInterval(so, month); if(bi.skip && (bi.code==='nodate'||bi.code==='empty')) phantomSids.add(String(so.studentId||so._id)); });
-      // Avans (student_credit) bor o'quvchilarga yangi hisob-fakturaga avtomatik qo'llaymiz.
-      let settled=0;
+      // Avans (student_credit) bor o'quvchilarga yangi hisob-fakturaga avtomatik qo'llaymiz — R2-3: server qoidasi bilan (pmSweepCredit):
+      //   oldingi oydagi ochiq fantom fakturasi bor o'quvchining avansi ham turadi (held).
+      let settled=0; const heldL=[];
       try{ const cs=await getDocs(query(collection(db,'student_credit'), where('credit','>',0)));
-        for(const cd of cs.docs){ if(phantomSids.has(String(cd.id))) continue; if(Number((cd.data()||{}).credit)>0){ await applyPaymentClient(cd.id, 0); settled++; } } }catch(e){}
+        for(const cd of cs.docs){ if(phantomSids.has(String(cd.id))) continue; if(Number((cd.data()||{}).credit)>0){ const r=await pmSweepCredit(cd.id);
+          if(r && r.held) heldL.push((stById[String(cd.id)]||{}).name||String(cd.id)); else if(r && r.applied) settled++; } } }catch(e){}
       // --- Hisobot ---
       const parts=[];
       parts.push(created?`${created} ta hisob-faktura yaratildi${discounted?` (${discounted} tasida chegirma)`:''}.`:'Yangi hisob-faktura yaratilmadi (barchasi mavjud yoki o‘tkazildi).');
       if(referrals) parts.push(`${referrals} tavsiya bonusi × ${fmtSom(refUnit)} chegirma qo‘llandi.`);
       if(settled) parts.push(`${settled} o‘quvchida avans qo‘llandi.`);
+      if(raced) parts.push(`${raced} ta hisob-faktura shu orada boshqa oyna / qurilmada yaratilgan — tegilmadi.`);
       let html=esc(parts.join(' '));
+      if(heldL.length) html+=`<div style="margin-top:8px;color:#B54708"><b>⚠️ ${heldL.length} o‘quvchining avansi qo‘llanmadi</b> — ochiq (to‘lanmagan) fakturasi holati bo‘yicha faktura talab qilinmaydigan oyga tushadi (masalan muzlatilgan / chiqqandan keyingi oy). O‘sha oyni tanlab «↻ Qayta hisoblash» bosing yoki fakturani «Bekor» qiling — avans shundan keyin qarzga qo‘llanadi.<div class="small">${heldL.slice(0,25).map(esc).join(' · ')}${heldL.length>25?` …yana ${heldL.length-25}`:''}</div></div>`;
       if(skipped.length) html+=`<div style="margin-top:8px;color:#B45309"><b>⚠️ ${skipped.length} o‘quvchi o‘tkazib yuborildi (narx/kontrakt yo‘q):</b><div class="small">${skipped.slice(0,25).map(esc).join(' · ')}${skipped.length>25?` …yana ${skipped.length-25}`:''}</div></div>`;
       if(fallbackList.length) html+=`<div style="margin-top:8px;color:#B45309"><b>ℹ️ ${fallbackList.length} o‘quvchiga zaxira summa qo‘llandi (sinf narxi jadvalda yo‘q):</b><div class="small">${fallbackList.slice(0,25).map(esc).join(' · ')}${fallbackList.length>25?` …yana ${fallbackList.length-25}`:''} — narxni «Narx jadvali»ga qo‘shib «↻ Qayta hisoblash» qiling.</div></div>`;
       if(phantom.length) html+=`<div style="margin-top:8px;color:#B42318"><b>⚠️ ${phantom.length} o‘quvchining holati bo‘yicha bu oy faktura KERAK EMAS, lekin to‘lanmagan fakturasi bor</b> (sinov / chiqgan / muzlatilgan / keyinroq faollashtirilgan) — avansi qo‘llanmadi. «↻ Qayta hisoblash» bosing — bu fakturalar bekor qilinadi.<div class="small">${phantom.slice(0,25).map(esc).join(' · ')}${phantom.length>25?` …yana ${phantom.length-25}`:''}</div></div>`;
@@ -13839,6 +13883,9 @@ async function renderPayments(){
     if(!confirm('Bu oydagi KUTILAYOTGAN, QISMAN to‘langan va «Grant / 0 so‘m» (naqd kelmagan) hisob-fakturalar narx va chegirma (kasal kun, referral, monitoring, aka-uka…) bo‘yicha qayta hisoblanadi.\nHAQIQATAN to‘langan (naqd tushgan) hisoblar narxi oshsa tegilmaydi — qarz tiklanmaydi; narxi KAMAYGANlari alohida so‘raladi (farq avansga). Chegirma/grant olib tashlangan o‘quvchi to‘liq narxga qaytadi. Davom etilsinmi?')) return;
     const btn=$('#pm-recalc'); btn.disabled=true; btn.dataset.busy='1'; btn.textContent='Hisoblanmoqda…';
     try{
+      // Audit 2026-12-17 (R2-3): o'quvchilar YANGIDAN o'qiladi («Hisob-fakturalar yaratish»dagi kabi) — holat bo'yicha bekor qilish / narx
+      //   sahifa ochilgandan keyin o'zgargan holat bilan hisoblansin.
+      students=await loadCol('students','order'); cache.students=students;
       // Oy fakturalari slotdan OLDIN o'qiladi: aka-uka 10% bilan to'langan faktura oila slotini ushlaydi (audit 2026-12-15, A3-F3).
       const snap=await getDocs(query(collection(db,'invoices'), where('month','==',month)));
       const held=sibSlotHeld(snap.docs.map(d=>d.data()||{}));

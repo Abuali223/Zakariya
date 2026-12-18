@@ -163,7 +163,7 @@ select zz.chk('F1 pul funksiyalari — kutilgan ro''yxat (29: pul jadvallariga y
   '^' || regexp_replace('app.fin_exp_classify_core(jsonb);app.fin_exp_legacy_void(expenses, text, text, text);app.kassa_adv_approve(text, text);app.kassa_link_paid(text, text);'
     || 'app.kassa_link_void(text, text, text);app.kassa_tuition_post(text, numeric, text, timestamp with time zone, jsonb, jsonb, boolean);'
     || 'app.reprice_invoice_core(text, numeric, jsonb, boolean);app.tuition_reverse_core(text, text, text);public.add_credit(text, numeric, text, text, text);'
-    || 'public.adjust_credit(text, numeric, text, text);public.apply_payment(text, numeric, text, text);public.apply_to_invoice(text, numeric, text, text);'
+    || 'public.adjust_credit(text, numeric, text, text, numeric);public.apply_payment(text, numeric, text, text);public.apply_to_invoice(text, numeric, text, text);'   -- audit 2026-12-17, R8-5: + p_expected
     || 'public.assign_payment(text, text);public.cancel_invoice(text);public.delete_unpaid_invoice(text);public.fin_exp_save(jsonb);public.fin_exp_void(text, text);'
     || 'public.fin_pay_cancel(text);public.fin_pay_rev_done(text);public.fin_refund_credit(jsonb);public.kassa_adv_report_void(text, text);'
     || 'public.kassa_fix_decide(text, boolean, text);public.kassa_offset(jsonb);public.reattribute_avans(text, text, numeric, text, text);'

@@ -223,11 +223,13 @@ select zz.chk('L8b yopilgan davr to''lovi holatini to''g''ridan-to''g''ri o''zga
   '^ERR 42501 \[fin:locked\] To‘lov \(21\.12\.2026 kuni\).* \| ERR 42501 \[fin:locked\].* \| ERR 42501 \[fin:locked\].* \| <null> \| <null> \| applied$');
 select zz.put('L8c1', zz.as('U_FM', $q$select public.assign_payment('pu_s2', 'T-1')::text$q$));
 select zz.put('L8c2', zz.as('U_FM', $q$select public.split_payment('pu_s3', 'click', '[{"sid":"T-1","amount":90000}]')::text$q$));
-select zz.chk('L8c yopilgan davr biriktirilmagan to''lovini biriktirish (o''quvchi o''zgaradi) — rad; bo''lish (tushum o''zgarmaydi) — avvalgidek; dekabr tushumi o''zgarmadi',
+--   Audit 2026-12-17 (R4-5): bo'lish ham rad — jami tushum o'zgarmasa-da, yopilgan oyning biriktirilmagan puli o'quvchilarga bo'linib, o'sha
+--   oyning o'quvchi kesimidagi puli (ma'lumotnoma, solishtiruv) orqaga o'zgarardi (avval «avvalgidek» — o'tardi).
+select zz.chk('L8c yopilgan davr biriktirilmagan to''lovini biriktirish (o''quvchi o''zgaradi) va bo''lish (o''quvchilarga bo''linadi) — rad; dekabr tushumi o''zgarmadi',
   zz.get('L8c1') || ' | ' || case when zz.get('L8c2') like '{%' then zz.js(zz.get('L8c2')) ->> 'ok' else zz.get('L8c2') end || ' | '
   || (select status from public.payments where id = 'pu_s2') || ':' || (select status from public.payments where id = 'pu_s3') || ' | '
   || ((select count(*) || ':' || trim_scale(sum(amount)) from app.fin_receipts('2026-12-01', '2026-12-31')) = zz.get('L8r0'))::text,
-  '^ERR 42501 \[fin:locked\] To‘lov \(22\.12\.2026 kuni\).* \| true \| unmatched:split \| true$');
+  '^ERR 42501 \[fin:locked\] To‘lov \(22\.12\.2026 kuni\).* \| ERR 42501 \[fin:locked\] To‘lov \(23\.12\.2026 kuni\).* \| unmatched:unmatched \| true$');
 -- A4-01 (audit-10): qo'llangan to'lov holatini to'g'ridan-to'g'ri o'zgartirish ochiq davrda ham yo'q (moliya — 0 qator; Direktor — pay:direct):
 --   qo'llangan to'lov «↩ Qaytarish» (refund_invoice) orqali, faqat qo'llanmagan (fantom) yozuv «🚫 Bekor» qilinadi (L1g).
 select zz.chk('L8d ochiq davr (02.01): biriktirilmagan to''lovni qaytarish — avvalgidek; qo''llangan to''lov holatini to''g''ridan-to''g''ri o''zgartirish — rad',

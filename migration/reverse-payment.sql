@@ -34,6 +34,10 @@ declare
   v_kdoc numeric := 0;
   v_kref numeric := 0;
   v_kday boolean := false;
+  -- Audit 2026-12-17 (R4-7): shu to'lovning o'z taqsimoti — [{inv, cash}] (yo'q / mos kelmasa — NULL: avvalgi qoida)
+  v_alloc jsonb; v_asum numeric; v_aok boolean;
+  v_a jsonb; v_i record; v_take numeric; v_need numeric; v_ip numeric; v_ist text;
+  v_invs jsonb := '[]'::jsonb;
 begin
   -- Ruxsat: pulни QAYTARISH — sezgir money-move. Faqat direktor/moliya yoki server (Uzum/Click webhook).
   -- Kassir EMAS (kassir faqat to'lov QABUL qiladi, qaytarmaydi).
@@ -81,6 +85,24 @@ begin
     end if;
   end if;
 
+  -- Audit 2026-12-17 (R4-7): provayder qaytarishi (server; p_ref — to'lov qatori id si: 'uzum_<transId>', 'click_<ct>') — shu to'lovning O'Z
+  --   taqsimoti (F3.7, payment_allocations: webhook yo'li yozgan, kassa hujjatisiz, aniq rejim, summasi to'lovga teng) bo'lsa, pul AYNAN
+  --   o'sha joylardan qaytariladi: fakturaga tushgan puli (fromCash) — o'sha fakturadan (ortig'i avans orqali boshqa oy fakturasiga o'tgan
+  --   bo'lsa — o'sha fakturadan ham), avansga qolgani — avansdan. Avval summa doim avval p_invoice ning to'langan qismidan olinardi: masalan
+  --   faktura shu orada NAQD to'langan va Uzum puli to'liq avansga o'tgan bo'lsa, qaytarish naqd to'langan fakturani qayta qarzga aylantirib,
+  --   Uzum puli avansda qolardi (bosh kitob esa storno'ni taqsimot bo'yicha — 6310 dan — yozadi, kichik daftar bilan farq). Avansdan olib
+  --   bo'lmagani — avvalgidek «unrecovered» (qo'lda qaytarish navbati). Taqsimot yo'q / 'fallback' / qo'lda qaytarish ('mrev:' kaliti,
+  --   Direktor / moliya) — avvalgi qoida (kassa tekshiruvlari ham o'zgarmagan).
+  if coalesce(v_claims->>'role','') = 'service_role' and coalesce(p_ref, '') <> '' and to_regclass('public.payment_allocations') is not null then
+    execute 'select jsonb_agg(jsonb_build_object(''inv'', a."invoiceId", ''cash'', coalesce(a."fromCash", 0))
+                              order by a."invoiceId" is null, a.month, a."invoiceId", a.id),
+                    coalesce(sum(a."fromCash"), 0),
+                    bool_and(coalesce(a.mode, '''') = ''exact'' and coalesce(a."studentId", '''') = $2)
+               from public.payment_allocations a where a."paymentId" = $1 and a."docId" is null'
+      into v_alloc, v_asum, v_aok using p_ref, coalesce(v_sid, '');
+    if v_alloc is null or not coalesce(v_aok, false) or abs(v_asum - p_amount) >= 0.01 then v_alloc := null; end if;
+  end if;
+
   -- Moliya rejasi 1a (g8; kassa moduli o'rnatilgan bazada — payment_allocations / cash_docs, kassa.sql): KASSA HUJJATI bilan to'langan pul
   --   (naqd kirim orderi yoki o'zaro hisob dalolatnomasi — taqsimoti fakturaga yozilgan, kassadan qaytarilgani ayirilgan) bu yo'l bilan
   --   ayirilmaydi: fakturaning qolgan to'langan summasi shundan kam bo'lmasin — xato bo'lsa «Kassa»da orderni shu kunda bekor qilish yoki
@@ -110,7 +132,13 @@ begin
 
   -- 4) AYNAN shu tranzaksiya summasini ayiramiz (boshqa to'lovlar saqlanadi): paidAmount'dan
   --    min(summa, paid), qolган ortiqcha (avansга o'tган qism) student_credit'dan qaytariladi.
-  v_from_invoice := least(p_amount, v_inv.paid);
+  --    R4-7: taqsimot bo'lsa — p_invoice dan faqat shu to'lovning unga tushgan puli (fakturaning hozirgi to'langan qismidan ko'p emas).
+  if v_alloc is null then
+    v_from_invoice := least(p_amount, v_inv.paid);
+  else
+    select coalesce(sum((x ->> 'cash')::numeric), 0) into v_take from jsonb_array_elements(v_alloc) x where x ->> 'inv' = p_invoice;
+    v_from_invoice := least(v_take, v_inv.paid, p_amount);
+  end if;
   v_from_credit  := greatest(0, p_amount - v_from_invoice);
   v_newpaid := greatest(0, v_inv.paid - v_from_invoice);
   -- To'liq qaytarilsa -> 'pending' (NE 'reversed'): refund_invoice kabi QARZ TIRILADI (ota-ona pulni
@@ -122,9 +150,41 @@ begin
                     when v_newpaid <= 0 then 'pending'
                     when v_newpaid >= v_inv.amount - 0.5 then 'paid'
                     else 'partial' end;
-  update public.invoices
-     set "paidAmount" = v_newpaid, status = v_status, "reversedAt" = now()
-   where id = p_invoice;
+  -- R4-7: taqsimot bo'yicha qaytarishda shu to'lov puli tushmagan p_invoice ga tegilmaydi (holati, to'langan qismi o'zgarmaydi).
+  if v_alloc is null or v_from_invoice > 0 then
+    update public.invoices
+       set "paidAmount" = v_newpaid, status = v_status, "reversedAt" = now()
+     where id = p_invoice;
+  else
+    v_status := coalesce(v_inv.status, '');
+  end if;
+
+  -- R4-7: ortig'i avans orqali boshqa oy fakturalariga o'tgan bo'lsa (app.credit_sweep — taqsimotda o'sha faktura qatori) — o'sha qism shu
+  --   fakturalardan qaytariladi (o'quvchi navbat qulfi ostida, qatorlar qulflanib; boshqa o'quvchiniki bo'lib qolgan faktura — o'tkaziladi).
+  --   Fakturadan olib bo'lmagani (shu orada qaytarilgan / bekor qilingan) — avvalgidek avansdan.
+  if v_alloc is not null then
+    v_need := v_from_credit;
+    for v_a in select x from jsonb_array_elements(v_alloc) x
+                where x ->> 'inv' is not null and x ->> 'inv' <> p_invoice and coalesce((x ->> 'cash')::numeric, 0) > 0 loop
+      exit when v_need <= 0;
+      select i.id, coalesce(i.amount, 0) as amount, coalesce(i.status, '') as status, coalesce(i."studentId", '') as sid,
+             case when i.status = 'paid' then greatest(coalesce(i."paidAmount", 0), coalesce(i.amount, 0)) else coalesce(i."paidAmount", 0) end as paid
+        into v_i from public.invoices i where i.id = v_a ->> 'inv' for update;
+      if not found or v_i.sid <> coalesce(v_sid, '') then continue; end if;
+      v_take := least((v_a ->> 'cash')::numeric, v_i.paid, v_need);
+      if v_take <= 0 then continue; end if;
+      v_ip := greatest(0, v_i.paid - v_take);
+      v_ist := case when v_i.status in ('canceled', 'reversed') then v_i.status
+                    when v_ip <= 0 then 'pending'
+                    when v_ip >= v_i.amount - 0.5 then 'paid'
+                    else 'partial' end;
+      update public.invoices set "paidAmount" = v_ip, status = v_ist, "reversedAt" = now() where id = v_i.id;
+      v_need := v_need - v_take;
+      v_from_invoice := v_from_invoice + v_take;
+      v_invs := v_invs || jsonb_build_object('id', v_i.id, 'from', v_take, 'newPaid', v_ip, 'status', v_ist);
+    end loop;
+    v_from_credit := greatest(0, v_need);
+  end if;
 
   -- 5) Avansга o'tган ortiqcha qismни qaytarib olamiz (avans manfiy bo'lmaydi: max(0, …)).
   if v_from_credit > 0 and v_sid is not null and v_sid <> '' then
@@ -143,9 +203,14 @@ begin
 
   -- unrecovered: avansdan qaytarib olinishi kerak bo'lgan, lekin avans allaqachon sarflangani uchun OLINMAGAN qism
   --   (chaqiruvchi — pay-server — buni «qo'lda qaytarish» navbatiga qo'yadi; jim yo'qolmasin).
+  --   R4-7: status / newPaid — p_invoice niki; fromInvoice — fakturalardan jami ayirilgan; taqsimot bo'yicha bo'lsa 'alloc' va boshqa
+  --   fakturalar ro'yxati ('invoices').
   v_res := jsonb_build_object('ok', true, 'status', v_status, 'fromInvoice', v_from_invoice,
                             'fromCredit', v_from_credit, 'newPaid', v_newpaid, 'studentId', coalesce(v_sid,''),
                             'unrecovered', greatest(0, v_from_credit - (case when v_sid is not null and v_sid <> '' then v_cr else 0 end)));
+  if v_alloc is not null then
+    v_res := v_res || jsonb_build_object('alloc', true, 'invoices', v_invs);
+  end if;
   if p_ref is not null and p_ref <> '' then
     update public.applied_payments set result = v_res where id = 'reverse:' || p_ref;
   end if;

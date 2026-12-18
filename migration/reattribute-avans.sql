@@ -34,6 +34,7 @@ declare
   v_claims jsonb;
   v_res jsonb;
   v_inserted int := 0;
+  v_k text;
 begin
   -- Ruxsat: pul ko'chirish — faqat direktor/moliya yoki server.
   v_claims := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
@@ -57,7 +58,13 @@ begin
   if v_from = v_to then return jsonb_build_object('ok', false, 'reason', 'from=to'); end if;
 
   -- Manba avansини qulflab tekshiramiz.
-  perform pg_advisory_xact_lock(hashtext('iqror_pay:' || v_from));
+  -- Audit 2026-12-17 (R8-7): IKKALA o'quvchining navbat qulfi OLDINDAN, bitta kanonik tartibda (qulf kaliti — hashtext — bo'yicha; split_payment
+  --   ham shunday). Avval faqat manba qulflanib, qabul qiluvchi qulfi keyinroq apply_payment ichida olinardi: bir vaqtda kelgan bo'lish
+  --   (split_payment — o'quvchilar jsonb kalit tartibida) yoki teskari ko'chirish (A->B va B->A) bilan o'zaro qulflanish (40P01) — tranzaksiyalardan
+  --   biri xato bilan uzilardi. apply_payment shu qulfni qayta oladi (tranzaksiya qulfi qayta kiriladi).
+  for v_k in select k from unnest(array[v_from, v_to]) as t(k) order by hashtext('iqror_pay:' || k), k loop
+    perform pg_advisory_xact_lock(hashtext('iqror_pay:' || v_k));
+  end loop;
   -- Shu ref bilan ko'chirish ALLAQACHON bajarilgan bo'lsa (tarmoq qayta urinishi / ikki marta bosish) — validatsiyadan
   --   OLDIN {dup}: aks holda manba avansi endi yetmagani uchun «insufficient» qaytib, bajarilgan amal xato bo'lib ko'rinardi.
   --   (Faqat o'qish — muvaffaqiyatsiz urinish ref'ni «yoqmaydi»; posbon pastda, validatsiyadan keyin yoziladi.)

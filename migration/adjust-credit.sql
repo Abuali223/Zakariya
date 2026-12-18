@@ -11,10 +11,18 @@ do $iqror_guard$ begin raise exception 'iqror: adjust-credit.sql ALOHIDA ishga t
 --     jurnalsiz ("pul qayoqqa ketdi") qolardi.
 --   Yechim: BITTA tranzaksiya — student_credit yangilash + credit_ledger audit qatori.
 --     advisory lock + p_ref idempotentlik. FAQAT direktor (UI SESSION.isAdmin bilan mos).
--- Idempotent (CREATE OR REPLACE). run-all.sql + deploy.sh'да.
+-- Audit 2026-12-17 (R8-5): p_expected — sahifa oynani ochganda KO'RSATGAN avans. Qulf ostidagi joriy avans undan farq qilsa (shu orada to'lov
+--   kelgan / avans qo'llangan / boshqa tuzatish) — {ok:false, reason:'stale', old} qaytadi va hech narsa yozilmaydi: avval mutlaq qiymat eski
+--   ko'rinishdan hisoblanib yozilardi va oraliqda kelgan to'lov (masalan Click 700 000 avansga) jim o'chib ketardi. Sahifa tarixni qayta ochadi,
+--   Direktor yangi qiymatni ko'rib qaytadan kiritadi. p_expected berilmasa (eski mijoz) — avvalgidek.
+-- Idempotent (drop + CREATE OR REPLACE). run-all.sql + deploy.sh'да.
 --   (ALOHIDA ishga tushirilmaydi — faqat butun zanjir ichida: bash deploy.sh yoki migration/chain.sh | psql)
 -- =====================================================================
-create or replace function public.adjust_credit(p_sid text, p_new_credit numeric, p_note text default '', p_ref text default '')
+-- Eski 4 argumentli imzo olib tashlanadi (yangisi — 5-argument p_expected bilan): aks holda 4 argumentli chaqiruv ikkala imzoga mos kelib
+--   «function is not unique» bo'lardi (reattribute-avans.sql dagi kabi).
+drop function if exists public.adjust_credit(text, numeric, text, text);
+create or replace function public.adjust_credit(p_sid text, p_new_credit numeric, p_note text default '', p_ref text default '',
+                                                p_expected numeric default null)
 returns jsonb language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
   v_claims jsonb;
@@ -38,7 +46,19 @@ begin
 
   perform pg_advisory_xact_lock(hashtext('iqror_pay:' || v_sid));
 
-  -- Idempotentlik: bir xil ref bilan qayta -> {dup:true} (jurnal ikki marta yozilmaydi).
+  -- Idempotentlik: bir xil ref bilan qayta -> {dup:true} (jurnal ikki marta yozilmaydi). Avval faqat o'qiladi: bajarilgan tuzatishning
+  --   qayta yuborilishi (javob yo'qolgan) quyidagi «stale» tekshiruviga emas, {dup} ga tushsin (avans endi yangi qiymatda).
+  if p_ref is not null and p_ref <> '' and exists (select 1 from public.applied_payments where id = 'adjcredit:' || p_ref) then
+    return jsonb_build_object('dup', true, 'ref', p_ref);
+  end if;
+
+  select coalesce(credit,0) into v_old from public.student_credit where id = v_sid for update;
+  if not found then v_old := 0; end if;
+  -- Audit 2026-12-17 (R8-5): ko'rsatilgan (kutilgan) avans bilan solishtiramiz — farq bo'lsa yozmaymiz (posbon ham yozilmaydi).
+  if p_expected is not null and abs(v_old - p_expected) >= 0.5 then
+    return jsonb_build_object('ok', false, 'reason', 'stale', 'old', v_old, 'expected', p_expected, 'studentId', v_sid);
+  end if;
+
   if p_ref is not null and p_ref <> '' then
     insert into public.applied_payments(id, "studentId", amount, "createdAt")
       values ('adjcredit:' || p_ref, v_sid, v_new, now()) on conflict (id) do nothing;
@@ -46,8 +66,6 @@ begin
     if v_inserted = 0 then return jsonb_build_object('dup', true, 'ref', p_ref); end if;
   end if;
 
-  select coalesce(credit,0) into v_old from public.student_credit where id = v_sid for update;
-  if not found then v_old := 0; end if;
   if abs(v_new - v_old) < 0.5 then return jsonb_build_object('ok', false, 'reason', 'no-change'); end if;
 
   insert into public.student_credit(id, "studentId", credit, "updatedAt")
@@ -60,7 +78,7 @@ begin
 
   return jsonb_build_object('ok', true, 'old', v_old, 'new', v_new, 'studentId', v_sid);
 end $$;
-revoke all on function public.adjust_credit(text, numeric, text, text) from public;
-grant execute on function public.adjust_credit(text, numeric, text, text) to authenticated, service_role;
+revoke all on function public.adjust_credit(text, numeric, text, text, numeric) from public;
+grant execute on function public.adjust_credit(text, numeric, text, text, numeric) to authenticated, service_role;
 
 notify pgrst, 'reload schema';

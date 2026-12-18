@@ -17,7 +17,7 @@ do $iqror_guard$ begin raise exception 'iqror: split-payment.sql ALOHIDA ishga t
 --   (P dan chiqadi, unmatched ro'yxatidan ketadi). BITTA tranzaksiya (atomik) + idempotent.
 --
 --   p_allocs = jsonb massiv: [{"sid":"IQ-0001","amount":1666667}, {"sid":"IQ-0002","amount":...}, ...].
---   Yig'indi = to'lov summasi bo'lishi shart (± 0.5). Ruxsat: kassir/moliya/direktor yoki server.
+--   Yig'indi = to'lov summasi bo'lishi shart (tiyin aniqligida, < 0.01 — audit 2026-12-17, R4-6). Ruxsat: kassir/moliya/direktor yoki server.
 -- Idempotent (CREATE OR REPLACE). run-all.sql + deploy.sh'да.
 --   (ALOHIDA ishga tushirilmaydi — faqat butun zanjir ichida: bash deploy.sh yoki migration/chain.sh | psql)
 -- =====================================================================
@@ -32,6 +32,7 @@ declare
   v_pname text; v_provider text;
   v_agg jsonb := '{}'::jsonb;   -- { kanonik_sid: yig'ilgan_summa } — bir sid ikki marta kelsa QO'SHILADI (yo'qolmaydi)
   v_prev numeric;
+  v_k text;
 begin
   -- Ruxsat: to'lov biriktirish/bo'lish — kassir/moliya/direktor yoki server.
   v_claims := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
@@ -52,11 +53,19 @@ begin
   if v_pay.status not in ('unmatched', '') then
     return jsonb_build_object('ok', false, 'reason', 'not-splittable', 'status', v_pay.status);
   end if;
+  -- Audit 2026-12-17 (R4-5): yopilgan davr qulfi — biriktirish (assign_payment: to'lov qatorining o'quvchisi o'zgaradi -> trigger
+  --   app.fin_lock_payments -> fin_lock_receipt) bilan BIR XIL. Bo'lishda ota qatorning o'quvchisi o'zgarmaydi (holat 'unmatched' -> 'split',
+  --   ikkalasi ham tushum), bolalar esa bugungi yangi qatorlar — trigger qulfni ko'rmasdi: yopilgan oyning biriktirilmagan tushumi o'quvchilarga
+  --   bo'linib, o'sha oyning o'quvchi kesimidagi pul (ma'lumotnoma, solishtiruv) orqaga o'zgarardi. Kun — to'lovning kassa kuni (app.pay_rday);
+  --   server (service_role) mustasno (fin_lock_receipt o'zi). Moliya moduli yo'q bazada — avvalgidek.
+  if to_regprocedure('app.fin_lock_receipt(date)') is not null then
+    perform app.fin_lock_receipt(app.pay_rday(p."createdAt", p."receivedAt", p.raw)) from public.payments p where p.id = p_pay_id;
+  end if;
   v_provider := coalesce(nullif(p_provider, ''), nullif(v_pay.provider, ''), 'click');
   v_pname := v_pay.pname;
 
   -- 1) Har allocatsiyani KANONIK sidга keltirib, sid bo'yicha YIG'AMIZ (bir sid bir necha marta
-  --    kelsa summalar qo'shiladi). Yig'indi = to'lov summasi (± 0.5) bo'lishi SHART.
+  --    kelsa summalar qo'shiladi). Yig'indi = to'lov summasi (< 0.01) bo'lishi SHART.
   for v_alloc in select value from jsonb_array_elements(p_allocs) loop
     v_amt := coalesce((v_alloc->>'amount')::numeric, 0);
     if v_amt <= 0 then continue; end if;
@@ -70,9 +79,20 @@ begin
     v_total := v_total + v_amt; v_n := v_n + 1;
   end loop;
   if v_n < 1 then return jsonb_build_object('ok', false, 'reason', 'no-positive-allocs'); end if;
-  if abs(v_total - v_pay.amount) > 0.5 then
+  -- Audit 2026-12-17 (R4-6): avval ± 0.5 farq qabul qilinardi — kasr summali to'lov (Click: 1 000 000,40) butun so'mlarga bo'linsa, qoldiq
+  --   (0,40) jim yo'qolardi: bolalar yig'indisi ota summasidan kam, bosh kitob esa bo'lingan to'lovni taqsimotsiz deb (pay_alloc_mismatch)
+  --   butun summani o'quvchisiz 4010 ga yozardi. Endi yig'indi tiyin aniqligida teng bo'lishi shart (sahifa qoldiqni oxirgi bolaga qo'shadi).
+  if abs(v_total - v_pay.amount) >= 0.01 then
     return jsonb_build_object('ok', false, 'reason', 'sum-mismatch', 'allocated', v_total, 'payment', v_pay.amount);
   end if;
+
+  -- Audit 2026-12-17 (R8-7): barcha o'quvchilarning navbat qulfi OLDINDAN, bitta kanonik tartibda (qulf kaliti — hashtext — bo'yicha;
+  --   reattribute_avans ham shunday). Avval qulflar apply_payment ichida jsonb kalit tartibida olinardi, avans ko'chirish esa manba -> qabul
+  --   qiluvchi tartibida: bir vaqtda kelgan B->A ko'chirish va A/B bo'lish bir-birini kutib qolib (40P01) biri xato bilan uzilardi.
+  --   apply_payment shu qulfni qayta oladi (tranzaksiya qulfi qayta kiriladi).
+  for v_k in select k from jsonb_object_keys(v_agg) as t(k) order by hashtext('iqror_pay:' || k), k loop
+    perform pg_advisory_xact_lock(hashtext('iqror_pay:' || v_k));
+  end loop;
 
   -- 2) Har KANONIK o'quvchiga BITTA child payment yozuvi (P) + apply_payment (I+C). Atomik.
   --    (Yig'ilgani uchun bir sid ikki marta kelgan bo'lsa ham to'liq summa qo'llanadi, yo'qolmaydi.)

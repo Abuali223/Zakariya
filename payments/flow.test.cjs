@@ -10,8 +10,25 @@ const state = { invoices: {}, payments: {}, students: {}, student_credit: {}, ap
 // @supabase/supabase-js ni intercept qilamiz (index.cjs require'idan OLDIN)
 const orig = Module._load;
 // state.__failRev = N -> keyingi N ta reverse_payment chaqiruvi vaqtinchalik xato beradi (40P01 kabi) — qayta urinish sinovi.
-const mkClient = () => { const f = makeFake(state); const r0 = f.rpc.bind(f);
-  f.rpc = (fn, p) => (fn === 'reverse_payment' && state.__failRev > 0) ? (state.__failRev--, Promise.resolve({ data: null, error: { code: '40P01', message: 'deadlock detected' } })) : r0(fn, p);
+// Poyga sinovlari (audit 2026-12-17, R8-2 / R8-3) uchun ilgaklar (uzum.test.cjs M3 dagi kabi):
+//   state.__beforeApply — keyingi apply_to_invoice / apply_payment RPC'si bajarilishidan OLDIN (sekin RPC hali commit bo'lmagan);
+//   state.__afterApply  — RPC bajarilgandan KEYIN, natija chaqiruvchiga qaytishidan oldin (RPC commit bo'lgan, holat hali yozilmagan);
+//   state.__afterGuardReads = [n, fn] — applied_payments n marta o'qilgandan keyin (bekor posbonni o'qib bo'lgach, yozishdan oldin);
+//   state.__beforeInsert — keyingi payments INSERT'idan oldin (parallel prepare: birinchisi qatorni shu orada yaratadi).
+const mkClient = () => { const f = makeFake(state); const r0 = f.rpc.bind(f), from0 = f.from.bind(f);
+  f.rpc = async (fn, p) => {
+    if (fn === 'reverse_payment' && state.__failRev > 0) { state.__failRev--; return { data: null, error: { code: '40P01', message: 'deadlock detected' } }; }
+    const ap = fn === 'apply_to_invoice' || fn === 'apply_payment';
+    if (ap && state.__beforeApply) { const h = state.__beforeApply; state.__beforeApply = null; await h(); }
+    const r = await r0(fn, p);
+    if (ap && state.__afterApply) { const h = state.__afterApply; state.__afterApply = null; await h(); }
+    return r; };
+  f.from = t => { const api = from0(t);
+    if (t === 'applied_payments') { const ms = api.maybeSingle;
+      api.maybeSingle = async () => { const r = await ms(); const g = state.__afterGuardReads; if (g && --g[0] === 0) { state.__afterGuardReads = null; await g[1](); } return r; }; }
+    if (t === 'payments') { const ins = api.insert;
+      api.insert = async o => { if (state.__beforeInsert) { const h = state.__beforeInsert; state.__beforeInsert = null; await h(); } return ins(o); }; }
+    return api; };
   return f; };
 Module._load = function (req) { if (req === '@supabase/supabase-js') return { createClient: mkClient }; return orig.apply(this, arguments); };
 
@@ -199,6 +216,102 @@ function sign(p, isComplete) {
   f2.sign_string = sign(f2, true);
   const fc = await handleComplete(f2);
   ok(fc.error === 0 && state.payments['click_CT12S'].status === 'split', 'split: kech kelgan bekor holatni o\'zgartirmadi');
+
+  // ---- yordamchilar: prepare / complete / bekor so'rovlari (imzoli) ----
+  const prep = (ct, mti, amount, t) => { const q = { click_trans_id: ct, service_id: '111', merchant_trans_id: mti, amount: String(amount), action: '0', sign_time: t || 'tp' }; q.sign_string = sign(q, false); return q; };
+  const comp = (ct, mti, amount, pid, err, t) => { const q = { click_trans_id: ct, service_id: '111', merchant_trans_id: mti, merchant_prepare_id: pid, amount: String(amount), action: '1', sign_time: t || 'tc', error: String(err == null ? 0 : err) }; q.sign_string = sign(q, true); return q; };
+  const seed = (sid, inv, amount) => { state.students[sid] = { id: sid, studentId: sid, name: 'Sinov ' + sid }; state.invoices[inv] = { id: inv, amount, paidAmount: 0, status: 'pending', studentId: sid, month: inv.split('__')[1] }; };
+
+  // 13) Audit 2026-12-17 (R8-3): prepare IDEMPOTENT — takror prepare (Click qayta yuborgan) merchant_prepare_id ni ALMASHTIRMAYDI (Click
+  //     birinchi javobdagi id bilan complete yuboradi — avval -6 olardi); complete'dan KEYIN kelgan kech prepare qo'llangan to'lovni
+  //     'prepared' ga qaytarmaydi (avval 'paid' / 'applied' -> 'prepared', raw qayta yozilardi, Click'ning complete qayta urinishi -6).
+  seed('S13', 'S13__2026-12', 500000);
+  const a1 = await handlePrepare(prep('CT13', 'S13__2026-12', 500000, 't13a'));
+  await new Promise(r => setTimeout(r, 5));
+  const a2 = await handlePrepare(prep('CT13', 'S13__2026-12', 500000, 't13b'));
+  ok(a1.error === 0 && a2.error === 0 && String(a2.merchant_prepare_id) === String(a1.merchant_prepare_id) && String(state.payments['click_CT13'].merchant_prepare_id) === String(a1.merchant_prepare_id),
+     `R8-3 takror prepare -> o'sha merchant_prepare_id (${a1.merchant_prepare_id} / ${a2.merchant_prepare_id}), qator o'zgarmadi ★`);
+  const a3 = await handleComplete(comp('CT13', 'S13__2026-12', 500000, a1.merchant_prepare_id, 0, 't13c'));
+  ok(a3.error === 0 && state.invoices['S13__2026-12'].status === 'paid' && state.payments['click_CT13'].status === 'paid', 'R8-3 complete birinchi prepare id si bilan -> muvaffaqiyat, faktura «paid»');
+  // kech prepare — qisman (aniq faktura) va erkin (kod bo'yicha) to'lovlar
+  seed('S14', 'S14__2026-12', 500000);
+  const b1 = await handlePrepare(prep('CT14', 'S14__2026-12', 200000, 't14a'));
+  await handleComplete(comp('CT14', 'S14__2026-12', 200000, b1.merchant_prepare_id, 0, 't14b'));
+  seed('IQ-0015', 'IQ-0015__2026-12', 500000); state.student_codes = state.student_codes || {}; state.student_codes['IQ-0015'] = { id: 'IQ-0015', code: '3FA9C21B7D0E' };
+  const c1 = await handlePrepare(prep('CT15', 'IQ-0015 3FA9C21B7D0E', 500000, 't15a'));
+  await handleComplete(comp('CT15', 'IQ-0015 3FA9C21B7D0E', 500000, c1.merchant_prepare_id, 0, 't15b'));
+  const st14 = JSON.stringify(state.payments['click_CT14']), st15 = JSON.stringify(state.payments['click_CT15']);
+  await new Promise(r => setTimeout(r, 5));
+  const b2 = await handlePrepare(prep('CT14', 'S14__2026-12', 200000, 't14c')); await handlePrepare(prep('CT15', 'IQ-0015 3FA9C21B7D0E', 500000, 't15c'));
+  ok(state.payments['click_CT14'].status === 'paid' && JSON.stringify(state.payments['click_CT14']) === st14 && String(b2.merchant_prepare_id) === String(b1.merchant_prepare_id),
+     `R8-3 kech prepare (qisman to'langan aniq faktura) -> qator o'zgarmadi (holat ${state.payments['click_CT14'].status}) ★`);
+  ok(state.payments['click_CT15'].status === 'applied' && state.payments['click_CT15'].matched === true && JSON.stringify(state.payments['click_CT15']) === st15,
+     `R8-3 kech prepare (erkin, kod bo'yicha) -> «applied» qoldi, qator (raw ham) o'zgarmadi (holat ${state.payments['click_CT15'].status}) ★`);
+  const b3 = await handleComplete(comp('CT14', 'S14__2026-12', 200000, b1.merchant_prepare_id, 0, 't14d'));
+  ok(b3.error === 0 && Number(state.invoices['S14__2026-12'].paidAmount) === 200000, 'R8-3 Click complete qayta urinishi (asl prepare id) -> muvaffaqiyat, pul bir marta');
+  // parallel ikki prepare: ikkalasi «qator yo'q» ni ko'rdi — biri yaratadi, ikkinchisi saqlangan id ni qaytaradi (ustiga yozmaydi)
+  seed('S16', 'S16__2026-12', 300000);
+  let d1 = null;
+  state.__beforeInsert = async () => { d1 = await handlePrepare(prep('CT16', 'S16__2026-12', 300000, 't16a')); };
+  const d2 = await handlePrepare(prep('CT16', 'S16__2026-12', 300000, 't16b'));
+  ok(d1 && d1.error === 0 && d2.error === 0 && String(d2.merchant_prepare_id) === String(d1.merchant_prepare_id) && String(state.payments['click_CT16'].merchant_prepare_id) === String(d1.merchant_prepare_id),
+     'R8-3 parallel prepare -> ikkalasi bitta merchant_prepare_id (INSERT, ustiga yozilmadi)');
+  // bekor qilingan tranzaksiyaga prepare -> -9 (qator o'zgarmaydi)
+  state.payments['click_CT16'].status = 'canceled';
+  const d3 = await handlePrepare(prep('CT16', 'S16__2026-12', 300000, 't16c'));
+  ok(d3.error === -9 && state.payments['click_CT16'].status === 'canceled', 'R8-3 bekor qilingan tranzaksiyaga takror prepare -> -9, qator o\'zgarmadi');
+
+  // 14) Audit 2026-12-17 (R8-2): complete(error=0) va complete(error<0) POYGASI — har holat yozuvi SHARTLI (compare-and-set).
+  //   (a) bekor muvaffaqiyatli complete'ning RPC'si paytida keldi (RPC hali commit bo'lmagan): avval 'canceled' + -9, keyin 'paid' bilan bosilib
+  //       faktura pulsiz to'langan qolardi. Endi kechikkan complete 'canceled' ni ko'rib qo'llagan pulni qaytaradi (aniq faktura) yoki «qo'lda
+  //       qaytarish» navbatiga qo'yadi (erkin / balans) va -9 qaytaradi.
+  for (const [lbl, ct, sid, free] of [['aniq faktura', 'CT20', 'S20', false], ['erkin (biriktirilgan)', 'CT21', 'S21', true]]) {
+    const INV = sid + '__2026-12'; seed(sid, INV, 500000);
+    const pr = await handlePrepare(prep(ct, INV, 500000, 't20a'));
+    if (free) Object.assign(state.payments['click_' + ct], { raw: { mode: 'freeform', via: 'phone' }, matched: true, studentId: sid });
+    let rc = null;
+    state.__beforeApply = async () => { rc = await handleComplete(comp(ct, INV, 500000, pr.merchant_prepare_id, -5017, 't20c')); };
+    const rs = await handleComplete(comp(ct, INV, 500000, pr.merchant_prepare_id, 0, 't20b'));
+    const pay = state.payments['click_' + ct], inv = state.invoices[INV];
+    ok(rc && rc.error === -9 && rs.error === -9, `R8-2a [${lbl}] bekor -> -9; kechikkan muvaffaqiyatli complete ham -9 (Success EMAS) (javob: ${rs.error})`);
+    ok(pay.status === 'canceled', `R8-2a [${lbl}] to'lov «canceled» qoldi ('paid'/'applied' bilan bosilmadi) ★ (holat ${pay.status})`);
+    if (!free) ok(inv.status === 'pending' && Number(inv.paidAmount) === 0 && pay.raw.reversedApplied === true, `R8-2a [${lbl}] qo'llangan pul qaytarildi — faktura «pending» ★ (${inv.status}/${inv.paidAmount})`);
+    else ok(pay.raw.needsManualReverse === true, `R8-2a [${lbl}] balansga qo'llangan pul — «qo'lda qaytarish» navbatida ★`);
+    const rc2 = await handleComplete(comp(ct, INV, 500000, pr.merchant_prepare_id, -5017, 't20d'));
+    ok(rc2.error === -9 && state.payments['click_' + ct].status === 'canceled' && (free || Number(state.invoices[INV].paidAmount) === 0),
+       `R8-2a [${lbl}] bekor qayta kelsa — -9, ikki marta ayirilmaydi`);
+  }
+  //   (b) muvaffaqiyatli complete RPC'si commit bo'ldi, holat hali yozilmagan — shu orada bekor pulni qaytarib 'canceled' yozdi. Avval complete
+  //       keyin 'paid' yozardi (tushum bor, pul qaytarilgan). Endi shartli yozuv o'tmaydi -> -9, holat 'canceled', faktura qaytarilgan.
+  { seed('S22', 'S22__2026-12', 500000);
+    const pr = await handlePrepare(prep('CT22', 'S22__2026-12', 500000, 't22a'));
+    let rc = null;
+    state.__afterApply = async () => { rc = await handleComplete(comp('CT22', 'S22__2026-12', 500000, pr.merchant_prepare_id, -5017, 't22c')); };
+    const rs = await handleComplete(comp('CT22', 'S22__2026-12', 500000, pr.merchant_prepare_id, 0, 't22b'));
+    const pay = state.payments['click_CT22'], inv = state.invoices['S22__2026-12'];
+    ok(rc && rc.error === -9 && rs.error === -9 && pay.status === 'canceled', `R8-2b bekor (RPC commit bo'lgach) -> to'lov «canceled» qoldi, complete -9 ★ (holat ${pay.status}, javob ${rs.error})`);
+    ok(inv.status === 'pending' && Number(inv.paidAmount) === 0 && pay.raw.reversedApplied === true && !pay.raw.needsManualReverse,
+       `R8-2b faktura qaytarilgan, bir marta (${inv.status}/${inv.paidAmount})`); }
+  //   (c) bekor posbonni o'qidi (pul hali yo'q), shu orada muvaffaqiyatli complete oxirigacha o'tdi ('paid'), keyin bekor yozdi — avval
+  //       shartsiz 'canceled': faktura to'langan, to'lov bekor, belgi yo'q. Endi bekor holat o'zgarganini ko'rib, qo'llangan pulni qaytaradi.
+  { seed('S23', 'S23__2026-12', 500000);
+    const pr = await handlePrepare(prep('CT23', 'S23__2026-12', 500000, 't23a'));
+    let rs = null;
+    state.__afterGuardReads = [2, async () => { rs = await handleComplete(comp('CT23', 'S23__2026-12', 500000, pr.merchant_prepare_id, 0, 't23b')); }];
+    const rc = await handleComplete(comp('CT23', 'S23__2026-12', 500000, pr.merchant_prepare_id, -5017, 't23c'));
+    const pay = state.payments['click_CT23'], inv = state.invoices['S23__2026-12'];
+    ok(rs && rs.error === 0 && rc.error === -9, `R8-2c muvaffaqiyatli complete (bekor o'qigandan keyin) -> 0; bekor -> -9`);
+    ok(pay.status === 'canceled' && inv.status === 'pending' && Number(inv.paidAmount) === 0 && pay.raw.reversedApplied === true,
+       `R8-2c bekor yakunlangan to'lovning pulini ham qaytardi — faktura to'langan qolmadi ★ (to'lov ${pay.status}, faktura ${inv.status}/${inv.paidAmount})`); }
+  //   (d) ikki parallel muvaffaqiyatli complete (Click qayta yuborgan): pul bir marta, ikkalasi muvaffaqiyat, holat «paid».
+  { seed('S24', 'S24__2026-12', 500000);
+    const pr = await handlePrepare(prep('CT24', 'S24__2026-12', 500000, 't24a'));
+    let r2 = null;
+    state.__beforeApply = async () => { r2 = await handleComplete(comp('CT24', 'S24__2026-12', 500000, pr.merchant_prepare_id, 0, 't24c')); };
+    const r1 = await handleComplete(comp('CT24', 'S24__2026-12', 500000, pr.merchant_prepare_id, 0, 't24b'));
+    ok(r1.error === 0 && r2 && r2.error === 0 && state.payments['click_CT24'].status === 'paid' && Number(state.invoices['S24__2026-12'].paidAmount) === 500000
+       && !(state.student_credit['S24'] && Number(state.student_credit['S24'].credit) > 0),
+       'R8-2d ikki parallel muvaffaqiyatli complete -> ikkalasi 0, pul bir marta, «paid»'); }
 
   fs.unlinkSync(CFGFILE);
   console.log('\n' + (fails ? ('❌ ' + fails + ' FAILED') : '✅ ALL PASS — to\'lov oqimi Supabase backend ustida ishlaydi'));

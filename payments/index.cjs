@@ -646,6 +646,22 @@ const clickErr = (p, code, note, isComplete) => Object.assign(
 // «to'landi» qilib bo'lardi. Fail-closed — sozlanmagan bo'lsa rad etiladi.
 const clickReady = p => !!CLICK.secretKey && (!CLICK.serviceId || String(p.service_id) === String(CLICK.serviceId));
 
+// Audit 2026-12-17 (R8-3): prepare IDEMPOTENT. Avval har prepare qatorni SHARTSIZ qayta yozardi (yangi merchant_prepare_id, holat
+//   'prepared'): takror prepare (Click qayta yuborgan / javob yo'qolgan) id ni almashtirib, Click birinchi javobdagi id bilan yuborgan
+//   complete -6 (topilmadi) olardi; complete'dan KEYIN kelgan kech prepare esa qo'llangan to'lovni 'paid' / 'applied' dan 'prepared' ga
+//   qaytarib (raw — rejim / izohlar — ham qayta yozilib), u tushumdan chiqardi va Direktor uni «Bekor» qila olardi. Endi qator faqat BIRINCHI
+//   prepare'da yaratiladi (INSERT); bor bo'lsa — o'zgartirilmaydi, saqlangan merchant_prepare_id qaytadi (bekor qilingan — -9).
+function clickPrepareAgain(p, cur){
+  if(String((cur && cur.status) || '') === 'canceled') return clickErr(p, -9, 'Transaction cancelled', false);
+  return { click_trans_id:p.click_trans_id, merchant_trans_id:p.merchant_trans_id, merchant_prepare_id:String((cur && cur.merchant_prepare_id) || ''), error:0, error_note:'Success' };
+}
+// ATOMIK yaratish (INSERT; setDoc upsert EMAS). Bir vaqtda ikki prepare — biri yaratadi, ikkinchisi saqlangan qatorni oladi. Qaytadi:
+//   null — yaratildi; qator — allaqachon bor edi (o'zgartirilmadi).
+async function clickCreate(payRef, row){
+  try{ await payRef.create(row); return null; }
+  catch(e){ const s = await payRef.get(); if(s.exists) return s.data() || {}; throw e; }
+}
+
 async function handlePrepare(p){
   if(!clickReady(p)) return clickErr(p, -1, 'SIGN CHECK FAILED', false);
   if(CFG.debugClick) console.error('[CLICK-DEBUG]', JSON.stringify({ ct:p.click_trans_id, sid:p.service_id, mti: await maskPayer(String(p.merchant_trans_id||'')), amt:p.amount, act:p.action, st:p.sign_time, sigMatch:(String(p.sign_string||'').toLowerCase()===clickSign(p,false)), hasSecret:!!CLICK.secretKey }));
@@ -655,6 +671,8 @@ async function handlePrepare(p){
   const mti = String(p.merchant_trans_id || '');
   const prepareId = String(Date.now());
   const payRef = db.collection('payments').doc('click_' + p.click_trans_id);
+  // R8-3: shu tranzaksiya qatori allaqachon bor — takror / kech prepare: qatorga TEGMAYMIZ.
+  { const ex = await payRef.get(); if(ex.exists) return clickPrepareAgain(p, ex.data()); }
 
   // A) ANIQ invoice ID (kabinet «Click» tugmasi).
   if(mti.includes('__')){
@@ -663,9 +681,10 @@ async function handlePrepare(p){
     if(inv){
       // Balans modeli: summa aynan mos kelishi shart emas — qolganiga (partial) yoki to'liq tushadi.
       //   Saqlanadigan nusxa — kod yashirilgan (javob esa Click'ning asl merchant_trans_id'si).
-      await payRef.set({ provider:'click', click_trans_id:String(p.click_trans_id), merchant_trans_id: await maskPayer(mti),
+      const prev = await clickCreate(payRef, { provider:'click', click_trans_id:String(p.click_trans_id), merchant_trans_id: await maskPayer(mti),
         invoiceId:String(inv.id), studentId:String(inv.studentId||''), merchant_prepare_id:prepareId,
         amount, status:'prepared', matched:true, raw:{ mode:'precise' }, createdAt: FieldValue.serverTimestamp() });
+      if(prev) return clickPrepareAgain(p, prev);
       return { click_trans_id:p.click_trans_id, merchant_trans_id:mti, merchant_prepare_id:prepareId, error:0, error_note:'Success' };
     }
     // Invoice YO'Q (o'chirilgan / oy noto'g'ri) -> RAD ETMAYMIZ (to'lov yo'qolmasin). Pastga (ERKIN)
@@ -687,10 +706,11 @@ async function handlePrepare(p){
   //   «Biriktirilmagan to'lovlar»dagi «Sabab» ustuni va tekshiruv uchun (shaxsiy ma'lumot yo'q).
   //   Bo'sh (undefined) maydonlar JSON'da yozilmaydi.
   const why = at.sid ? { how: at.how, src: at.src } : { why: at.why, cands: at.n };
-  await payRef.set({ provider:'click', click_trans_id:String(p.click_trans_id), merchant_trans_id:mtiS,
+  const prev = await clickCreate(payRef, { provider:'click', click_trans_id:String(p.click_trans_id), merchant_trans_id:mtiS,
     studentId: at.sid || '', matched: !!at.sid, merchant_prepare_id:prepareId, amount, status:'prepared',
     payerName: mtiS, payerPhone: mask(phone), payerClass: mask(klass),
     raw: Object.assign({ mode:'freeform', via: at.via }, why), createdAt: FieldValue.serverTimestamp() });
+  if(prev) return clickPrepareAgain(p, prev);   // R8-3: parallel prepare birinchi bo'lib yaratgan
   return { click_trans_id:p.click_trans_id, merchant_trans_id:mti, merchant_prepare_id:prepareId, error:0, error_note:'Success' };
 }
 // Shu to'lov tranzaksiyasi allaqachon QO'LLANGANmi? (applied_payments posboni — apply_to_invoice / apply_payment
@@ -709,46 +729,82 @@ const withRaw = (pay, extra) => Object.assign({}, (pay && pay.raw && typeof pay.
 //   qaytarilgan, refund-rpc.sql), 'reversed'. Qayta kelgan complete ularni 'unmatched'ga qaytarib, pulni IKKINCHI marta biriktirish
 //   («Biriktirish» butun summani click_<ct> bilan yana qo'llardi) yoki ikkinchi marta qaytarishga yo'l ochardi.
 const CLICK_DONE = new Set(['paid', 'applied', 'unmatched', 'split', 'refunded', 'reversed']);
+// ---- Audit 2026-12-17 (R8-2): Click complete(error=0) va complete(error<0) poygasi (Uzum M3 ning Click'dagi o'xshashi) ----
+//   Qator bir marta o'qilib, qaror JS'da qabul qilinar va holat SHARTSIZ yozilardi: (1) muvaffaqiyatli complete RPC'si sekin (hali commit
+//   bo'lmagan) — shu orada Click vaqt chegarasidan keyin yuborgan bekor (error<0) posbonni ko'rmay 'canceled' yozib -9 qaytarardi (to'lovchiga
+//   pul qaytadi), so'ng RPC commit bo'lib 'paid' yozilardi — faktura pulsiz to'langan; (2) RPC commit bo'lgach, holat yozuvidan oldin bekor
+//   pulni qaytarib 'canceled' yozardi, keyin 'paid' bilan bosilardi — tushum bor, pul qaytarilgan; (3) bekor posbonni o'qigach (pul hali yo'q)
+//   muvaffaqiyatli complete oxirigacha o'tib 'paid' yozardi, keyin bekor 'canceled' yozardi — faktura to'langan, to'lov bekor, belgi yo'q.
+//   Endi har holat yozuvi SHARTLI (compare-and-set — clickSetIf: UPDATE … WHERE id AND status = <o'qilgan holat>). Yozuv o'tmasa — qator qayta
+//   o'qiladi (CLICK_RETRY) va: bekor so'rovi qatorni OCHIQ ko'rib boshlagan bo'lsa (ctx.open), shu orada yakunlangan ('paid' / 'applied' /
+//   'unmatched') to'lov ham bekor qilinadi; muvaffaqiyatli complete pul qo'llagan (ctx.applied) bo'lsa-yu qator shu orada 'canceled' bo'lgan
+//   bo'lsa — -9 qaytadi. Ikkala holatda qo'llangan pul qaytariladi: aniq faktura — reverse_payment, bekor yo'li bilan BIR XIL idempotent kalit
+//   'click_'+ct (ikki marta ayirilmaydi); balansga qo'llangani — «qo'lda qaytarish» navbati (needsManualReverse).
+const CLICK_RETRY = Symbol('click-retry');
+const CLICK_RACE = new Set(['paid', 'applied', 'unmatched']);   // complete'ning o'zi yozadigan yakuniy holatlar (bekor bilan poyga)
+// true — yozildi; false — holat allaqachon boshqa so'rov bilan o'zgargan. Supabase mijozi yo'q / holat noma'lum — avvalgidek (shartsiz).
+async function clickSetIf(ct, fromStatus, data){
+  if(!db._sb || !fromStatus){ await db.collection('payments').doc('click_' + String(ct)).set(data, { merge:true }); return true; }
+  const { data: rows, error } = await db._sb.from('payments').update(data).eq('id', 'click_' + String(ct)).eq('status', String(fromStatus)).select('id');
+  if(error) throw error;
+  return (rows || []).length > 0;
+}
+// Click BEKOR qildi (yoki bekor qilingan to'lovga shu so'rov pul qo'llagan). Pul ALLAQACHON qo'llangan bo'lsa (avvalgi urinishda RPC commit
+//   bo'lib, status yozuvi/javob yo'qolgan — masalan restart; yoki poyga) faktura «to'langan» qolib, pul esa to'lovchiga qaytardi. Shuning uchun
+//   posbonni tekshiramiz: aynan shu fakturaga (precise) qo'llangan -> reverse_payment (atomik, idempotent 'reverse:click_'+id); balansga
+//   (waterfall) qo'llangan / faktura topilmadi / avans allaqachon sarflangan -> «qo'lda qaytarish» navbati. Holat — SHARTLI (st dan 'canceled').
+async function clickCancelRow(p, pay, st){
+  const ct = String(p.click_trans_id);
+  const data = { status:'canceled' };
+  // 'click_'+ct — kassir «Biriktirish»i (assign_payment) posboni: poygada 'unmatched' qator shu orada biriktirilgan bo'lsa ham — qo'lda navbat.
+  const g = await appliedGuard([ct, ct+'_cr', 'click_'+ct]);
+  if(g){
+    const som = Number(pay.amount)||Number(p.amount)||0;
+    let note = '';
+    if(((pay.raw && pay.raw.mode) || 'precise') === 'precise' && g === ct && pay.invoiceId && db.rpc){
+      let rv = null;
+      try{ const a = { p_invoice:String(pay.invoiceId), p_amount:som, p_provider:'click', p_ref:'click_'+ct };
+        rv = await db.rpc('reverse_payment', a); if(rv && rv.error === 'retry') rv = await db.rpc('reverse_payment', a); }
+      catch(e){ rv = { ok:false, error:String((e && (e.code||e.message)) || 'xato') }; }
+      const unrec = Number(rv && rv.unrecovered)||0;
+      if(rv && rv.ok === false) note = 'faktura '+String(pay.invoiceId)+' avtomatik qaytarilmadi ('+String(rv.error||rv.reason||'xato')+')';
+      else if(unrec > 0.5) note = 'avans allaqachon sarflangan — '+unrec+' so‘m qaytarib olinmadi';
+    } else note = 'pul o‘quvchi balansiga (eng eski qarz / avans) qo‘llangan edi';
+    data.raw = withRaw(pay, note
+      ? { needsManualReverse:true, reverseNote:'Click bekor qildi: '+note+' — QO‘LDA tuzating (som='+som+', studentId='+String(pay.studentId||'')+')' }
+      : { reversedApplied:true, needsManualReverse:false, reverseNote:'' });   // qayta urinishda avtomatik qaytdi — eski belgi qolmasin
+  }
+  if(!(await clickSetIf(ct, st, data))) return CLICK_RETRY;
+  return clickErr(p, -9, 'Transaction cancelled', true);
+}
 async function handleComplete(p){
   if(!clickReady(p)) return clickErr(p, -1, 'SIGN CHECK FAILED', true);
   if(!tseq(clickSign(p, true), String(p.sign_string||'').toLowerCase())) return clickErr(p, -1, 'SIGN CHECK FAILED', true);
+  const ctx = { open:false, applied:false };
+  for(let i = 0; i < 4; i++){ const r = await clickCompleteOnce(p, ctx); if(r !== CLICK_RETRY) return r; }
+  throw new Error('click complete: tranzaksiya holati o‘zgarib turibdi — qayta urinib ko‘ring');   // 500 — Click qayta yuboradi
+}
+async function clickCompleteOnce(p, ctx){
+  const ct = String(p.click_trans_id);
   const payRef = db.collection('payments').doc('click_' + p.click_trans_id);
   const paySnap = await payRef.get(); const pay = paySnap.exists ? paySnap.data() : null;
   if(!pay || String(pay.merchant_prepare_id) !== String(p.merchant_prepare_id)) return clickErr(p, -6, 'Tranzaksiya topilmadi', true);
   const confirmId = String(Date.now());
+  const st = String(pay.status || ''), cancel = Number(p.error) < 0;
+  const okRes = id => ({ click_trans_id:p.click_trans_id, merchant_trans_id:p.merchant_trans_id, merchant_confirm_id:String(id), error:0, error_note:'Success' });
+  // R8-2: poyga natijasi (yuqoriga qarang) — bekor ochiq qatordan boshlangan, to'lov shu orada yakunlangan; yoki shu complete pul qo'llagan,
+  //   to'lov shu orada bekor qilingan -> qo'llangan pul qaytariladi, holat 'canceled', javob -9.
+  if((cancel && ctx.open && CLICK_RACE.has(st)) || (!cancel && ctx.applied && st === 'canceled')) return clickCancelRow(p, pay, st);
   // Idempotentlik AVVAL: yakuniy holatдаги (CLICK_DONE: paid/applied/unmatched, split/refunded/reversed) to'lovni CANCEL/apply qilmaymiz
   // (kech kelgan error<0 to'langan to'lovni 'canceled' qilib invoice bilan nomuvofiqlik yaratmasin) — o'zgartirmasdan muvaffaqiyat.
-  if(CLICK_DONE.has(String(pay.status || '')))
-    return { click_trans_id:p.click_trans_id, merchant_trans_id:p.merchant_trans_id, merchant_confirm_id:String(pay.merchant_confirm_id||confirmId), error:0, error_note:'Success' };
+  if(CLICK_DONE.has(st)) return okRes(pay.merchant_confirm_id||confirmId);
   // Audit 2026-12-15 (M1): bekor qilingan to'lov (Direktor «🚫 Bekor» — fin_pay_cancel, yoki Click avval bekor qilgan) muvaffaqiyatli
   //   complete bilan 'unmatched'/'applied'ga qaytmaydi — Click semantikasi bo'yicha -9 (Transaction cancelled). Bekor (error<0) qayta
   //   kelsa — pastdagi yo'l (avtomatik qaytarishni qayta urinadi, eski «qo'lda qaytarish» belgisini tozalaydi).
-  if(pay.status === 'canceled' && !(Number(p.error) < 0)) return clickErr(p, -9, 'Transaction cancelled', true);
-  if(Number(p.error) < 0){
-    // Click BEKOR qildi. Avvalgi urinishda pul ALLAQACHON qo'llangan bo'lsa (RPC commit bo'lib, status yozuvi/javob
-    //   yo'qolgan — masalan restart), faktura «to'langan» qolib, pul esa to'lovchiga qaytardi. Shuning uchun posbonni
-    //   tekshiramiz: aynan shu fakturaga (precise) qo'llangan -> reverse_payment (atomik, idempotent 'reverse:click_'+id);
-    //   balansga (waterfall) qo'llangan / faktura topilmadi / avans allaqachon sarflangan -> «qo'lda qaytarish» navbati.
-    const ct = String(p.click_trans_id);
-    const g = await appliedGuard([ct, ct+'_cr']);
-    if(g){
-      const som = Number(pay.amount)||Number(p.amount)||0;
-      let note = '';
-      if(((pay.raw && pay.raw.mode) || 'precise') === 'precise' && g === ct && pay.invoiceId && db.rpc){
-        let rv = null;
-        try{ const a = { p_invoice:String(pay.invoiceId), p_amount:som, p_provider:'click', p_ref:'click_'+ct };
-          rv = await db.rpc('reverse_payment', a); if(rv && rv.error === 'retry') rv = await db.rpc('reverse_payment', a); }
-        catch(e){ rv = { ok:false, error:String((e && (e.code||e.message)) || 'xato') }; }
-        const unrec = Number(rv && rv.unrecovered)||0;
-        if(rv && rv.ok === false) note = 'faktura '+String(pay.invoiceId)+' avtomatik qaytarilmadi ('+String(rv.error||rv.reason||'xato')+')';
-        else if(unrec > 0.5) note = 'avans allaqachon sarflangan — '+unrec+' so‘m qaytarib olinmadi';
-      } else note = 'pul o‘quvchi balansiga (eng eski qarz / avans) qo‘llangan edi';
-      await payRef.set({ status:'canceled', raw: withRaw(pay, note
-        ? { needsManualReverse:true, reverseNote:'Click bekor qildi: '+note+' — QO‘LDA tuzating (som='+som+', studentId='+String(pay.studentId||'')+')' }
-        : { reversedApplied:true, needsManualReverse:false, reverseNote:'' }) }, { merge:true });   // qayta urinishda avtomatik qaytdi — eski belgi qolmasin
-      return clickErr(p, -9, 'Transaction cancelled', true);
-    }
-    await payRef.set({ status:'canceled' }, { merge:true }); return clickErr(p, -9, 'Transaction cancelled', true);
+  if(st === 'canceled' && !cancel) return clickErr(p, -9, 'Transaction cancelled', true);
+  if(cancel){
+    if(st !== 'canceled') ctx.open = true;   // R8-2: shu bekor qatorni yakunlanmagan holda ko'rdi
+    return clickCancelRow(p, pay, st);
   }
   const mode = (pay.raw && pay.raw.mode) || 'precise';
 
@@ -758,21 +814,23 @@ async function handleComplete(p){
     //   commit bo'lib, status yozuvi/javob yo'qolgan — masalan deploy paytidagi restart) — «Allaqachon
     //   to'langan» (-4) DEMAYMIZ: Click bu tranzaksiyani bekor qilib pulni qaytarardi, invoice esa to'langan
     //   bo'lib qolardi. Holatni yakunlab, MUVAFFAQIYAT qaytaramiz.
-    const done = await appliedGuard([String(p.click_trans_id), String(p.click_trans_id)+'_cr']);
+    const done = await appliedGuard([ct, ct+'_cr']);
     if(done){
-      await payRef.set(Object.assign({ status: (inv && !done.endsWith('_cr')) ? 'paid' : 'applied', merchant_confirm_id:confirmId },
-        (inv && inv.studentId) ? { studentId:String(inv.studentId) } : {}), { merge:true });
-      return { click_trans_id:p.click_trans_id, merchant_trans_id:p.merchant_trans_id, merchant_confirm_id:confirmId, error:0, error_note:'Success' };
+      ctx.applied = true;
+      if(!(await clickSetIf(ct, st, Object.assign({ status: (inv && !done.endsWith('_cr')) ? 'paid' : 'applied', merchant_confirm_id:confirmId },
+        (inv && inv.studentId) ? { studentId:String(inv.studentId) } : {})))) return CLICK_RETRY;
+      return okRes(confirmId);
     }
     if(inv && inv.status === 'paid') return clickErr(p, -4, 'Allaqachon to\'langan', true);
     if(!inv){
       // Invoice prepare bilan complete orasида o'chirilgan -> pulni YO'QOTMAYMIZ.
       const amount = Number(pay.amount)||Number(p.amount)||0;
-      if(pay.studentId){ await applyPaymentToStudent(String(pay.studentId), amount, p.click_trans_id);
-        await payRef.set({ status:'applied', amount, merchant_confirm_id:confirmId }, { merge:true }); }
-      else { await payRef.set({ status:'unmatched', amount, merchant_confirm_id:confirmId }, { merge:true }); }
-      return { click_trans_id:p.click_trans_id, merchant_trans_id:p.merchant_trans_id, merchant_confirm_id:confirmId, error:0, error_note:'Success' };
+      if(pay.studentId){ ctx.applied = true; await applyPaymentToStudent(String(pay.studentId), amount, p.click_trans_id);
+        if(!(await clickSetIf(ct, st, { status:'applied', amount, merchant_confirm_id:confirmId }))) return CLICK_RETRY; }
+      else if(!(await clickSetIf(ct, st, { status:'unmatched', amount, merchant_confirm_id:confirmId }))) return CLICK_RETRY;
+      return okRes(confirmId);
     }
+    ctx.applied = true;
     const ar = await applyToInvoice(String(pay.invoiceId), Number(p.amount)||0, p.click_trans_id);  // qolganiga/to'liq
     if(ar && ar.error){
       // backend[0]: invoice bekor/qaytarilgan (terminal) yoki topilmadi -> pulni YO'QOTMAYMIZ.
@@ -780,21 +838,19 @@ async function handleComplete(p){
       // hech qayerga qo'llanmasdan yo'qolardi).
       const amt2 = Number(p.amount)||Number(pay.amount)||0;
       if(inv.studentId){ await applyPaymentToStudent(String(inv.studentId), amt2, p.click_trans_id+'_cr');
-        await payRef.set({ status:'applied', studentId:String(inv.studentId), amount:amt2, merchant_confirm_id:confirmId, raw: withRaw(pay, { note:'invoice terminal -> student balans' }) }, { merge:true }); }
-      else { await payRef.set({ status:'unmatched', amount:amt2, merchant_confirm_id:confirmId }, { merge:true }); }
-    } else {
-      await payRef.set({ status:'paid', studentId:String(inv.studentId||''), merchant_confirm_id:confirmId }, { merge:true });
-    }
+        if(!(await clickSetIf(ct, st, { status:'applied', studentId:String(inv.studentId), amount:amt2, merchant_confirm_id:confirmId, raw: withRaw(pay, { note:'invoice terminal -> student balans' }) }))) return CLICK_RETRY; }
+      else if(!(await clickSetIf(ct, st, { status:'unmatched', amount:amt2, merchant_confirm_id:confirmId }))) return CLICK_RETRY;
+    } else if(!(await clickSetIf(ct, st, { status:'paid', studentId:String(inv.studentId||''), merchant_confirm_id:confirmId }))) return CLICK_RETRY;
   } else {
     // ERKIN: balans modeli. Biriktirilgan -> qo'llanadi (qisman/to'liq/avans); aks holda -> biriktirilmagan.
     const amount = Number(pay.amount) || Number(p.amount) || 0;
     let result = { applied:[], leftover:amount };
-    if(pay.matched && pay.studentId) result = await applyPaymentToStudent(pay.studentId, amount, p.click_trans_id);
-    await payRef.set({ status: (pay.matched && pay.studentId) ? 'applied' : 'unmatched', amount,
+    if(pay.matched && pay.studentId){ ctx.applied = true; result = await applyPaymentToStudent(pay.studentId, amount, p.click_trans_id); }
+    if(!(await clickSetIf(ct, st, { status: (pay.matched && pay.studentId) ? 'applied' : 'unmatched', amount,
       raw: Object.assign({}, pay.raw||{}, { allocation: result.applied, credit: result.leftover }),
-      merchant_confirm_id:confirmId }, { merge:true });
+      merchant_confirm_id:confirmId }))) return CLICK_RETRY;
   }
-  return { click_trans_id:p.click_trans_id, merchant_trans_id:p.merchant_trans_id, merchant_confirm_id:confirmId, error:0, error_note:'Success' };
+  return okRes(confirmId);
 }
 
 /* ---------- UZUM MERCHANT API ---------- */
