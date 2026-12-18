@@ -108,15 +108,16 @@ select zz.chk('A2 Moliya menejeri va Direktor ham oladi',
   (zz.ex('2027-01', 'U_FM') ->> 'month') || ' ' || (zz.ex('2027-01', 'U_DIR') ->> 'month'), '^2027-01 2027-01$');
 
 -- ---------- (B) juftlar ----------
-select zz.chk('B1 juftlar: 1:1, 1 Dt — 2 Kt, 2 Dt — 2 Kt (ikki ko''rsatkich), qizil storno; fevral kirmaydi',
+-- audit 2026-12-17 (R6-5): Kt qatori — avval boshqa hisobvaraqdagi, o'sha statiya / tahlilli (bl3: 4210 [E] avval 6710 [E] bilan), keyin tartibda
+select zz.chk('B1 juftlar: 1:1, 1 Dt — 2 Kt, 2 Dt — 2 Kt (o''sha tahlilli qator birinchi), qizil storno; fevral kirmaydi',
   zz.pairs(zz.ex('2027-01')),
-  '^4210/5110/1500000;4010/9390/700000;4010/6310/300000;2010/5110/300000;4210/5110/100000;4210/6710/100000;6310/9390/50000;6310/9390/-50000;2010/5110/1$');
+  '^4210/5110/1500000;4010/9390/700000;4010/6310/300000;2010/5110/300000;4210/6710/100000;4210/5110/100000;6310/9390/50000;6310/9390/-50000;2010/5110/1$');
 select zz.chk('B2 subkonto va statiya: Dt / Kt tahlili, statiya har tomon qatoridan',
   (select (r -> 'dAn')::text || ' ' || coalesce(r ->> 'dArt', '-') || ' ' || (r -> 'kAn')::text || ' ' || coalesce(r ->> 'kArt', '-')
      from jsonb_array_elements(zz.ex('2027-01') -> 'postings') r where r ->> 'k' = '6310') || ' | '
   || (select (r -> 'dAn')::text || ' ' || (r -> 'kAn')::text || ' ' || coalesce(r ->> 'kArt', '-') || ' ' || (r ->> 'n')
         from jsonb_array_elements(zz.ex('2027-01') -> 'postings') r where r ->> 'k' = '6710'),
-  '^\{"S": "st1"\} - \{"S": "st2"\} - \| \{"E": "teachers:t1"\} \{"E": "teachers:t1"\} - 3$');
+  '^\{"S": "st1"\} - \{"S": "st2"\} - \| \{"E": "teachers:t1"\} \{"E": "teachers:t1"\} - 2$');
 select zz.chk('B3 yozuvlar ro''yxati: 6 ta, turlari; storno asl yozuvga bog''langan',
   (select count(*)::text || ' ' || string_agg(v ->> 'kind', ',' order by (v ->> 'no')::int)
      from jsonb_each(zz.ex('2027-01') -> 'entries') e(k, v)) || ' | '
@@ -157,7 +158,7 @@ select null from zz.raw($$with e as (insert into public.gl_entries (id, year, no
 select zz.chk('D1 aralash ishorali yozuv: aylantiriladi (belgi *), check — mos emas (2010), sanoq 2',
   zz.pairs(zz.ex('2027-03')) || ' | ' || (select (c ->> 'ok') || ' ' || (c ->> 'normalized') || ' ' || (c #>> '{diffs,0,account}') || ' ' || jsonb_array_length(c -> 'diffs')
                                             from (select zz.ex('2027-03') -> 'check' c) x),
-  '^4210/2010/30\*;4210/6710/70\* \| false 2 2010 1$');
+  '^4210/6710/70\*;4210/2010/30\* \| false 2 2010 1$');
 select zz.chk('D2 bo''sh oy: juft yo''q, check mos',
   zz.pairs(zz.ex('2027-05')) || ' ' || (zz.ex('2027-05') #>> '{check,ok}') || ' ' || (zz.ex('2027-05') #>> '{check,pairs}'), '^- true 0$');
 
@@ -170,7 +171,7 @@ select zz.chk('E1 boshlang''ich qoldiq yozuvlari provodka emas (E6 OSV «Boshi»
   zz.pairs(zz.ex('2027-01')) || ' | ' || (select (c ->> 'ok') || ' ' || (c ->> 'pairs') || ' ' || jsonb_array_length(c -> 'diffs') from (select zz.ex('2027-01') -> 'check' c) x)
   || ' | ' || (select string_agg((r ->> 'account') || '=' || trim_scale((r ->> 'oDt')::numeric) || '/' || trim_scale((r ->> 'tDt')::numeric), ',' order by r ->> 'account')
                  from jsonb_array_elements(zz.ex('2027-01') #> '{osv,rows}') r where r ->> 'account' in ('0130', '001')),
-  '^4210/5110/1500000;4010/9390/700000;4010/6310/300000;2010/5110/300000;4210/5110/100000;4210/6710/100000;6310/9390/50000;6310/9390/-50000;2010/5110/1 \| true 9 0 \| 001=2000000/0,0130=5000000/0$');
+  '^4210/5110/1500000;4010/9390/700000;4010/6310/300000;2010/5110/300000;4210/6710/100000;4210/5110/100000;6310/9390/50000;6310/9390/-50000;2010/5110/1 \| true 9 0 \| 001=2000000/0,0130=5000000/0$');
 select zz.clock('2027-04-10 10:00+05');
 select null from (values (app.fin_gl_insert('manual', '2027-04-05', 'Sinov PR-18',
   '[{"account":"007","debit":150000,"analytics":{"S":"st2"}},{"account":"9430","debit":150000,"articleId":"EX-45","analytics":{"S":"st2"}},{"account":"4010","credit":150000,"analytics":{"S":"st2"}}]'::jsonb,

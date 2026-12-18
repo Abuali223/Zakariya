@@ -805,7 +805,7 @@ function draw() {
     B.innerHTML = `<div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px"><b>${esc(R.account)} ${esc(R.name || '')}</b> · davr boshi ${esc(som(R.opening))} · davr oxiri ${esc(som(R.closing))}</div>
       <h4 style="margin:12px 0 6px">Dt aylanma (muxbir Kt hisobvaraqlar)</h4><div class="tablewrap"><table><tbody>${rows(R.debit, 'Dt')}</tbody></table></div>
       <h4 style="margin:12px 0 6px">Kt aylanma (muxbir Dt hisobvaraqlar)</h4><div class="tablewrap"><table><tbody>${rows(R.credit, 'Kt')}</tbody></table></div>
-      <div class="small muted" style="margin-top:6px">Ko‘p qatorli yozuvda summa qarama-qarshi tomon qatorlari ulushida taqsimlanadi.</div>`;
+      <div class="small muted" style="margin-top:6px">Ko‘p qatorli yozuv Dt — Kt juftlariga bo‘lingan (1C eksporti bilan bir xil; summa ulushlanmaydi).</div>`;
   } else if (t === 'payroll') drawPayroll();
   else if (t === 'recon') drawRecon();
   else if (t === 'target') drawTarget();

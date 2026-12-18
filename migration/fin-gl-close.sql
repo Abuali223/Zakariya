@@ -10,8 +10,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-close.sql ALOHIDA ishga tu
 --   o'zgarmaydi) [BUX, FD-39]». FD-39: 5-ish kunigacha, qulf; faqat Direktor ochadi; kechikkanlar — joriy davrga.
 --
 --   Qadamlar:
---     MC-1  to'liqlik (tekshiruv, buxgalter tasdig'i bilan): manbalar bosh kitobga o'tkazilgan (sverka shu oy uchun hech narsa o'zgartirmaydi,
---           sverka xatolari yo'q), kassa hujjatlari yozilgan (fin_gl_doc_gaps), har haqiqiy kassa bo'yicha oy oxiri ro'yxati
+--     MC-1  to'liqlik (tekshiruv, buxgalter tasdig'i bilan): manbalar bosh kitobga o'tkazilgan (sverka shu oy uchun hech narsa o'zgartirmaydi —
+--           oyga kiradigan va oydan chiqadigan yozuvlar ham, audit 2026-12-17, R6-3; sverka xatolari yo'q), kassa hujjatlari yozilgan
+--           (fin_gl_doc_gaps), har haqiqiy kassa bo'yicha oy oxiri ro'yxati
 --           (kassa_month_check: ochiq kun, bog'lanmagan yozuvlar — xato; tekshirilmagan kun, oylik sanash (INV-16), 5910 qarorlari, muddati
 --           o'tgan avans hisobotlari, vedomost — ogohlantirish), raqam bo'shlig'i yo'q, 5710 har kanal bo'yicha oy yopilgan (F3.4: T+3
 --           yoki izoh), bank qatorlari tasdiqlangan, oy vedomosti tasdiqlangan (F4.7, «payroll»: oyda maosh, avans yoki vedomost bo'lsa), pul jadvallari oy oxirigacha qulflangan (F1.16; faqat qulf uchun shart), hisob solishtiruvlari farqsiz
@@ -128,13 +129,27 @@ begin
       from public.gl_entries e
      where e.kind = 'auto' and e."sourceType" in ('invoice', 'payment', 'credit', 'bank_line', 'exp_doc', 'payroll') and e."sourceKind" not like '%\_x'
      order by e."sourceType", e."sourceId", e."sourceKind", e."sourceVer" desc
-  ), j as (
+  ), fl as (   -- audit 2026-12-17 (R6-1): app.fin_gl_sync_apply bilan bir xil — keyingi davrdagi teskari yozuvdan oldinga qaytmaydi
+    select x."sourceType" as stype, x."sourceId" as sid, left(x."sourceKind", length(x."sourceKind") - 2) as skind, max(x.day) as fl
+      from public.gl_entries x
+     where x.kind = 'reverse' and x."sourceType" in ('invoice', 'payment', 'credit', 'bank_line', 'exp_doc', 'payroll') and x."sourceKind" like '%\_x'
+     group by 1, 2, 3
+  ), j0 as (
     select coalesce(w.stype, c.stype) as stype, coalesce(w.sid, c.sid) as sid, coalesce(w.skind, c.skind) as skind,
-           coalesce(w.day, c.day) as day, w.fixed, w.day as wday, c.day as cday,
-           nullif(case when w.lines is null then null else app.fin_gl_norm(w.lines) end, '[]'::jsonb) as wn,
-           case when coalesce(c.active, false) then app.fin_gl_entry_norm(c.id) end as cn
+           w.fixed, case when w.day is not null then greatest(w.day, f.fl) end as wday, c.day as cday, coalesce(c.active, false) as active,
+           w.lines, c.id as cid
       from pg_temp.gl_want w full join cur c on c.stype = w.stype and c.sid = w.sid and c.skind = w.skind
-     where (w.stype is not null or coalesce(c.active, false)) and coalesce(w.day, c.day) <= p_to
+      left join fl f on f.stype = coalesce(w.stype, c.stype) and f.sid = coalesce(w.sid, c.sid) and f.skind = coalesce(w.skind, c.skind)
+     where w.stype is not null or coalesce(c.active, false)
+  ), j as (
+    select stype, sid, skind, coalesce(wday, cday) as day, fixed, wday, cday,
+           nullif(case when lines is null then null else app.fin_gl_norm(lines) end, '[]'::jsonb) as wn,
+           case when active then app.fin_gl_entry_norm(cid) end as cn
+      from j0
+     -- Audit 2026-12-17 (R6-3): oyga KIRADIGAN (kerakli sana oy ichida) va oydan CHIQADIGAN (amaldagi yozuv oy ichida, kerakli sana —
+     --   keyin yoki manba yo'q) o'zgarishlar ham. Avval faqat coalesce(kerakli, amaldagi) sana bo'yicha — oy ichidagi yozuv keyingi oyga
+     --   ko'chishi kerak bo'lsa (masalan faktura oyi tuzatildi) «sync» bandi uni ko'rmay, oy noto'g'ri daromad bilan qulflanardi.
+     where wday <= p_to or (active and cday <= p_to)
   ), d as (
     select * from j
      where not (wn is null and cn is null)
@@ -652,12 +667,13 @@ revoke all on function public.fin_gl_close_run(jsonb) from public, anon;
 grant execute on function public.fin_gl_close_run(jsonb) to authenticated;
 
 -- MC-13. Oy qulfi (F4.1 dagi fin_gl_period_lock — qayta belgilandi): FAQAT Direktor. Qulflash — oy tugagan, oldingi oy qulflangan va oy
---   yopilgan (app.fin_gl_close_ready). Qayta ochish — sabab bilan va keyingi oy ochiq bo'lsa (o'zgarmagan).
+--   yopilgan (app.fin_gl_close_ready). Qayta ochish — sabab bilan va keyingi oy ochiq bo'lsa; oyning buxgalter tasdiqlari bekor
+--   qilinadi — qayta qulflashdan oldin yangidan tasdiqlanadi (audit 2026-12-17, R6-1).
 create or replace function public.fin_gl_period_lock(p_period text, p_lock boolean, p_note text default '') returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
   v_id text := btrim(coalesce(p_period, '')); v_note text := left(btrim(coalesce(p_note, '')), 300);
-  v_d date; v_start date := app.fin_gl_start(); v_cur text; v_prev text; v_next text; v_prev_rpc text; v_ready jsonb;
+  v_d date; v_start date := app.fin_gl_start(); v_cur text; v_prev text; v_next text; v_prev_rpc text; v_ready jsonb; v_prev_close text;
 begin
   if not app.is_admin() then
     raise exception 'Ruxsat yo''q: bosh kitob oyini faqat Direktor qulflaydi va ochadi' using errcode = '42501', hint = 'fin:gl_rights';
@@ -713,6 +729,14 @@ begin
     update public.gl_periods
        set status = 'open', "lockedAt" = null, "lockedBy" = null, "lockedByName" = '', note = v_note, "updatedAt" = now()
      where id = v_id;
+    -- Audit 2026-12-17 (R6-1): qayta ochilgan oyga keyin nima yozilishi (kechikkan hujjat, qo'lda yozuv) noma'lum — birinchi yopishdagi
+    --   buxgalter tasdiqlari (MC-1, MC-3, MC-4, MC-5, MC-12) bekor qilinadi: qayta qulflashdan oldin oy yangidan tekshirilib tasdiqlanadi
+    --   (avval eski tasdiqlar bilan qayta qulflash hech narsa bilan to'xtamasdi). O'zgarishlar tarixida qoladi (chlog: confirms).
+    v_prev_close := current_setting('iqror.gl_close_rpc', true);
+    perform set_config('iqror.gl_close_rpc', '1', true);
+    update public.gl_month_closes c set confirms = '{}'::jsonb, rev = c.rev + 1, "updatedAt" = now()
+     where c.id = v_id and c.confirms <> '{}'::jsonb;
+    perform set_config('iqror.gl_close_rpc', coalesce(v_prev_close, ''), true);
   end if;
   perform set_config('iqror.gl_rpc', coalesce(v_prev_rpc, ''), true);
   return jsonb_build_object('ok', true, 'period', v_id, 'status', case when p_lock then 'locked' else 'open' end, 'changed', true);

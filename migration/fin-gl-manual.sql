@@ -20,7 +20,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-manual.sql ALOHIDA ishga t
 --     holda F4.10 solishtiruvi (MC-1 «recon») oy qulfini to'xtatib turardi. Sabab majburiy (har qo'lda yozuvdagidek), asosda «Direktor,
 --     pul hisobvarag'i» belgisi; pul qatorida obyekt majburiy va mavjud: 5010 — K (haqiqiy kassa), 5110 / 5530 — B, 5710 — CH. Bunday
 --     yozuvni storno ham faqat Direktor qiladi. Buxgalter va Moliya menejeriga — avvalgidek taqiq.
---   • Tahlil S / E / C bo'lsa — o'quvchi, xodim kartasi ('teachers:<id>' / 'staff:<id>'), kontragent mavjud bo'lishi shart.
+--   • Tahlil S / E / C bo'lsa — o'quvchi, xodim kartasi ('teachers:<id>' / 'staff:<id>'), kontragent mavjud bo'lishi shart. O'quvchi —
+--     studentId yoki eski hujjat ID si (students.id); yozuvda S studentId ga keltiriladi — avtomatik yozuvlar, boshlang'ich qoldiq va
+--     o'quvchi solishtiruvi shu kalit bilan (audit 2026-12-17, R4-3).
 --   • Shablon tanlansa — har qator hisobvarag'i shablonning shu tomondagi (Dt / Kt) hisobvaraqlaridan.
 --   • F4.11: 8840 debeti (maqsadga ishlatildi, Dt 8840 Kt 8530) — faqat maqsadli foydalanish reyestri orqali (fin-gl-target.sql);
 --     qo'lda jurnalda 8840 faqat kreditda (pr63b), qayta tasnifda 8840 yo'q, pr63c shabloni olib tashlandi. 8840 yozuvi storno qilinsa
@@ -151,7 +153,10 @@ begin
   end if;
   if jsonb_typeof(v_an) <> 'object' then return; end if;   -- tur xatosini fin_gl_insert aytadi
   v := v_an ->> 'S';
-  if v is not null and not exists (select 1 from public.students s where s.id = v) then
+  -- Audit 2026-12-17 (R4-3): o'quvchi — studentId (avtomatik yozuvlar, boshlang'ich qoldiq va o'quvchi solishtiruvi kaliti) YOKI eski hujjat
+  --   ID si (students.id); avval faqat students.id — id ≠ studentId bo'lgan o'quvchida solishtiruv farqini tuzatib bo'lmasdi (oy qulfi
+  --   abadiy to'silardi). Yoziladigan qatorlarda S studentId ga keltiriladi (app.fin_gl_man_skey).
+  if v is not null and not exists (select 1 from public.students s where s.id = v or s."studentId" = v) then
     raise exception '%-qator: o''quvchi «%» topilmadi', p_i, v using errcode = '22023', hint = 'fin:gl_man_ref';
   end if;
   v := v_an ->> 'E';
@@ -166,6 +171,18 @@ begin
   end if;
 end $$;
 revoke all on function app.fin_gl_man_line_check(int, text, jsonb) from public, anon, authenticated;
+
+-- Tahlildagi o'quvchi (S) — kanonik kalit: studentId (bo'sh bo'lsa — students.id); avval aniq studentId mosi, keyin hujjat ID si.
+--   Topilmasa — o'zgarishsiz (tekshiruv app.fin_gl_man_line_check da). Audit 2026-12-17 (R4-3).
+create or replace function app.fin_gl_man_skey(p_an jsonb) returns jsonb
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select case when jsonb_typeof(p_an) = 'object' and jsonb_typeof(p_an -> 'S') = 'string' then
+           p_an || jsonb_build_object('S', coalesce((select coalesce(nullif(s."studentId", ''), s.id) from public.students s
+                                                      where s."studentId" = p_an ->> 'S' or s.id = p_an ->> 'S'
+                                                      order by coalesce(s."studentId" = p_an ->> 'S', false) desc, s.id limit 1), p_an ->> 'S'))
+         else p_an end
+$$;
+revoke all on function app.fin_gl_man_skey(jsonb) from public, anon, authenticated;
 
 -- ---------- Qo'lda yozuv ----------
 -- p: {day (bo'sh — bugun), reason, template? (shablon code), reqId, lines: [{account, debit, credit, articleId, analytics, note}]}.
@@ -220,7 +237,11 @@ begin
   if exists (select 1 from jsonb_array_elements(p -> 'lines') x where x ->> 'account' ~ '^5[0-7][0-9]{2}$') then
     v_reason := 'Direktor, pul hisobvarag''i · ' || v_reason;
   end if;
-  v_res := app.fin_gl_insert('manual', v_day, left(coalesce(v_tpl ->> 'pr' || ' · ', '') || v_reason, 500), p -> 'lines',
+  -- o'quvchi (S) — studentId bilan yoziladi (audit 2026-12-17, R4-3: solishtiruv kaliti bilan bir xil)
+  v_res := app.fin_gl_insert('manual', v_day, left(coalesce(v_tpl ->> 'pr' || ' · ', '') || v_reason, 500),
+                             (select jsonb_agg(case when jsonb_typeof(x) = 'object' and jsonb_typeof(x -> 'analytics') = 'object'
+                                                    then x || jsonb_build_object('analytics', app.fin_gl_man_skey(x -> 'analytics')) else x end order by o)
+                                from jsonb_array_elements(p -> 'lines') with ordinality t(x, o)),
                              jsonb_build_object('type', 'gl_manual', 'id', v_req, 'kind', coalesce(v_code, 'free')), null, app.uid());
   return v_res || jsonb_build_object('template', v_code);
 end $$;
@@ -353,6 +374,8 @@ begin
     v_tacc := coalesce(nullif(v_t ->> 'account', ''), v_acc); v_tart := nullif(v_t ->> 'articleId', '');
     v_tan := coalesce(nullif(v_t -> 'analytics', 'null'::jsonb), '{}'::jsonb);
     perform app.fin_gl_man_line_check(v_i, v_tacc, v_tan);
+    -- yangi tilimdagi o'quvchi — studentId bilan (audit 2026-12-17, R4-3); «qayerdan» tilimi esa yozilgan qatorlarni aynan tanlaydi
+    v_tan := app.fin_gl_man_skey(v_tan);
     if v_tacc = v_acc and v_tart is not distinct from v_art and v_tan = v_an then
       raise exception '%-qator: yangi tilim eskisi bilan bir xil', v_i using errcode = '22023', hint = 'fin:gl_reclass_same';
     end if;

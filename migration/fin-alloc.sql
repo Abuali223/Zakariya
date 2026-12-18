@@ -12,6 +12,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-alloc.sql ALOHIDA ishga tushi
 --   balansga apply_payment (audit-7.sql) yoki apply_to_invoice (audit-5.sql) bilan qo'llanadi, lekin taqsimot izi qolmasdi.
 --   Endi shu ikki funksiya (o'z fayllarida, ixcham qo'shimcha bilan) to'lovdan OLDINGI holatni oladi (app.fin_alloc_snap) va
 --   qo'llangandan KEYIN taqsimotni yozadi (app.fin_alloc_write) — o'sha tranzaksiyada, o'quvchi navbat qulfi (L1) ostida.
+--   apply_to_invoice da — ortiqcha avansga yozilgach, lekin avans boshqa fakturalarga qo'llanishidan (app.credit_sweep) OLDIN: ortiqcha
+--   fakturasiz 6310 qatori bo'ladi, uning boshqa fakturaga o'tishi esa bosh kitobda faqat PR-08 (avval o'sha so'm «puldan» 4010 deb
+--   ham, PR-08 bilan ham — ikki marta yozilardi; audit 2026-12-17, R4-1).
 --   Kassa moduli yo'q bazada (prod zanjiri) funksiyalar bu yordamchilarni topmaydi — xatti-harakat o'zgarmaydi.
 --
 --   Qoidalar (kassa_tuition_alloc bilan bir xil):

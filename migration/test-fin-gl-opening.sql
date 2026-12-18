@@ -332,7 +332,7 @@ select zz.chk('D6 qayta bekor qilish — rad; yangi tuzish — gop_2 (buxgalter 
   || zz.as('U_ACC', $x$select public.fin_gl_opening_build('{}') ->> 'id'$x$) || ' '
   || zz.q($x$select count(*) from public.gl_opening_lines where "openingId" = 'gop_2' and origin = 'accountant'$x$) || ' ' || zz.opid(),
   '^ERR 22023 \[fin:gl_opening_void\].* \| gop_2 0 gop_2$');
-select zz.chk('D7 yanvar qulflangan — yangi boshlang''ich qoldiq yozilmaydi (bosh kitob rad etadi)',
+select zz.chk('D7 yanvar qulflangan — yangi boshlang''ich qoldiq yozilmaydi: tayyorlik buni oldindan aytadi (period_locked; audit 2026-12-17, R6-2)',
   zz.raw($x$insert into public.gl_periods (id, status, "lockedAt") values ('2027-01', 'locked', now()) on conflict (id) do update set status = 'locked', "lockedAt" = now() returning id$x$) || ' '
   || zz.as('U_ACC', format($x$select public.fin_gl_opening_set('{"id":"gop_2","rev":%s,
       "lines":[{"account":"5710","debit":65000,"analytics":{"CH":"click"},"note":"31.12 Click o‘tkazmasi"},
@@ -343,7 +343,7 @@ select zz.chk('D7 yanvar qulflangan — yangi boshlang''ich qoldiq yozilmaydi (b
                   {"account":"6710","credit":2000000}]}') -> 'check' ->> 'ready'$x$, zz.rev())) || ' '
   || zz.as('U_DIR', format($x$select public.fin_gl_opening_approve('{"id":"gop_2","rev":%s}')::text$x$, zz.rev())) || ' '
   || zz.q($x$select status from public.gl_openings where id = 'gop_2'$x$),
-  '^2027-01 true ERR 42501 \[fin:gl_period_locked\].* draft$');
+  '^2027-01 false ERR 22023 \[fin:gl_opening_not_ready\].*period_locked.* draft$');
 select zz.chk('D8 ichki funksiyalar mijozga yopiq',
   zz.as('U_DIR', $x$select app.fin_gl_open_calc('2027-01-01', 'fs_20261231_2')::text$x$), '^ERR 42501 .*permission denied');
 

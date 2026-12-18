@@ -120,13 +120,22 @@ begin
     select name into v_name from public.students where id = v_sid or "studentId" = v_sid limit 1;
     insert into public.credit_ledger(id, "studentId", "studentName", delta, "balanceAfter", reason, provider, "at")
       values (gen_random_uuid()::text, v_sid, coalesce(v_name,''), v_overflow, v_cr + v_overflow, 'overpay', v_provider, now());
+    -- Audit 2026-12-17 (R4-1): F3.7 taqsimoti avans qo'llashdan (credit_sweep) OLDIN yoziladi — aniq faktura puldan, ortiqcha esa
+    --   fakturasiz 6310 qatori. Avval taqsimot sweep'dan keyin yozilib, boshqa fakturaga o'tgan ortiqcha «puldan» (fromCash, 4010) deb
+    --   belgilanardi, sweep'ning avans jurnali ('applied', 'credit') esa bosh kitobda yana PR-08 (Dt 6310 Kt 4010) bo'lib yozilardi —
+    --   o'sha so'm ikki marta: 4010 kamayib, 6310 da debet qolardi (sof 4010 − 6310 solishtiruvi buni ko'rmasdi). Endi har so'm bir marta:
+    --   tushum — Kt 6310, avansning boshqa fakturaga qo'llanishi — PR-08.
+    if v_snap is not null then
+      execute 'select app.fin_alloc_write($1, $2, $3, $4, $5)' using p_pay_id, p_amount, v_provider, v_snap, p_invoice;
+      v_snap := null;
+    end if;
     -- A4-03 (audit-10): ortiqcha SHU tranzaksiyada boshqa ochiq fakturalarga (eng eskisidan) — aks holda bir oyni ortig'i bilan
     --   to'lagan oilaga keyingi «Hisob-fakturalar yaratish»gacha (bir oygacha) boshqa oy qarzi SMS / «Qarzdorlar» / kabinetda
     --   ko'rinib turardi, pul esa avansda. Holati shubhali o'quvchida avans turadi (app.credit_sweep, audit-10-tolov.sql).
     perform app.credit_sweep(v_sid);
   end if;
 
-  -- F3.7: taqsimot izi (aniq faktura avval puldan; ortiqchasi avansga yoki boshqa ochiq fakturalarga).
+  -- F3.7: taqsimot izi (aniq faktura avval puldan; ortiqcha bo'lsa — yuqorida, avans qo'llashdan oldin yozilgan).
   if v_snap is not null then
     execute 'select app.fin_alloc_write($1, $2, $3, $4, $5)' using p_pay_id, p_amount, v_provider, v_snap, p_invoice;
   end if;

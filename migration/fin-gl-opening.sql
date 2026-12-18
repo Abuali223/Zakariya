@@ -35,8 +35,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-opening.sql ALOHIDA ishga 
 --          31.12 gacha davr yopilgan, xato darajasidagi muammo yo'q, har nazorat jami mos, debet = kredit (0000 = 0, sun'iy qatorsiz),
 --          tizim qismi hozir qayta hisoblanganda o'zgarmagan. Keyin bosh kitobga «opening» turidagi yozuvlar: har hisobvaraq — bitta
 --          yozuv (400 qatordan ko'p bo'lsa — bo'laklar), qarshi tomoni 0000; hammasi birga 0000 qoldig'i 0.
---     5) Xato topilsa — Direktor bekor qiladi (fin_gl_opening_void): yozuvlar storno (yanvar ochiq bo'lsa) yoki bugungi teskari yozuv;
---          keyin yangi tuzish. Yanvar qulflangan bo'lsa yangi boshlang'ich qoldiq yozilmaydi — avval Direktor oyni qayta ochadi.
+--     5) Xato topilsa — Direktor bekor qiladi (fin_gl_opening_void): yozuvlar o'z sanasida storno (yanvar kunlari yopilgan bo'lsa ham —
+--          kun qulfi boshlang'ich qoldiqni to'xtatmaydi; audit 2026-12-17, R6-2); keyin yangi tuzish. Yanvar bosh kitobda qulflangan bo'lsa
+--          bekor qilish ham, yangi boshlang'ich qoldiq ham yo'q (tayyorlik sababi period_locked) — avval Direktor oyni qayta ochadi.
 --   Jadvallar: public.gl_openings (bitta tirik — tuzilgan / tasdiqlangan — har bosh kitob boshlanishi uchun), public.gl_opening_lines.
 --     Yozish faqat shu fayl funksiyalari orqali; tasdiqlangan / bekor qilingan boshlang'ich qoldiq qatorlari o'zgarmaydi.
 --   RPC: fin_gl_opening_state (o'qish — Direktor, Moliya menejeri, buxgalter), fin_gl_opening_build, fin_gl_opening_set (buxgalter,
@@ -345,6 +346,34 @@ begin
     perform app.fin_gl_open_add('6310', r.delta, null, jsonb_build_object('S', r."studentId"), 'adjust', 'cl:' || r.id,
       'Surat paytigacha qo''llangan avans qaytarildi');
   end loop;
+  -- (a2b) audit 2026-12-17 (R4-2, R6-6): sverkaning yangi avans manbalari surat paytigacha — ular yanvarda yoziladi, suratda esa allaqachon
+  --   bor; o'quvchi qatorlaridagi ta'siri teskari (fin-gl-sync.sql 3b bilan bir xil qatorlar): bemor kuni krediti (Kt 6310) va avans
+  --   ko'chirmasi (PR-19: Dt 6310 [manba] Kt 6310 [qabul qiluvchi]; qabul qiluvchi fakturalariga qo'llangan qismi — Dt 6310 Kt 4010).
+  for r in select l.* from public.credit_ledger l
+            where l.reason = 'sick_refund' and coalesce(l.delta, 0) > 0
+              and l.at >= (p_start::timestamp at time zone 'Asia/Tashkent') and l.at <= v_at order by l.id loop
+    perform app.fin_gl_open_add('6310', r.delta, null, jsonb_build_object('S', r."studentId"), 'adjust', 'cl:' || r.id,
+      'Surat paytigacha avansga qaytarilgan bemor kunlari ayirildi');
+  end loop;
+  for r in select p.id, p."studentId" as sto, p.amount,
+                  (select o."studentId" from public.payments o where o.id = left(p.id, length(p.id) - 3) || ':out') as sfrom,
+                  greatest(p.amount - (select coalesce(sum(l.delta), 0) from public.credit_ledger l
+                                        where l."studentId" = p."studentId" and l.provider = 'reattr' and l.reason in ('overpay', 'applied')
+                                          and l.at = coalesce((select ap."createdAt" from public.applied_payments ap where ap.id = left(p.id, length(p.id) - 3)),
+                                                              p."createdAt")), 0) as used
+             from public.payments p
+            where p.provider = 'reattr' and p.id like 'reattr:%:in' and coalesce(p.amount, 0) > 0
+              and coalesce(p.status, '') in ('applied', 'paid', 'confirmed')
+              and app.pay_rday(p."createdAt", p."receivedAt", p.raw) >= p_start and p."createdAt" <= v_at
+            order by p.id loop
+    continue when coalesce(r.sfrom, '') = '' or coalesce(r.sto, '') = '';
+    perform app.fin_gl_open_add('6310', -r.amount, null, jsonb_build_object('S', r.sfrom), 'adjust', 'pay:' || r.id,
+      'Surat paytigacha ko''chirilgan avans manbaga qaytarildi');
+    perform app.fin_gl_open_add('6310', r.amount - r.used, null, jsonb_build_object('S', r.sto), 'adjust', 'pay:' || r.id,
+      'Surat paytigacha ko''chirilgan avans qabul qiluvchidan ayirildi');
+    perform app.fin_gl_open_add('4010', r.used, null, jsonb_build_object('S', r.sto), 'adjust', 'pay:' || r.id,
+      'Surat paytigacha ko''chirilgan avansdan qoplangan qarz qaytarildi');
+  end loop;
   -- (a3) kassa: surat olingunicha yanvar kassa hujjatlari — o'quvchi to'lovi bo'lsa buxgalter ayiradi
   for r in select d.desk, d.day, d."docCount" from public.cash_days d join public.cash_desks kd on kd.id = d.desk
             where not coalesce(kd."isTest", false) and d.day >= p_start and d.day <= (v_at at time zone 'Asia/Tashkent')::date
@@ -441,6 +470,12 @@ begin
   end if;
   select f."lockedThrough" into v_lock from public.fin_org f where f.id = 'main';
   if v_lock is null or v_lock < o."glStart" - 1 then v_reasons := v_reasons || 'not_locked'::text; end if;
+  -- Audit 2026-12-17 (R6-2): kun qulfi (yanvar kunlari yopilgan) boshlang'ich qoldiqni endi to'xtatmaydi (fin_gl_insert), lekin
+  --   boshlanish oyi bosh kitobda qulflangan bo'lsa yozuv yozilmaydi — tayyorlik shuni oldindan aytadi (avval «tayyor» deb, tasdiqlashda
+  --   fin:gl_period_locked bilan rad etilardi).
+  if exists (select 1 from public.gl_periods g where g.id = to_char(o."glStart", 'YYYY-MM') and g.status = 'locked') then
+    v_reasons := v_reasons || 'period_locked'::text;
+  end if;
   if o."glStart" > app.fin_today() then v_reasons := v_reasons || 'future'::text; end if;
   if exists (select 1 from jsonb_array_elements(o.problems) e where e ->> 'level' = 'error') then v_reasons := v_reasons || 'problem_errors'::text; end if;
   if not exists (select 1 from public.gl_opening_lines l where l."openingId" = o.id) then v_reasons := v_reasons || 'empty'::text; end if;
@@ -827,6 +862,14 @@ begin
   end if;
   if o.status = 'void' then
     raise exception 'Allaqachon bekor qilingan' using errcode = '22023', hint = 'fin:gl_opening_void';
+  end if;
+  -- Audit 2026-12-17 (R6-2): tasdiqlangan boshlang'ich qoldiq faqat o'z sanasida (glStart) storno qilinadi — kun qulfi to'xtatmaydi
+  --   (fin_gl_reverse). Boshlanish oyi bosh kitobda qulflangan bo'lsa storno ham, yangi boshlang'ich qoldiq ham yozilmaydi; avval bugungi
+  --   teskari yozuv bo'lardi — u keyingi oyni «davr boshi» qilib (hisobotlar uni boshlang'ich qoldiq deb oladi), yanvar oxiri bilan fevral
+  --   boshi farq qilardi va yangi boshlang'ich qoldiqni tasdiqlab bo'lmasdi. Shuning uchun — rad, avval Direktor oyni qayta ochadi.
+  if o.status = 'approved' and exists (select 1 from public.gl_periods g where g.id = to_char(o."glStart", 'YYYY-MM') and g.status = 'locked') then
+    raise exception 'Bosh kitobning % oyi qulflangan — boshlang''ich qoldiq bekor qilinmaydi. Avval Direktor oyni qayta ochadi', to_char(o."glStart", 'YYYY-MM')
+      using errcode = '42501', hint = 'fin:gl_period_locked';
   end if;
   for v_e in select jsonb_array_elements_text(o.entries) loop
     v_rev := v_rev || to_jsonb(app.fin_gl_reverse(v_e, null, 'Boshlang''ich qoldiq bekor qilindi: ' || v_reason, v_uid) ->> 'id');

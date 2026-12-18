@@ -310,12 +310,13 @@ select zz.chk('D7 storno qilingan versiyalar qoldig''i nol (p4 v1, i1 v1, i2 v1)
                                 where e.id in (zz.src('payment', 'p4', 'recv', 1), zz.src('payment', 'p4', 'recv_x', 1), zz.src('invoice', 'i1', 'accr', 1),
                                                zz.src('invoice', 'i1', 'accr_x', 1), zz.src('invoice', 'i2', 'accr', 1), zz.src('invoice', 'i2', 'accr_x', 1))
                                 group by 1 having sum(l.debit - l.credit) <> 0) x), '^0$');
+-- audit 2026-12-17 (R6-1): i1 ning v1 i yanvar qulflanganda fevralda teskari yozilgan — keyingi versiya o'sha fevral kuniga (ochiq), «kechikkan» emas
 select zz.chk('D8 xato manba: ro''yxatda, qolganlari yoziladi (texnik hisobvaraqqa statiya — bosh kitob rad etadi)',
   zz.raw($x$update public.fin_exp_docs set lines = '[{"lineNo":1,"articleId":"OP-23","amount":15000}]' where id = 'e3' returning id$x$)
   || ' ' || zz.raw($x$update public.invoices set "discountParts" = '{"siblings":100000,"sick":50000,"referral":30000}', amount = 820000 where id = 'i1' returning id$x$)
   || ' ' || zz.run() || ' ' || zz.q($x$select string_agg("sourceId", ',') from public.gl_sync_problems where kind = 'sync_error' and "resolvedAt" is null$x$)
   || ' ' || zz.q($x$select count(*) from public.gl_entries where "sourceType" = 'exp_doc' and "sourceId" = 'e3'$x$),
-  '^e3 i1 1/1/20/1/1 e3/post 1$');
+  '^e3 i1 1/1/20/0/1 e3/post 1$');
 -- ===================== (E) audit 2026-12-15 =====================
 -- GL-2: aniqlanmagan Click to'lovi (fevral) naqd qaytarib berildi (refund_invoice → 'refunded'; KO-2 «Qaytarish» Dt 6390 Kt 5010).
 set local session_replication_role = replica;

@@ -234,6 +234,7 @@ declare
   v_rev_open boolean := v_kind in ('storno', 'reverse');
   v_allow_x boolean; v_prev_rpc text; v_prev_entry text;
   v_close boolean;      -- F4.5: yopish yozuvi yoki uning stornosi
+  v_open boolean;       -- F4.4: boshlang'ich qoldiq yoki uning o'z sanasidagi stornosi (audit 2026-12-17, R6-2)
   v_keep_old boolean;   -- F4.2: storno / hujjatdan avtomatik yozuv — hujjatdagi (keyin o'chirilgan) hisobvaraq va statiya qabul qilinadi
 begin
   if v_kind not in ('auto', 'manual', 'opening', 'close', 'storno', 'reverse') then
@@ -273,6 +274,10 @@ begin
   -- F4.5: oy yopish yozuvi (va uning stornosi) — kun qulfi (F1.16) uni to'xtatmaydi: yopish oy oxiri sanasi bilan, pul jadvallari
   --   qulflangandan keyin yoziladi; oy qulfi (gl_periods) esa baribir to'xtatadi.
   v_close := v_kind = 'close' or (v_kind = 'storno' and exists (select 1 from public.gl_entries e where e.id = p_rev and e.kind = 'close'));
+  -- Audit 2026-12-17 (R6-2): boshlang'ich qoldiq (glStart sanasi bilan) va uning o'sha sanadagi stornosi — kun qulfi (F1.16) ularni
+  --   to'xtatmaydi: yanvar kunlari yopilgach (yanvar yopishi uchun shart) boshlang'ich qoldiqni na tasdiqlab, na tuzatib bo'lardi —
+  --   yagona yo'l (kun qulfini orqaga surish) yanvarni ikki marta sanardi. Oy qulfi (gl_periods) esa baribir to'xtatadi.
+  v_open := v_kind = 'opening' or (v_kind = 'storno' and exists (select 1 from public.gl_entries e where e.id = p_rev and e.kind = 'opening'));
 
   -- qatorlar
   if p_lines is null or jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) = 0 or jsonb_array_length(p_lines) > 500 then
@@ -342,9 +347,9 @@ begin
     raise exception 'Yozuv balanslanmagan: debet % ≠ kredit %', trim_scale(v_sdt), trim_scale(v_skt) using errcode = '23514', hint = 'fin:gl_unbalanced';
   end if;
 
-  -- kun qulfi (F1.16) — hamma uchun, server ham
+  -- kun qulfi (F1.16) — hamma uchun, server ham (oy yopish va boshlang'ich qoldiq yozuvlaridan tashqari — yuqorida)
   select o."lockedThrough" into v_lock from public.fin_org o where o.id = 'main' for share;
-  if v_lock is not null and p_day <= v_lock and not v_close then
+  if v_lock is not null and p_day <= v_lock and not v_close and not v_open then
     raise exception 'Sana % — yopilgan davr (% gacha yopilgan). Tuzatish — joriy davrda', to_char(p_day, 'DD.MM.YYYY'), to_char(v_lock, 'DD.MM.YYYY')
       using errcode = '42501', hint = 'fin:gl_locked';
   end if;
@@ -440,7 +445,10 @@ begin
   if p_day is null then
     select o."lockedThrough" into v_lock from public.fin_org o where o.id = 'main';
     select p.status into v_pstat from public.gl_periods p where p.id = v_e.period;
-    if coalesce(v_pstat, 'open') = 'open' and (v_lock is null or v_e.day > v_lock) then
+    -- Audit 2026-12-17 (R6-2): boshlang'ich qoldiq yozuvi kun qulfidan qat'i nazar o'z sanasida (glStart) storno qilinadi, oy ochiq
+    --   bo'lsa — bugungi teskari yozuv keyingi oyni «davr boshi» qilib, yanvar yopilish qoldig'i bilan fevral boshi farq qilardi
+    --   (fin_gl_insert ham buni kun qulfidan ozod qiladi).
+    if coalesce(v_pstat, 'open') = 'open' and (v_lock is null or v_e.day > v_lock or v_e.kind = 'opening') then
       v_day := v_e.day; v_kind := 'storno';
     else
       v_day := app.fin_today(); v_kind := 'reverse';

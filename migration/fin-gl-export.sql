@@ -12,9 +12,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-export.sql ALOHIDA ishga t
 --   «1C provodkalar» — 1C «Загрузка данных из табличного документа» uchun (F2.15 dagi E8 ustunlari tartibida + subkontolar).
 --
 --   Provodka = bitta Dt hisobvaraq + bitta Kt hisobvaraq + summa (1C operatsiyasi shunday yuklanadi). Bosh kitob yozuvi ko'p qatorli
---   bo'lishi mumkin — app.fin_gl_exp_pairs uni juftlarga bo'ladi: qatorlar tartibida Dt va Kt navbatma-navbat «to'ldiriladi»
---   (ikki ko'rsatkich), har juft — kichigi; tiyin yo'qolmaydi, ulush / yaxlitlash yo'q. Shuning uchun har hisobvaraq bo'yicha
---   juftlar yig'indisi = OSV aylanmasi (Dt va Kt alohida) — javobdagi `check` shuni serverning o'zida tekshiradi.
+--   bo'lishi mumkin — app.fin_gl_exp_pairs uni juftlarga bo'ladi (qoida — app.fin_gl_entry_pairs, hisob tahlili bilan bir xil): har Dt
+--   qatori Kt qatorlari bilan «to'ldiriladi» — avval boshqa hisobvaraqdagi, o'sha statiya / tahlilli qator (Dt X / Kt X — faqat boshqasi
+--   qolmasa; audit 2026-12-17, R6-5), teng bo'lsa — qator tartibida; har juft — ikki qoldiqning kichigi; tiyin yo'qolmaydi, ulush /
+--   yaxlitlash yo'q. Shuning uchun har hisobvaraq bo'yicha juftlar yig'indisi = OSV aylanmasi (Dt va Kt alohida) — javobdagi `check`
+--   shuni serverning o'zida tekshiradi.
 --   Storno (manfiy summa) — juftlar ham manfiy (1C «красное сторно»). Bir yozuvda musbat va manfiy qatorlar aralash bo'lsa — har ishora
 --   guruhi alohida juftlanadi; guruh o'zi balanslanmasa (amalda bo'lmaydi) — ishora tomonga aylantiriladi (manfiy Dt → Kt) va
 --   juft `norm` belgisini oladi (aylanma emas, qoldiq mos keladi; check da sanog'i).
@@ -26,64 +28,20 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-export.sql ALOHIDA ishga t
 -- =====================================================================================================================
 
 -- Juftlar: [p_f, p_t] oralig'idagi har yozuv uchun (eid, seq, dline, kline, amount, norm).
+--   Audit 2026-12-17 (R6-5): juftlash qoidasi — app.fin_gl_entry_pairs (fin-gl-report.sql; hisob tahlili bilan bir xil): avval qatorlar
+--   tartibida navbatma-navbat juftlanardi, kanonik (hisobvaraq bo'yicha saralangan) qatorlarda esa bu Dt X / Kt X va boshqa noto'g'ri
+--   korrespondensiya berardi (faktura, MC-6, MC-9, MC-11).
 create or replace function app.fin_gl_exp_pairs(p_f date, p_t date)
 returns table (eid text, seq int, dline text, kline text, amount numeric, norm boolean)
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
-declare
-  e record; g int; v_d text[]; v_da numeric[]; v_k text[]; v_ka numeric[]; i int; j int; m numeric; v_seq int; v_ok boolean; i_bt record;
 begin
   -- audit 2026-12-15 (A8-F6): boshlang'ich qoldiq yozuvi (va uning stornosi) provodka emas — OSV da davr boshi qoldig'i (E6 «Boshi»
   --   ustunlari; 1C da «Ввод начальных остатков»), shuning uchun juftlarga (E5, E7, E8, 1C) kirmaydi
-  for e in select x.id from public.gl_entries x left join public.gl_entries o on o.id = x."reversalOf"
-            where x.day between p_f and p_t and x.kind <> 'opening' and coalesce(o.kind, '') <> 'opening'
-            order by x.day, x.year, x.no loop
-    v_seq := 0;
-    -- ishora guruhlari balanslanadimi?
-    -- audit 2026-12-15 (A8-F5): balansdan tashqari (BT) qatorlar bir tomonlama (app.fin_gl_check ularsiz balanslaydi) — juftlashga
-    --   va balans tekshiruviga kirmaydi; pastda bir tomonlama provodka (faqat Dt yoki faqat Kt — 1C dagi kabi) bo'lib chiqadi
-    select bool_and(s.ok) into v_ok from (
-      select sign(l.debit + l.credit) sg, sum(l.debit) = sum(l.credit) ok
-        from public.gl_lines l join public.gl_accounts a on a.code = l.account
-       where l."entryId" = e.id and a.kind <> 'BT' group by 1) s;
-    foreach g in array case when coalesce(v_ok, false) then array[1, -1] else array[0] end loop
-      if g = 0 then        -- aylantirish: musbat Dt va manfiy Kt — Dt tomoni; musbat Kt va manfiy Dt — Kt tomoni (summalar musbat)
-        select array_agg(l.id order by l."lineNo"), array_agg(abs(l.debit + l.credit) order by l."lineNo") into v_d, v_da
-          from public.gl_lines l join public.gl_accounts a on a.code = l.account
-         where l."entryId" = e.id and a.kind <> 'BT' and (l.debit > 0 or l.credit < 0);
-        select array_agg(l.id order by l."lineNo"), array_agg(abs(l.debit + l.credit) order by l."lineNo") into v_k, v_ka
-          from public.gl_lines l join public.gl_accounts a on a.code = l.account
-         where l."entryId" = e.id and a.kind <> 'BT' and (l.credit > 0 or l.debit < 0);
-      else
-        select array_agg(l.id order by l."lineNo"), array_agg(abs(l.debit) order by l."lineNo") into v_d, v_da
-          from public.gl_lines l join public.gl_accounts a on a.code = l.account
-         where l."entryId" = e.id and a.kind <> 'BT' and l.debit <> 0 and sign(l.debit) = g;
-        select array_agg(l.id order by l."lineNo"), array_agg(abs(l.credit) order by l."lineNo") into v_k, v_ka
-          from public.gl_lines l join public.gl_accounts a on a.code = l.account
-         where l."entryId" = e.id and a.kind <> 'BT' and l.credit <> 0 and sign(l.credit) = g;
-      end if;
-      if v_d is null or v_k is null then continue; end if;
-      i := 1; j := 1;
-      while i <= array_length(v_d, 1) and j <= array_length(v_k, 1) loop
-        m := least(v_da[i], v_ka[j]);
-        if m > 0 then
-          v_seq := v_seq + 1;
-          eid := e.id; seq := v_seq; dline := v_d[i]; kline := v_k[j]; amount := case when g = -1 then -m else m end; norm := g = 0;
-          return next;
-        end if;
-        v_da[i] := v_da[i] - m; v_ka[j] := v_ka[j] - m;
-        if v_da[i] = 0 then i := i + 1; end if;
-        if v_ka[j] = 0 then j := j + 1; end if;
-      end loop;
-    end loop;
-    -- audit 2026-12-15 (A8-F5): BT qatorlari — bir tomonlama provodka (ikkinchi tomoni null; storno — manfiy summa)
-    for i_bt in select l.id, l.debit, l.credit from public.gl_lines l join public.gl_accounts a on a.code = l.account
-                 where l."entryId" = e.id and a.kind = 'BT' order by l."lineNo" loop
-      v_seq := v_seq + 1;
-      eid := e.id; seq := v_seq; dline := case when i_bt.debit <> 0 then i_bt.id end; kline := case when i_bt.debit <> 0 then null else i_bt.id end;
-      amount := i_bt.debit + i_bt.credit; norm := false;
-      return next;
-    end loop;
-  end loop;
+  return query
+    select p.eid, p.seq, p.dline, p.kline, p.amount, p.norm
+      from app.fin_gl_entry_pairs(array(
+             select x.id from public.gl_entries x left join public.gl_entries o on o.id = x."reversalOf"
+              where x.day between p_f and p_t and x.kind <> 'opening' and coalesce(o.kind, '') <> 'opening')) p;
 end $$;
 revoke all on function app.fin_gl_exp_pairs(date, date) from public, anon, authenticated;
 

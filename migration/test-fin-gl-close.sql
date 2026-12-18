@@ -5,7 +5,7 @@
 --   xatosi]; (C) yopish: MC-2, MC-6 (+ 1-kuni teskarisi), MC-7 … MC-11, 9xxx = 0, natija; qayta bajarish — 0 o'zgarish;
 --   (D) kechikkan yozuv — yangi versiyalar (storno + v2), pul jadvallari kun qulfi ostida ham; (E) qulf: tasdiqlarsiz rad, buxgalter
 --   qulflay olmaydi, keyin Direktor qulflaydi; qulflangan oy — yopish va tasdiq rad; (G) ketma-ketlik, fevral, dekabr (8710 → 8720);
---   (H) huquqlar va himoya; (I) qayta ochish va qayta yopish — 0 o'zgarish.
+--   (H) huquqlar va himoya; (I) qayta ochish va qayta yopish — 0 o'zgarish; tasdiqlar bekor, yangidan tasdiqlanadi (audit 2026-12-17, R6-1).
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-gl-close.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Sinov nomlari va summalari to'qima. Natija: har tekshiruv PASS/FAIL + JAMI.
@@ -285,8 +285,13 @@ select zz.chk('I1 qayta ochish: sababsiz rad; sabab bilan ochiladi; qayta yopish
   zz.as('U_DIR', $x$select public.fin_gl_period_lock('2027-01', false)::text$x$) || ' | '
   || zz.as('U_DIR', $x$select public.fin_gl_period_lock('2027-01', false, 'Kechikkan hujjat tekshiruvi') ->> 'status'$x$) || ' | ' || zz.run(),
   '^ERR 22023 \[fin:gl_lock_reason\].* \| open \| 0/0/8/0 r=850000$');
-select zz.chk('I2 tasdiqlar saqlangan — Direktor yana qulflaydi',
-  zz.as('U_DIR', $x$select public.fin_gl_period_lock('2027-01', true) ->> 'status'$x$), '^locked$');
+-- audit 2026-12-17 (R6-1): qayta ochilgan oyning buxgalter tasdiqlari bekor — qayta qulflashdan oldin oy yangidan tekshirilib tasdiqlanadi
+select zz.chk('I2 qayta ochilganda tasdiqlar bekor: eski tasdiqlar bilan qulflanmaydi; yangidan tasdiqlangach Direktor qulflaydi',
+  zz.q($x$select confirms::text from public.gl_month_closes where id = '2027-01'$x$) || ' | '
+  || zz.as('U_DIR', $x$select public.fin_gl_period_lock('2027-01', true) ->> 'status'$x$) || ' | '
+  || zz.conf('mc01') || zz.conf('mc03') || zz.conf('mc04', p_note => 'Kelgusi davr xarajatlari yo''q') || zz.conf('mc05', 'U_DIR') || zz.conf('mc12') || ' | '
+  || zz.as('U_DIR', $x$select public.fin_gl_period_lock('2027-01', true) ->> 'status'$x$),
+  '^\{\} \| ERR 22023 \[fin:gl_close_not_ready\].*confirm:mc01.* \| truetruetruetruetrue \| locked$');
 
 -- ---------- Natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else E'\n     got: ' || coalesce(got, '<null>') || E'\n     pat: ' || pat end

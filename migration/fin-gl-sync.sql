@@ -19,6 +19,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-sync.sql ALOHIDA ishga tus
 --     • bir xil — hech narsa (shuning uchun ikkinchi ishga tushirish 0 o'zgarish).
 --   Kerakli sana yopilgan kunda yoki qulflangan oyda bo'lsa — yozuv bugungi sana bilan (joriy davrda tuzatma); keyingi ishga
 --   tushirishlarda bu farq o'zgarish hisoblanmaydi (qulflangan sanaga baribir yozib bo'lmaydi). Kelajakdagi sana — hali kerak emas.
+--   Avvalgi versiya keyingi davrda teskari yozuv bilan tuzatilgan bo'lsa — keyingi versiyalar o'sha teskari yozuv kunidan oldinga
+--   qaytmaydi (oy keyin qayta ochilsa ham): eski versiya o'z oyida qolgani uchun aks holda manba o'sha oyda ikki marta sanalardi
+--   (audit 2026-12-17, R6-1; oy yopishning MC-1 «sync» tekshiruvi ham shunday — fin-gl-close.sql).
 --   Har manba alohida (xato — muammolar ro'yxatida, qolganlari yoziladi).
 --
 -- Manbalar (§4.6; kassa hujjatlari — F4.2 o'zi yozadi; maosh PR-24…27 — F4.7, fin-gl-payroll.sql: payroll / accr, payroll / tax):
@@ -34,7 +37,13 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-sync.sql ALOHIDA ishga tus
 --                    fakturaga qo'llangan qism — Dt 6310 Kt 4010 (PR-08). Biriktirilmagan (unmatched) — Kt 6390 (OP-16).
 --                    Qaytarib berilgan biriktirilmagan ('refunded') — tushum qoladi (Kt 6390; qaytarish hujjati Dt 6390; audit 2026-12-15).
 --   payment / rev    PR-16: provayder qaytarishi — qaytarilgan kuni, tushum qatorlari teskari.
+--   payment / match  PR-13: boshlang'ich qoldiqdagi (6390) aniqlanmagan tushum boshlanishdan keyin biriktirildi — biriktirilgan kuni Dt 6390
+--                    [PAY] / Kt taqsimot bo'yicha 4010 / 6310 (audit 2026-12-17, R6-6).
 --   credit / apply   PR-08: yangi pulsiz avans qo'llash (apply_payment(…, 0, 'credit') — credit_ledger 'applied'): Dt 6310 Kt 4010.
+--   credit / reattr  PR-19: avans o'quvchilar o'rtasida ko'chirildi (reattribute_avans): Dt 6310 [S1] Kt 6310 [S2] + qo'llangan qismi PR-08.
+--   credit / sick    PR-04: bemor kuni krediti avansga (sick_note_refund): Dt 9030 [T sick] Kt 6310.
+--   credit / recompute PR-04: to'langan faktura narxi tushdi / holat bo'yicha bekor — ortiqcha to'lov avansga: Dt 4010 Kt 6310 (audit
+--                    2026-12-17, R4-1 / R4-2 / R6-6).
 --   bank_line / post BANK (F3.2–F3.5, faqat tasdiqlangan qatorlar): hisob 5110 (karta — 5530) ↔ statiya hisobvarag'i, C = kontragent;
 --                    bank orqali to'lovga bog'langan — o'sha to'lov taqsimoti (PR-11/14); xarajat hujjatiga bog'langan — hujjat
 --                    qatorlari; OP-03 — kanal hisob-kitobi (Dt 5110 sof + Dt 9430 EX-41 komissiya Kt 5710 yalpi, PR-12); OP-04 — o'z
@@ -42,8 +51,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-sync.sql ALOHIDA ishga tus
 --                    bog'langan qator — yozilmaydi (KO-1 yozadi); o'quv to'lovi (IN-01…03) to'lovga bog'lanmagan — 6390 + muammo.
 --   exp_doc / post   «Buxgalteriya» xarajat hujjati: karta cheki — Dt statiya hisobvarag'i Kt 4230 [E — karta egasi] (avans hisoboti
 --                    o'rnida); orderisiz naqd — Kt 5010; bank o'tkazmasi — bank qatoridan (bu yerda yozilmaydi).
---   Hech qachon: payroll__YYYY-MM, kutilayotgan / bekor to'lovlar, 'reattr', bo'lingan to'lov bolalari
---   naqd sifatida, fakturadagi 'credit' / 'cash' provayderi, moliya auditining fix_ yo'li.
+--   Hech qachon: payroll__YYYY-MM, kutilayotgan / bekor to'lovlar, 'reattr' va bo'lingan to'lov bolalari naqd sifatida ('reattr' —
+--   faqat PR-19 avans ko'chirmasi, yuqorida), fakturadagi 'credit' / 'cash' provayderi, moliya auditining fix_ yo'li, add_credit /
+--   adjust_credit (PR-20 — sabab bilan qo'lda jurnal).
 --   4010 va 6310: o'quvchi bo'yicha birgalikda (sof) to'g'ri; kredit qoldiqni 6310 ga taqdimot uchun o'tkazish — oy yopishda (MC-6).
 --
 -- Muammolar ro'yxati (public.gl_sync_problems): har ishga tushirish joriy muammolarni yozadi (kalit — tur + manba), yo'qolgani —
@@ -376,6 +386,32 @@ begin
     end if;
   end loop;
 
+  -- ===== 2b) Boshlanishdan oldingi aniqlanmagan tushum keyin biriktirildi (PR-13) =====
+  --   Audit 2026-12-17 (R6-6a): boshlang'ich qoldiqda 6390 [PAY] bo'lib turgan (31.12 gacha kelgan, surat paytida biriktirilmagan) to'lov
+  --   boshlanishdan keyin biriktirilsa (assign_payment / split_payment — taqsimot) bosh kitobga hech narsa yozilmasdi (tushum yozuvi
+  --   faqat boshlanishdan keyingi kassa kuni uchun): 6390 va o'quvchi qarzi 4010 qolib, o'quvchi solishtiruvi oy qulfini to'sardi.
+  --   Endi biriktirilgan kuni (taqsimot yaratilgan kun, boshlanishdan oldin emas): Dt 6390 [PAY] / Kt taqsimot bo'yicha 4010 / 6310
+  --   (avansdan qo'llangan qism — Dt 6310 Kt 4010). Faqat TASDIQLANGAN boshlang'ich qoldiqda 6390 qatori bor to'lovlar (surat paytigacha
+  --   biriktirilgani qoldiqqa 6390 bo'lib kirmagan). Qaytarib berilgani ('refunded') — qaytarish hujjati o'zi Dt 6390.
+  if to_regclass('public.gl_openings') is not null then   -- (fin-gl-opening.sql zanjirda keyin)
+    for r in select p.*, (select min(a."createdAt") from public.payment_allocations a
+                           where a."docId" is null and split_part(a."paymentId", ':s:', 1) = p.id) as aat
+               from public.payments p
+              where coalesce(p.status, '') in ('applied', 'paid', 'confirmed', 'split', 'reversed') and coalesce(p.amount, 0) > 0
+                and exists (select 1 from public.gl_opening_lines ol join public.gl_openings o on o.id = ol."openingId"
+                             where o."glStart" = v_start and o.status = 'approved' and ol.account = '6390' and ol.credit > 0
+                               and ol.analytics ->> 'PAY' = p.id)
+              order by p.id loop
+      if coalesce(r."studentId", '') = '' and not exists (select 1 from pg_temp.gl_alloc a where a.base = r.id) then continue; end if;
+      v_day := greatest(v_start, (coalesce(r.aat, r."statusAt", r."createdAt") at time zone 'Asia/Tashkent')::date);
+      if v_day > v_today then continue; end if;
+      insert into pg_temp.gl_want values ('payment', r.id, 'match', v_day, true,
+        left('Boshlanishdan oldingi aniqlanmagan tushum biriktirildi: ' || coalesce(nullif(r."payerName", ''), r."studentId", '') || ' (' || r.id || ')', 500),
+        jsonb_build_array(app.fin_gl_ln('6390', r.amount, 0, null, jsonb_build_object('PAY', r.id)))
+        || app.fin_gl_pay_lines(r.id, r."studentId", r."invoiceId", r.amount, false, true, 'payment', r.id, v_day));
+    end loop;
+  end if;
+
   -- ===== 3) Yangi pulsiz avans qo'llash (PR-08) =====
   for r in select l.* from public.credit_ledger l
             where l.provider = 'credit' and l.reason = 'applied' and coalesce(l.delta, 0) < 0
@@ -386,6 +422,62 @@ begin
       left('Avans fakturaga qo''llandi: ' || coalesce(nullif(r."studentName", ''), r."studentId", ''), 500),
       jsonb_build_array(app.fin_gl_ln('6310', -r.delta, 0, null, jsonb_build_object('S', r."studentId", 'T', 'credit_applied')),
                         app.fin_gl_ln('4010', 0, -r.delta, null, jsonb_build_object('S', r."studentId"))));
+  end loop;
+
+  -- ===== 3b) Pulsiz avans manbalari (audit 2026-12-17; avval bosh kitobga yozilmasdi — o'quvchi solishtiruvi oy qulfini to'sardi) =====
+  --   (a) PR-19 avansni o'quvchilar o'rtasida ko'chirish (reattribute_avans; R6-6b, R4-2): Dt 6310 [S manba] / Kt 6310 [S qabul qiluvchi];
+  --       ko'chgan pul o'sha zahoti qabul qiluvchining ochiq fakturalariga qo'llangan qismi — PR-08 (Dt 6310 Kt 4010). Manba — to'lov
+  --       qatori 'reattr:<ref>:in' (qabul qiluvchi, summa, kun) va ':out' (manba); qo'llangan qism — o'sha amaldagi qabul qiluvchining
+  --       'reattr' avans jurnali qatoridan (posbon 'reattr:<ref>' bilan bir tranzaksiya vaqti). 'reattr' naqd tushum sifatida hech
+  --       qachon yozilmaydi (to'lov kanali emas) — bu faqat avansning egasi almashishi.
+  for r in select p.id, p."studentId" as sto, p.amount, app.pay_rday(p."createdAt", p."receivedAt", p.raw) as rday,
+                  (select o."studentId" from public.payments o where o.id = left(p.id, length(p.id) - 3) || ':out') as sfrom,
+                  (select coalesce(sum(l.delta), 0) from public.credit_ledger l
+                    where l."studentId" = p."studentId" and l.provider = 'reattr' and l.reason in ('overpay', 'applied')
+                      and l.at = coalesce((select ap."createdAt" from public.applied_payments ap where ap.id = left(p.id, length(p.id) - 3)),
+                                          p."createdAt")) as kept
+             from public.payments p
+            where p.provider = 'reattr' and p.id like 'reattr:%:in' and coalesce(p.amount, 0) > 0
+              and coalesce(p.status, '') in ('applied', 'paid', 'confirmed')
+            order by p.id loop
+    if r.rday is null or r.rday < v_start or r.rday > v_today or coalesce(r.sfrom, '') = '' or coalesce(r.sto, '') = '' then continue; end if;
+    v_pre := greatest(r.amount - r.kept, 0);   -- qabul qiluvchining fakturalariga qo'llangan qism
+    insert into pg_temp.gl_want values ('credit', left(r.id, length(r.id) - 3), 'reattr', r.rday, true,
+      left('Avans o''quvchilar o''rtasida ko''chirildi: ' || r.sfrom || ' → ' || r.sto, 500),
+      jsonb_build_array(app.fin_gl_ln('6310', r.amount, 0, null, jsonb_build_object('S', r.sfrom, 'T', 'reattr')),
+                        app.fin_gl_ln('6310', 0, r.amount, null, jsonb_build_object('S', r.sto, 'T', 'reattr')))
+      || case when v_pre > 0 then jsonb_build_array(app.fin_gl_ln('6310', v_pre, 0, null, jsonb_build_object('S', r.sto, 'T', 'credit_applied')),
+                                                    app.fin_gl_ln('4010', 0, v_pre, null, jsonb_build_object('S', r.sto)))
+              else '[]'::jsonb end);
+  end loop;
+  --   (b) PR-04 bemor kuni krediti (ketgan / muzlatilgan o'quvchi — sick_note_refund, nurse-sick.sql; R4-2): Dt 9030 [T = sick]
+  --       (daromad storno, FD-32) / Kt 6310 [S] — kun: jurnal qatori kuni. Keyin avans ochiq qarzga qo'llansa — PR-08 (yuqorida).
+  for r in select l.* from public.credit_ledger l
+            where l.reason = 'sick_refund' and coalesce(l.delta, 0) > 0
+              and l.at >= (v_start::timestamp at time zone 'Asia/Tashkent') order by l.id loop
+    v_day := (r.at at time zone 'Asia/Tashkent')::date;
+    if v_day > v_today then continue; end if;
+    insert into pg_temp.gl_want values ('credit', r.id, 'sick', v_day, true,
+      left('Kasal kunlar krediti avansga: ' || coalesce(nullif(r."studentName", ''), r."studentId", ''), 500),
+      jsonb_build_array(app.fin_gl_ln('9030', r.delta, 0, 'IN-01', jsonb_build_object('S', r."studentId", 'M', r.month, 'T', 'sick')),
+                        app.fin_gl_ln('6310', 0, r.delta, null, jsonb_build_object('S', r."studentId", 'T', 'sick'))));
+  end loop;
+  --   (c) PR-04 «4010 (6310)»: to'langan faktura narxi tushirilsa (paidDecrease) yoki holat bo'yicha bekor qilinsa (reprice_invoice —
+  --       jurnal 'recompute'), ortiqcha to'lov avansga o'tadi (R4-1). Faktura yozuvining yangi versiyasi 4010 ni kamaytiradi, to'lov esa
+  --       4010 ni yopgan — ortiqcha 4010 kreditida qolib, avans keyin boshqa fakturaga qo'llanganda (credit_sweep, PR-08) 6310 debet
+  --       qoldiq bo'lardi. Endi o'sha kuni Dt 4010 [S, INV] / Kt 6310 [S]. Qo'lda tuzatma (add_credit / adjust_credit — PR-20, MAN)
+  --       bu yerga kirmaydi (jurnal qatorida provider 'recompute' faqat reprice_invoice da).
+  for r in select l.*, (select i.id from public.invoices i where i."studentId" = l."studentId" and i.month = l.month
+                         order by (i.id = l."studentId" || '__' || l.month) desc, i.id limit 1) as inv
+             from public.credit_ledger l
+            where l.provider = 'recompute' and l.reason = 'recompute' and coalesce(l.delta, 0) > 0
+              and l.at >= (v_start::timestamp at time zone 'Asia/Tashkent') order by l.id loop
+    v_day := (r.at at time zone 'Asia/Tashkent')::date;
+    if v_day > v_today then continue; end if;
+    insert into pg_temp.gl_want values ('credit', r.id, 'recompute', v_day, true,
+      left('Qayta hisoblash: ortiqcha to''lov avansga: ' || coalesce(nullif(r."studentName", ''), r."studentId", '') || coalesce(', ' || r.month, ''), 500),
+      jsonb_build_array(app.fin_gl_ln('4010', r.delta, 0, null, jsonb_build_object('S', r."studentId", 'INV', r.inv, 'M', r.month)),
+                        app.fin_gl_ln('6310', 0, r.delta, null, jsonb_build_object('S', r."studentId", 'T', 'recompute'))));
   end loop;
 
   -- ===== 4) Bank ko'chirmasi (BANK; faqat tasdiqlangan qatorlar) =====
@@ -576,10 +668,22 @@ begin
         from public.gl_entries e
        where e.kind = 'auto' and e."sourceType" in ('invoice', 'payment', 'credit', 'bank_line', 'exp_doc', 'payroll') and e."sourceKind" not like '%\_x'
        order by e."sourceType", e."sourceId", e."sourceKind", e."sourceVer" desc
+    ),
+    -- Audit 2026-12-17 (R6-1): kalitning avvalgi versiyasi qulflangan oy uchun keyingi davrda TESKARI yozuv (kind 'reverse') bilan
+    --   tuzatilgan bo'lsa, o'sha versiya o'z oyida qoladi. Oy keyin qayta ochilsa yangi (yoki amaldagi) versiyani asl sanaga qaytarish
+    --   manbani o'sha oyda IKKI marta sanardi (eski versiya + qaytarilgan versiya, teskarisi esa keyingi oyda). Shuning uchun kerakli
+    --   sana bunday teskari yozuvning eng so'nggi kunidan oldin bo'lmaydi (tuzatish o'sha davrda qoladi).
+    fl as (
+      select x."sourceType" as stype, x."sourceId" as sid, left(x."sourceKind", length(x."sourceKind") - 2) as skind, max(x.day) as fl
+        from public.gl_entries x
+       where x.kind = 'reverse' and x."sourceType" in ('invoice', 'payment', 'credit', 'bank_line', 'exp_doc', 'payroll') and x."sourceKind" like '%\_x'
+       group by 1, 2, 3
     )
     select coalesce(w.stype, c.stype) as stype, coalesce(w.sid, c.sid) as sid, coalesce(w.skind, c.skind) as skind,
-           w.day as wday, w.fixed, w.basis, w.lines, c.id as cid, c.ver, c.day as cday, coalesce(c.active, false) as active
+           case when w.day is not null then greatest(w.day, f.fl) end as wday, w.day as wday0,
+           w.fixed, w.basis, w.lines, c.id as cid, c.ver, c.day as cday, coalesce(c.active, false) as active
       from pg_temp.gl_want w full join (select * from cur) c on c.stype = w.stype and c.sid = w.sid and c.skind = w.skind
+      left join fl f on f.stype = coalesce(w.stype, c.stype) and f.sid = coalesce(w.sid, c.sid) and f.skind = coalesce(w.skind, c.skind)
      where w.stype is not null or c.active
      order by coalesce(w.day, c.day), 1, 2, 3
   loop
@@ -602,7 +706,10 @@ begin
         v_late := not app.fin_gl_day_open(r.wday);
         v_day := case when v_late then v_today else r.wday end;
         v_res := app.fin_gl_insert('auto', v_day,
-                   left(r.basis || case when v_late then ' [asl sana ' || to_char(r.wday, 'DD.MM.YYYY') || ' — yopilgan davr, joriy davrda]' else '' end
+                   left(r.basis || case when v_late then ' [asl sana ' || to_char(r.wday0, 'DD.MM.YYYY') || ' — yopilgan davr, joriy davrda]'
+                                        when r.wday > r.wday0 then ' [asl sana ' || to_char(r.wday0, 'DD.MM.YYYY')
+                                                                   || ' — avvalgi versiya keyingi davrda teskari yozilgan, tuzatish shu davrda]'
+                                        else '' end
                         || case when v_ver > 1 then ' (v' || v_ver || ')' else '' end, 500),
                    v_want_norm, jsonb_build_object('type', r.stype, 'id', r.sid, 'kind', r.skind, 'ver', v_ver), null, p_uid);
       end if;

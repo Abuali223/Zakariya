@@ -115,10 +115,13 @@ select zz.chk('A1 Click aniq faktura (kalit — click_trans_id): to''lov qatorig
   (zz.inv('T-1__2027-01', 600000, 'click', '0201')::jsonb ->> 'status') || ' | ' || zz.al('click_0201') || ' | ' || zz.inv_st('T-1__2027-01'),
   '^partial \| T-1__2027-01:600000/0@4010#click/exact \| 600000:partial$');
 
-select zz.chk('A2 Click aniq faktura ortig''i bilan: qolgan qism shu fakturaga, ortig''i keyingi oy fakturasiga (kelgusi oy — 6310), avans 0',
+-- audit 2026-12-17 (R4-1): ortiqcha avansga o'tgach, lekin keyingi oy fakturasiga qo'llanishidan (credit_sweep) OLDIN yoziladi — taqsimotda
+--   fakturasiz 6310 qatori; uning fakturaga o'tishi bosh kitobda faqat PR-08 (avval «keyingi oy fakturasiga puldan» deb ham yozilib, o'sha
+--   so'm ikki marta — tushumda va PR-08 da — o'tardi)
+select zz.chk('A2 Click aniq faktura ortig''i bilan: qolgan qism shu fakturaga, ortig''i — fakturasiz 6310 (keyingi oy fakturasiga avansdan, PR-08), avans 0',
   (zz.inv('T-1__2027-01', 700000, 'click', '0202')::jsonb ->> 'status') || ' | ' || zz.al('click_0202') || ' | '
   || zz.inv_st('T-1__2027-01') || ' ' || zz.inv_st('T-1__2027-02') || ' ' || zz.cr('T-1'),
-  '^paid \| T-1__2027-01:400000/0@4010#click/exact,T-1__2027-02:300000/0@6310#click/exact \| 1000000:paid 300000:partial 0$');
+  '^paid \| T-1__2027-01:400000/0@4010#click/exact,-:300000/0@6310#click/exact \| 1000000:paid 300000:partial 0$');
 
 select zz.chk('A3 takroriy callback (o''sha kalit): dup, yangi taqsimot qatori yo''q',
   zz.inv('T-1__2027-01', 600000, 'click', '0201') || ' | ' || zz.n() || ' | ' || zz.al('click_0201'),

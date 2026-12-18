@@ -17,7 +17,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-report.sql ALOHIDA ishga t
 --          raqami, kun, asos, manba hujjat — sourceType / sourceId, muxbir hisobvaraqlar, Dt / Kt, ketma-ket qoldiq), aylanma, davr oxiri.
 --     fin_gl_journal({from, to, kind?, account?, q?, limit?, offset?}) — yozuvlar jurnali qatorlari bilan (q — yozuv raqami yoki manba ID).
 --     fin_gl_analysis({account, from, to}) — hisob tahlili: Dt aylanma muxbir Kt hisobvaraqlar bo'yicha, Kt aylanma muxbir Dt bo'yicha
---          (ko'p qatorli yozuvda summa qarama-qarshi tomon qatorlari ulushida taqsimlanadi, tiyin farqi oxirgi qatorga).
+--          (ko'p qatorli yozuv Dt — Kt juftlariga bo'linadi — app.fin_gl_entry_pairs, 1C eksporti bilan bir xil; summa ulushlanmaydi —
+--          audit 2026-12-17, R6-5: avval ulush bo'yicha taqsimlanardi va Dt 9030 / Kt 9030, Dt 6310 / Kt 9030 kabi muxbirlar chiqardi).
 --     «Hujjat» — kartochka qatoridan fin_gl_entry_get (F4.1) va manba ID; sahifa (assets/js/fin-gl.js) shu zanjirni ko'rsatadi.
 --   audit 2026-12-15: boshlang'ich qoldiq yozuvi (kind 'opening') va uning stornosi — hamma hisobotda davr boshi qoldig'i (aylanma emas;
 --     1-shakl / 4-shakl qoidasi). Balansdan tashqari (BT: 001/006/007/014) hisobvaraqlar bir tomonlama: to'liq OSV jamisi va balans
@@ -121,6 +122,9 @@ begin
                when 'invoice/accr' then 'O''quv haqi hisoblandi' when 'invoice/cancel' then 'Faktura bekor qilindi'
                when 'payment/recv' then 'To''lov' when 'payment/rev' then 'To''lov qaytarildi'
                when 'credit/apply' then 'Avans fakturaga qo''llandi'
+               -- audit 2026-12-17 (R6-6, R4-1, R4-2): sverkaning yangi manbalari (asosida o'quvchi / to'lovchi ismi bo'lishi mumkin)
+               when 'payment/match' then 'Aniqlanmagan tushum biriktirildi' when 'credit/reattr' then 'Avans o''quvchilar o''rtasida ko''chirildi'
+               when 'credit/sick' then 'Kasal kunlar krediti avansga' when 'credit/recompute' then 'Qayta hisoblash: ortiqcha to''lov avansga'
                else case v_st when 'bank_line' then 'Bank ko''chirmasi qatori' when 'exp_doc' then 'Xarajat hujjati' else 'Hujjat' end end
              || ' (' || v_sid || ')';
   end if;
@@ -135,7 +139,11 @@ language sql stable security definer set search_path = public, app, pg_temp as $
                from jsonb_array_elements(coalesce(p_an, '[]'::jsonb)) a(x), jsonb_each(case when jsonb_typeof(a.x) = 'object' then a.x else '{}' end) e
               where e.key in ('S', 'E', 'C', 'F', 'B') and jsonb_typeof(e.value) in ('string', 'number')),
   n as (
-    select v.k, v.id, s.name from v join public.students s on s.id = v.id where v.k = 'S'
+    -- audit 2026-12-17 (R4-3): S — o'quvchining studentId si (avtomatik yozuvlar, boshlang'ich qoldiq va solishtiruv kaliti) yoki eski
+    --   hujjat ID si (students.id) — ikkalasi bo'yicha; avval faqat students.id, studentId li qatorlarda ism chiqmasdi
+    select v.k, v.id, (select s.name from public.students s where s."studentId" = v.id or s.id = v.id
+                        order by coalesce(s."studentId" = v.id, false) desc, s.id limit 1) as name
+      from v where v.k = 'S'
     union all
     select v.k, v.id, c.name from v join public.fin_counterparties c on c.id = v.id where v.k in ('C', 'F', 'B')
     union all
@@ -148,6 +156,84 @@ language sql stable security definer set search_path = public, app, pg_temp as $
            select k, jsonb_object_agg(id, name) m from n where coalesce(name, '') <> '' group by k) z), '{}'::jsonb) end
 $$;
 revoke all on function app.fin_gl_rep_names(jsonb) from public, anon, authenticated;
+
+-- Yozuvlarni Dt — Kt juftlariga bo'lish (1C eksporti — fin-gl-export.sql, E5–E8 — va hisob tahlili uchun YAGONA qoida). Natija: (eid,
+--   seq, dline, kline, amount, norm) — qator ID lari, summa (storno — manfiy), norm — aralash ishorali yozuv aylantirilgan.
+--   Audit 2026-12-17 (R6-5): bosh kitob qatorlari kanonik tartibda saqlanadi (app.fin_gl_norm — hisobvaraq bo'yicha saralangan, bir xil
+--   qatorlar qo'shilgan), shuning uchun qatorlarni navbatma-navbat juftlash noto'g'ri korrespondensiya berardi (faktura: Dt 4010 / Kt 4010,
+--   Dt 6310 / Kt 9030; MC-6: Dt 4010 / Kt 6010; MC-9: Dt 9030 / Kt 9030). Endi har Dt qatori uchun Kt qatori: (1) boshqa hisobvaraq
+--   (o'zi bilan — faqat boshqasi qolmasa), (2) shular ichida avval o'sha statiyali (ikkalasida bor bo'lsa) va o'sha tahlilli, (3) teng
+--   bo'lsa — qator tartibida. Summa ulushlanmaydi, tiyin yo'qolmaydi (juft — ikki qator qoldig'ining kichigi). Ishora guruhlari, aralash
+--   ishorali yozuvni tomonga aylantirish (norm) va balansdan tashqari qatorlar (bir tomonlama; audit 2026-12-15, A8-F5) — avvalgidek.
+create or replace function app.fin_gl_entry_pairs(p_ids text[])
+returns table (eid text, seq int, dline text, kline text, amount numeric, norm boolean)
+language plpgsql stable security definer set search_path = public, app, pg_temp as $$
+declare
+  e record; g int; x int; n int; i int; j int; j0 int; nk int; m numeric; v_s numeric; v_ok boolean;
+  v_best int; v_sc int; v_bsc int; v_max int; v_d int[]; v_da numeric[]; v_k int[]; v_ka numeric[];
+begin
+  for e in select l."entryId" as id, array_agg(l.id order by l."lineNo") as ids, array_agg(l.account order by l."lineNo") as acc,
+                  array_agg(l.debit order by l."lineNo") as dt, array_agg(l.credit order by l."lineNo") as kt,
+                  array_agg(l."articleId" order by l."lineNo") as art, array_agg(l.analytics order by l."lineNo") as an,
+                  array_agg(a.kind = 'BT' order by l."lineNo") as bt
+             from public.gl_lines l join public.gl_accounts a on a.code = l.account
+            where l."entryId" = any (p_ids)
+            group by l."entryId" loop
+    eid := e.id; seq := 0; n := array_length(e.ids, 1);
+    -- ishora guruhlari (musbat / manfiy — storno) o'zi balanslanadimi; balansdan tashqari qatorlarsiz
+    v_ok := true;
+    foreach g in array array[1, -1] loop
+      v_s := 0;
+      for x in 1 .. n loop
+        if not e.bt[x] and sign(e.dt[x] + e.kt[x]) = g then v_s := v_s + e.dt[x] - e.kt[x]; end if;
+      end loop;
+      v_ok := v_ok and v_s = 0;
+    end loop;
+    foreach g in array case when v_ok then array[1, -1] else array[0] end loop
+      -- g = 0 (aylantirish): musbat Dt va manfiy Kt — Dt tomoni, musbat Kt va manfiy Dt — Kt tomoni (summalar musbat)
+      v_d := '{}'; v_da := '{}'; v_k := '{}'; v_ka := '{}';
+      for x in 1 .. n loop
+        continue when e.bt[x];
+        if (g = 0 and (e.dt[x] > 0 or e.kt[x] < 0)) or (g <> 0 and e.dt[x] <> 0 and sign(e.dt[x]) = g) then
+          v_d := v_d || x; v_da := v_da || abs(e.dt[x] + e.kt[x]);
+        elsif (g = 0 and (e.kt[x] > 0 or e.dt[x] < 0)) or (g <> 0 and e.kt[x] <> 0 and sign(e.kt[x]) = g) then
+          v_k := v_k || x; v_ka := v_ka || abs(e.dt[x] + e.kt[x]);
+        end if;
+      end loop;
+      nk := coalesce(array_length(v_k, 1), 0);
+      continue when coalesce(array_length(v_d, 1), 0) = 0 or nk = 0;
+      j0 := 1;   -- birinchi to'liq juftlanmagan Kt qatori
+      for i in 1 .. array_length(v_d, 1) loop
+        v_max := case when e.art[v_d[i]] is not null then 3 else 1 end;
+        while v_da[i] > 0 loop
+          while j0 <= nk and v_ka[j0] = 0 loop j0 := j0 + 1; end loop;
+          exit when j0 > nk;
+          v_best := null; v_bsc := -1;
+          for j in j0 .. nk loop
+            continue when v_ka[j] = 0 or e.acc[v_k[j]] = e.acc[v_d[i]];
+            v_sc := case when e.art[v_d[i]] is not null and e.art[v_k[j]] = e.art[v_d[i]] then 2 else 0 end
+                    + case when e.an[v_k[j]] = e.an[v_d[i]] then 1 else 0 end;
+            if v_sc > v_bsc then v_best := j; v_bsc := v_sc; end if;
+            exit when v_bsc = v_max;
+          end loop;
+          j := coalesce(v_best, j0);   -- Kt tomonida faqat shu hisobvaraq qoldi — o'zi bilan (balanslangan yozuvda amalda bo'lmaydi)
+          m := least(v_da[i], v_ka[j]);
+          seq := seq + 1; dline := e.ids[v_d[i]]; kline := e.ids[v_k[j]]; amount := case when g = -1 then -m else m end; norm := g = 0;
+          return next;
+          v_da[i] := v_da[i] - m; v_ka[j] := v_ka[j] - m;
+        end loop;
+      end loop;
+    end loop;
+    -- balansdan tashqari (BT) qatorlar — bir tomonlama provodka (ikkinchi tomoni null; storno — manfiy summa)
+    for x in 1 .. n loop
+      continue when not e.bt[x];
+      seq := seq + 1; dline := case when e.dt[x] <> 0 then e.ids[x] end; kline := case when e.dt[x] <> 0 then null else e.ids[x] end;
+      amount := e.dt[x] + e.kt[x]; norm := false;
+      return next;
+    end loop;
+  end loop;
+end $$;
+revoke all on function app.fin_gl_entry_pairs(text[]) from public, anon, authenticated;
 
 -- ---------- RP-14: aylanma-saldo vedomosti (OSV) ----------
 create or replace function public.fin_gl_osv(p jsonb) returns jsonb
@@ -337,21 +423,21 @@ begin
    where l.account = v_acc and e.day <= v_t;
   -- audit 2026-12-15 (A8-F5): balansdan tashqari (BT) qatorlar bir tomonlama — muxbir bo'lmaydi: BT hisobvaraq tahlilida muxbir yo'q,
   --   balansdagi hisobvaraq tahlilida BT qatorlari qarama-qarshi tomonga kirmaydi (PR-18: 4010 Kt — 9430 ga to'liq, 007 ga emas)
-  with m as (     -- shu hisobvaraq qatorlari va har biriga qarama-qarshi tomon qatorlari
-    select l.id lid, (l.debit <> 0) as dside, l.debit + l.credit a, o.account corr, o."lineNo" ono, o.debit + o.credit oa,
-           sum(o.debit + o.credit) over (partition by l.id) ot
-      from public.gl_lines l join public.gl_entries e on e.id = l."entryId" left join public.gl_entries rv on rv.id = e."reversalOf"
-      join public.gl_lines o on o."entryId" = l."entryId" and (o.debit <> 0) <> (l.debit <> 0)
-      join public.gl_accounts oa on oa.code = o.account and oa.kind <> 'BT'
-     where l.account = v_acc and v_a.kind <> 'BT' and e.day between v_f and v_t and e.kind <> 'opening' and coalesce(rv.kind, '') <> 'opening'),
-  q as (
-    select lid, dside, a, corr, case when ot = 0 then null else round(a * oa / ot, 2) end r,
-           row_number() over (partition by lid order by ono) rn, count(*) over (partition by lid) cnt
-      from m),
+  -- audit 2026-12-17 (R6-5): muxbirlar — 1C eksportidagi Dt — Kt juftlaridan (app.fin_gl_entry_pairs; avval qarama-qarshi tomon
+  --   qatorlari ulushida taqsimlanardi: ko'p qatorli yozuvda Dt 6310 «9030 ga», Dt 9030 «9030 ga» bo'lib chiqardi). Shu hisobvaraq qatori
+  --   juftning qaysi tomonida bo'lsa, muxbir — ikkinchisi; tomon va ishora qatorning o'zidan (aralash ishorali aylantirilgan juftda ham
+  --   aylanma bilan mos).
+  with pr as (
+    select p.amount as pa, dl.account as dacc, dl.debit as dd, dl.credit as dc, kl.account as kacc, kl.debit as kd, kl.credit as kc
+      from app.fin_gl_entry_pairs(array(
+             select e.id from public.gl_entries e left join public.gl_entries rv on rv.id = e."reversalOf"
+              where v_a.kind <> 'BT' and e.day between v_f and v_t and e.kind <> 'opening' and coalesce(rv.kind, '') <> 'opening'
+                and exists (select 1 from public.gl_lines x where x."entryId" = e.id and x.account = v_acc))) p
+      join public.gl_lines dl on dl.id = p.dline join public.gl_lines kl on kl.id = p.kline),
   z as (
-    select dside, corr, case when r is null then case when rn = 1 then a else 0 end
-                             when rn = cnt then a - (sum(r) over (partition by lid) - r) else r end v
-      from q),
+    select (dd <> 0) as dside, kacc as corr, sign(dd + dc) * abs(pa) as v from pr where dacc = v_acc
+    union all
+    select (kd <> 0) as dside, dacc as corr, sign(kd + kc) * abs(pa) as v from pr where kacc = v_acc),
   g as (select dside, z.corr, sum(v) v from z group by dside, z.corr having sum(v) <> 0)
   select coalesce(jsonb_agg(jsonb_build_object('account', g.corr, 'name', a."nameUz", 'amount', g.v) order by a."sortOrder", g.corr)
                     filter (where g.dside), '[]'::jsonb),
