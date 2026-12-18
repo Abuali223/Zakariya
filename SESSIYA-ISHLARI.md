@@ -4898,6 +4898,92 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   - Ishlab chiqishda topilgan: `${…:-yo'q}` ichidagi apostrof bash sintaksisini buzardi (node-upgrade.sh) — tuzatildi va
     `bash -n` sinovi qo'shildi; `sudo VAR=… cmd` o'rniga `sudo env VAR=… cmd` (sudoers siyosatidan qat'i nazar ishlaydi).
 
+## 140) Qayta audit (2026-12-17) va tuzatishlar — maosh, to'lovlar, bosh kitob, kassa / bank, xavfsizlik, o'quvchilar, xabarlar, server (reliz 59) — 2026-12-18
+- **Egasi:** «/godmode töliq audit qil» → «Butun loyiha qaytadan» (2026-12-17); «Xatolarni tuzat»; «Limit oçildi, davom eting».
+- **Usul:** 10 yo'nalishli mustaqil qayta audit (HEAD fbad5b1; §139 tuzatishlarining o'zi ham qayta ko'rildi): ~59 noyob topilma
+  (9 ta HIGH), har biri takrorlanadigan sinov bilan tasdiqlangan. Tuzatish — 8 guruh, har biri alohida nusxada: avval ESKI kodda
+  yiqiladigan sinov, keyin tuzatish; birlashtirish nusxasida guruhlararo ziddiyatlar hal qilindi, reliz 59 (app.kassa_version, SERVER_VER,
+  want_ver, test-kassa-checks A0), kassa tekshiruvi barmoq izlari va 3-band sonlari (ichki funksiyalar 331, statiyalar 76) yangilandi.
+- **Commitlar:** 1a122dd o'quvchilar; 6c1b16d to'lovlar; f392397 bosh kitob; f5b8950 maosh; c2f6e58 kassa / bank; 27496bf xabarlar va
+  sahifalar; f24bb1f xavfsizlik; 794f8a7 server / deploy / zaxira; 70e8e38 reliz 59 (barmoq izlari, guruhlararo moslash, hujjat).
+- **Maosh:** app.salary_owed = app.salary_carry (davr surati, 6710 ochilish qoldig'i, kassa oyi tekshiruvi — kesilgan oy, o'tish oyidan
+  oldingi tasdiq, qayta ochilgan oyda ikki marta ayirish, eskirgan oldingi qoldiq yo'q); to'lov chegarasi ikki tomonlama — oldingi oy qayta
+  ochilganda keyingi oy maoshi va keyin qo'shilgan bonus beriladi, ikki marta to'lash yo'q (app.salary_carry_x); navbat xodim bo'yicha —
+  bir xodimning ikki oyi parallel to'lansa ham chegara buzilmaydi (kassa qaytimi bilan bir navbat, tartib S → P → L4); qayta ochilgan oy
+  qayta yuborilganda faqat «tuzatiladi» deb belgilangan xodim yangi qiymat oladi, qolganlari oxirgi tasdiqlangan qiymatda (payroll_lines.inputs
+  / kept, payroll_approved; sahifa va HR navbatida «oxirgi tasdiqlangan → yangi»); HR o'z kartasining maosh / davomat maydonlarini
+  o'zgartirmaydi, yangi Kamera ID takrorlanmaydi; maosh qoldig'i bor kartani HR o'chirmaydi (Direktor — aniq ogohlantirish bilan); bosh
+  kitob soliq yozuvi muhrlangan JShDS dan (payroll_lines.pit); Hik qayta yuborish — vaqt lahzasi bo'yicha solishtiriladi (takror / 503 yo'q).
+- **To'lovlar va hisob-fakturalar:** Click complete — har holat yozuvi shartli (compare-and-set), poygada qo'llangan pul reverse_payment
+  bilan qaytariladi; Click prepare idempotent (takror / kech prepare qatorni o'zgartirmaydi); «Hisob-fakturalar yaratish» — yangi faktura
+  faqat INSERT, pul turgan fakturani REST yozuvi (Direktorniki ham) to'lanmagan holatga qaytara olmaydi (app.inv_paid_guard); generatsiyada
+  avans server qoidasi bilan (credit_sweep_student — muzlatilgan / ketgan o'quvchining fantom fakturasiga sarflanmaydi), o'quvchilar qayta
+  o'qiladi; avansni tuzatish — oyna ochilgandan keyin avans o'zgargan bo'lsa rad (adjust_credit p_expected); avans ko'chirish va bo'lish —
+  o'quvchi qulflari oldindan bir tartibda (o'zaro qulflanish yo'q); bo'lish — tiyin aniqligida va yopilgan davr qulfi bilan; provayder
+  qaytarishi — to'lovning o'z taqsimoti bo'yicha (naqd to'langan faktura qarzga aylanmaydi).
+- **Bosh kitob:** keyingi davrda teskari yozuv bilan tuzatilgan manba oy qayta ochilganda o'sha oyga qaytmaydi (ikki marta sanash yo'q),
+  qayta ochilgan oyning buxgalter tasdiqlari bekor; boshlang'ich qoldiq kun qulfidan ozod (yanvar oy qulfi baribir to'xtatadi), bekor qilish
+  — o'z sanasida storno; MC-1 «sync» oydan chiqadigan yozuvlarni ham ko'radi; 1C eksport va schyot tahlili juftlari — bitta qoida
+  (app.fin_gl_entry_pairs, Dt X / Kt X yo'q); yangi manbalar: boshlanishdan oldingi aniqlanmagan tushum keyin biriktirildi (payment/match),
+  avans ko'chirmasi PR-19 (credit/reattr), bemor kuni krediti PR-04 (credit/sick), qayta hisoblashdagi ortiqcha to'lov (credit/recompute);
+  F3.7 taqsimoti avans qo'llashdan OLDIN yoziladi (ortiqcha — 6310 qatori, boshqa fakturaga o'tishi faqat PR-08: so'm bir marta);
+  qo'lda jurnal / qayta tasnifda o'quvchi (S) — studentId (eski hujjat ID si ham qabul qilinadi).
+- **Kassa, bank, xarajat:** xarajat hujjati tuzatilsa / bekor qilinsa bog'langan bank / karta qatori yangi hujjatga o'tadi yoki qayta
+  tasniflanadi (app.fin_bank_exp_follow); bank orqali INPS — alohida OP-25 (6520, TX INPS; sys_out_inps); ota-onaga bank orqali qaytarish
+  «↩ Qaytarish» yozuviga bog'lanadi (linkSrc 'refund', o'quvchi kaliti bilan); OP-06 / OP-07 faqat karta hisobida; «oldingi qaror»
+  tavsiyasi bir statiyali tomonda; yopilgan davr qatori qayta tasniflanmaydi (fin_bank_line_set); 5710 kanal yopilishi bilan hisob-kitob
+  bir navbatda (iqror_ch); RP-09 / RP-10 bank ko'chirmasi qatorlarini ko'rsatadi; provayder solishtiruvi qaytarilgan aniqlanmagan
+  tushumni sanaydi; ko'chirma importi — lotincha Dt / Kt sarlavhalari, yo'nalishsiz summa endi «kirim» deb taxmin qilinmaydi, «+» belgisi.
+- **Xavfsizlik:** boshqa hisob allaqachon bog'langan farzandga yangi bog'lanish — Direktor tasdig'iga (har kim: ikkinchi ota-ona, xodimning
+  shaxsiy hisobi); o'z-o'zini ro'yxatdan o'tkazishda sinf / fan / farzand maydonlari bo'sh (deploydagi bir martalik tozalash; Direktor
+  bergan qo'shimcha rolli rolsiz xodimga tegilmaydi), foydalanuvchi tahririda homeroomClasses doim yoziladi; o'chirilgan o'quvchining
+  bog'lanishlari bekor, «Tiklash» qaytaradi; o'chirilgan foydalanuvchi bog'lanishlari bekor; o'chirilgan o'quvchi ID si qayta berilmaydi;
+  o'qituvchini faqat farzandi bog'langan ota-ona baholaydi, kim baholaganini faqat Direktor ko'radi; sw.js faqat saytning o'z sahifalari va
+  statik fayllarini keshlaydi (imzolangan fayl, API, auth — yo'q; kesh nomi iqror-v5; chiqishda tozalanadi); public bucket — faqat JPG /
+  PNG / WEBP / GIF va video (SVG / HTML yo'q).
+- **O'quvchilar va ta'lim:** oy o'rtasida sinf almashtirish monitoring chegirmasini buzmaydi (yozuvning asl sinfi "origClassKey"; JS va SQL
+  bir xil); yopilgan monitoring raundi sinf almashtirishni to'xtatmaydi va unga yozuv tushmaydi (har rolda bir xil); sinf xodimi faqat
+  joriy o'quv yili va hozir shu sinfdagi o'quvchi yozuvini yozadi / o'chiradi (o'tgan yil — Direktor / O'IBDO'; app.class_rec_open);
+  aka-uka oila chegarasi — faqat shu oy fakturaga tushadigan farzandlar.
+- **Xabarlar va sahifalar:** o'quv platformasi seans bor bo'lsa anonim kirmaydi (kabinet / panel seansi almashmaydi; auth.authStateReady),
+  kabinet foydalanuvchi almashganda holatni tozalaydi, admin panel anonim seansni «kirilmagan» deb ko'radi; Telegram — joriy farzand
+  bog'lanishlari va karta telefoni bo'yicha (keyin qo'shilgan farzand ham; xabar bormaydiganlari kabinetda «Qaytadan ulash» bilan);
+  qaytarilgan to'lovga «qabul qilindi» ketmaydi; botda o'chirilgan xabar turi SMS bilan ham ketmaydi; e'lon ikki marta yuborilmaydi
+  (pending → sending); «Statistika» moliya jamlari serverda (public.dash_fin_totals, faqat Direktor; ~50 MB o'rniga ~15 KB, raqamlar bir
+  xil), fakturalar o'qilmasa «o'qilmadi».
+- **Server, deploy, zaxira:** deploy.sh node paketlarini xizmat papkalariga repo'dagi package-lock.json bo'yicha o'rnatadi (`npm ci
+  --omit=dev --ignore-scripts`, papka egasi nomidan, avval vaqtinchalik papkaga — xato bo'lsa baza va saytga tegmaydi; supabase-js 2.119.2,
+  ws 8.23.0, Anthropic SDK 0.68.0); Node 22 dan eski bo'lsa — to'xtaydi (avval node-upgrade.sh); o'chirilgan xizmatning ham kodi
+  yangilanadi; kunlik zaxira — avval tozalash, joy tekshiruvi, storage haftalik to'liq + kunlik o'zgarishlar, compose / kong fayllari
+  ham; cron root nusxadan (/usr/local/sbin/iqror-backup.sh); RESTORE.md — tiklashdan keyin xizmatlar va cron ishlaydi, public sxema
+  qatorlari va bitta tranzaksiya; KO-4 pkcs7 cheklovi kanonik ko'rinishda (tiklashdan keyin «ta'rifi farqli» yo'q); server-1215.sh —
+  reliz 58 va yangiroq; xizmat README'larida `npm install` o'rniga `npm ci` (serverda — deploy.sh).
+- **Guruhlararo (birlashtirishda):** Click qaytarishida ortiqcha qism avansga, avans boshqa oyga sarflangan bo'lsa — «qo'lda qaytarish»
+  navbati (taqsimot endi avans qo'llashdan oldin); yopilgan davrdagi bank qatori — avval kun qulfi ochiladi (bosh kitob sinovi shunga
+  moslandi).
+- **Maktab bilishi kerak:** ikkinchi ota-ona / qo'shimcha hisobning farzand bog'lashi Direktor tasdig'ida; o'chirilgan o'quvchi ID si
+  qayta berilmaydi; o'qituvchini faqat farzandi bog'langan ota-ona baholaydi; rasm yuklash — JPG / PNG / WEBP / GIF; qayta ochilgan maosh
+  oyida tuzatiladigan xodim ID'lari so'raladi; boshqa sinfga o'tgan o'quvchining o'tgan oy davomatini Direktor tuzatadi; bank hisobida
+  hisobdor avansi (OP-06) — OP-22 yoki OP-08.
+- **Buxgalter tasdig'iga:** OP-25 (INPS, 6520, O·030) va OP-12 nomi; bank qaytarishi OP-15 → 6310 [S], aniqlanmagani OP-16 → 6390;
+  OP-06 bank hisobida rad; qayta ochilgan oy tuzatishi teskari yozuv oyida qoladi; reattr / bemor kuni / qayta hisoblash qoidalari (reja
+  «AUTO»); 1C juftlash qoidasi.
+- **Qolgan (keyingi bosqich):** bog'lanmagan farzandga birinchi bog'lanish — hali darhol (qattiqroq qoida egasi qarori bilan);
+  bog'langan ota-onaga xabar; o'tgan yil yozuvlarini o'qish (yozish yopildi); fin_bank_confirm / fin_bank_import davr qulfi; ikki qatorli
+  bank sarlavhasini avtomatik tanish; avans sarflangandan keyingi provayder qaytarishi — qo'lda navbat (avtomatik emas).
+- **Deploy tartibi (reliz 59):** 1) Node 22+ (Node 24 LTS): `node -v`; eski bo'lsa — `bash ~/iqror-repo/migration/deploy/node-upgrade.sh`
+  (yoki server-1215.sh, 5-qadam); deploy.sh Node 22 dan eskida bazaga tegmasdan to'xtaydi. 2) `bash ~/iqror-repo/deploy.sh` — birinchi
+  marta xizmat papkalariga node paketlari lockfile bo'yicha o'rnatiladi (registry.npmjs.org ga internet kerak), kunlik zaxira cron'i root
+  nusxaga o'tadi; OGOHLANTIRISH qatorlari kutiladi (tozalangan sinf biriktiruvlari, bekor qilingan eskirgan bog'lanishlar, public
+  bucket'dagi faol kontent soni). 3) Supabase Studio → Storage → public: «Allowed MIME types» — image/jpeg, image/png, image/webp,
+  image/gif, video/* (deploy o'rnata olmasa — ogohlantiradi). 4) Brauzerda bir marta sahifani yangilash (sw.js — iqror-v5).
+- **Sinovlar (reliz 59, lokal PG16):** to'liq regressiya — 76 SQL to'plami dev va prod zanjirda, birinchi va qayta zanjirdan keyin,
+  hammasi xatosiz (yangi test-audit-12-c1…c7: 28 / 25 / 38 / 23 / 31 / 26 / 27; test-kassa-checks 55/55 — reliz 59 izlari; auth-rls
+  24/24 + 7 kutilgan rad); paritet 615/615, dash_fin_totals ↔ to'liq yuklash 8/8; poyga: kassa 78/78, moliya 9/9, c2 7/7, c4 2/2 (c1 —
+  test-audit-12-c1 ichida); Node — barcha to'plamlar 0 fail (assets/js 47 fayl 578 ta; xizmatlar; tests/: sw 6/6, deploy-restore
+  13/13, server-1215 37/37, o'quv platformasi seansi 16/16 va bosh sahifa 8/8 — brauzerda); brauzer e2e (kassa-e2e run-all) — 40 o'tish,
+  953 tekshiruv, hammasi o'tdi (rc=0, fail=0, direct=0). Har yangi sinov ESKI kodda (fbad5b1) yiqilishi alohida tekshirildi.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
