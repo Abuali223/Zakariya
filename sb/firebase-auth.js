@@ -5,7 +5,7 @@
 // signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged,
 // signOut, updatePassword, updateProfile, sendEmailVerification,
 // GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult,
-// signInAnonymously.
+// signInAnonymously, auth.authStateReady().
 //
 // Firebase user.uid -> Supabase user.id ; displayName -> user_metadata.displayName
 // =====================================================================
@@ -50,6 +50,11 @@ function mapErr(e) {
 let _currentUser = null;
 const _listeners = new Map();
 let _wired = false, _gotEvent = false;
+// authStateReady() — Firebase Auth API (v10): boshlang'ich holat (saqlangan seans) aniqlangach bajariladi. onAuthStateChanged'ning birinchi
+//   chaqiruvi seans hali o'qilmagan bo'lsa «kirilmagan» (null) bo'lishi mumkin — «seans yo'q» qarorini (masalan, o'quv platformasining
+//   anonim kirishi — R9-1, audit 2026-12-17) faqat shundan keyin qabul qilish kerak.
+let _readyRes = null;
+const _ready = new Promise(r => { _readyRes = r; });
 function _deliver(cb) {
   if (!_listeners.has(cb)) return;                          // obuna bekor qilingan
   const uid = _currentUser ? _currentUser.uid : null;
@@ -69,13 +74,13 @@ function _wire() {
   const sb = supabase();
   // Boshlang'ich holat INITIAL_SESSION bilan ham keladi; getSession — zaxira. Hodisa allaqachon kelgan bo'lsa, getSession'ning
   //   eskirgan surati (masalan, shu orada chiqilgan bo'lsa) yangi holatni bosib o'tmasin.
-  sb.auth.getSession().then(({ data }) => { if (!_gotEvent) _setUser(data && data.session ? data.session.user : null); }, () => {});
-  sb.auth.onAuthStateChange((_ev, session) => { _gotEvent = true; _setUser(session ? session.user : null); });
+  sb.auth.getSession().then(({ data }) => { if (!_gotEvent) _setUser(data && data.session ? data.session.user : null); _readyRes(); }, () => { _readyRes(); });
+  sb.auth.onAuthStateChange((_ev, session) => { _gotEvent = true; _setUser(session ? session.user : null); _readyRes(); });
 }
 
 export function getAuth(_app) {
   _wire();
-  return { __sb: true, get currentUser() { return _currentUser; } };
+  return { __sb: true, get currentUser() { return _currentUser; }, authStateReady() { _wire(); return _ready; } };
 }
 
 export const browserLocalPersistence = "local";

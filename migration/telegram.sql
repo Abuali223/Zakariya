@@ -17,6 +17,11 @@ do $iqror_guard$ begin raise exception 'iqror: telegram.sql ALOHIDA ishga tushir
 --   Kimga yuborish — BITTA qoida: app.tg_recipients(<o'quvchi kaliti>) — faol, 365 kun ichida tasdiqlangan, kabinet hisobi faol,
 --   farzand bog'lanishi faol va bog'lanishdagi raqam HOZIRGI kartadagi raqam (parentPhone yoki parentPhone2) bilan bir xil.
 --   Karta raqami o'zgarsa — o'sha farzand bo'yicha xabar to'xtaydi (kabinetda «qayta tasdiqlash kerak»).
+--   R9-2 (audit 2026-12-17): bog'lanish qaysi farzandlarni qamrashi — ulangan paytdagi ro'yxatdan ("studentIds") EMAS, hozirgi holatdan
+--   (app.tg_link_kids: hisobning faol farzand bog'lanishlari + kartadagi raqam = bog'lanish raqami). Avval Telegram ulangandan keyin
+--   kabinetga qo'shilgan aka-uka (kartada xuddi o'sha raqam) hech qachon Telegram xabarini olmasdi — sinf e'loni (faqat Telegram) umuman,
+--   hisob / qarz xabarlari SMS'ga o'tardi, kabinet kartasi esa «✅ Ulangan» ko'rsatardi. "studentIds" endi faqat «kartadagi raqami
+--   o'zgargan» belgisi uchun (ulangan paytda qamralgan farzandlar).
 -- Idempotent — QAYTA ishga tushirishga xavfsiz.
 --   (ALOHIDA ishga tushirilmaydi — faqat butun zanjir ichida: bash deploy.sh yoki migration/chain.sh | psql)
 -- =====================================================================
@@ -77,7 +82,7 @@ create table if not exists public.notify_queue (
   type          text not null,                          -- payment | announce
   ref           text,
   payload       jsonb not null default '{}'::jsonb,
-  status        text not null default 'pending',        -- pending | done | skipped | failed
+  status        text not null default 'pending',        -- pending | sending | done | skipped | failed
   attempts      int not null default 0,
   error         text,
   "createdAt"   timestamptz not null default now(),
@@ -87,8 +92,13 @@ do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'notify_queue_type_chk') then
     alter table public.notify_queue add constraint notify_queue_type_chk check (type in ('payment', 'announce'));
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'notify_queue_status_chk') then
-    alter table public.notify_queue add constraint notify_queue_status_chk check (status in ('pending', 'done', 'skipped', 'failed'));
+  -- R8-8 (audit 2026-12-17): 'sending' — ishchi (payments/sms-worker.cjs) sinf e'lonini yuborishdan OLDIN navbat yozuvini shartli
+  --   (pending -> sending) claim qiladi: ikki ishchi bir vaqtda ishlasa (flock'siz cron / cron paytida qo'lda ishga tushirish) ikkinchisi
+  --   olmaydi — e'lon har chatga bir marta. 'sending'da qolgan yozuv (ishchi yuborish o'rtasida uzilgan) qayta yuborilmaydi (xabar ketgan
+  --   bo'lishi mumkin — sms_log'dagi 'sending' kabi). Eski cheklov (qiymat ro'yxatida 'sending' yo'q) mavjud bazada ham almashtiriladi.
+  if not exists (select 1 from pg_constraint where conname = 'notify_queue_status_chk' and pg_get_constraintdef(oid) like '%''sending''%') then
+    alter table public.notify_queue drop constraint if exists notify_queue_status_chk;
+    alter table public.notify_queue add constraint notify_queue_status_chk check (status in ('pending', 'sending', 'done', 'skipped', 'failed'));
   end if;
 end $$;
 create index if not exists notify_queue_pending_idx on public.notify_queue(status, "createdAt");
@@ -141,13 +151,35 @@ language sql stable security definer set search_path = public, app, pg_temp as $
                         where s.id = p_doc and nullif(s."studentId", '') is not null and p.id = s."studentId"
                           and not exists (select 1 from public.students s2 where s2.id = s."studentId")))), '{}'::text[])
 $$;
+-- R9-2: ota-ona bog'lanishi HOZIR qaysi farzandlarni qamraydi (holat va muddatdan qat'i nazar): hisobning FAOL farzand bog'lanishlari
+--   (child_claims — kutilayotgan / bekor qilingan emas), kartasidagi raqam (parentPhone / parentPhone2) bog'lanish raqamiga teng. Boshqa
+--   hisobning bolasi (kartada o'sha raqam bo'lsa ham) — qamralmaydi. Direktorning kunlik hisobot bog'lanishi (kind 'staff') — hech kimni.
+create or replace function app.tg_link_kids(l public.telegram_links) returns setof text
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select distinct r.doc
+    from public.child_claims cc
+    cross join lateral (select app.claim_row(cc."studentId", cc.code) as doc) r
+   where l.kind = 'parent' and coalesce(l.phone, '') <> ''
+     and cc.uid = l.uid and coalesce(nullif(cc.status, ''), 'active') = 'active'
+     and r.doc is not null and l.phone = any(app.tg_card_phones(r.doc))
+$$;
+-- R9-2: bog'lanishning o'zi hozir yaroqlimi (farzanddan qat'i nazar): ota-ona, faol, 365 kun ichida tasdiqlangan, raqami bor, kabinet hisobi
+--   faol. tg_link_ok(l, farzand) = tg_link_live(l) va farzand tg_link_kids(l) da — ommaviy so'rovlar (tg_recipients_bulk, e'lon, statistika)
+--   har bog'lanishni bir marta tekshiradi (har farzand uchun qayta emas).
+create or replace function app.tg_link_live(l public.telegram_links) returns boolean
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  -- "verifiedAt" bo'sh bo'lishi mumkin: natija NULL emas, false bo'lsin (holat/statistikadagi «not (...)» ifodalari uchun).
+  select l.kind = 'parent' and l.status = 'active' and coalesce(l."verifiedAt" > now() - interval '365 days', false)
+     and coalesce(l.phone, '') <> ''
+     and exists (select 1 from public.users u where u.id = l.uid and coalesce(nullif(u.status, ''), 'active') = 'active')
+$$;
 -- Bog'lanish shu farzand bo'yicha HOZIR yuborishga yaroqlimi (bitta qoida: tg_recipients, holat, statistika).
+--   R9-2: ulangan paytdagi ro'yxat ("studentIds") sharti olib tashlandi — farzand bog'lanishi va karta raqami shartlari qoldi (app.tg_link_kids
+--   bilan bir xil), shuning uchun keyin bog'langan aka-uka ham (kartada o'sha raqam) qamraladi.
 create or replace function app.tg_link_ok(l public.telegram_links, p_doc text) returns boolean
 language sql stable security definer set search_path = public, app, pg_temp as $$
-  select l.kind = 'parent' and l.status = 'active' and l."verifiedAt" > now() - interval '365 days'
-     and coalesce(l.phone, '') <> '' and l."studentIds" ? p_doc
+  select app.tg_link_live(l)
      and l.phone = any(app.tg_card_phones(p_doc))
-     and exists (select 1 from public.users u where u.id = l.uid and coalesce(nullif(u.status, ''), 'active') = 'active')
      and exists (select 1 from public.child_claims cc where cc.uid = l.uid and coalesce(nullif(cc.status, ''), 'active') = 'active'
                    and app.claim_row(cc."studentId", cc.code) = p_doc)
 $$;
@@ -158,10 +190,11 @@ language sql stable security definer set search_path = public, app, pg_temp as $
        one as (select min(id) as id from s having count(*) = 1)
   select l.id, l."chatId", l.prefs, l.lang
     from one, public.telegram_links l
-   where l."studentIds" ? one.id and app.tg_link_ok(l, one.id)
+   where l.kind = 'parent' and l.status = 'active' and app.tg_link_ok(l, one.id)
 $$;
 do $$ declare f text; begin
-  foreach f in array array['app.tg_card_phones(text)', 'app.tg_link_ok(public.telegram_links, text)', 'app.tg_recipients(text)'] loop
+  foreach f in array array['app.tg_card_phones(text)', 'app.tg_link_kids(public.telegram_links)', 'app.tg_link_live(public.telegram_links)',
+                           'app.tg_link_ok(public.telegram_links, text)', 'app.tg_recipients(text)'] loop
     execute 'revoke all on function ' || f || ' from public, anon, authenticated';
   end loop;
 end $$;
@@ -173,16 +206,21 @@ begin
   if not app.is_system() then raise exception 'Ruxsat yo''q: faqat server' using errcode = '42501'; end if;
 end $$;
 -- Hamma yaroqli qabul qiluvchilar (sms-worker bir marta o'qiydi): o'quvchi hujjat id va kaliti bilan.
-create or replace function public.tg_recipients_bulk() returns table(student_doc text, student_key text, link_id text, chat_id bigint, prefs jsonb, lang text)
+--   R9-2: farzandlar — app.tg_link_kids (hozirgi holat), "studentIds" emas.
+--   R9-5 (audit 2026-12-17): bog'lanish raqami (phone, kanonik) ham — botdagi «Qaysi xabarlar kelsin»da o'chirilgan tur o'sha odamning
+--   raqamiga SMS bilan ham yuborilmasin (ishchi SMS raqamini shu bilan solishtiradi). Qaytariladigan ustunlar o'zgargani uchun avval
+--   o'chiriladi (create or replace ustunni o'zgartira olmaydi); huquqlar pastdagi blokda qayta beriladi.
+drop function if exists public.tg_recipients_bulk();
+create function public.tg_recipients_bulk() returns table(student_doc text, student_key text, link_id text, chat_id bigint, prefs jsonb, lang text, phone text)
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
 begin
   perform app.tg_need_system();
   return query
-    select s.id, coalesce(nullif(s."studentId", ''), s.id), l.id, l."chatId", l.prefs, l.lang
+    select s.id, coalesce(nullif(s."studentId", ''), s.id), l.id, l."chatId", l.prefs, l.lang, l.phone
       from public.telegram_links l
-      cross join lateral jsonb_array_elements_text(l."studentIds") sd(doc)
+      cross join lateral app.tg_link_kids(l) sd(doc)
       join public.students s on s.id = sd.doc
-     where l.kind = 'parent' and l.status = 'active' and app.tg_link_ok(l, s.id);
+     where l.kind = 'parent' and l.status = 'active' and app.tg_link_live(l);   -- = tg_link_ok(l, s.id): farzand tg_link_kids dan
 end $$;
 -- Bir martalik havola: kabinet hisobi (parent — kamida bitta faol farzand; staff — faqat faol Direktor). Soatiga 6 ta.
 create or replace function public.tg_token_new(p_uid text, p_kind text, p_hash text, p_ttl_sec int default 600) returns jsonb
@@ -316,18 +354,31 @@ begin
   return n = 1;
 end $$;
 -- Server: uid bo'yicha holat (kabinet kartasi) va uzish.
+--   R9-2 (audit 2026-12-17): 'students' — bog'lanish HOZIR qamrab olgan farzandlar (app.tg_link_kids; avval — ulangan paytdagi ro'yxat);
+--   'mismatch' — ulangan paytda qamralgan, hali bog'langan, lekin kartasidagi raqami o'zgargan farzandlar; 'uncovered' — hisobning faol
+--   bog'langan farzandlaridan HECH QAYSI yaroqli bog'lanish qamramaganlari (kartasida boshqa raqam — masalan onasiniki; raqami
+--   o'zgargani ham): kabinet kartasi ularni «Telegram xabarlari kelmaydi» deb ko'rsatadi va «Qaytadan ulash»ni taklif qiladi. Avval keyin
+--   qo'shilgan farzand bo'yicha karta «✅ Ulangan» ko'rsatardi, xabar esa bormasdi.
 create or replace function app.tg_status_of(p_uid text) returns jsonb
 language sql stable security definer set search_path = public, app, pg_temp as $$
+  with kids as (select distinct app.claim_row(cc."studentId", cc.code) as doc
+                  from public.child_claims cc where cc.uid = p_uid and coalesce(nullif(cc.status, ''), 'active') = 'active'),
+       cov as (select distinct k.doc from public.telegram_links l2 cross join lateral app.tg_link_kids(l2) k(doc)
+                where l2.uid = p_uid and app.tg_link_live(l2)),
+       unc as (select coalesce(jsonb_agg(split_part(btrim(coalesce(s.name, '')), ' ', 1) order by s.id), '[]'::jsonb) as names
+                 from public.students s where s.id in (select doc from kids) and s.id not in (select doc from cov))
   select jsonb_build_object('links', coalesce(jsonb_agg(jsonb_build_object(
       'id', l.id, 'kind', l.kind, 'verifiedAt', l."verifiedAt",
       'status', case when l.status <> 'active' then l.status
                      when l."verifiedAt" is null or l."verifiedAt" <= now() - interval '365 days' then 'reverify'
-                     when l.kind = 'parent' and not exists (select 1 from jsonb_array_elements_text(l."studentIds") d where app.tg_link_ok(l, d)) then 'reverify'
+                     when l.kind = 'parent' and not (app.tg_link_live(l) and exists (select 1 from app.tg_link_kids(l))) then 'reverify'
                      else 'active' end,
       'students', (select coalesce(jsonb_agg(split_part(btrim(coalesce(s.name, '')), ' ', 1) order by s.id), '[]'::jsonb)
-                     from public.students s where l."studentIds" ? s.id),
+                     from public.students s where s.id in (select d.doc from app.tg_link_kids(l) d(doc))),
       'mismatch', (select coalesce(jsonb_agg(split_part(btrim(coalesce(s.name, '')), ' ', 1) order by s.id), '[]'::jsonb)
-                     from public.students s where l.kind = 'parent' and l."studentIds" ? s.id and not app.tg_link_ok(l, s.id)))
+                     from public.students s where l.kind = 'parent' and l."studentIds" ? s.id and s.id in (select doc from kids)
+                      and s.id not in (select d.doc from app.tg_link_kids(l) d(doc))),
+      'uncovered', case when l.kind = 'parent' then (select names from unc) else '[]'::jsonb end)
       order by l."createdAt" desc), '[]'::jsonb))
   from public.telegram_links l where l.uid = p_uid and l.status <> 'unlinked'
 $$;
@@ -422,6 +473,8 @@ create trigger trg_tg_unqueue_announce after delete on public.class_announcement
 --   Maktabdan chiqqan bola (arxiv qoidasi — kabinetdagi app.my_child_class_keys bilan BIR XIL, audit-11 A3-09: holati «chiqdi» va chiqqan
 --   kuni — exitAt, bo'lmasa stopFrom — bugun yoki o'tgan, yoki sana yo'q) hisobga olinmaydi; kelajak sana bilan chiqarilgan bola shu kungacha
 --   sinfda — ikkala kanal ham yuboradi/ko'rsatadi (avval Telegram har qanday «chiqdi»ni, kabinet esa hech birini chiqarmasdi).
+--   R9-2 (audit 2026-12-17): farzandlar — app.tg_link_kids (hozirgi holat): keyin bog'langan aka-uka sinfining e'loni ham boradi (avval
+--   ulangan paytdagi ro'yxatda yo'q farzand sinfiga e'lon — Telegram'dan boshqa kanali yo'q — umuman bormasdi).
 create or replace function public.tg_announce_recipients(p_keys jsonb) returns table(chat_id bigint, link_id text, prefs jsonb, lang text)
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
 begin
@@ -430,7 +483,7 @@ begin
   return query
     select distinct on (l."chatId") l."chatId", l.id, l.prefs, l.lang
       from public.telegram_links l
-      cross join lateral jsonb_array_elements_text(l."studentIds") sd(doc)
+      cross join lateral app.tg_link_kids(l) sd(doc)
       join public.students s on s.id = sd.doc
      where l.kind = 'parent' and l.status = 'active'
        and not (coalesce(s."payStatus", '') = 'chiqdi'
@@ -438,7 +491,7 @@ begin
                          when left(coalesce(s."stopFrom", ''), 10) ~ '^\d{4}-\d{2}-\d{2}$' then left(s."stopFrom", 10)
                          else '' end <= to_char(app.tashkent_now(), 'YYYY-MM-DD'))
        and (p_keys ? 'all' or p_keys ? app.student_class_key(s.lang, s.grade, s."classLetter", s.track))
-       and app.tg_link_ok(l, s.id)
+       and app.tg_link_live(l)   -- = tg_link_ok(l, s.id): farzand tg_link_kids dan
      order by l."chatId", l.id;
 end $$;
 
@@ -450,7 +503,10 @@ begin
   if not (app.is_admin() or app.is_system()) then raise exception 'Ruxsat yo''q: faqat Direktor' using errcode = '42501'; end if;
   with st as (select s.id, app.student_class_key(s.lang, s.grade, s."classLetter", s.track) as ck
                 from public.students s where coalesce(s."payStatus", '') not in ('chiqdi', 'muzlatilgan')),
-  x as (select st.ck, exists (select 1 from public.telegram_links l where l."studentIds" ? st.id and app.tg_link_ok(l, st.id)) as con from st)
+  -- R9-2: Telegram xabari HOZIR boradigan farzandlar (app.tg_link_kids — keyin bog'langan aka-uka ham)
+  cov as (select distinct k.doc from public.telegram_links l cross join lateral app.tg_link_kids(l) k(doc)
+           where l.kind = 'parent' and l.status = 'active' and app.tg_link_live(l)),
+  x as (select st.ck, st.id in (select doc from cov) as con from st)
   select jsonb_build_object(
     'students', count(*), 'connected', count(*) filter (where con),
     'rate', case when count(*) > 0 then round(100.0 * count(*) filter (where con) / count(*), 1) end,
@@ -460,7 +516,7 @@ begin
     'links', (select count(*) from public.telegram_links where kind = 'parent' and status = 'active'),
     'blocked', (select count(*) from public.telegram_links where kind = 'parent' and status = 'blocked'),
     'reverify', (select count(*) from public.telegram_links l where l.kind = 'parent' and l.status = 'active'
-                   and not exists (select 1 from jsonb_array_elements_text(l."studentIds") d where app.tg_link_ok(l, d))),
+                   and not (app.tg_link_live(l) and exists (select 1 from app.tg_link_kids(l)))),
     'directors', (select count(*) from public.telegram_links l join public.users u on u.id = l.uid
                    where l.kind = 'staff' and l.status = 'active' and u.role = 'director' and coalesce(nullif(u.status, ''), 'active') = 'active'))
   into r from x;

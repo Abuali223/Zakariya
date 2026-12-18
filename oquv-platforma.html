@@ -1363,7 +1363,13 @@
         window.IqrorCloud = {
           onLocalChange(){ if (!ready || !uid) return; clearTimeout(pushTimer); pushTimer = setTimeout(pushNow, 1500); },
           async syncNow(){ await pullMerge(); await pushNow(); },
-          async signOut(){ try { await signOut(auth); setStatus('offline','Chiqildi'); } catch(e){} },
+          // R9-1 (audit 2026-12-17): seans butun sayt (bitta origin) uchun umumiy. Kabinet / admin panel hisobi bilan sinxronlanayotgan
+          //   bo'lsa, «Bulutdan chiqish» shu sahifada sinxronlashni to'xtatadi, lekin hisobdan CHIQARMAYDI (avval ota-ona kabineti va xodim
+          //   paneli ham chiqib ketardi). Platformaning o'z anonim seansi — avvalgidek chiqiladi.
+          async signOut(){
+            const u = auth.currentUser;
+            if (u && !u.isAnonymous) { clearTimeout(pushTimer); uid = null; ready = false; setStatus('offline','Sinxronlash to‘xtatildi (sayt hisobi ochiq qoldi)'); return; }
+            try { await signOut(auth); setStatus('offline','Chiqildi'); } catch(e){} },
           isReady: () => ready
         };
 
@@ -1372,12 +1378,19 @@
           else { uid = null; ready = false; setStatus('offline','Oflayn (kirilmagan)'); }
         });
 
-        // Anonim kirish (Firebase konsolida yoqilgan bo‘lsa)
-        signInAnonymously(auth).catch((e) => {
-          if (String(e && e.code).includes('operation-not-allowed'))
-            setStatus('offline','Anonim kirish o‘chiq (Firebase sozlang)');
-          else setStatus('offline','Oflayn rejim');
-        });
+        // Anonim kirish — FAQAT seans umuman yo'q bo'lsa (R9-1, audit 2026-12-17). Seans butun sayt uchun umumiy (sb/firebase-auth.js
+        //   shimi, bitta origin): avval har ochilishda signInAnonymously chaqirilardi — shu brauzerda kirgan ota-onaning kabineti va xodimning
+        //   admin paneli yangi anonim hisobga almashib chiqib ketardi, har tashrifda yangi anonim hisob ochilardi. Endi boshlang'ich holat
+        //   aniqlangach (authStateReady — saqlangan seans o'qilgan) seans bor bo'lsa (haqiqiy yoki avvalgi anonim) — o'sha bilan sinxronlanadi.
+        (async () => {
+          try { if (typeof auth.authStateReady === 'function') await auth.authStateReady(); } catch (e) {}
+          if (auth.currentUser) return;
+          signInAnonymously(auth).catch((e) => {
+            if (String(e && e.code).includes('operation-not-allowed'))
+              setStatus('offline','Anonim kirish o‘chiq (Firebase sozlang)');
+            else setStatus('offline','Oflayn rejim');
+          });
+        })();
       } catch (e) {
         setStatus('offline','Oflayn rejim');
       }

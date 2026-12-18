@@ -11,6 +11,12 @@
 //             bugungi urinish ANIQ yetkazilmagan bo'lsa — eslatma ketadi.
 //     A9-F3 — avans ko'chirmasi ('reattr') navbatda bo'lsa ham «to'lov qabul qilindi» ketmaydi.
 //     A9-F4 — muddati o'tgan sinf e'loni Telegram'da yuborilmaydi (muddati o'tmagan va muddatsiz — yuboriladi).
+//   Audit 2026-12-17:
+//     R9-3 — navbatdagi «to'lov qabul qilindi» to'lov provayder qaytargandan / bekor qilingandan keyin yuborilmaydi (ishchi to'lov holatini
+//             yuborishdan oldin qayta o'qiydi; o'qib bo'lmasa — navbatda qoladi).
+//     R9-5 — botdagi «Qaysi xabarlar kelsin»da o'chirilgan tur SMS bilan ham kelmaydi (o'sha odamning raqamiga); boshqa ota-onaning raqamiga
+//             (u o'chirmagan) — avvalgidek.
+//     R8-8 — ikki ishchi bir vaqtda ishlasa ham sinf e'loni har chatga BIR marta (navbat yozuvi yuborishdan oldin claim qilinadi).
 //   Ma'lumot to'qima (Sinov ismlar; telefonlar — boshqa SMS sinovlaridagi kabi takroriy raqamlar, soxta Eskiz'dan tashqariga chiqmaydi).
 // =====================================================================
 'use strict';
@@ -30,9 +36,10 @@ globalThis.fetch = async u => { FETCHED.push(String(u)); throw new Error('sinov:
 
 // ---- soxta Telegram: chat bo'yicha natija (ok | timeout | reset | blocked | fail5xx) ----
 const TG_SENT = [], SMS_SENT = [], RPC = [];
-let TGRES = {};
+let TGRES = {}, TGDELAY = 0;
 const FAKE_TG = {
   async sendMessage(chat, text) {
+    if (TGDELAY) await new Promise(r => setTimeout(r, TGDELAY));   // R8-8: ikki ishchi navbatma-navbat ishlasin (haqiqiy tarmoq kechikishi kabi)
     TG_SENT.push({ chat, text });
     const m = TGRES[chat] || 'ok';
     if (m === 'ok') return { ok: true, id: TG_SENT.length };
@@ -97,6 +104,22 @@ async function runWorker(state) {
   const code = process.exitCode; process.exitCode = 0;
   return { lines, code, done: end() && !lines.some(l => /sms-worker xato|^ERR /.test(l)) };
 }
+// R8-8: IKKI cron run BIR VAQTDA (flock'siz cron / cron paytida qo'lda ishga tushirish) — bitta soxta bazada.
+async function runTwo(state) {
+  STATE = state;
+  process.argv = [process.argv[0], path.join(__dirname, 'sms-worker.cjs'), 'auto'];
+  const lines = [];
+  console.log = (...a) => { lines.push(a.map(String).join(' ')); };
+  console.error = (...a) => { lines.push('ERR ' + a.map(String).join(' ')); };
+  const ends = () => lines.filter(l => /Tugadi|TO'XTATILDI|TINCH SOAT|HECH NARSA|sms-worker xato|^ERR /.test(l)).length;
+  try {
+    delete require.cache[require.resolve('./sms-worker.cjs')]; require('./sms-worker.cjs');
+    delete require.cache[require.resolve('./sms-worker.cjs')]; require('./sms-worker.cjs');
+    for (let i = 0; i < 1500 && ends() < 2; i++) await new Promise(r => setTimeout(r, 5));
+  } finally { console.log = origLog; console.error = origErr; }
+  process.exitCode = 0;
+  return { lines, done: ends() >= 2 && !lines.some(l => /sms-worker xato|^ERR /.test(l)) };
+}
 
 // ---- dunyo (sinov ma'lumoti) ----
 const TODAY = tashkentDay();
@@ -113,10 +136,12 @@ function world(o) {
       { id: 'payment_received', enabled: true, hourFrom: 0, hourTo: 24, smsActive: "IQROR: {name} uchun {amount} so'm to'lov qabul qilindi ({date})." },
       { id: 'announce', enabled: true, hourFrom: 0, hourTo: 24 },
     ],
-    students: [], student_private: [], invoices: [], sms_log: [], notify_queue: [], __tg: [], __ann: [],
+    students: [], student_private: [], invoices: [], sms_log: [], notify_queue: [], payments: [], __tg: [], __ann: [],
   };
   return st;
 }
+// navbatdagi «to'lov qabul qilindi» manbasi — payments qatori (R9-3: ishchi yuborishdan oldin holatini qayta o'qiydi)
+const pay = (st, id, sid, amount, status, provider) => st.payments.push({ id, studentId: sid, provider: provider || 'click', amount, status });
 // o'quvchi + (ixtiyoriy) tasdiqlangan Telegram chatlari
 function stu(st, sid, name, phone, chats) {
   st.students.push({ id: sid, studentId: sid, name });
@@ -201,6 +226,7 @@ const REJ = 'rejected: ';
     B.__ann = [{ chat_id: 7201, link_id: 'LA1', prefs: {}, lang: 'uz' }, { chat_id: 7202, link_id: 'LA2', prefs: {}, lang: 'uz' }];
     const at = ISO(Date.now() - 60e3);
     const pgTs = ms => ISO(ms).replace('Z', '123+00:00');   // jsonb'dagi timestamptz ko'rinishi (telegram.sql: "…T07:06:15.662123+00:00")
+    pay(B, 'R1', 'IQ-1201', 500000, 'applied', 'click'); pay(B, 'R3', 'IQ-1203', 300000, 'applied', 'cash');
     B.notify_queue.push(
       { id: 'pay__R1', type: 'payment', ref: 'R1', status: 'pending', attempts: 0, createdAt: at, payload: { studentId: 'IQ-1201', amount: 500000, provider: 'click', at } },
       { id: 'pay__reattr:mv1:in', type: 'payment', ref: 'reattr:mv1:in', status: 'pending', attempts: 0, createdAt: at, payload: { studentId: 'IQ-1202', amount: 700000, provider: 'reattr', at } },
@@ -242,6 +268,95 @@ const REJ = 'rejected: ';
     ok('yangi faktura — Telegram ANIQ yetmagan: SMS ketdi (avvalgidek)', smsTo('998900000022').length === 1 && (row(C, 'N2__new') || {}).status === 'sent', { sms: SMS_SENT, log: row(C, 'N2__new') });
     const r2 = await runWorker(C);
     ok('F1: keyingi run yangi faktura xabarini Telegram’da qayta yubormaydi, SMS ham yo‘q', r2.done && tgTo(7301).length === 1 && smsTo('998900000021').length === 0, { tg: tgTo(7301).length, sms: SMS_SENT });
+  }
+
+  // ===================================================================
+  sec('D. R9-3 (audit 2026-12-17): navbatdagi «to‘lov qabul qilindi» — to‘lov provayder qaytargan / bekor qilingan bo‘lsa yuborilmaydi');
+  {
+    TG_SENT.length = 0; SMS_SENT.length = 0; RPC.length = 0; TGRES = {};
+    const D = world({ debt: { enabled: false } });
+    stu(D, 'IQ-1401', 'Sinov Qaytgan', '+998 90 000 00 41', [7401]);      // Uzum reverse (Telegram)
+    stu(D, 'IQ-1402', 'Sinov Bekor', '+998 90 000 00 42');                // kassa bekor qilgan (faqat SMS)
+    stu(D, 'IQ-1403', 'Sinov Joyida', '+998 90 000 00 43', [7403]);       // to'lov joyida — yuboriladi
+    stu(D, 'IQ-1404', 'Sinov Ochirilgan', '+998 90 000 00 44', [7404]);   // to'lov qatori yo'q (o'chirilgan)
+    stu(D, 'IQ-1405', 'Sinov Kechikkan', '+998 90 000 00 45', [7405]);    // to'lov o'qilmadi — keyingi run
+    pay(D, 'uzum_R1', 'IQ-1401', 1500000, 'reversed', 'uzum'); pay(D, 'man_R2', 'IQ-1402', 700000, 'canceled', 'cash');
+    pay(D, 'click_R3', 'IQ-1403', 900000, 'confirmed', 'click'); pay(D, 'click_R5', 'IQ-1405', 400000, 'paid', 'click');
+    const at = ISO(Date.now() - 600e3);
+    const qrow = (ref, sid, amount, provider) => ({ id: 'pay__' + ref, type: 'payment', ref, status: 'pending', attempts: 0, createdAt: at, payload: { studentId: sid, amount, provider, at } });
+    D.notify_queue.push(qrow('uzum_R1', 'IQ-1401', 1500000, 'uzum'), qrow('man_R2', 'IQ-1402', 700000, 'cash'), qrow('click_R3', 'IQ-1403', 900000, 'click'),
+      qrow('click_R4', 'IQ-1404', 300000, 'click'));
+    const q = id => D.notify_queue.find(x => x.id === id) || {};
+    const r1 = await runWorker(D);
+    ok('1-run xatosiz tugadi', r1.done, r1.lines.slice(-6));
+    ok('Uzum qaytargan to‘lov — Telegram’da «qabul qilindi» YUBORILMADI', tgTo(7401).length === 0, tgTo(7401));
+    ok('kassa bekor qilgan to‘lov — SMS YUBORILMADI', smsTo('998900000042').length === 0, SMS_SENT);
+    ok('navbat yozuvlari «skipped» (izohda to‘lov holati), sms_log yozuvi yo‘q',
+      q('pay__uzum_R1').status === 'skipped' && /reversed/.test(q('pay__uzum_R1').error || '') && q('pay__man_R2').status === 'skipped' && /canceled/.test(q('pay__man_R2').error || '')
+      && !row(D, 'pay__uzum_R1') && !row(D, 'pay__man_R2'), { r1: q('pay__uzum_R1'), r2: q('pay__man_R2') });
+    ok('to‘lov qatori yo‘q (o‘chirilgan) — yuborilmadi, «skipped»', tgTo(7404).length === 0 && q('pay__click_R4').status === 'skipped', q('pay__click_R4'));
+    ok('joyidagi (confirmed) to‘lov — avvalgidek Telegram’da ketdi, «done»', tgTo(7403).length === 1 && /900 000/.test(tgTo(7403)[0].text) && q('pay__click_R3').status === 'done', { tg: tgTo(7403), q: q('pay__click_R3') });
+    // to'lov holatini o'qib bo'lmadi — xabar yuborilmaydi, navbatda qoladi; keyingi run (o'qildi) — yuboriladi
+    D.notify_queue.push(qrow('click_R5', 'IQ-1405', 400000, 'click'));
+    D.__failSelect = { payments: true };
+    const r2 = await runWorker(D);
+    ok('to‘lov o‘qilmadi — yuborilmadi, navbatda qoldi (pending)', r2.done && tgTo(7405).length === 0 && q('pay__click_R5').status === 'pending', { tg: tgTo(7405), q: q('pay__click_R5') });
+    D.__failSelect = null;
+    const r3 = await runWorker(D);
+    ok('keyingi run (to‘lov o‘qildi, holati paid) — yuborildi', r3.done && tgTo(7405).length === 1 && q('pay__click_R5').status === 'done', { tg: tgTo(7405), q: q('pay__click_R5') });
+  }
+
+  // ===================================================================
+  sec('E. R9-5 (audit 2026-12-17): botda o‘chirilgan xabar turi o‘sha odamga SMS bilan ham kelmaydi');
+  {
+    TG_SENT.length = 0; SMS_SENT.length = 0; RPC.length = 0; TGRES = {};
+    const E = world({ newInvoice: { enabled: true, days: [0, 1, 2, 3, 4, 5, 6], enabledAt: ISO(Date.now() - 864e5), lookbackDays: 14 } });
+    const link = (sid, chat, phone, prefs) => E.__tg.push({ student_doc: sid, student_key: sid, link_id: 'L_' + chat, chat_id: chat, prefs: prefs || {}, lang: 'uz', phone });
+    stu(E, 'IQ-1501', 'Sinov Ochirdi', '+998 90 000 05 01');
+    link('IQ-1501', 7501, '998900000501', { debt: false, invoice: false, payment: false });   // otasi (kartadagi 1-raqam) hamma turni o'chirgan
+    stu(E, 'IQ-1502', 'Sinov Onasi Ochirdi', '+998 90 000 05 02');
+    E.student_private.find(x => x.id === 'IQ-1502').parentPhone2 = '+998 90 000 05 12';
+    link('IQ-1502', 7502, '998900000512', { debt: false });                                     // onasi (2-raqam) o'chirgan; SMS otasiga ketadi
+    stu(E, 'IQ-1503', 'Sinov Ikki Ota-ona', '+998 90 000 05 03');
+    E.student_private.find(x => x.id === 'IQ-1503').parentPhone2 = '+998 90 000 05 13';
+    link('IQ-1503', 7503, '998900000503', { debt: false }); link('IQ-1503', 7513, '998900000513', {});   // otasi o'chirgan, onasi — yo'q
+    inv(E, 'EV1', 'IQ-1501', M1, 2000000); inv(E, 'EV2', 'IQ-1502', M1, 2000000); inv(E, 'EV3', 'IQ-1503', M1, 2000000);
+    inv(E, 'EN1', 'IQ-1501', M0, 2100000, { createdAt: ISO(Date.now() - 3600e3) });
+    pay(E, 'click_E1', 'IQ-1501', 500000, 'applied', 'click');
+    const at = ISO(Date.now() - 300e3);
+    E.notify_queue.push({ id: 'pay__click_E1', type: 'payment', ref: 'click_E1', status: 'pending', attempts: 0, createdAt: at, payload: { studentId: 'IQ-1501', amount: 500000, provider: 'click', at } });
+    const r1 = await runWorker(E);
+    ok('1-run xatosiz tugadi', r1.done, r1.lines.slice(-6));
+    ok('o‘chirilgan turlar: qarz eslatmasi, yangi faktura va «to‘lov qabul qilindi» — Telegram’da ham, SMS’da ham YO‘Q (o‘sha raqam)',
+      tgTo(7501).length === 0 && smsTo('998900000501').length === 0, { tg: tgTo(7501), sms: smsTo('998900000501') });
+    ok('o‘chirilgan tur uchun sms_log yozuvi yo‘q; navbat yozuvi «skipped»',
+      !row(E, `EV1__debt__${TODAY}`) && !row(E, 'EN1__new') && !row(E, 'pay__click_E1') && (E.notify_queue[0] || {}).status === 'skipped',
+      { debt: row(E, `EV1__debt__${TODAY}`), nw: row(E, 'EN1__new'), q: E.notify_queue[0] });
+    ok('onasi (2-raqam) o‘chirgan — SMS otasining raqamiga avvalgidek ketdi (u o‘chirmagan)', smsTo('998900000502').length === 1 && tgTo(7502).length === 0, { sms: smsTo('998900000502'), tg: tgTo(7502) });
+    ok('otasi o‘chirgan, onasi o‘chirmagan — onasiga Telegram, SMS yo‘q', tgTo(7513).length === 1 && tgTo(7503).length === 0 && smsTo('998900000503').length === 0,
+      { tg13: tgTo(7513).length, tg03: tgTo(7503).length, sms: smsTo('998900000503') });
+  }
+
+  // ===================================================================
+  sec('F. R8-8 (audit 2026-12-17): ikki ishchi bir vaqtda — sinf e’loni har chatga bir marta');
+  {
+    TG_SENT.length = 0; SMS_SENT.length = 0; RPC.length = 0; TGRES = {}; TGDELAY = 3;
+    const F = world({ debt: { enabled: false } });
+    stu(F, 'IQ-1601', 'Sinov Parallel', '', [7601]);
+    pay(F, 'click_F1', 'IQ-1601', 500000, 'applied', 'click');
+    F.__ann = [{ chat_id: 7611, link_id: 'LF1', prefs: {}, lang: 'uz' }, { chat_id: 7612, link_id: 'LF2', prefs: {}, lang: 'uz' }];
+    const at = ISO(Date.now() - 60e3);
+    F.notify_queue.push(
+      { id: 'pay__click_F1', type: 'payment', ref: 'click_F1', status: 'pending', attempts: 0, createdAt: at, payload: { studentId: 'IQ-1601', amount: 500000, provider: 'click', at } },
+      { id: 'ann__F1', type: 'announce', ref: 'F1', status: 'pending', attempts: 0, createdAt: at, payload: { classKeys: ['all'], title: 'Sinov parallel e’lon', body: 'Ertaga maktab yopiq', expiresAt: null } });
+    const r = await runTwo(F);
+    TGDELAY = 0;
+    const annTo = chat => TG_SENT.filter(x => x.chat === chat && /Sinov parallel/.test(x.text)).length;
+    ok('ikkala run ham xatosiz tugadi', r.done, r.lines.filter(l => /Tugadi|ERR|xato/.test(l)).slice(-6));
+    ok('e’lon har chatga BIR marta (avval ikki marta)', annTo(7611) === 1 && annTo(7612) === 1, { 7611: annTo(7611), 7612: annTo(7612) });
+    ok('«to‘lov qabul qilindi» ham bir marta (sms_log claim — avvalgidek)', tgTo(7601).length === 1, tgTo(7601).length);
+    ok('e’lon navbat yozuvi «done», izohda 2/2', (F.notify_queue.find(x => x.id === 'ann__F1') || {}).status === 'done' && /2\/2/.test((F.notify_queue.find(x => x.id === 'ann__F1') || {}).error || ''),
+      F.notify_queue.find(x => x.id === 'ann__F1'));
   }
 
   ok('hech qanday tarmoq so‘rovi chiqmadi (fetch chaqirilmadi)', FETCHED.length === 0, FETCHED);

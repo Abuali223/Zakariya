@@ -2598,20 +2598,42 @@ async function finOtherIncome(){
   try{ const r=await rpc('finance_other_income',{}); return { m:(r&&r.months&&typeof r.months==='object')?r.months:{}, err:'' }; }
   catch(e){ return { m:{}, err:rpcMissing(e)?'':String((e&&(e.message||e.code))||'xato') }; }
 }
+// R10-8 (audit 2026-12-17): bosh sahifaning faktura / to'lov jamlari serverdan (public.dash_fin_totals — migration/dash-totals.sql) ->
+//   dashFinData ichidagi zaxira (to'liq yuklash) hisobi bilan bir xil shakl: coll (oy -> o'quv to'lovi), joriy oy hisoblangani va qarzi,
+//   to'lov usullari (kalit tartibi — birinchi uchragan to'lov bo'yicha, cashByMethod kabi), «bugun tushdi» va qarz yoshi (debtAgingCalc
+//   qaytaradigan maydonlar). Raqamlar bir xilligi — migration/test-dash-totals.cjs (ikkala yo'l ham haqiqiy dashFinData bilan).
+function dashFinFromRpc(T){
+  const num=v=>Number(v)||0, bk=x=>({ sum:num(x&&x.sum), ids:new Set(((x&&x.ids)||[]).map(String)) }), A=T.aging||{};
+  const b={ m0:bk(A.m0), m1:bk(A.m1), m2:bk(A.m2), m3:bk(A.m3) };
+  const coll={}; Object.keys(T.coll||{}).forEach(k=>{ coll[k]=num(T.coll[k]); });
+  const byPm={}; (Array.isArray(T.pm)?T.pm:[]).forEach(p=>{ if(Array.isArray(p)) byPm[String(p[0]==null?'':p[0])]=num(p[1]); });
+  return { coll, billed:num(T.billed), debt:num(T.debt), byPm, todayCash:num(T.today),
+    aging:{ b, total:b.m1.sum+b.m2.sum+b.m3.sum, students:b.m1.ids.size+b.m2.ids.size+b.m3.ids.size, old2n:b.m2.ids.size+b.m3.ids.size, old2sum:b.m2.sum+b.m3.sum, pendSum:b.m0.sum, pendN:b.m0.ids.size } };
+}
 // Moliya hisob-kitobi (faqat o'qish) — bosh sahifadagi moliya bloklari uchun (kirim, chiqim, qarz, oqim, to'lov usullari).
 //   So'rovlar parallel (avval ketma-ket 4 ta edi; ishlatilmaydigan «refunds» o'qilmaydi).
-async function dashFinData(){
+//   today — Toshkent kuni (renderDashboardV2; berilmasa — hozir, tkDay(new Date()) bilan bir xil): «bugun tushdi» va server qarz yoshi.
+async function dashFinData(today){
+  today=today||new Date(Date.now()+5*3600e3).toISOString().slice(0,10);
   // Audit 2026-12-15 (KX-3): hisob-faktura, xarajat va avans ham to'lovlar kabi — o'qilmasa xato yoziladi (avval jim [] bo'lib, plitkada
   //   «Chiqim 0 · kiritilmagan», «Kirim 0», «avans 0» ko'rinardi).
   const res=p=>p.then(v=>({ v }), e=>({ v:[], err:String((e&&(e.code||e.message))||'xato') }));
-  const [invRes, expRes, crRes, payRes, OTH] = await Promise.all([
-    res(loadCol('invoices')), res(loadCol('expenses')), res(loadCol('student_credit')), res(loadCol('payments')), finOtherIncome() ]);
+  const cur=curMonth();
+  const months=(()=>{ const [y,m]=cur.split('-').map(Number); const out=[]; for(let i=5;i>=0;i--){ const d=new Date(y,m-1-i,1); out.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')); } return out; })();
+  // R10-8 (audit 2026-12-17): faktura / to'lov jamlari serverda — BITTA so'rov (public.dash_fin_totals, faqat Direktor). Avval har ochilishda
+  //   invoices va payments ning BUTUN tarixi 1000 tadan sahifalab yuklanardi (30 ming faktura / 57 ming to'lovda ~90 ketma-ket so'rov, ~50 MB).
+  //   Funksiya yo'q (eski baza) yoki xato — avvalgidek to'liq yuklash va shu yerdagi hisob (zaxira yo'l o'zgarmagan; raqamlar bir xil).
+  const pSv=Promise.resolve().then(()=>rpc('dash_fin_totals',{ p_cur:cur, p_months:months, p_today:today }))
+    .then(v=>(v&&typeof v==='object'&&v.coll&&v.aging)?dashFinFromRpc(v):null, ()=>null).catch(()=>null);
+  const [SV, expRes, crRes, OTH] = await Promise.all([ pSv, res(loadCol('expenses')), res(loadCol('student_credit')), finOtherIncome() ]);
+  let invRes={ v:[] }, payRes={ v:[] };
+  if(!SV) [invRes, payRes] = await Promise.all([ res(loadCol('invoices')), res(loadCol('payments')) ]);
   const INV=invRes.v||[], EXP=expRes.v||[], CREDITS=crRes.v||[], INVERR=invRes.err||'', EXPERR=expRes.err||'', CREDERR=crRes.err||'';
   const PAYS=payRes.v||[], PAYERR=payRes.err||'';   // o'qilmasa «0» EMAS — xato ko'rsatiladi
   // Hisob-kitob (renderAccounting bilan bir xil mantiq) — balans-aware.
   const paidAmt=i=>i.status==='paid'?(Number(i.amount)||0):((i.status==='reversed'||i.status==='canceled')?0:(Number(i.paidAmount)||0));
   const emonth=e=>e.month||String(e.date||'').slice(0,7);
-  const monthColl=k=>INV.filter(i=>i.month===k).reduce((s,i)=>s+paidAmt(i),0);   // o'quv to'lovlari (yig'ilish foizi shundan)
+  const monthColl=k=>SV?(Number(SV.coll[k])||0):INV.filter(i=>i.month===k).reduce((s,i)=>s+paidAmt(i),0);   // o'quv to'lovlari (yig'ilish foizi shundan)
   // Kirim (Foyda, oqim) = o'quv to'lovlari + kassadagi boshqa daromad (A6-02) — uning xaridi chiqimda bor.
   const otherOf=k=>Number((OTH.m[k]||{}).sum)||0, OTHERR=OTH.err, kirimOf=k=>monthColl(k)+otherOf(k);
   const expOf=k=>EXP.filter(e=>emonth(e)===k).reduce((s,e)=>s+(Number(e.amount)||0),0);
@@ -2619,23 +2641,25 @@ async function dashFinData(){
   const mLbl=k=>MO[(parseInt(String(k).slice(5,7),10)||1)-1]||esc(String(k));
   const fmtC=n=>{ n=Number(n)||0; const sg=n<0?'−':''; n=Math.abs(n); let v; if(n>=1e9)v=(n/1e9).toFixed(2).replace('.',',')+' mlrd'; else if(n>=1e6)v=(n/1e6).toFixed(1).replace('.',',')+' mln'; else v=Math.round(n).toLocaleString('ru-RU').replace(/ /g,' ').replace(/,/g,' '); return sg+v; };
   const S=n=>String(Math.round(Number(n)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
-  const cur=curMonth();
-  const months=(()=>{ const [y,m]=cur.split('-').map(Number); const out=[]; for(let i=5;i>=0;i--){ const d=new Date(y,m-1-i,1); out.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')); } return out; })();
   const flow=months.map(k=>({ k, inc:kirimOf(k), exp:expOf(k) }));
   const kirimTuition=monthColl(cur), kirimOther=otherOf(cur);
   const kirim=kirimOf(cur), chiqim=expOf(cur), foyda=kirim-chiqim;
   const marja=kirim>0?Math.round(foyda/kirim*100):0;
   const avans=CREDITS.reduce((s,c)=>s+Math.max(0,Number(c.credit)||0),0);
-  const debt=INV.filter(i=>i.month===cur).reduce((s,i)=>s+((i.status==='canceled'||i.status==='reversed')?0:Math.max(0,(Number(i.amount)||0)-paidAmt(i))),0);
+  const debt=SV?SV.debt:INV.filter(i=>i.month===cur).reduce((s,i)=>s+((i.status==='canceled'||i.status==='reversed')?0:Math.max(0,(Number(i.amount)||0)-paidAmt(i))),0);
+  // R10-8: «To'lovlar» plitkasi uchun joriy oy hisoblangani (bekor / qaytarilgansiz) va bugun tushgan pul — avval plitkada F.INV / F.PAYS dan
+  const billed=SV?SV.billed:INV.filter(i=>i.month===cur && i.status!=='canceled' && i.status!=='reversed').reduce((s,i)=>s+(Number(i.amount)||0),0);
+  const todayCash=SV?SV.todayCash:cashByMethod(PAYS, today, today).total;
   const byCat={}; EXP.filter(e=>emonth(e)===cur).forEach(e=>{ const c=e.category||'Boshqa'; byCat[c]=(byCat[c]||0)+(Number(e.amount)||0); });
   const catKeys=Object.keys(byCat).sort((a,b)=>byCat[b]-byCat[a]);
   const maxCat=Math.max(1,...catKeys.map(c=>byCat[c]));
   // ---- To'lov usuli bo'yicha (joriy oy) — KASSA asosida: shu oyda TUSHGAN to'lovlar (payments, Toshkent sanasi).
   //   (Avval hisob-faktura «provider»i bo'yicha edi — aralash to'lovda butun summa oxirgi usulga yozilardi.)
-  const byPm=cashByMethod(PAYS, ...monthBounds(cur)).byPm;
+  const byPm=SV?SV.byPm:cashByMethod(PAYS, ...monthBounds(cur)).byPm;
   const pmKeys=Object.keys(byPm).sort((a,b)=>byPm[b]-byPm[a]);
   const pmTotal=pmKeys.reduce((s,k)=>s+byPm[k],0);
-  return { INV, EXP, CREDITS, PAYS, PAYERR, INVERR, EXPERR, CREDERR, OTHERR, paidAmt, emonth, monthColl, otherOf, kirimOf, expOf, mLbl, fmtC, S, cur, months, flow, kirim, kirimTuition, kirimOther, chiqim, foyda, marja, avans, debt, byCat, catKeys, maxCat, byPm, pmKeys, pmTotal };
+  // aging — faqat server jamlarida (zaxira yo'lda qarz yoshini plitka avvalgidek F.INV dan hisoblaydi — dv2DebtAging)
+  return { INV, EXP, CREDITS, PAYS, PAYERR, INVERR, EXPERR, CREDERR, OTHERR, paidAmt, emonth, monthColl, otherOf, kirimOf, expOf, mLbl, fmtC, S, cur, months, flow, kirim, kirimTuition, kirimOther, chiqim, foyda, marja, avans, debt, billed, todayCash, aging:SV?SV.aging:null, src:SV?'server':'yuklash', byCat, catKeys, maxCat, byPm, pmKeys, pmTotal };
 }
 
 /* ===================== YANGI DIZAYN (v2): Direktor bosh sahifasi («Statistika») =====================
@@ -2778,7 +2802,7 @@ async function renderDashboardV2(){
   const settle=p=>p.then(v=>({ ok:true, v }), e=>({ ok:false, e }));
   const qs=approvalQueuesForMe();
   const pCore=settle(dv2Once('core', ()=>Promise.all([ loadCol('students','order'), loadCol('teachers','order'), loadCol('enrollments',null).catch(()=>[]), loadCol('users',null).catch(()=>[]) ])));
-  const pFin=settle(dv2Once('fin', ()=>dashFinData()));
+  const pFin=settle(dv2Once('fin', ()=>dashFinData(today)));
   const pAppr=Promise.all(qs.map(q=>settle(dv2Once('appr:'+q.key, ()=>q.count()))));
   const pHol=settle(dv2Once('hol', ()=>loadHolidays()));
   const pEv=dv2Once('events', ()=>loadCol('events').catch(()=>[]));   // «O'quv taqvimi (tadbirlar)» — kalendar uchun
@@ -2839,7 +2863,7 @@ async function renderDashboardV2(){
   const apprTotal=apprRows.reduce((s,r)=>s+(r.n||0),0), apprFail=apprRows.some(r=>!r.ok);
   const A=att.ok?dv2AttToday(att.v, studying, dd):null;
   const ST=stx.ok?dv2StaffToday(stx.v[0], teachers, stx.v[1], stx.v[2], today):null;
-  const F=fin.ok?fin.v:null, AG=F?dv2DebtAging(F):null;
+  const F=fin.ok?fin.v:null, AG=F?(F.aging||dv2DebtAging(F)):null;   // R10-8: server jamlarida qarz yoshi tayyor (F.aging)
   // F1: oylik davomat qamrovi (qo'yilgan belgilar / o'qiyotganlar × dars kunlari) va o'quvchi bo'yicha shu oy belgilar soni
   const schoolDaysM=schoolDaysBetween(ym+'-01', today).length;
   const monMarked=A?(A.mon.present+A.mon.late+A.mon.absent+A.mon.excused+A.mon.sick):0;
@@ -2922,13 +2946,13 @@ async function renderDashboardV2(){
   { let body;
     if(!fin.ok) body=dv2Err('To‘lovlar', fin.e);
     else if(F.INVERR) body=dv2Err('To‘lovlar', { message:'hisob-fakturalar — '+F.INVERR });   // KX-3: «0 / —%» emas
-    else { const billed=F.INV.filter(i=>i.month===F.cur && i.status!=='canceled' && i.status!=='reversed').reduce((s,i)=>s+(Number(i.amount)||0),0);
+    else { const billed=F.billed;   // R10-8: dashFinData (server jamlari yoki zaxira hisob — bekor / qaytarilgansiz hisoblangan)
       // yig'ilish — faqat o'quv to'lovlari / hisoblangan (kassadagi boshqa daromad — Kirim / Foyda'da, bu foizda emas)
       const rate=billed?Math.min(100,Math.round(F.kirimTuition/billed*100)):null, segs=40, on=rate==null?0:Math.round(segs*rate/100);
       body=`<div class="dv2-h"><h3>To‘lovlar — ${esc(DV2_MON[Number(F.cur.slice(5,7))-1]||F.cur)}</h3>${go('payments','To‘lovlar')}</div>
         <div class="dv2-num">${dv2Big(F.kirimTuition,{money:true})}<small>so‘m</small></div>
         <div class="dv2-stripes" role="img" aria-label="Yig‘ilish ${rate==null?'—':rate+'%'}">${Array.from({length:segs},(_,i)=>`<i class="${i<on?'on':''}"></i>`).join('')}</div>
-        <div class="dv2-foot"><b>${rate==null?'—':rate+'%'}</b> · hisoblangan ${esc(F.fmtC(billed))} · qoldi <b>${esc(F.fmtC(F.debt))}</b>${F.PAYERR?'':` · bugun tushdi: <b>${esc(F.fmtC(cashByMethod(F.PAYS, today, today).total))}</b>`}</div>`; }
+        <div class="dv2-foot"><b>${rate==null?'—':rate+'%'}</b> · hisoblangan ${esc(F.fmtC(billed))} · qoldi <b>${esc(F.fmtC(F.debt))}</b>${F.PAYERR?'':` · bugun tushdi: <b>${esc(F.fmtC(F.todayCash))}</b>`}</div>`; }
     put('dv2-k-pay', body); }
 
   // Qarzdorlik (yoshi bo'yicha)
@@ -2950,6 +2974,8 @@ async function renderDashboardV2(){
     put('dv2-debt', body); }
 
   // Moliya — joriy oy (dashFinData: moliya KPI'lari + xarajat va to'lov usuli taqsimoti)
+  //   R1b-4 (audit 2026-12-17): fakturalar o'qilmasa pastki qatordagi «shu oy to'lanmagan» — «o'qilmadi» (KX-3 to'liq emas edi: F.debt bo'sh
+  //   ro'yxatdan «0» bo'lib chiqardi — qarz yo'qdek ko'rinardi). Avans — CREDERR bilan (avvalgidek).
   { let body;
     if(!fin.ok) body=dv2Err('Moliya', fin.e);
     else { const cats=F.catKeys.map((k,i)=>({ v:F.byCat[k], c:['#C2412D','#E58A52','#D9A441','#8E6FB8','#5B8DB8','#4E9A88','#9AA6A1'][i%7], t:k, lbl:F.fmtC(F.byCat[k]) }));
@@ -2960,7 +2986,7 @@ async function renderDashboardV2(){
           <div><span>Chiqim</span>${F.EXPERR?`<span class="dv2-bw"><b class="dv2-big">—</b></span><em class="dv2-hint">xarajatlar o‘qilmadi</em>`:(dv2Big(F.chiqim,{money:true})+(!F.catKeys.length?'<em class="dv2-hint">kiritilmagan</em>':''))}</div>
           ${(F.INVERR||F.EXPERR)?`<div><span>Sof foyda</span><span class="dv2-bw"><b class="dv2-big">—</b></span><em class="dv2-hint">ma’lumot o‘qilmadi</em></div>`:F.catKeys.length?`<div class="${F.foyda>=0?'pos':'neg'}"><span>${F.foyda>=0?'Sof foyda':'Sof zarar'}</span>${dv2Big(F.foyda,{money:true})}</div>`:`<div><span>Sof foyda</span><span class="dv2-bw"><b class="dv2-big">—</b></span><em class="dv2-hint">xarajat kiritilmaguncha hisoblanmaydi</em></div>`}
         </div>
-        <div class="dv2-foot">Foyda marjasi: <b>${(F.INVERR||F.EXPERR)?'— (ma’lumot o‘qilmadi)':F.catKeys.length?dv2N(F.marja)+'%':'— (xarajat kiritilmagan)'}</b>${(!F.EXPERR && F.catKeys.length && !((F.byCat||{})['Maosh']>0))?' · <b style="color:#B45309" title="Shu oy xarajatlarida «Maosh» yo‘q (vedomost HR tasdig‘ida yoki maosh hali berilmagan)">⚠️ maosh hali yozilmagan — foyda to‘liq emas</b>':''} · avans: <b>${F.CREDERR?'o‘qilmadi':esc(F.fmtC(F.avans))}</b> · shu oy to‘lanmagan${invOverdue(F.cur, today)?' (muddati o‘tgan)':` (muddat ${esc(payDueShort(F.cur))} gacha)`}: <b>${esc(F.fmtC(F.debt))}</b></div>
+        <div class="dv2-foot">Foyda marjasi: <b>${(F.INVERR||F.EXPERR)?'— (ma’lumot o‘qilmadi)':F.catKeys.length?dv2N(F.marja)+'%':'— (xarajat kiritilmagan)'}</b>${(!F.EXPERR && F.catKeys.length && !((F.byCat||{})['Maosh']>0))?' · <b style="color:#B45309" title="Shu oy xarajatlarida «Maosh» yo‘q (vedomost HR tasdig‘ida yoki maosh hali berilmagan)">⚠️ maosh hali yozilmagan — foyda to‘liq emas</b>':''} · avans: <b>${F.CREDERR?'o‘qilmadi':esc(F.fmtC(F.avans))}</b> · shu oy to‘lanmagan${invOverdue(F.cur, today)?' (muddati o‘tgan)':` (muddat ${esc(payDueShort(F.cur))} gacha)`}: <b>${F.INVERR?'o‘qilmadi':esc(F.fmtC(F.debt))}</b></div>
         <div class="dv2-subh">Xarajat taqsimoti</div>
         ${F.EXPERR?`<div class="dv2-err">Xarajatlar o‘qilmadi (${esc(F.EXPERR)})</div>`:cats.length?`${dv2Seg(cats,10)}${dv2Leg(cats)}`:'<div class="dv2-sub">Bu oy xarajat kiritilmagan</div>'}
         <div class="dv2-subh">To‘lov usuli bo‘yicha (shu oyda tushgan)</div>

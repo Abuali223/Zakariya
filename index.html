@@ -1845,10 +1845,12 @@ async function renderKabTelegram(){
   const L=isRu?{ title:'Telegram', off:'Получайте сообщения школы в Telegram (счета, напоминания, оплаты, объявления класса) — бесплатно, вместо SMS.',
       connect:'Подключить Telegram', open:'Открыть бота ↗', hint:'В боте нажмите «✅ Согласен», затем «📱 Поделиться номером». Номер должен совпадать с номером в карточке ученика в школе. Ссылка одноразовая, действует 10 минут.',
       refresh:'Обновить статус', on:'✅ Подключено', blocked:'⛔ Бот заблокирован — разблокируйте бота в Telegram или подключитесь заново.', reverify:'⚠️ Нужно подтвердить заново (изменился номер в карточке или прошёл год).', mismatch:'Номер в карточке изменился:',
+      uncovered:'⚠️ Сообщения в Telegram не приходят по:', uncoveredWhy:'в карточке ученика указан другой номер. Подключите Telegram владельца этого номера («Подключить заново»).',
       unlink:'Отключить', relink:'Подключить заново', confirmOff:'Отключить сообщения в Telegram?', err:'Ошибка' }
     : { title:'Telegram', off:'Maktab xabarlarini Telegram orqali oling (to‘lov hisobi, eslatma, to‘lov qabul qilindi, sinf e’lonlari) — bepul, SMS o‘rniga.',
       connect:'Telegramni ulash', open:'Botni ochish ↗', hint:'Botda «✅ Roziman», so‘ng «📱 Raqamni ulashish»ni bosing. Raqamingiz maktabdagi o‘quvchi kartasidagi raqam bilan mos bo‘lishi kerak. Havola bir martalik, 10 daqiqa amal qiladi.',
       refresh:'Holatni yangilash', on:'✅ Ulangan', blocked:'⛔ Bot bloklangan — Telegramda botni qayta yoqing yoki qaytadan ulang.', reverify:'⚠️ Qayta tasdiqlash kerak (kartadagi raqam o‘zgargan yoki bir yil o‘tgan).', mismatch:'Kartadagi raqami o‘zgargan:',
+      uncovered:'⚠️ Telegram xabarlari kelmaydi:', uncoveredWhy:'o‘quvchi kartasida boshqa raqam turibdi. Shu raqam egasining Telegramini ulang («Qaytadan ulash»).',
       unlink:'Uzish', relink:'Qaytadan ulash', confirmOff:'Telegram xabarlari to‘xtatilsinmi?', err:'Xatolik' };
   const st=await window.IqrorFB.tgCall('tg-link-status', {});
   if($("#kab-tg")!==box) return;
@@ -1857,8 +1859,12 @@ async function renderKabTelegram(){
   const act=links.find(l=>l.status==='active'), other=links.find(l=>l.status!=='active');
   const btn=(id,txt,primary)=>`<button type="button" id="${id}" class="small" style="border:${primary?'none':'1px solid var(--line,#d7ddd4)'};background:${primary?'var(--brand,#1F9982)':'transparent'};color:${primary?'#fff':'inherit'};border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:600">${esc(txt)}</button>`;
   let body;
-  if(act) body=`<div class="small" style="margin-top:6px">${L.on}: <b>${esc((act.students||[]).join(', ')||'—')}</b>${(act.mismatch||[]).length?`<div style="color:#B45309;margin-top:4px">${L.mismatch} ${esc(act.mismatch.join(', '))} — ${L.reverify}</div>`:''}</div>
-      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${(act.mismatch||[]).length?btn('kab-tg-go',L.relink,true):''}${btn('kab-tg-off',L.unlink,false)}</div>`;
+  // R9-2 (audit 2026-12-17): «uncovered» — kabinetdagi farzandlardan Telegram xabari HECH QAYSI bog'lanish orqali bormaydiganlari (masalan,
+  //   keyin qo'shilgan, kartasida onasining raqami turgan farzand). Avval karta ular bo'yicha ham «✅ Ulangan» ko'rsatardi. «Kartadagi raqami
+  //   o'zgargan» qatoridagilar bu yerda takrorlanmaydi.
+  const unc=act?(act.uncovered||[]).filter(n=>!(act.mismatch||[]).includes(n)):[];
+  if(act) body=`<div class="small" style="margin-top:6px">${L.on}: <b>${esc((act.students||[]).join(', ')||'—')}</b>${(act.mismatch||[]).length?`<div style="color:#B45309;margin-top:4px">${L.mismatch} ${esc(act.mismatch.join(', '))} — ${L.reverify}</div>`:''}${unc.length?`<div style="color:#B45309;margin-top:4px">${L.uncovered} <b>${esc(unc.join(', '))}</b> — ${L.uncoveredWhy}</div>`:''}</div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${((act.mismatch||[]).length||unc.length)?btn('kab-tg-go',L.relink,true):''}${btn('kab-tg-off',L.unlink,false)}</div>`;
   else if(other) body=`<div class="small" style="margin-top:6px;color:#B45309">${other.status==='blocked'?L.blocked:((other.mismatch||[]).length?`${L.mismatch} ${esc(other.mismatch.join(', '))} — ${L.reverify}`:L.reverify)}</div><div style="margin-top:8px">${btn('kab-tg-go',L.relink,true)}</div>`;
   else body=`<div class="small" style="color:var(--muted);margin-top:6px">${L.off}</div><div style="margin-top:8px">${btn('kab-tg-go',L.connect,true)}</div>`;
   box.innerHTML=`<div class="kab-att-card"><div class="subs-l" style="margin:0">📨 ${L.title}</div>${body}<div id="kab-tg-out" class="small" style="margin-top:8px"></div></div>`;
@@ -2477,6 +2483,8 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
       let pendingChildIds = [];   // Direktor tasdig'ini kutayotgan bog'lanishlar (A7-01) — faqat belgi; farzand ma'lumoti YUKLANMAYDI
       // Safari/iOS'да popup ishlamaydi (bo'sh sahifa) — shu qurilmalarда redirect ishlatamiz.
       async function googleSignIn(){
+        // R9-1: shu tab Google'ga yo'naltirildi — qaytganda getRedirectResult rol so'raydi (shim'da Supabase OAuth har doim sahifa almashtiradi)
+        try{ sessionStorage.setItem('iqror_oauth', String(Date.now())); }catch(e){}
         const prov=new GoogleAuthProvider(), ua=navigator.userAgent;
         const redirectPref = /iP(hone|ad|od)/.test(ua) || (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1) || /^((?!chrome|crios|fxios|edg|android).)*safari/i.test(ua);
         if(redirectPref) return signInWithRedirect(auth, prov);
@@ -2484,10 +2492,14 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         catch(e){ const c=(e&&e.code)||''; if(c.includes('popup')||c.includes('blocked')||c.includes('cancelled')) return signInWithRedirect(auth, prov); throw e; }
       }
       // Redirect orqali qaytganda natijani yakunlaymiz; yangi foydalanuvchidan rol so'raymiz.
+      //   R9-1 (audit 2026-12-17): shimdagi getRedirectResult — JORIY seans (har ochilishda, Google'dan qaytilmagan bo'lsa ham). Avval har
+      //   ochilishda justLoggedIn=true bo'lib qolardi: keyingi foydalanuvchi almashuvida (masalan, o'quv platformasining anonim seansi)
+      //   rol tanlash oynasi chiqardi. Endi faqat SHU tabda Google tugmasi bosilib (googleSignIn belgisi, 15 daqiqa) qaytilganda; justLoggedIn
+      //   o'zgarmaydi (rolni shu yerning o'zi so'raydi). Anonim seans — kirish emas.
       getRedirectResult(auth).then(async res=>{
-        if(res && res.user){ justLoggedIn=true;
-          try{ const ud=await getDoc(doc(db,'users',res.user.uid)); if(!ud.exists() || !ud.data().role) askRole(res.user); }catch(e){}
-        }
+        let mark=null; try{ mark=sessionStorage.getItem('iqror_oauth'); sessionStorage.removeItem('iqror_oauth'); }catch(e){}
+        if(!mark || !(Date.now()-Number(mark)<15*60e3) || !res || !res.user || res.user.isAnonymous) return;
+        try{ const ud=await getDoc(doc(db,'users',res.user.uid)); if(!ud.exists() || !ud.data().role) askRole(res.user); }catch(e){}
       }).catch(()=>{});
       const kabRefresh=()=>{ if(location.hash==='#kabinet' && window.IqrorPublic && window.IqrorPublic.renderKabinet) window.IqrorPublic.renderKabinet(); };
       // Bir oiladan bir nechta farzand: childIds — barcha farzand ID lari, activeChild — hozir ko'rilayotgani.
@@ -2509,12 +2521,14 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         return !d || d<=new Date(Date.now()+5*3600e3).toISOString().slice(0,10); };
       const toChild=(x,did)=>{ const tr=x.track||""; return { id:String(x.studentId||did), name:x.name||"", g:Number(x.grade)||0, tr, lng:x.lang||"uz", cls:x.classLetter||tr||"",
         score:Number(x.score)||0, att:(x.attendance==null||x.attendance==='')?null:Number(x.attendance), photo:x.photo||"", subjects:Array.isArray(x.subjects)?x.subjects:[], left:kidLeft(x) }; };
-      async function loadChildren(ids){ const map={};
+      // gen (R9-1) — kirish ishlovchisi avlodi: yuklash davomida foydalanuvchi almashgan bo'lsa, eski farzandlar kabinetga yozilmaydi.
+      async function loadChildren(ids, gen){ const map={};
         for(const cid of (ids||[])){ if(!cid) continue; try{
           let x=null, did=''; const q=await getDocs(query(collection(db,'students'), where('studentId','==',cid)));
           if(q.docs.length===1){ x=q.docs[0].data()||{}; did=q.docs[0].id; }
           else if(!q.docs.length){ const sd=await getDoc(doc(db,'students',cid)); if(sd.exists()){ x=sd.data()||{}; did=String(sd.id); } }
           if(x) map[cid]=toChild(x, did); }catch(e){} }
+        if(gen!=null && gen!==kabGen) return;
         if(window.IqrorPublic && window.IqrorPublic.setChildren) window.IqrorPublic.setChildren(map); }
       window.IqrorAuth = {
         getUser: ()=>currentUser,
@@ -2547,21 +2561,34 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
       buildAuthUI();
       checkPasswordRecovery();
       let kabUid;   // kabinet qaysi foydalanuvchi uchun yuklangan (undefined — hali hech kim; null — kirilmagan holat)
+      let kabGen=0;   // R9-1: har foydalanuvchi almashuvi — yangi avlod: kech tugagan eski yuklash yangi foydalanuvchi holatini bosib ketmasin
       onAuthStateChanged(auth, async (user)=>{
         // Himoya qatlami (shim ham faqat foydalanuvchi almashganda chaqiradi): SHU foydalanuvchi uchun qayta chaqiruvda farzandlar
         //   qayta yuklanmaydi va kabinet qayta chizilmaydi — yarim yozilgan «Qo'shish» (ID, kod) va «Arz-shikoyat» matni o'chmasin.
+        // R9-1 (audit 2026-12-17): anonim seans — o'quv platformasining (oquv-platforma.html) hisobi; kabinet uchun «kirilmagan» holat
+        //   (avval bo'sh nomli chip, «Rolni tanlang» va rol tanlash oynasi chiqardi, kabinetda oldingi ota-onaning farzand ID'lari qolardi).
+        if(user && user.isAnonymous) user=null;
         const uidNow = user ? user.uid : null;
         if(uidNow === kabUid){ currentUser = user; return; }
         kabUid = uidNow;
         currentUser = user;
-        if(!user){ childIds=[]; pendingChildIds=[]; activeChild=''; userRole=null; try{ window.IqrorPublic && window.IqrorPublic.setChildren && window.IqrorPublic.setChildren({}); }catch(e){} setAuthUI(null); kabRefresh(); return; }
+        const gen=++kabGen;
+        // R9-1: foydalanuvchi almashdi — oldingisining BARCHA shaxsiy holati darhol tozalanadi (avval yangi foydalanuvchining users qatori
+        //   o'qilmasa yoki yo'q bo'lsa eski farzandlar, rol va tanlangan farzand qolardi); «endi kirdi» belgisi shu almashuvda BIR marta.
+        const fresh=justLoggedIn; justLoggedIn=false;
+        childIds=[]; pendingChildIds=[]; activeChild=''; userRole=null;
+        try{ window.IqrorPublic && window.IqrorPublic.setChildren && window.IqrorPublic.setChildren({}); }catch(e){}
+        if(!user){ setAuthUI(null); kabRefresh(); return; }
         let role=null;
-        try{ const ud=await getDoc(doc(db,'users',user.uid)); if(ud.exists()){ const d=ud.data(); role=d.role; userRole=role;
-          childIds = await loadChildIds(user.uid);
-          activeChild = (d.activeChildId && childIds.includes(d.activeChildId)) ? d.activeChildId : (childIds[0]||'');
-        } }catch(e){}
+        try{ const ud=await getDoc(doc(db,'users',user.uid)); if(gen!==kabGen) return;
+          if(ud.exists()){ const d=ud.data(); role=d.role;
+            const ids=await loadChildIds(user.uid); if(gen!==kabGen) return;
+            userRole=role; childIds=ids;
+            activeChild = (d.activeChildId && childIds.includes(d.activeChildId)) ? d.activeChildId : (childIds[0]||'');
+          } }catch(e){}
+        if(gen!==kabGen) return;
         setAuthUI({ name:user.displayName||user.email, role });
-        await loadChildren(childIds);
+        await loadChildren(childIds, gen); if(gen!==kabGen) return;
         kabRefresh();
         // Admin bo'lsa (custom claim yoki role=='admin') "Admin panel" havolasini ko'rsatamiz
         try{
@@ -2570,7 +2597,7 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
           const el=document.getElementById('auth-admin'); if(el) el.style.display=adminOk?'inline-flex':'none';
         }catch(e){}
         // Rol faqat shu sessiyada endi kirgan bo'lsa so'raladi (sahifa ochilishida avto emas)
-        if(!role && justLoggedIn){ justLoggedIn=false; askRole(user); }
+        if(!role && fresh && gen===kabGen) askRole(user);
       });
 
       function buildAuthUI(){
