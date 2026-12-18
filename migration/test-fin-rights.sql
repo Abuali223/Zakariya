@@ -195,7 +195,9 @@ select zz.chk('V8 salary_payments: sinflanmagan ustun yo''q', zz.unclassified('s
 select zz.chk('V9 payroll_lines_acc: davomat tafsiloti, workedMin, Direktor izohi yo''q; details — faqat camera; ushlangan JShDS (pit) bor',
   zz.cols('payroll_lines_acc') || ' | ' || zz.as('U_ACC', $q$select details::text from public.payroll_lines_acc$q$) || ' | ' || zz.cnt('U_ACC', 'payroll_lines'),
   '^id,runId,personType,personId,refId,name,gross,deduction,subBonus,advance,carryIn,payable,details,needsDirector,directorOkBy,directorOkAt,pit \| \{"camera": true\} \| 0$');
-select zz.chk('V10 payroll_lines: sinflanmagan ustun yo''q', zz.unclassified('payroll_lines', 'payroll_lines_acc', array['workedMin','directorNote']), '^$');
+-- (audit 2026-12-17, R3-2) inputs — qator hisoblangan karta kiritmalari (ish vaqti / kunlari, holat sanalari, Kamera ID — HR ma'lumoti, FD-28:
+--   davomat tafsiloti kabi buxgalterga yo'q); kept — qayta yuborishda oxirgi tasdiqlangan qiymat qoldirilgani (ichki belgi).
+select zz.chk('V10 payroll_lines: sinflanmagan ustun yo''q', zz.unclassified('payroll_lines', 'payroll_lines_acc', array['workedMin','directorNote','inputs','kept']), '^$');
 select zz.chk('V11 «*_acc» ko''rinishlari boshqa rollarga bo''sh (Direktor / MM / kassir / o''qituvchi)',
   (select string_agg(zz.cnt(u, v), '' order by u, v) from unnest(array['U_DIR','U_FM','U_KAS','U_TCH']) u,
      unnest(array['invoices_acc','payments_acc','refunds_acc','salary_payments_acc','payroll_lines_acc']) v), '^0{20}$');

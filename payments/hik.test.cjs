@@ -4,7 +4,9 @@
 //        oldingi xodim skani ustiga yozilardi); H2 — o'sha hodisa qayta kelsa — idempotent (yangi yozuv yo'q);
 //   H3 — qurilmasiz XML, bir xil serial, boshqa xodim: mavjud yozuv ustiga yozilmaydi — barqaror qo'shimchali id (qayta kelganda o'sha id);
 //   H4 — bazaga yozish xatosi: ok:false, failed (HTTP 503 — terminal qayta yuboradi; avval ok:true / 200 qaytib skan jim yo'qolardi);
-//        xato o'tgach qayta yuborilgani yoziladi; H5 — /hik/ yo'li ok:false da 503 qaytaradi (manba tekshiruvi).
+//        xato o'tgach qayta yuborilgani yoziladi; H5 — /hik/ yo'li ok:false da 503 qaytaradi (manba tekshiruvi);
+//   H6 (audit 2026-12-17, R3-3 / R1b-1) — soxta mijoz timestamptz'ni PostgREST kabi (UTC, «+00:00») qaytaradi: o'sha hodisa 5 marta (UTC «Z»
+//        bilan ham) — bitta yozuv, hammasi ok (avval vaqt satr sifatida solishtirilib, har safar takror yozuv va 4-chisidan doimiy 503).
 //   Ishga tushirish:  node payments/hik.test.cjs        Ma'lumotlar to'qima (Sinov …).
 const fs = require('fs'), path = require('path'), Module = require('module');
 
@@ -70,6 +72,22 @@ const byPid = pid => rows().filter(r => r.personId === pid);
   // shaxs ID'siz (eshik / notanish yuz) — o'tkaziladi, xato emas
   const r9 = await handleHikEvent(xml({ ts: '2026-12-14T09:00:00+05:00', pid: '', name: '', serial: 99 }));
   ok(r9.ok && r9.skipped === 1 && r9.failed === 0, 'shaxs ID’siz hodisa — o‘tkaziladi (ok)');
+
+  // H6 (audit 2026-12-17, R3-3 / R1b-1): staff_checkins.ts — timestamptz: PostgREST uni UTC'da qaytaradi («…03:20:00+00:00»), yozilgani
+  //   «…08:20:00+05:00». Soxta mijoz ham shunday qaytaradi (_fake-sb.cjs TSTZ). O'sha hodisa 5 marta (UTC «Z» bilan ham) — bitta yozuv, hammasi
+  //   ok (avval har qayta yuborish yangi alt id bilan takror skan, 4-chisidan doimiy 503).
+  const F = xml({ mac: 'aa:bb:cc:00:00:01', ts: '2026-12-14T08:20:00+05:00', pid: 'C105', name: 'Sinov Besh', serial: 43 });
+  const FZ = xml({ mac: 'aa:bb:cc:00:00:01', ts: '2026-12-14T03:20:00Z', pid: 'C105', name: 'Sinov Besh', serial: 43 });
+  const rf = [];
+  for (const body of [F, F, FZ, F, F]) rf.push(await handleHikEvent(body));
+  const rd = await makeFake(state).from('staff_checkins').select('*').eq('id', rf[0].ids[0]).maybeSingle();
+  ok(rd.data && rd.data.ts === '2026-12-14T03:20:00+00:00', 'soxta mijoz timestamptz’ni PostgREST kabi (UTC, +00:00) qaytaradi: ' + (rd.data && rd.data.ts));
+  ok(rf.every(r => r.ok) && rf[0].written === 1 && rf.slice(1).every(r => r.dups === 1 && r.written === 0 && r.ids[0] === rf[0].ids[0]) && byPid('C105').length === 1,
+    'o‘sha hodisa 5 marta (bittasi UTC «Z») — bitta yozuv, hammasi ok / dup (avval takror yozuv va 4-chisidan 503): '
+    + rf.map(r => (r.ok ? 'ok' : '503') + ':' + r.written + '/' + r.dups).join(' ') + ' | yozuvlar ' + byPid('C105').length);
+  // vaqti boshqa (1 daqiqa farq) hodisa o'sha serial bilan — dup emas, alohida yozuv (mazmun boshqa)
+  const r10 = await handleHikEvent(xml({ mac: 'aa:bb:cc:00:00:01', ts: '2026-12-14T08:21:00+05:00', pid: 'C105', name: 'Sinov Besh', serial: 43 }));
+  ok(r10.ok && r10.written === 1 && r10.ids[0] !== rf[0].ids[0] && byPid('C105').length === 2, 'boshqa vaqtli hodisa (o‘sha serial) — alohida yozuv: ' + r10.ids[0]);
 
   // H5: HTTP yo'li — ok:false bo'lsa 5xx (terminal qayta yuboradi)
   const src = fs.readFileSync(path.join(__dirname, 'index.cjs'), 'utf8');

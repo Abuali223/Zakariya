@@ -13,7 +13,9 @@ const block = (() => { const a = ADM.indexOf('// PAY-CARRY:BEGIN'), b = ADM.inde
 const P = (() => {
   const ctx = vm.createContext({});
   vm.runInContext(block + '\n;this.__p = { carryBalance, payrollCarryCtx, payMonthState, prStale, prDirPending, prWho,'
-    + ' payOtherPaid: typeof payOtherPaid === "function" ? payOtherPaid : null, payGateCap: typeof payGateCap === "function" ? payGateCap : null };', ctx);
+    + ' payOtherPaid: typeof payOtherPaid === "function" ? payOtherPaid : null, payGateCap: typeof payGateCap === "function" ? payGateCap : null,'
+    + ' payTotalLeft: typeof payTotalLeft === "function" ? payTotalLeft : null, prKeptDiff: typeof prKeptDiff === "function" ? prKeptDiff : null,'
+    + ' prApplyKept: typeof prApplyKept === "function" ? prApplyKept : null, prDiffText: typeof prDiffText === "function" ? prDiffText : null };', ctx);
   return ctx.__p;
 })();
 const row = (month, paid, gross, extra) => Object.assign({ teacherId: 'IQX-901', month, paid, gross, advance: 0, deduction: 0, subBonus: 0 }, extra || {});
@@ -125,19 +127,84 @@ test('audit 2026-12-15 (A2-F5): to‘lanmagan tasdiqlangan oy qoldig‘i ikki ma
   const pays = [mar, may];
   const aprRaw = 1000000 + P.carryBalance(pays, '2027-04', pr2, 'IQX-916');   // aprel hozirgi qarzi: 1 000 000 + 400 000
   assert.equal(aprRaw, 1400000);
-  assert.equal(P.payOtherPaid(pays, '2027-04', pr2), 2400000, 'keyingi oy (may) uchun berilgani');
-  assert.equal(P.payGateCap(pr2.lines['2027-04|IQX-916'], aprRaw, 0, P.payOtherPaid(pays, '2027-04', pr2)), 0, 'avval 1 400 000 (jami 3 400 000 berilardi)');
+  assert.equal(P.payOtherPaid(pays, '2027-04', pr2), 2400000, 'keyingi oy (may) uchun berilgani (xabar uchun)');
+  // audit 2026-12-17 (R1a-2): chegara — jami qoldiq (payTotalLeft: barcha tasdiqlangan oylar), keyingi oy to'lovi shu yerda
+  assert.equal(P.payTotalLeft(pays, '2027-04', pr2, 'IQX-916'), 0, 'jami qoldiq 0 — may to‘lovi aprelni yopgan');
+  assert.equal(P.payGateCap(pr2.lines['2027-04|IQX-916'], aprRaw, 0, P.payTotalLeft(pays, '2027-04', pr2, 'IQX-916')), 0, 'avval 1 400 000 (jami 3 400 000 berilardi)');
   assert.equal(P.carryBalance(pays, '2027-06', pr2, 'IQX-916'), 0, 'jami berilgan 3 000 000 = ishlagani');
   // oddiy tartib: aprel berilgan (1 400 000) — may chegarasi hozirgi qarz 1 000 000 (avvalgidek); oldingi oy to'lovi chegarani kamaytirmaydi
   const apr = { teacherId: 'IQX-916', month: '2027-04', paid: 1400000, gross: 1000000, advance: 0, deduction: 0, subBonus: 0, date: '2027-05-05' };
   const mayRaw = 1000000 + P.carryBalance([mar, apr], '2027-05', pr2, 'IQX-916');
   assert.equal(P.payOtherPaid([mar, apr], '2027-05', pr2), 0);
-  assert.equal(P.payGateCap(pr2.lines['2027-05|IQX-916'], mayRaw, 0, 0), 1000000);
-  // qayta ochilgan (tasdiqlanmagan) oy uchun berilgani ham chegaradan ayiriladi; o'tish oyidan oldingi oy va shu oy — yo'q
+  assert.equal(P.payGateCap(pr2.lines['2027-05|IQX-916'], mayRaw, 0, P.payTotalLeft([mar, apr], '2027-05', pr2, 'IQX-916')), 1000000);
+  // qayta ochilgan (tasdiqlanmagan) oy uchun berilgani — xabarda; o'tish oyidan oldingi oy va shu oy — yo'q
   const pr3 = P.payrollCarryCtx('2026-09', [{ id: '2027-03', status: 'approved' }, { id: '2027-04', status: 'returned' }, { id: '2027-05', status: 'approved' }], lines, []);
   assert.equal(P.payOtherPaid([mar, apr, { teacherId: 'IQX-916', month: '2026-08', paid: 50000 }, { teacherId: 'IQX-916', month: '2027-05', paid: 7 }], '2027-05', pr3), 1400000);
   assert.equal(P.payOtherPaid([apr], '2027-05', null), 0, 'tasdiq tartibi yo‘q — chegara yo‘q');
-  assert.equal(P.payGateCap({ payable: 900000 }, 1000000, 100000, 0), 800000, 'shu oy berilgani ayiriladi; tasdiqlangan summadan oshmaydi');
+  assert.equal(P.payTotalLeft([apr], '2027-05', null), Infinity, 'tasdiq tartibi yo‘q — jami chegara yo‘q');
+  assert.equal(P.payGateCap({ payable: 900000 }, 1000000, 100000), 800000, 'shu oy berilgani ayiriladi; tasdiqlangan summadan oshmaydi');
+  assert.equal(P.payGateCap({ payable: 900000 }, 1000000, 100000, 300000), 300000, 'jami qoldiq chegarasi');
+});
+
+test('audit 2026-12-17 (R1a-2): chegara ikki tomonlama — oldingi oy qayta ochilganda keyingi oy, oldingi oyga keyin qo‘shilgan bonus beriladi (baza P1 / P2 / P3 bilan bir xil)', () => {
+  const ln = (m, g, extra) => Object.assign({ runId: m, personId: 'IQT-803', gross: g, deduction: 0, subBonus: 0, pit: 0, payable: g }, extra || {});
+  const sp = (m, paid) => ({ teacherId: 'IQT-803', month: m, paid, gross: 0, advance: 0, deduction: 0, subBonus: 0 });
+  // P1: sentyabr berilgan, oktyabr tasdiqlangan; sentyabr qayta ochildi — oktyabrga 2 000 000 beriladi (avval 0: sentyabrga berilgani ayirilardi)
+  const pr = P.payrollCarryCtx('2026-09', [{ id: '2026-09', status: 'returned' }, { id: '2026-10', status: 'approved' }], [ln('2026-09', 2000000), ln('2026-10', 2000000)], []);
+  const pays = [sp('2026-09', 2000000)];
+  const octRaw = 2000000 + P.carryBalance(pays, '2026-10', pr, 'IQT-803');
+  assert.equal(octRaw, 2000000, 'qayta ochilgan sentyabr qoldiqqa kirmaydi');
+  assert.equal(P.payGateCap(pr.lines['2026-10|IQT-803'], octRaw, 0, P.payTotalLeft(pays, '2026-10', pr, 'IQT-803')), 2000000);
+  // P2: oktyabr va noyabr berilgan, oktyabr bonus bilan (2 500 000) qayta tasdiqlandi — 500 000 beriladi (avval 0)
+  const pr2 = P.payrollCarryCtx('2026-09', [{ id: '2026-10', status: 'approved' }, { id: '2026-11', status: 'approved' }],
+    [ln('2026-10', 2000000, { subBonus: 500000, payable: 2500000 }), ln('2026-11', 2000000)], []);
+  const pays2 = [sp('2026-10', 2000000), sp('2026-11', 2000000)];
+  const octRaw2 = 2500000 + P.carryBalance(pays2, '2026-10', pr2, 'IQT-803');
+  assert.equal(P.payTotalLeft(pays2, '2026-10', pr2, 'IQT-803'), 500000);
+  assert.equal(P.payGateCap(pr2.lines['2026-10|IQT-803'], octRaw2, 2000000, P.payTotalLeft(pays2, '2026-10', pr2, 'IQT-803')), 500000);
+  // P3: may (aprel qoldig'i bilan 2 400 000) berilgan va qayta ochilgan — aprelga berilmaydi: may o'z hisobidan (1 000 000) ortiq berilgani ayiriladi
+  const L = [ln('2027-03', 1000000), ln('2027-04', 1000000, { carryIn: 400000, payable: 1400000 }), ln('2027-05', 1000000, { carryIn: 1400000, payable: 2400000 })];
+  const pr3 = P.payrollCarryCtx('2026-09', [{ id: '2027-03', status: 'approved' }, { id: '2027-04', status: 'approved' }, { id: '2027-05', status: 'returned' }], L, []);
+  const pays3 = [sp('2027-03', 600000), sp('2027-05', 2400000)];
+  const aprRaw = 1000000 + P.carryBalance(pays3, '2027-04', pr3, 'IQT-803');
+  assert.equal(aprRaw, 1400000);
+  assert.equal(P.payTotalLeft(pays3, '2027-04', pr3, 'IQT-803'), 0, 'mart 400 000 + aprel 1 000 000 − mayning ortiqchasi 1 400 000');
+  assert.equal(P.payGateCap(pr3.lines['2027-04|IQT-803'], aprRaw, 0, P.payTotalLeft(pays3, '2027-04', pr3, 'IQT-803')), 0);
+});
+
+test('audit 2026-12-17 (R3-2): qayta ochilgan oy — oxirgi tasdiqlangan → yangi farqi, tuzatilmagan xodim tasdiqlangan qiymatda (baza K1–K3 bilan bir xil)', () => {
+  assert.ok(P.prKeptDiff && P.prApplyKept && P.prDiffText, 'admin.html: prKeptDiff / prApplyKept / prDiffText yo‘q');
+  const LA = {
+    'IQX-901': { personType: 'staff', personId: 'IQX-901', name: 'Sinov Xodim Bir', gross: 3000000, deduction: 0, subBonus: 0, details: { camera: true }, inputs: { salary: 3000000, workDays: '1,2,3,4,5' } },
+    'IQX-903': { personType: 'staff', personId: 'IQX-903', name: 'Sinov Uch', gross: 1000000, deduction: 0, subBonus: 0, inputs: { salary: 1000000 } },
+    'IQX-904': { personType: 'staff', personId: 'IQX-904', name: 'Sinov To‘rt', gross: 900000, deduction: 0, subBonus: 0, inputs: { salary: 900000 } },
+  };
+  // bugungi hisob: IQX-901 oyligi noyabrda 3 300 000 ga oshirilgan; IQX-902 — unutilgan (yangi); IQX-903 — o'zgarishsiz; IQX-904 — hisoblanmadi
+  const lines = [
+    { personType: 'staff', personId: 'IQX-901', name: 'Sinov Xodim Bir', gross: 3300000, deduction: 0, subBonus: 0, advance: 0, carryIn: 0, payable: 3300000, inputs: { salary: 3300000, workDays: '1,2,3,4,5' } },
+    { personType: 'staff', personId: 'IQX-902', name: 'Sinov Ikki', gross: 2000000, deduction: 0, subBonus: 0, advance: 0, carryIn: 0, payable: 2000000, inputs: { salary: 2000000 } },
+    { personType: 'staff', personId: 'IQX-903', name: 'Sinov Uch', gross: 1000000, deduction: 0, subBonus: 0, advance: 0, carryIn: 0, payable: 1000000, inputs: { salary: 1000000 } },
+  ];
+  const D = P.prKeptDiff(lines, LA);
+  assert.deepEqual(Array.from(D.changed, x => x.personId), ['IQX-901']);
+  assert.deepEqual(Array.from(D.changed[0].fields), ['gross']);
+  assert.deepEqual(Array.from(D.changed[0].inputs), ['salary']);
+  assert.deepEqual(Array.from(D.added, x => x.personId), ['IQX-902']);
+  assert.deepEqual(Array.from(D.removed, x => x.personId), ['IQX-904']);
+  assert.deepEqual(Array.from(D.same, x => x.personId), ['IQX-903']);
+  assert.equal(P.prDiffText(D.changed[0]), 'IQX-901 Sinov Xodim Bir: maosh 3 000 000 → 3 300 000; oylik (karta) 3000000 → 3300000');
+  // hech kim tuzatilmadi — IQX-901 tasdiqlangan 3 000 000 da (kept), IQX-902 qo'shiladi, IQX-904 yuborilmaydi (baza o'zi qaytaradi)
+  const keep = P.prApplyKept(lines, LA, []);
+  assert.deepEqual(Array.from(keep, l => l.personId + ':' + l.gross + ':' + (l.kept ? 'kept' : '') + (l.correct ? 'fix' : '')), ['IQX-901:3000000:kept', 'IQX-902:2000000:', 'IQX-903:1000000:kept']);
+  assert.equal(keep[0].payable, 3000000);
+  assert.equal(keep[0].inputs.salary, 3000000, 'kiritmalar ham tasdiqlangandagidek');
+  // IQX-901 tuzatiladi, IQX-904 olib tashlanadi
+  const fix = P.prApplyKept(lines, LA, ['IQX-901', 'IQX-904']);
+  assert.deepEqual(Array.from(fix, l => l.personId + ':' + l.gross + ':' + (l.correct ? 'fix' : '') + (l.remove ? 'rm' : '')),
+    ['IQX-901:3300000:fix', 'IQX-902:2000000:', 'IQX-903:1000000:', 'IQX-904:undefined:fixrm']);
+  // tasdiqlangan nusxa yo'q (birinchi yuborish) — o'zgarishsiz
+  assert.equal(P.prApplyKept(lines, null, []).length, 3);
+  assert.equal(P.prKeptDiff(lines, null).added.length, 3);
 });
 
 test('audit 2026-12-15 (A2-F2): muhrlangan JShDS — oy qarzidan ayiriladi (ushlangan soliq keyingi oyda xodimga qaytmaydi)', () => {

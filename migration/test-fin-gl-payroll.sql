@@ -5,6 +5,9 @@
 --   (C) soliq sozlamasi: huquq va tekshiruvlar; yoqilganda JShDS / INPS / ijtimoiy soliq, ozod xodim; stavka o'zgarsa — storno + v2;
 --   (D) holat RPC: ismlar faqat Direktorga (FD-28); (E) vedomost qayta ochilsa — storno, ogohlantirish, MC-1 xatosi; qayta tasdiq — yangi
 --   versiya; (G) sintetik oy: oy yopish MC-2 dan keyin 4210 = 0; qulf; qulflangan oy soliq yozuvi o'zgarmaydi; (H) tasdiqlanmagan oy.
+--   Audit 2026-12-17 (R6-4): tasdiqlangan oyda JShDS — vedomost qatorida muhrlangani (payroll_lines.pit; payroll_submit ushlab qoladi), bosh
+--   kitob uni sozlamadan qayta hisoblamaydi. Shu sabab soliqlar tasdiqdan keyin yoqilgan bu sinovda (C3) vedomost qayta yuborilgandek JShDS
+--   qatorlarda muhrlanadi (C3b), qayta tasdiqda (E) — o'zgargan qator uchun qayta muhrlanadi; ijtimoiy soliq avvalgidek sozlamadan (C7).
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-gl-payroll.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Sinov nomlari va summalari to'qima. Natija: har tekshiruv PASS/FAIL + JAMI.
@@ -186,6 +189,9 @@ select zz.chk('C2 tekshiruvlar: stavkasiz, INPS > JShDS, noto''g''ri oy, gacha <
   '^ERR 22023 \[fin:pay_rate\].* \| ERR 22023 \[fin:pay_rate\].* \| ERR 22023 \[fin:pay_month\].* \| ERR 22023 \[fin:pay_range\].* \| ERR 22023 \[fin:pay_rate\].* \| ERR 22023 \[fin:pay_exempt\].* \| ERR 22023 \[fin:bad_input\]');
 select zz.chk('C3 Direktor yoqadi: yanvardan, 12 / 0,1 / 12; t2 (xorijiy) — ozod',
   zz.js(zz.tax('{"from":"2027-01","pit":12,"inps":0.1,"social":12,"noPit":["teachers:t2"],"noSocial":["teachers:t2"]}')) #>> '{payTax,from}', '^2027-01$');
+-- C3b (audit 2026-12-17, R6-4): soliqlar tasdiqdan keyin yoqildi — oy qayta ochilib qayta yuborilgandek JShDS qatorlarda muhrlanadi
+--   (app.payroll_pit — payroll_submit bilan bir xil); muhrlanmagan (0) vedomostda bosh kitob JShDS yozmaydi — fin-paytax pit_withheld xatosi.
+select null from (select zz.raw($x$update public.payroll_lines set pit = app.payroll_pit("runId", "personType", "refId", gross, deduction, "subBonus") where "runId" = '2027-01' returning 1$x$)) x;
 select zz.chk('C4 sverka — soliq yozuvi qo''shildi', zz.sync(), '^1/0/[0-9]+/0$');
 select zz.chk('C5 soliq yozuvi: JShDS, INPS (JShDS ichida), ijtimoiy soliq (EX-06, o''sha xarajat hisobvarag''i); t2 yo''q',
   zz.pe('tax'),
@@ -218,7 +224,7 @@ select null from (select zz.raw($x$update public.payroll_runs set status = 'retu
 select zz.chk('E1 vedomost qayta ochildi — ikkala yozuv storno, ogohlantirish, MC-1 xatosi',
   zz.sync() || ' ' || zz.bal('2027-01-31', '^(6710|6410|6520)$') || ' ' || zz.pp() || ' ' || zz.mc1(),
   '^0/2/[0-9]+/0 - payroll_unapproved:2027-01 .*payroll=error');
-select null from (select zz.raw($x$update public.payroll_lines set "subBonus" = 100000 where id = '2027-01__teacher__T001' returning 1$x$)) x;
+select null from (select zz.raw($x$update public.payroll_lines set "subBonus" = 100000, pit = app.payroll_pit("runId", "personType", "refId", gross, deduction, 100000) where id = '2027-01__teacher__T001' returning 1$x$)) x;
 select null from (select zz.raw($x$update public.payroll_runs set status = 'approved' where id = '2027-01' returning 1$x$)) x;
 select zz.chk('E2 qayta tasdiq (t1 o''rinbosarlik 100 000) — hisoblash v2, soliq v3; ogohlantirish yopildi',
   zz.sync() || ' ' || (zz.pe('accr', 2) ~ '2010D3000000:EX-01\{E=teachers:t1')::text || ' ' || (zz.pe('tax', 3) <> '-')::text || ' '

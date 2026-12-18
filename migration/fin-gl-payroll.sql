@@ -22,7 +22,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-payroll.sql ALOHIDA ishga 
 --                   sozlamasi yoqilgan oylarda (fin_org.extra.payTax: «dan» oyi, ixtiyoriy «gacha» oyi, stavkalar %, JShDS va ijtimoiy
 --                   soliqdan ozod xodimlar — 378-16 ariza, xorijiy o'qituvchilar 483-modda 68-qism). Standart holat — o'chiq: FD-44 tasdig'igacha
 --                   soliqlar qo'lda (MC-5). Summalar so'mgacha yaxlitlanadi; INPS ≤ JShDS. Qulflangan oyning soliq yozuvi o'zgarmaydi
---                   (sozlama yoki ozodlik keyin o'zgarsa — faqat ochiq oylar qayta hisoblanadi).
+--                   (sozlama yoki ozodlik keyin o'zgarsa — faqat ochiq oylar qayta hisoblanadi). (audit 2026-12-17, R6-4) Tasdiqlangan
+--                   oyda JShDS — vedomost qatorida muhrlangani (payroll_lines.pit), sozlamadan faqat ijtimoiy soliq qayta hisoblanadi.
 --   Muammolar: vedomosti tasdiqlanmagan tugagan oy (maosh yoki avans berilgan) — ogohlantirish; vedomost qatori xodim kartasiga
 --   bog'lanmagan — ogohlantirish (E tahlilisiz yoziladi).
 -- Oy yopish (MC-1, fin-gl-close.sql): «payroll» bandi — oyda maosh / avans yoki vedomost bo'lsa, vedomost tasdiqlangan bo'lishi shart.
@@ -79,6 +80,12 @@ $$;
 revoke all on function app.payroll_pit(text, text, text, numeric, numeric, numeric) from public, anon, authenticated;
 
 -- Oy vedomosti qatorlari → hisob (tasdiq holatidan qat'i nazar; chaqiruvchi tekshiradi).
+--   (audit 2026-12-17, R6-4) TASDIQLANGAN vedomostda JShDS — qatorda muhrlangani (payroll_lines.pit: payroll_submit ushlab qolgan, xodim
+--   qo'liga shunchaga kam berilgan), INPS — undan (JShDS ichida); soliq sozlamasidan qayta hisoblanmaydi. Avval har sverkada joriy sozlamadan
+--   qayta hisoblanardi: tasdiqdan keyin xodim ozod qilinsa (yoki stavka o'zgarsa) ochiq oyning soliq yozuvi qayta yozilib, 6410 / 6710
+--   haqiqatda ushlangan va to'langan summadan ajralib qolardi (6710 xodim qoldig'i maosh hisobi bilan mos kelmasdi). Ushlangani noto'g'ri
+--   bo'lsa — fin-paytax pit_withheld xatosi: oy qayta ochilib, qayta yuboriladi (shunda yangi JShDS muhrlanadi va bu yerga o'tadi).
+--   Ijtimoiy soliq (ish beruvchi xarajati, xodim summasiga ta'sir qilmaydi) — avvalgidek sozlamadan; tasdiqlanmagan oy (ko'rinish) — sozlamadan.
 create or replace function app.fin_gl_pay_rows(p_m text)
 returns table (e text, ptype text, pid text, art text, acc text, amt numeric, pit numeric, inps numeric, soc numeric, guess boolean)
 language sql stable security definer set search_path = public, app, pg_temp as $$
@@ -89,9 +96,10 @@ language sql stable security definer set search_path = public, app, pg_temp as $
                case when jsonb_typeof(c.j -> 'noPit') = 'array' then c.j -> 'noPit' else '[]'::jsonb end as np,
                case when jsonb_typeof(c.j -> 'noSocial') = 'array' then c.j -> 'noSocial' else '[]'::jsonb end as ns
           from c),
+  r as (select exists (select 1 from public.payroll_runs pr where pr.id = p_m and pr.status = 'approved') as appr),
   l as (select pl."personType" as ptype, pl."personId" as pid, app.fin_gl_pay_ref(pl."personType", pl."refId") as e,
                app.fin_pos_article(pl."personType", st.position) as art0,
-               app.fin_gl_pay_amt(pl.gross, pl.deduction, pl."subBonus") as amt
+               app.fin_gl_pay_amt(pl.gross, pl.deduction, pl."subBonus") as amt, pl.pit as lpit
           from public.payroll_lines pl
           left join public.staff st on pl."personType" = 'staff' and st.id = pl."refId"
          where pl."runId" = p_m)
@@ -99,8 +107,9 @@ language sql stable security definer set search_path = public, app, pg_temp as $
          x.pit, case when x.pit > 0 then least(x.pit, round(l.amt * t.ri / 100)) else 0 end,
          case when t.tax and not (t.ns ? coalesce(l.e, '')) then round(l.amt * t.rs / 100) else 0 end,
          l.art0 is null
-    from l cross join t
-    cross join lateral (select case when t.tax and not (t.np ? coalesce(l.e, '')) then round(l.amt * t.rp / 100) else 0 end as pit) x
+    from l cross join t cross join r
+    cross join lateral (select case when r.appr then greatest(0, round(coalesce(l.lpit, 0)))
+                                    when t.tax and not (t.np ? coalesce(l.e, '')) then round(l.amt * t.rp / 100) else 0 end as pit) x
    where l.amt > 0
 $$;
 revoke all on function app.fin_gl_pay_rows(text) from public, anon, authenticated;

@@ -214,9 +214,11 @@ select zz.chk('B00 2026-10: yuborildi (2 000 000), tasdiqlandi, kassir 2 000 000
   || zz.as('U_HR', $q$select public.payroll_decide('2026-10', true, null)->>'status'$q$) || '|'
   || zz.as('U_KAS', zz.sp('b_pay', 'IQX-901', '2026-10', 2000000, 2000000, '2026-11-01')) || '|'
   || zz.as('U_DIR', $q$select public.payroll_reopen('2026-10', 'Yo''qlama topildi')->>'status'$q$), '^2000000\|approved\|b_pay\|returned$');
+-- (audit 2026-12-17, R3-2) qayta ochilgan oyda xodim qatori faqat aniq tuzatish belgisi ("correct": true) bilan yangi qiymat oladi —
+--   belgisiz qayta yuborilsa oxirgi tasdiqlangan qiymatda qoladi (test-audit-12-c1.sql K1).
 select zz.chk('B01 qayta yuborish (ushlanma 500 000): to''lanadigan 1 500 000, ortiqcha berilgani ko''rsatiladi (1 xodim, 500 000)',
   zz.as('U_FM', $q$select (j->>'payable') || '|' || (j->>'overpaid') || '|' || (j->>'overpaidSum')
-                     from (select public.payroll_submit('2026-10', '[{"personType":"staff","personId":"IQX-901","gross":2000000,"deduction":500000}]'::jsonb, null) as j) q$q$),
+                     from (select public.payroll_submit('2026-10', '[{"personType":"staff","personId":"IQX-901","gross":2000000,"deduction":500000,"correct":true}]'::jsonb, null) as j) q$q$),
   '^1500000\|1\|500000$');
 select zz.as('U_HR', $q$select public.payroll_decide('2026-10', true, null)->>'status'$q$) as b02 \gset
 select zz.chk('B02 HR qayta tasdiqlaydi — ortiqcha 500 000 keyingi oyga MANFIY qoldiq (avval 0 bo''lardi)',

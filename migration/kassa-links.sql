@@ -172,12 +172,12 @@ begin
         v_key := 'iqror:payroll:' || coalesce(old."teacherId", '');
       else
         v_ret := exists (select 1 from public.salary_payments s where s."teacherId" = old."teacherId" and s.month = v_mon and s."cashDocId" is not null and s.paid < 0);
-        v_key := 'iqror_salpay:' || coalesce(old."teacherId", '') || ':' || coalesce(v_mon, '');
+        v_key := 'iqror_salpay:' || coalesce(old."teacherId", '');   -- (audit 2026-12-17, R8-1) xodim bo'yicha — salary_payment_gate bilan bir navbat
       end if;
       if v_ret then
         -- Yig'indi navbat ostida o'qiladi (shu xodim va oy qatorlarini parallel o'chirish / o'zgartirish har biri alohida o'tib, birga oyni
         --   manfiy qilmasin; qaytim orderi bilan ham bir navbat): avans — xodim kaliti navbati (P, avans qaytimi va guard_payroll_key bilan
-        --   bir xil), maosh — oy bo'yicha maosh navbati (S, maosh qaytimi va salary_payment_gate bilan bir xil). Navbat KUTILMAYDI — qisqa
+        --   bir xil), maosh — xodimning maosh navbati (S, maosh qaytimi va salary_payment_gate bilan bir xil). Navbat KUTILMAYDI — qisqa
         --   oraliqlar bilan so'raladi (≈ 5 s): bu qatorning qulfi allaqachon olingan, qaytim orderi esa avval navbatni, keyin shu oy qatorlarini
         --   (FOR SHARE) oladi — kutish teskari tartib bo'lib, o'zaro qulflanish (deadlock, inglizcha xato) berardi. Navbat bo'shamasa — o'zbekcha
         --   «qayta urining» (kassa:busy), bu tranzaksiya bekor bo'ladi va qaytim orderi o'tadi.
@@ -819,7 +819,7 @@ grant execute on function public.fin_refund_credit(jsonb) to authenticated;
 
 -- ---------- Pul berishdan OLDIN olinadigan qulflar (kassa qulfidan oldin — qulf tartibi L1 → L4) ----------
 --   Xodim bilan hisob-kitob: hisobdor (iqror_acc) va kamomad (iqror_dmg) qoldig'i qulfi; avans / maosh yozuvi bilan bog'langan
---   hujjatlarda — qaytgan maoshda AVVAL oy bo'yicha maosh navbati (payroll-approval.sql salary_payment_gate: iqror_salpay, S), KEYIN
+--   hujjatlarda — qaytgan maoshda AVVAL xodimning maosh navbati (payroll-approval.sql salary_payment_gate: iqror_salpay, S), KEYIN
 --   xodim kaliti navbati (id-guards.sql guard_payroll_key: iqror:payroll, P): naqd maosh (kassa_salary_pay) va o'zaro hisob
 --   (kassa_offset) bilan BIR XIL tartib S → P → L4 — ularda maosh yozuvining darvoza trigeri kalit trigeridan oldin ishlaydi
 --   (triggerlar alifbo tartibida: trg_salary_payment_gate, keyin trg_salpay_key). Teskari tartib (P → S) parallel naqd maosh bilan
@@ -842,7 +842,7 @@ begin
     if v_code is not null then
       if v_op = 'in_staff_return' and coalesce(v_snap ->> 'month', '') <> ''
          and exists (select 1 from public.cash_doc_lines l where l."docId" = p_doc_id and l."articleId" = 'OP-09') then
-        perform pg_advisory_xact_lock(hashtext('iqror_salpay:' || v_code || ':' || (v_snap ->> 'month')));   -- S — P dan OLDIN
+        perform pg_advisory_xact_lock(hashtext('iqror_salpay:' || v_code));   -- S — P dan OLDIN (audit 2026-12-17, R8-1: xodim bo'yicha, darvoza bilan bir xil)
       end if;
       perform pg_advisory_xact_lock(hashtext('iqror:payroll:' || v_code));   -- P
     end if;

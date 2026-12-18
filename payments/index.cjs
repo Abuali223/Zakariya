@@ -1207,9 +1207,15 @@ function toTashkent(raw){
 //   (qurilmasiz XML'da serial takrori va h.k.) — hodisa mazmunidan BARQAROR qo'shimchali yangi id (qayta yuborilganda ham o'sha id).
 //   Yozish xatosi — yuqoriga (handleHikEvent «failed»: javob 5xx, terminal hodisani qayta yuboradi). Avval set(merge) boshqa xodimning
 //   skanini jim almashtirardi.
+//   (audit 2026-12-17, R3-3 / R1b-1) «O'sha hodisa» — vaqt INSTANT bo'yicha (Date.parse): staff_checkins.ts — timestamptz, PostgREST uni
+//   bazaning sessiya zonasida (Supabase — UTC) «…T03:01:00+00:00» qilib qaytaradi, yozilgani esa «…T08:01:00+05:00» (toTashkent). Avval satr
+//   solishtirilardi — har qayta yuborish «boshqa hodisa» bo'lib alt / alt_2 id bilan TAKROR skan yozardi, 4-yuborishdan esa uchala id band —
+//   doimiy 503 (terminal hodisani to'xtovsiz qayta yuboradi). Mazmuni bir xil (shaxs, instant, holat) to'qnashuv — takror (dup), yozilmaydi.
+const hikTsMs=v=>{ const t=Date.parse(String(v==null?'':v)); return isNaN(t) ? null : t; };
+const hikSameTs=(a,b)=>{ const x=hikTsMs(a), y=hikTsMs(b); return (x!=null && y!=null) ? x===y : String(a||'')===String(b||''); };
 async function hikWrite(rec){
   const col=db.collection('staff_checkins');
-  const same=x=>!!x && String(x.personId||'')===rec.personId && String(x.ts||'')===rec.ts && String(x.status||'')===rec.status;
+  const same=x=>!!x && String(x.personId||'')===rec.personId && hikSameTs(x.ts, rec.ts) && String(x.status||'')===rec.status;
   const alt=rec.id+'_'+crypto.createHash('sha1').update(rec.personId+'|'+rec.ts+'|'+rec.status).digest('hex').slice(0,10);
   for(const id of [rec.id, alt, alt+'_2']){
     try{ await col.doc(id).create(Object.assign({}, rec, { id })); return { id, dup:false }; }

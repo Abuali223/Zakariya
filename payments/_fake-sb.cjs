@@ -26,6 +26,33 @@ function badCol(table, obj) { const cols = SCHEMA && SCHEMA[table]; if (!Array.i
   for (const k of Object.keys(obj || {})) if (!cols.includes(k)) return { code: 'PGRST204', message: `Could not find the '${k}' column of '${table}' in the schema cache` };
   return null; }
 
+// (audit 2026-12-17, R3-3 / R1b-1) TIMESTAMPTZ ustunlar o'qishda PostgreSQL / PostgREST kabi qaytadi: qiymat INSTANT sifatida saqlanadi va
+//   sessiya vaqt zonasida (Supabase — UTC) «2026-12-14T03:01:00+00:00» ko'rinishida beriladi (yozilgan «…08:01:00+05:00» emas; offsetsiz
+//   kirish — sessiya zonasi, ya'ni UTC deb olinadi). Avval soxta mijoz yozilgan satrni o'zgartirmay qaytarardi — Hik qayta yuborish
+//   idempotentligi (payments/index.cjs hikWrite: vaqtni satr sifatida solishtirardi) sinovda o'tib, haqiqiy bazada har qayta yuborish
+//   takror yozuv va 4-chisidan doimiy 503 berardi. Ro'yxat — kanonik zanjirdagi timestamptz ustunlar (shu soxta mijoz biladigan jadvallar).
+//   state — yozilgan qiymat bilan qoladi (sinovlar state'ni to'g'ridan-to'g'ri o'qiy oladi); faqat API javobi (maybeSingle / select) PG ko'rinishida.
+const TSTZ = {
+  applied_payments: ['createdAt'], class_announcements: ['createdAt', 'expiresAt'], credit_ledger: ['at'], invoices: ['paidAt', 'reversedAt', 'createdAt'],
+  notify_queue: ['createdAt', 'processedAt'], notify_settings: ['enabledAt', 'updatedAt'], payments: ['createdAt', 'statusAt', 'receivedAt', 'reversedAt'],
+  refunds: ['createdAt'], sms_log: ['createdAt'], staff_checkins: ['ts', 'createdAt'], student_code_prev: ['retiredAt'], student_codes: ['updatedAt'],
+  student_credit: ['updatedAt'], students: ['updatedAt'], telegram_links: ['verifiedAt', 'lastReverifyAt', 'blockedAt', 'createdAt', 'updatedAt'],
+};
+function pgTs(v) {
+  if (v == null || v === '') return v;
+  let d;
+  if (v instanceof Date) d = v;
+  else { const s = String(v).trim(); d = new Date(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s) ? s.replace(' ', 'T') + 'Z' : s); }
+  if (isNaN(d)) return v;
+  const iso = d.toISOString(), ms = iso.slice(20, 23);
+  return iso.slice(0, 19) + (ms === '000' ? '' : '.' + ms.replace(/0+$/, '')) + '+00:00';
+}
+function pgRow(table, r) {
+  const o = JSON.parse(JSON.stringify(r)), cols = TSTZ[table] || [];
+  for (const c of cols) if (c in o) o[c] = pgTs(o[c]);
+  return o;
+}
+
 // [f, v] — tenglik (eq); [f, [v1, v2, ...], 'in'] — ro'yxatdagi biri (in); [f, v, 'gte'] — vaqt / son: r[f] >= v (null — mos emas).
 const geq = (a, b) => { if (a == null || a === '') return false; const x = Date.parse(a), y = Date.parse(b);
   return (isFinite(x) && isFinite(y)) ? x >= y : Number(a) >= Number(b); };
@@ -134,7 +161,7 @@ function makeFake(state, nowFn) {
         gte(f, v) { filters.push([f, v, 'gte']); return api; },
         // O'qish — NUSXA (PostgREST har javobda yangi JSON beradi): avval jonli obyekt qaytardi va bir so'rov o'qigan qatorni boshqa so'rovning
         //   yozuvi «orqasidan» o'zgartirardi (poyga sinovlari — audit 2026-12-15, M3 — real bo'lmagan natija berardi).
-        maybeSingle() { const rows = Object.values(state[table] || {}).filter(r => match(r, filters)); return Promise.resolve({ data: rows[0] ? JSON.parse(JSON.stringify(rows[0])) : null, error: null }); },
+        maybeSingle() { const rows = Object.values(state[table] || {}).filter(r => match(r, filters)); return Promise.resolve({ data: rows[0] ? pgRow(table, rows[0]) : null, error: null }); },
         upsert(obj) { const bc = badCol(table, obj); if (bc) return Promise.resolve({ error: bc }); tbl(table)[obj.id] = Object.assign({}, state[table][obj.id], obj); return Promise.resolve({ error: null }); },
         insert(obj) { const bc = badCol(table, obj); if (bc) return Promise.resolve({ error: bc }); if (tbl(table)[obj.id]) return Promise.resolve({ error: { message: 'dup' } }); state[table][obj.id] = obj; return Promise.resolve({ error: null }); },
         // update(obj).eq(..)[.eq(..)|.in(..)][.select()] — filtrlar zanjiri (shartli yangilash / compare-and-set: audit 2026-12-15, M3);
@@ -152,7 +179,7 @@ function makeFake(state, nowFn) {
         then(res) { if ((state.__failTables || []).includes(table)) return Promise.resolve({ data: null, error: { message: 'fake: read failed ' + table } }).then(res);
           let rows = Object.values(state[table] || {}).filter(r => match(r, filters)).sort((a, b) => String(a.id).localeCompare(String(b.id)));
           rows = rng ? rows.slice(rng[0], Math.min(rng[1] + 1, rng[0] + MAX_ROWS)) : rows.slice(0, MAX_ROWS);
-          return Promise.resolve({ data: rows, error: null }).then(res); },
+          return Promise.resolve({ data: rows.map(r => pgRow(table, r)), error: null }).then(res); },
       };
       return api;
     },

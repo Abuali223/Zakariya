@@ -7,6 +7,9 @@
 --   (C) qabul mezoni: tasdiqlash — jamlar mos, 0000 = 0 sun'iy tenglashtirishsiz; tuzilgandan keyin o'zgargan ma'lumot — rad;
 --   (D) himoya: qayta tasdiqlash / tuzish yo'q, qatorlar o'zgarmaydi; bekor qilish — storno, keyin yangi tuzish.
 --   Audit 2026-12-15: 6710 E — xodim kartasi kaliti (A2-F4); dekabrda taqsimotsiz to'langan yanvar fakturasi — sverkada 6310 dan yopiladi (GL-3).
+--   Audit 2026-12-17 (R3-1): suratdagi ish haqi qarzi — xodimning app.salary_carry qoldig'i; urug' haqiqiy holatga keltirildi: o'tish oyi
+--   (2026-12) belgilangan, vedomost qatorida maosh (gross) bor (payroll_submit kabi). Avval qatorda faqat «to'lanadigan» bor, o'tish oyi yo'q
+--   edi — bunday vedomost eski tartibdagi oy (maosh yozuvidan) hisoblanadi.
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-fin-gl-opening.sql
 --   Hamma narsa BITTA tranzaksiyada va oxirida ROLLBACK. Sinov nomlari va summalari to'qima. Natija: har tekshiruv PASS/FAIL + JAMI.
@@ -147,10 +150,12 @@ insert into public.credit_ledger (id, "studentId", "studentName", delta, "balanc
 --   (ID raqami bo'yicha topiladi)
 insert into public.teachers (id, "teacherId", name) values ('tc1', 'IQX-001', 'Sinov O''qituvchi');
 insert into public.staff (id, "staffId", name) values ('sf1', 'IQX-002', 'Sinov Xodim');
+insert into public.config (id, "payrollApprovalFrom") values ('finance', '2026-12')
+  on conflict (id) do update set "payrollApprovalFrom" = excluded."payrollApprovalFrom";
 insert into public.payroll_runs (id, status, "approvedAt") values ('2026-12', 'approved', '2026-12-28 10:00+05');
-insert into public.payroll_lines (id, "runId", "personType", "personId", "refId", name, payable) values
-  ('pl1', '2026-12', 'teacher', 'IQX-001', 'tc1', 'Sinov O''qituvchi', 2000000),
-  ('pl2', '2026-12', 'staff', 'IQX-002', null, 'Sinov Xodim', 1000000);
+insert into public.payroll_lines (id, "runId", "personType", "personId", "refId", name, gross, payable) values
+  ('pl1', '2026-12', 'teacher', 'IQX-001', 'tc1', 'Sinov O''qituvchi', 2000000, 2000000),
+  ('pl2', '2026-12', 'staff', 'IQX-002', null, 'Sinov Xodim', 1000000, 1000000);
 insert into public.salary_payments (id, "teacherId", "teacherName", month, paid, net, date, "createdAt") values
   ('sp1', 'IQX-001', 'Sinov O''qituvchi', '2026-12', 1000000, 1000000, '2026-12-30', '2026-12-30 15:00+05'),
   ('sp2', 'IQX-002', 'Sinov Xodim', '2026-12', 500000, 500000, '2027-01-03', '2027-01-03 15:00+05');

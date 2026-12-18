@@ -185,10 +185,23 @@ revoke all on function public.payroll_id_high_water(text) from public, anon;
 grant execute on function public.payroll_id_high_water(text) to authenticated, service_role;
 
 -- ---- 3) Maosh kaliti tarixi (+ reyestr holati) ----
+--   (audit 2026-12-17, R3-5) lines — shu kalitning tasdiqlangan vedomost qatorlari soni; balance — maosh qoldig'i (app.salary_carry, barcha
+--   oylar: > 0 — tasdiqlangan, lekin berilmagan; < 0 — ortiqcha berilgan). Avval faqat maosh / avans yozuvlari sanalardi: yangi kelib, shu
+--   oy ketgan xodimning tasdiqlangan, hali to'lanmagan qatori bo'lsa ham kartani o'chirish ogohlantirishsiz o'tib, maoshni hech kim bera
+--   olmasdi (guard_payroll_key). payroll_lines / app.salary_carry zanjirda keyinroq (payroll-approval.sql) yaratiladi — shuning uchun
+--   plpgsql (nomlar chaqiruv paytida aniqlanadi; jadval hali yo'q bo'lsa — 0).
 drop function if exists public.payroll_key_info(text);
 create or replace function public.payroll_key_info(p_key text, p_row text default null)
-returns jsonb language sql stable security definer set search_path = public, app, pg_temp as $$
-  select case when (app.is_admin() or app.is_hr()) and coalesce(p_key, '') <> '' then jsonb_build_object(
+returns jsonb language plpgsql stable security definer set search_path = public, app, pg_temp as $$
+declare v_lines bigint := 0; v_bal numeric := 0;
+begin
+  if not ((app.is_admin() or app.is_hr()) and coalesce(p_key, '') <> '') then return null; end if;
+  if to_regclass('public.payroll_lines') is not null and to_regprocedure('app.salary_carry(text,text)') is not null then
+    select count(*) into v_lines from public.payroll_lines l join public.payroll_runs r on r.id = l."runId" and r.status = 'approved'
+     where l."personId" = p_key;
+    v_bal := coalesce(app.salary_carry(p_key, '9999-12'), 0);
+  end if;
+  return jsonb_build_object(
     'salary',   (select count(*) from public.salary_payments where "teacherId" = p_key),
     'advances', (select count(*) from public.staff_advances  where "teacherId" = p_key),
     'children', (select count(*) from public.student_private sp where sp."teacherId" = p_key
@@ -197,9 +210,10 @@ returns jsonb language sql stable security definer set search_path = public, app
     'owners',   (select count(*) from public.teachers t where coalesce(nullif(t."teacherId", ''), t.id) = p_key)
               + (select count(*) from public.staff s    where coalesce(nullif(s."staffId", ''), s.id) = p_key),
     'issued',   exists (select 1 from public.payroll_ids p where p.id = app.pid_key(p_key)),
-    'released', exists (select 1 from public.payroll_ids p where p.id = app.pid_key(p_key) and p.released_at is not null)
-  ) end
-$$;
+    'released', exists (select 1 from public.payroll_ids p where p.id = app.pid_key(p_key) and p.released_at is not null),
+    'lines',    v_lines,
+    'balance',  v_bal);
+end $$;
 revoke all on function public.payroll_key_info(text, text) from public, anon;
 grant execute on function public.payroll_key_info(text, text) to authenticated, service_role;
 

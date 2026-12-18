@@ -212,11 +212,15 @@ select zz.chk('C9 kamomad qarori, kunlar tekshirildi — shortages va unverified
   zz.lv(zz.get('C9'), 'unverified') || '/' || zz.lv(zz.get('C9'), 'shortages') || '/' || (zz.js(zz.get('C9')) ->> 'warnings'),
   '^true/true/true/ok/0/ok/0/0$');
 -- biriktirilmagan tushum (yanvar — hisobga olinadi, fevral — yo'q) va vedomost (tasdiqlangan, qisman to'langan)
+--   audit 2026-12-17 (R3-1): to'lanmagan ish haqi — xodimning app.salary_carry qoldig'i: urug' haqiqiy holatda — o'tish oyi belgilangan, qatorda
+--   maosh (gross) bor (payroll_submit kabi); o'tish oyisiz vedomost eski tartibdagi oy (maosh yozuvidan) hisoblanadi.
 set local session_replication_role = replica;
 insert into public.payments (id, provider, amount, status, raw, "createdAt") values
   ('pu1', 'click', 50000, 'unmatched', '{}', '2027-01-20 12:00+05'), ('pu2', 'click', 70000, 'unmatched', '{}', '2027-02-01 08:00+05');
+insert into public.config (id, "payrollApprovalFrom") values ('finance', '2027-01')
+  on conflict (id) do update set "payrollApprovalFrom" = excluded."payrollApprovalFrom";
 insert into public.payroll_runs (id, status) values ('2027-01', 'approved');
-insert into public.payroll_lines (id, "runId", "personType", "personId", name, payable) values ('2027-01__teacher__IQT-T1', '2027-01', 'teacher', 'IQT-T1', 'Sinov O''qituvchi', 1000000);
+insert into public.payroll_lines (id, "runId", "personType", "personId", name, gross, payable) values ('2027-01__teacher__IQT-T1', '2027-01', 'teacher', 'IQT-T1', 'Sinov O''qituvchi', 1000000, 1000000);
 insert into public.salary_payments (id, "teacherId", "teacherName", month, paid, net) values ('spx', 'IQT-T1', 'Sinov O''qituvchi', '2027-01', 400000, 400000);
 set local session_replication_role = origin;
 select zz.put('C10', zz.mc('U_ACC', 'main', '2027-01'));
