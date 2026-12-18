@@ -206,6 +206,8 @@ set local iqror.migrating = '1';
 -- F2.9 (moliya rejasi «Huquqlar II»): pul jadvallariga to'g'ridan-to'g'ri yozuv detektori / qulfi va pul funksiyalari bayrog'i —
 --   zanjirning OXIRIDA (rls-* fayllaridan oldin): detektor triggerlari barcha pul jadvallari yaratilgandan keyin qo'yiladi.
 \ir fin-guard.sql
+-- 2026-12-18: baholar jurnali — ixtiyoriy modul bayrog'i (config/academic."gradesEnabled", standart o'chiq)
+\ir grades-module.sql
 -- YANGI migratsiyalar SHU QATORDAN YUQORIGA qo'shiladi: rls-timing.sql, rls-plpgsql.sql va rls-initplan.sql doim OXIRGI uch fayl (chain.sh tekshiradi).
 \ir rls-timing.sql
 \ir rls-plpgsql.sql

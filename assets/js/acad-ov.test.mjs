@@ -2,7 +2,7 @@
 //   node --test assets/js/acad-ov.test.mjs
 //   «Davomat» — tanlangan sana bo'yicha har sinf holati (kiritilmagan / qisman / kiritilgan), «Imtihon jadvali» — yaqin 14 kun imtihonlari,
 //   «Uy vazifalari» — oxirgi 14 kun: vazifalar, «Bajardi / Bajarmadi» belgilari va bajarilish foizi (egasi 2026-11-30: maktabda baho
-//   qo'yilmaydi — «Baholar» bo'limi olib tashlandi). Avval bo'limlar bo'sh «— tanlang —» bilan ochilardi. Ma'lumotlar to'qima.
+//   qo'yilmaydi), «Baholar» — ixtiyoriy modul yoqilganda chorak bo'yicha baho to'liqligi. Avval bo'limlar bo'sh «— tanlang —» bilan ochilardi. Ma'lumotlar to'qima.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ const ADM = readFileSync(new URL('../../admin.html', import.meta.url), 'utf8');
 const block = (() => { const a = ADM.indexOf('// ACAD-OV:BEGIN'), b = ADM.indexOf('// ACAD-OV:END'); return a >= 0 && b > a ? ADM.slice(a, b) : ''; })();
 const O = (() => {
   const ctx = vm.createContext({});
-  vm.runInContext(block + '\n;this.__o = { ACAD_OV_DAYS, attOverview, examsAhead, hwCounts, homeworkOverview, acadOvChip };', ctx);
+  vm.runInContext(block + '\n;this.__o = { ACAD_OV_DAYS, attOverview, examsAhead, hwCounts, homeworkOverview, gradesOverview, acadOvChip };', ctx);
   return ctx.__o;
 })();
 const ids = a => JSON.stringify([...a].map(r => r.k));
@@ -20,7 +20,7 @@ const ids = a => JSON.stringify([...a].map(r => r.k));
 test('blok bitta; uchala bo‘lim sinf tanlanmaganda umumiy ko‘rinishni chizadi', () => {
   assert.ok(block.length > 0);
   assert.equal((ADM.match(/ACAD-OV:BEGIN/g) || []).length, 1);
-  for (const n of ['attOverview', 'examsAhead', 'hwCounts', 'homeworkOverview', 'acadOvChip']) assert.equal((ADM.match(new RegExp(`function ${n}\\(`, 'g')) || []).length, 1, n);
+  for (const n of ['attOverview', 'examsAhead', 'hwCounts', 'homeworkOverview', 'gradesOverview', 'acadOvChip']) assert.equal((ADM.match(new RegExp(`function ${n}\\(`, 'g')) || []).length, 1, n);
   assert.equal(O.ACAD_OV_DAYS, 14);
   // Davomat: sinf tanlanmagan — overview(); sahifa ochilganda load() chaqiriladi
   assert.match(ADM, /if\(!ck\)\{ \+\+attGen; overview\(\); return; \}/);
@@ -32,12 +32,17 @@ test('blok bitta; uchala bo‘lim sinf tanlanmaganda umumiy ko‘rinishni chizad
   assert.match(ADM, /if\(!ck\)\{ \+\+clsGen; overview\(\); return; \}/);
   assert.match(ADM, /const \{rows, tot\}=homeworkOverview\(groups, hws, marks\);/);
   assert.match(ADM, /where\('dueDate','>=',from\), where\('dueDate','<=',to\)/, 'oxirgi 14 kun — topshirish sanasi bo‘yicha');
-  // «Baholar» bo'limi olib tashlangan (egasi 2026-11-30): menyu, rollar, chizuvchi funksiya, bosh sahifa havolasi
-  assert.doesNotMatch(ADM, /function (renderGrades|gradesOverview|stuGradesHtml)\(/);
-  assert.doesNotMatch(ADM, /\{k:'grades'/);
+  // «Baholar» — IXTIYORIY modul (2026-12-18; 2026-11-30 da olib tashlangan edi): config/academic.gradesEnabled — SESSION.gradesOn.
+  //   O'chiq (standart) — menyuda yo'q, rollar avvalgidek, eski manzil «Uy vazifalari»ga; yoqilgan — o'qituvchi / O'IBDO' «Uy vazifalari»dan oldin.
+  assert.equal((ADM.match(/function (renderGrades|gradesOverview)\(/g) || []).length, 2);
+  assert.match(ADM, /\.\.\.\(SESSION\.gradesOn\?\[\{k:'grades'/, 'menyu bandi faqat modul yoqilganda');
+  assert.match(ADM, /teacher:\['homework','monitoring','profile'\], zavuch:\['homework','monitoring',/, 'ROLE_TABS o‘zgarmagan');
+  assert.match(ADM, /if\(SESSION\.gradesOn && \['teacher','zavuch'\]\.includes\(SESSION\.role\) && !base\.includes\('grades'\)\)/);
+  assert.match(ADM, /if\(tab==='grades'\) return SESSION\.gradesOn \? renderGrades\(\) : renderHomework\(\);/, 'o‘chiq — eski manzil «Uy vazifalari»ga');
+  assert.match(ADM, /gradesOn=!!\(ac\.exists\(\) && \(ac\.data\(\)\|\|\{\}\)\.gradesEnabled===true\)/, 'faqat aniq true yoqadi');
+  assert.match(ADM, /setDoc\(doc\(db,'config','academic'\), \{ gradesEnabled:on \}, \{merge:true\}\)/, 'Direktor Sozlamalarda yoqadi');
+  assert.match(ADM, /const rows=gradesOverview\(gvisKeys\.map\(/);
   assert.doesNotMatch(ADM, /go\('grades'/);
-  assert.match(ADM, /teacher:\['homework','monitoring','profile'\], zavuch:\['homework','monitoring',/);
-  assert.match(ADM, /if\(tab==='grades'\) return renderHomework\(\);/, 'eski saqlangan manzil «Uy vazifalari»ga');
   // sinf ro'yxati, umumiy ko'rinish va uy vazifasi ro'yxati bir xil «shu sanada o'qiyotgan» qoidasidan foydalanadi
   assert.match(ADM, /const enrolledOnDate=stuEnrolledOn;/);
   assert.match(ADM, /const enrolledOn=s=>enrolledOnDate\(s, date\);/);
@@ -127,4 +132,24 @@ test('acadOvChip: holat rangi va belgisi', () => {
   assert.match(O.acadOvChip('part', 'Qisman'), /data-ovst="part".*#B45309/);
   assert.match(O.acadOvChip('nohw', 'Vazifa yo‘q'), /data-ovst="nohw".*#5F6B66.*>Vazifa yo‘q</);
   assert.match(O.acadOvChip('all', 'Kiritilgan ✓'), /data-ovst="all".*#1F7A4D/);
+});
+
+test('gradesOverview: chorak bo‘yicha baho qo‘yilgan o‘quvchilar, fanlar, baholar; bo‘shatilgan katak kirmaydi', () => {
+  const D = [
+    { studentId: 'A1', subjects: { Matematika: { q1: 5, q2: 4 }, Fizika: { q2: 3 } } },
+    { studentId: 'A2', subjects: { Matematika: { q2: null }, Tarix: { q1: 5 } } },     // q2 — bo'shatilgan
+    { studentId: 'B1', subjects: { Matematika: { q2: '5' } } },
+    { studentId: 'B2', subjects: { Matematika: { q2: ' ' } } },                          // bo'sh joy — baho emas
+    { studentId: 'C1', subjects: { math: [2, 3] } },                                     // eski massiv shakli — chorak yo'q
+    { studentId: 'ZZ', subjects: { Matematika: { q2: 5 } } },                            // ro'yxatda yo'q o'quvchi
+    null, { subjects: { a: { q2: 5 } } },
+  ];
+  const r = O.gradesOverview(G, D, 'q2');
+  assert.equal(ids(r), '["uz-5-A","uz-5-B","uz-6-A"]');
+  const [a, b, c] = r;
+  assert.deepEqual([a.graded, a.n, a.cells, a.subjects, a.pct, a.st], [1, 3, 2, 2, 33, 'part']);
+  assert.deepEqual([b.graded, b.n, b.cells, b.subjects, b.pct, b.st], [1, 2, 1, 1, 50, 'part']);
+  assert.deepEqual([c.graded, c.st], [0, 'none']);
+  const q1 = O.gradesOverview([{ k: 'k', label: 'K', ids: ['A1', 'A2'] }], D, 'q1');
+  assert.deepEqual([q1[0].graded, q1[0].cells, q1[0].subjects, q1[0].st, q1[0].pct], [2, 2, 2, 'all', 100]);
 });

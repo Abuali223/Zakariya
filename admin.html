@@ -1520,6 +1520,8 @@ function allowedTabs(){
   const hrOk = (SESSION.homeroomClasses||[]).length>0 && (SESSION.isAdmin || (SESSION.roles||[SESSION.role]).some(r=>['admin','zavuch','kurator','teacher'].includes(r)));
   if(hrOk && !base.includes('attendance')) base.unshift('attendance');
   if(hrOk && !base.includes('announce')) base.push('announce');   // sinf rahbari — o'z sinfiga e'lon
+  // «Baholar» moduli yoqilgan bo'lsa — o'qituvchi va O'IBDO' uchun «Uy vazifalari»dan oldin (o'chiq — bo'lim yo'q).
+  if(SESSION.gradesOn && ['teacher','zavuch'].includes(SESSION.role) && !base.includes('grades')){ const i=base.indexOf('homework'); base.splice(i<0?0:i, 0, 'grades'); }
   if(SESSION.notifyEditor && !base.includes('notify')) base.push('notify');                       // Direktor tayinlagan xabarnoma muharriri
   // Kassir — maosh ko'rish uchun O'qituvchilar+Xodimlar (faqat o'qish).
   if(SESSION.role==='kassir' && canSeeSalary()){ if(!base.includes('teachers')) base.push('teachers'); if(!base.includes('staff')) base.push('staff'); }
@@ -1967,9 +1969,12 @@ onAuthStateChanged(auth, async user=>{
   if(role!=='director'){ try{ const ns=await getDoc(doc(db,'notify_settings','general')); notifyEditor=ns.exists(); }catch(e){ notifyEditor=false; } }
   // Faol lavozim — shu brauzerda tanlangani (sarlavhadagi «Rol: … ▾»): bo'limlar va tugmalar shu lavozim bo'yicha; bazada
   //   huquq — barcha faol lavozimlar birlashmasi (app.role_set). Tanlangani olib tashlangan bo'lsa — asosiy (birinchi) lavozim.
+  // «Baholar» (choraklik baho jurnali) — ixtiyoriy modul: config/academic.gradesEnabled (Direktor «Sozlamalar»da yoqadi; standart o'chiq).
+  let gradesOn=false;
+  try{ const ac=await getDoc(doc(db,'config','academic')); gradesOn=!!(ac.exists() && (ac.data()||{}).gradesEnabled===true); }catch(e){ gradesOn=false; }
   let active = panelRoles[0];
   try{ const sv=localStorage.getItem('iqror_active_role:'+user.uid); if(sv && panelRoles.includes(sv)) active=sv; }catch(e){}
-  SESSION = { role:active, primaryRole:role, roles:panelRoles, isAdmin: (role==='director'), email:(user.email||user.displayName||''), assignedClasses, assignedSubjects, homeroomClasses, notifyEditor };
+  SESSION = { role:active, primaryRole:role, roles:panelRoles, isAdmin: (role==='director'), email:(user.email||user.displayName||''), assignedClasses, assignedSubjects, homeroomClasses, notifyEditor, gradesOn };
   loginAttempted=false;
   $('#who').textContent = (uName || user.displayName || user.email || '') + ((SESSION.isAdmin || panelRoles.length>1) ? '' : ' · ' + (ROLE_LABEL[active]||active));
   $('#who').title = user.email || '';
@@ -2120,6 +2125,7 @@ function buildTabs(){
     {k:'archive', icon:mi('M120-840h720v160H120Zm40 200h640v480H160Zm200 80v80h240v-80Z'), t:'Arxiv'},   // chiqarilgan / bitirgan o'quvchilar
     {k:'sales', icon:mi('M798-120q-125 0-247-54.5T329-329Q229-429 174.5-551T120-798q0-18 12-30t30-12h162q14 0 25 9.5t13 22.5l26 140q2 16-1 27t-11 19l-97 98q20 37 47.5 71.5T387-386q31 31 65 57.5t72 48.5l94-94q9-9 23.5-13.5T670-390l138 28q14 4 23 14.5t9 23.5v162q0 18-12 30t-30 12ZM241-600l66-66-17-94h-89q5 41 14 81t26 79Zm358 358q39 17 79.5 27t81.5 13v-88l-94-19-67 67ZM241-600Zm358 358Z'), t:'Ota-onalar bilan aloqa'},   // sotuvchi (va Direktor)
     {k:'attendance', icon:mi('M160-120q-33 0-56.5-23.5T80-200v-560q0-33 23.5-56.5T160-840h640q33 0 56.5 23.5T880-760v560q0 33-23.5 56.5T800-120H160Zm0-80h640v-560H160v560Zm40-80h200v-80H200v80Zm382-80 198-198-57-57-141 142-57-57-56 57 113 113Zm-382-80h200v-80H200v80Zm0-160h200v-80H200v80Z'), t:'Davomat'},
+    ...(SESSION.gradesOn?[{k:'grades', icon:mi('m354-287 126-76 126 77-33-144 111-96-146-13-58-136-58 135-146 13 111 97-33 143ZM233-120l65-281L80-590l288-25 112-265 112 265 288 25-218 189 65 281-247-149-247 149Z'), t:'Baholar'}]:[]),   // ixtiyoriy modul
     {k:'monitoring', icon:mi('M160-160v-320h160v320H160Zm240 0v-640h160v640H400Zm240 0v-440h160v440H640Z'), t:'Monitoring'},
     {k:'profile', icon:mi('M240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T720-80H240Zm280-520v-200H240v640h480v-440H520ZM360-280h240v-80H360v80Zm0-160h140v-80H360v80Zm-120 320v-640 640Z'), t:'Xarakteristika'},
     {k:'timetable', icon:mi('M200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Zm0-480h560v-80H200v80Zm0 0v-80 80Z'), t:'Dars jadvali'},
@@ -2187,7 +2193,7 @@ const NAV_TOP = ['approvals'];   // doim eng yuqorida, guruhsiz (navbatda kutayo
 const NAV_GROUPS = [
   { g:'boshqaruv', t:'Boshqaruv',            icon:'dashboard',  keys:['dashboard','weekly','changelog'] },
   { g:'qabul',     t:'O‘quvchilar',          icon:'students',   keys:['enrollments','students','archive','classes','marketing','sales','feedback'] },
-  { g:'talim',     t:'O‘quv jarayoni',       icon:'grades',     keys:['attendance','homework','monitoring','profile','timetable','exams','olympiads','announce'] },
+  { g:'talim',     t:'O‘quv jarayoni',       icon:'grades',     keys:['attendance','grades','homework','monitoring','profile','timetable','exams','olympiads','announce'] },
   { g:'xodimlar',  t:'Xodimlar',             icon:'staff',      keys:['teachers','staff','staffatt','applications'] },
   { g:'moliya',    t:'Moliya',               icon:'finance',    keys:['payments','kassa','finance','accounting','planfact','pricetable'] },
   { g:'xizmat',    t:'Xizmatlar',            icon:'medical',    keys:['medical','sick','canteen','bus','checkins'] },
@@ -2351,7 +2357,7 @@ function renderTab(tab){
   if(tab==='students') return renderStudents();
   if(tab==='archive') return renderArchive();
   if(tab==='attendance') return renderAttendance();
-  if(tab==='grades') return renderHomework();   // egasi 2026-11-30: baho qo'yilmaydi — eski «Baholar» manzili «Uy vazifalari»ga
+  if(tab==='grades') return SESSION.gradesOn ? renderGrades() : renderHomework();   // modul o'chiq (standart) — eski manzil «Uy vazifalari»ga
   if(tab==='monitoring') return renderMonitoring();
   if(tab==='profile') return renderProfile();
   if(tab==='timetable') return renderTimetable();
@@ -3756,6 +3762,20 @@ function homeworkOverview(groups, hws, marks){
   return { rows, tot };
 }
 // Umumiy ko'rinish holat belgisi (davomat / uy vazifasi): none — qizil, part — sariq, nohw (vazifa berilmagan) — kulrang, all — yashil
+// Baholar: docs — grades hujjatlari ({ studentId, subjects:{ fan:{ q1:5, … } } }), q — chorak. Har sinf: shu chorakda kamida bitta fandan
+//   baho qo'yilgan o'quvchilar, baholar soni, fanlar soni. Bo'shatilgan katak (null / '') hisobga kirmaydi.
+function gradesOverview(groups, docs, q){
+  const by={}; (docs||[]).forEach(d=>{ if(d && d.studentId!=null && d.subjects && typeof d.subjects==='object') by[String(d.studentId)]=d.subjects; });
+  const rows=[];
+  (groups||[]).forEach(g=>{ const ids=((g&&g.ids)||[]).map(String); if(!ids.length) return;
+    const subj=new Set(); let graded=0, cells=0;
+    ids.forEach(id=>{ const S=by[id]||{}; let has=false;
+      Object.keys(S).forEach(f=>{ const c=S[f], v=(c && typeof c==='object' && !Array.isArray(c)) ? c[q] : null;
+        if(v!=null && String(v).trim()!==''){ has=true; cells++; subj.add(f); } });
+      if(has) graded++; });
+    rows.push({ k:g.k, label:g.label, n:ids.length, graded, cells, subjects:subj.size, pct:Math.round(graded/ids.length*100), st:graded===0?'none':(graded<ids.length?'part':'all') }); });
+  return rows;
+}
 function acadOvChip(st, t){ const c=st==='none'?['#FDECEC','#B42318']:(st==='part'?['#FFFBF2','#B45309']:(st==='nohw'?['#F1F3F2','#5F6B66']:['#E7F6EE','#1F7A4D']));
   return `<span class="chip" data-ovst="${st}" style="background:${c[0]};color:${c[1]};font-weight:700">${t}</span>`; }
 // ACAD-OV:END
@@ -4142,8 +4162,127 @@ const QUARTERS=[['q1','1-chorak'],['q2','2-chorak'],['q3','3-chorak'],['q4','4-c
 function curQuarterKey(d){ const m=Number(String(tkDay(d||new Date())).slice(5,7)); return (m===9||m===10)?'q1':(m>=11?'q2':(m<=3?'q3':'q4')); }
 const quarterOpts=()=>{ const cq=curQuarterKey(); return QUARTERS.map(q=>`<option value="${q[0]}"${q[0]===cq?' selected':''}>${esc(q[1])}</option>`).join(''); };
 function academicYear(){ const d=new Date(), y=d.getFullYear(), m=d.getMonth()+1; return m>=9?`${y}-${y+1}`:`${y-1}-${y}`; }
-// «Baholar» (choraklik baho jurnali) olib tashlandi — egasi 2026-11-30: maktabda baho qo'yilmaydi, faqat uy vazifasi bajarilishi
-//   nazorat qilinadi (renderHomework), ball — faqat «Monitoring»da. grades jadvali va eski yozuvlar bazada qoladi.
+// «Baholar» — choraklik baho jurnali, IXTIYORIY modul (2026-12-18): config/academic.gradesEnabled bilan yoqiladi (standart o'chiq —
+//   Iqro'da baho qo'yilmaydi, faqat uy vazifasi va «Monitoring»). Baholar 2–5, bazada app.grades_guard va app.grades_values_guard tekshiradi.
+function gradeCls(v){ v=Number(v); return v>=5?'g5':v>=4?'g4':v>=3?'g3':v>=2?'g2':''; }
+async function renderGrades(){
+  const year=academicYear();
+  $('#view').innerHTML = `<div class="page-head"><h2>Baholar</h2></div>
+    <div class="card" style="padding:18px 20px;margin-bottom:16px">
+      <div class="gr-year">${year} o‘quv yili</div>
+      <div class="att-controls">
+        <label>Sinf<select id="gr-class"><option value="">— tanlang —</option></select></label>
+        <label>Fan${fanPicker('gr-subject')}</label>
+        <label>Chorak<select id="gr-quarter">${quarterOpts()}</select></label>
+      </div>
+    </div>
+    <div id="gr-body"><div class="card"><div class="loading">Yuklanmoqda…</div></div></div>`;
+  let students;
+  try{ students=(cache.students&&cache.students.length)?cache.students:await loadCol('students','order'); cache.students=students; }
+  catch(e){ $('#gr-body').innerHTML=`<div class="card"><div class="empty">Xatolik: ${esc(e.code||e.message)}</div></div>`; return; }
+  await loadDefinedClasses();
+  const {classes,keys:_allK}=classGroupsMap(students, true), keys=liveClassKeys(classes,_allK);
+  // Zavuch (O'IBDO') — butun maktab baholar jurnalini ko'radi (direktor kabi barcha sinflar) (roles[9]).
+  const grAll = SESSION.isAdmin || SESSION.role==='zavuch';
+  const gvisKeys = grAll ? keys : keys.filter(k=>SESSION.assignedClasses.includes(k));
+  $('#gr-class').innerHTML=`<option value="">— tanlang —</option>`+gvisKeys.map(k=>`<option value="${esc(k)}">${esc(classes[k].label)}</option>`).join('');
+  if(!grAll && !gvisKeys.length){ $('#gr-body').innerHTML=`<div class="cls-empty" style="margin:0">Sizga hali sinf biriktirilmagan. Administratorga murojaat qiling.</div>`; }
+  // B1 (Direktor tekshiruvi): sinf tanlanmagan — tanlangan chorak bo'yicha sinflarda baholar to'liqligi (gradesOverview): kamida bitta
+  //   fandan bahosi bor o'quvchilar, fanlar va baholar soni. Sinf nomini bosish — o'sha sinfni tanlaydi (fan tanlab baho qo'yiladi).
+  let grGen=0;
+  const overview=async()=>{
+    if(!gvisKeys.length) return;   // sinf biriktirilmagan — yuqoridagi xabar qoladi
+    const q=$('#gr-quarter').value, my=++grGen, qLabel=(QUARTERS.find(x=>x[0]===q)||['',''])[1];
+    if(!q){ $('#gr-body').innerHTML=`<div class="cls-empty" style="margin:0">Chorakni tanlang.</div>`; return; }
+    $('#gr-body').innerHTML=`<div class="card"><div class="loading">Yuklanmoqda…</div></div>`;
+    let docs=[], ok=true;
+    try{ const sn=await getDocs(query(collection(db,'grades'), where('year','==',year))); docs=sn.docs.map(d=>{ const x=d.data()||{}; return { studentId:String(x.studentId||String(d.id).split('__')[0]), subjects:x.subjects }; }); }catch(e){ ok=false; }
+    if(my!==grGen || $('#gr-class').value || $('#gr-quarter').value!==q || !$('#gr-body')) return;
+    if(!ok){ $('#gr-body').innerHTML=`<div class="card"><div class="empty">Baholar o‘qilmadi — sinfni tanlang yoki sahifani yangilang.</div></div>`; return; }
+    // o'quvchilar: hozir o'qiyotganlar + shu o'quv yili bahosi bor arxivdagilar (chiqqanidan keyin baho kutilmaydi — maxrajni oshirmasin)
+    const has=new Set(docs.map(d=>d.studentId)), sidOf=s=>String(s.studentId||s._id);
+    const rows=gradesOverview(gvisKeys.map(k=>({ k, label:classes[k].label, ids:classes[k].list.filter(s=>!stuArchived(s) || has.has(sidOf(s))).map(sidOf) })), docs, q);
+    const tot=rows.reduce((a,r)=>({ n:a.n+r.n, g:a.g+r.graded, c:a.c+r.cells }), { n:0, g:0, c:0 });
+    const trs=rows.map(r=>`<tr data-ov="${esc(r.st)}"><td data-label="Sinf"><button type="button" class="btn sm ghost2" data-ov-ck="${esc(r.k)}" title="Shu sinfni tanlash">${esc(r.label)}</button></td>
+      <td data-label="Holat">${acadOvChip(r.st, r.st==='none'?'Baho yo‘q':(r.st==='part'?`${r.pct} %`:'Hammasi ✓'))}</td><td data-label="Baho qo‘yilgan">${r.graded} / ${r.n} o‘quvchi</td>
+      <td data-label="Fanlar">${r.subjects||'<span class="td-na">—</span>'}</td><td data-label="Baholar">${r.cells||'<span class="td-na">—</span>'}</td></tr>`).join('');
+    $('#gr-body').innerHTML=`<div class="card" id="gr-ov"><div class="cls-card-head"><h3>Baholar to‘liqligi — ${esc(qLabel)}</h3><span class="cls-count" id="gr-ov-tot">${tot.g} / ${tot.n} o‘quvchida baho bor · ${tot.c} ta baho</span></div>
+      <div class="small muted" style="margin:0 20px 8px">«Baho qo‘yilgan» — shu chorakda kamida bitta fandan bahosi bor o‘quvchi. Sinf nomini bosing, so‘ng fanni tanlang.</div>
+      ${rows.length?`<div class="tablewrap"><table><thead><tr><th>Sinf</th><th>Holat</th><th>Baho qo‘yilgan</th><th>Fanlar</th><th>Baholar</th></tr></thead><tbody>${trs}</tbody></table></div>`:'<div class="empty">Sinflarda o‘quvchi yo‘q.</div>'}</div>`;
+    $('#gr-body').querySelectorAll('[data-ov-ck]').forEach(b=>b.onclick=()=>{ $('#gr-class').value=b.dataset.ovCk; load(); });
+  };
+  const load=async()=>{
+    const ck=$('#gr-class').value, subject=$('#gr-subject').value.trim(), q=$('#gr-quarter').value;
+    if(!ck){ overview(); return; }
+    const myGen=++grGen;   // yo'ldagi umumiy ko'rinish / oldingi sinf yuklashi yangi ekranni bosmasin
+    if(!subject||!q){ $('#gr-body').innerHTML=`<div class="cls-empty" style="margin:0">${subject?'Chorakni':'Fanni'} tanlang.</div>`; return; }
+    const cls=classes[ck], qLabel=(QUARTERS.find(x=>x[0]===q)||['','',''])[1];
+    $('#gr-body').innerHTML=`<div class="card"><div class="loading">Yuklanmoqda…</div></div>`;
+    const existing={};
+    try{
+      const snaps=await Promise.all(cls.list.map(s=>getDoc(doc(db,'grades',`${s.studentId||s._id}__${year}`)).catch(()=>null)));
+      snaps.forEach((sn,i)=>{ if(sn&&sn.exists()){ const subs=sn.data().subjects||{}; const sid=cls.list[i].studentId||cls.list[i]._id; existing[sid]=(subs[subject]&&subs[subject][q]!=null)?subs[subject][q]:''; } });
+    }catch(e){}
+    if(myGen!==grGen || !$('#gr-body')) return;
+    // Arxivdagi o'quvchi — shu o'quv yilida chiqqan bo'lsa yoki shu yilga baho hujjati bo'lsa (o'tgan yillar bitiruvchilari — yo'q).
+    const yStart=String(year).slice(0,4)+'-09-01';
+    const ordered=cls.list.filter(s=>stuInPeriod(s, yStart, Object.prototype.hasOwnProperty.call(existing, s.studentId||s._id))).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+    const state={}; ordered.forEach(s=>{ const sid=s.studentId||s._id; state[sid]=(existing[sid]==null?'':String(existing[sid])); });
+    const optsFor=v=>['','5','4','3','2'].map(o=>`<option value="${o}" ${String(v)===o?'selected':''}>${o||'—'}</option>`).join('');
+    const rowsHtml=ordered.map(s=>{ const sid=s.studentId||s._id;
+      return `<div class="att-row" data-sid="${esc(sid)}"><span class="att-nm">${esc(s.name||sid)}${stuArcChip(s)}</span><select class="gr-sel ${gradeCls(state[sid])}" data-sid="${esc(sid)}">${optsFor(state[sid])}</select></div>`;
+    }).join('');
+    $('#gr-body').innerHTML=`<div class="card"><div class="cls-card-head"><h3>${esc(cls.label)}</h3><span class="cls-count">${ordered.length} o‘quvchi · ${esc(subject)} · ${esc(qLabel)}</span></div>
+      <div id="gr-list">${rowsHtml}</div>
+      <div style="padding:14px 20px;border-top:1px solid var(--border-2);display:flex;justify-content:flex-end"><button class="btn gold" id="gr-save">Saqlash</button></div></div>`;
+    const touched=new Set();   // A3-07: foydalanuvchi shu ekranda o'zi o'zgartirgan o'quvchilar — faqat ular yoziladi
+    $('#gr-list').querySelectorAll('.gr-sel').forEach(sel=>sel.addEventListener('change',()=>{ state[sel.dataset.sid]=sel.value; touched.add(sel.dataset.sid); sel.className='gr-sel '+gradeCls(sel.value); }));
+    $('#gr-save').addEventListener('click',async()=>{
+      const btn=$('#gr-save'); btn.disabled=true; btn.textContent='Saqlanmoqda…';
+      try{
+        const nm=sid=>{ const st=cls.list.find(x=>String(x.studentId||x._id)===String(sid)); return st?(st.name||sid):sid; };
+        const cand=[...touched].filter(sid=>Object.prototype.hasOwnProperty.call(state, sid)), sfx=`__${year}`;
+        // Shim jsonb'ni chuqur birlashtirmaydi (subjects ustunini butunlay almashtiradi) — saqlash paytida har o'quvchining HOZIRGI
+        //   fanlar/choraklarini o'qib, faqat SHU katakni ustiga qo'yamiz: boshqa fan / chorak (shu orada boshqa o'qituvchi qo'ygani ham) saqlanadi.
+        const existSubs={}; let readOk=false;
+        try{ for(let i=0;i<cand.length;i+=50){ const sn=await getDocs(query(collection(db,'grades'), where('id','in',cand.slice(i,i+50).map(sid=>sid+sfx))));
+            sn.docs.forEach(d=>{ existSubs[String(d.id).slice(0,-sfx.length)]=(d.data()||{}).subjects||{}; }); }
+          readOk=true; }catch(e){ readOk=false; }
+        // frontend[5]: mavjud baholar O'QILMASA (tarmoq/RLS) subjects ustunini butunlay
+        // almashtirmaymiz — boshqa fan/choraklardagi baholar yo'qolmasin. Saqlashni bekor qilamiz.
+        if(!readOk) throw new Error("Mavjud baholar o‘qilmadi — saqlash bekor qilindi (baholar yo‘qolmasligi uchun). Qayta urining.");
+        // A3-07: faqat o'zgartirilgan kataklar; ochilgandan beri bazada o'zgargan katak (masalan O'IBDO' tuzatgan) — eski nusxa bilan
+        //   ustiga yozilmaydi. Bo'shatilgan baho — katakka null (yozuv qoladi).
+        const cellOf=sid=>{ const s=existSubs[sid], v=s&&s[subject]&&s[subject][q]; return v==null?'':String(v); };
+        const plan=acadPlan(cand.map(sid=>({ id:sid, loaded:existing[sid]==null?'':String(existing[sid]), val:String(state[sid]==null?'':state[sid]), cur:cellOf(sid), touched:true })));
+        const todo=[...plan.write, ...plan.del];
+        // Har o'quvchi ALOHIDA (8 tadan parallel): bitta satr rad etilsa qolganlari saqlanadi va kimlar
+        //   saqlanmagani ko'rsatiladi (avval writeBatch birinchi xatoda to'xtab, qolgan baholar jim yo'qolardi).
+        const failed=[]; let okN=0;
+        for(let i=0;i<todo.length;i+=8){
+          await Promise.all(todo.slice(i,i+8).map(async sid=>{ const grade=String(state[sid]==null?'':state[sid]);
+            const cur=existSubs[sid]||{};
+            const merged=Object.assign({}, cur, {[subject]: Object.assign({}, cur[subject]||{}, {[q]: grade===''?null:Number(grade)})});
+            try{ await setDoc(doc(db,'grades',sid+sfx),{studentId:sid,classKey:ck,year,subjects:merged},{merge:true}); okN++;
+              existing[sid]=grade; if(String(state[sid])===grade) touched.delete(sid); }   // saqlangani — keyingi «Saqlash» uchun yangi asos
+            catch(e){ failed.push({ sid, err:(e&&(e.message||e.code))||'xato' }); }
+          }));
+        }
+        plan.same.forEach(sid=>{ existing[sid]=String(state[sid]); touched.delete(sid); });
+        const cf=plan.conflict.length ? ` · ${plan.conflict.length} o‘quvchining bahosini shu orada boshqa xodim o‘zgartirgan — uniki saqlandi, sizniki yozilmadi (sahifani yangilang): ${plan.conflict.slice(0,4).map(nm).join(', ')}${plan.conflict.length>4?'…':''}` : '';
+        if(failed.length) toast(`Saqlandi: ${okN} ta. SAQLANMADI ${failed.length} ta: ${failed.slice(0,4).map(f=>nm(f.sid)).join(', ')}${failed.length>4?'…':''} (${failed[0].err}).${cf}`, true);
+        else if(!okN && !cf) toast(cand.length?'Baholar bazada allaqachon shunday ✓':'O‘zgartirilgan baho yo‘q');
+        else toast(`Baholar saqlandi ✓${okN?` (${okN} ta)`:''}${cf}`, !!cf);
+      }catch(e){ toast('Xatolik: '+errMsg(e),true); }
+      btn.disabled=false; btn.textContent='Saqlash';
+    });
+  };
+  $('#gr-class').addEventListener('change',load);
+  wireSubjectPicker('gr-subject', load);
+  $('#gr-quarter').addEventListener('change',load);
+  if(!SESSION.isAdmin && gvisKeys.length===1) $('#gr-class').value=gvisKeys[0];
+  load();   // B1: sinf tanlanmagan — chorak bo'yicha baholar to'liqligi
+}
 /* ---- Monitoring baholari (o'qituvchi kiritadi, zavuch tasdiqlaydi) ---- */
 const MONPERIODS=[['m1','1-monitoring'],['m2','2-monitoring'],['m3','3-monitoring'],['m4','4-monitoring']];
 // Fan -> docId bo'lagi. Kirill (o'zbek+rus) LOTINGA o'giriladi — aks holda "Математика"/"Физика"
@@ -7471,6 +7610,21 @@ async function renderSettings(){
   ntfCard.innerHTML=`<div class="cls-card-head" style="margin-bottom:6px"><h3>📱 Xabarnomalar (SMS)</h3><button class="btn sm" type="button" id="set-ntf-open">Ochish →</button></div>
     <p class="small muted" style="margin:0">Avtomatik SMS (yangi faktura, qarz eslatmasi) va qo‘lda «Eslatma»: yoqish/o‘chirish, kunlar, soatlar, matn (faol va qoralama), Eskiz shabloniga moslik, SMS jurnali va muharrirlar.</p>`;
   $('#view').appendChild(ntfCard); $('#set-ntf-open').addEventListener('click',()=>openTab('notify'));
+  // ---- 📚 O'quv modullari (faqat Direktor): «Baholar» — choraklik baho jurnali (2–5), ixtiyoriy; standart o'chiq ----
+  if(SESSION.isAdmin){
+    const acCard=document.createElement('div'); acCard.className='card'; acCard.style.cssText='margin-top:16px;padding:22px';
+    acCard.innerHTML=`<div class="cls-card-head" style="margin-bottom:6px"><h3>📚 O‘quv modullari</h3></div>
+      <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="set-grades-on" style="width:auto;margin-top:3px"${SESSION.gradesOn?' checked':''}>
+        <span><b>Choraklik baholar jurnali</b><br><span class="small muted">Yoqilsa: o‘qituvchi va O‘IBDO‘ menyusida «Baholar» (fan bo‘yicha har chorakka 2–5), ota-ona kabinetida baholar jadvali va o‘sish grafigi. O‘chirilsa — bo‘lim yashiriladi, kiritilgan baholar bazada saqlanib qoladi.</span></span></label>`;
+    $('#view').appendChild(acCard);
+    $('#set-grades-on').addEventListener('change', async e=>{
+      const cb=e.target, on=cb.checked; cb.disabled=true;
+      try{ await setDoc(doc(db,'config','academic'), { gradesEnabled:on }, {merge:true});
+        SESSION.gradesOn=on; buildTabs(); toast(on?'«Baholar» yoqildi ✓':'«Baholar» o‘chirildi ✓'); }
+      catch(err){ cb.checked=!on; toast('Xatolik: '+errMsg(err),true); }
+      cb.disabled=false;
+    });
+  }
   // ---- Xavfsizlik: Qaytarish (refund) PIN — direktor to'lovni qaytarganda so'raladi ----
   let sec={}; try{ const s2=await getDoc(doc(db,'config','security')); sec = s2.exists()?s2.data():{}; }catch(e){}
   const secCard=document.createElement('div'); secCard.className='card'; secCard.style.cssText='margin-top:16px;padding:22px';
