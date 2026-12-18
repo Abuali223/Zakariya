@@ -4,10 +4,12 @@
 #   Ishlatish (sudo'SIZ, oddiy foydalanuvchi sifatida). Eski serverda ham ishlashi uchun avval yangi skriptlar olinadi:
 #     cd ~/iqror-repo && git fetch origin claude/iqror-med-school-impl-iqdntl && git checkout FETCH_HEAD -- deploy.sh migration && bash migration/deploy/full-deploy.sh
 #   Butun chiqish ~/iqror-deploy-<vaqt>.log ga ham yoziladi (600).
-#   Zaxiralar (root, 600) -> /opt/iqror/backups: db_* (public+app, backup.sh) + storage_* (fayllar) + auth_* (auth sxemasi)
-#     + secrets_* (kalitlar: .env, config.json'lar, nginx, unit'lar — backup.sh; KEEP_DAYS, standart 60 kun),
-#     web_* (/var/www/iqror), srv_* (xizmatlar kodi papkasi, masalan /opt/iqror: server kodi va config.json'lar, node_modules'siz).
-#     web_*/srv_* (deploy'dan oldingi orqaga qaytarish arxivlari) — 14 kundan eskisi o'chiriladi.
+#   Zaxiralar (root, 600) -> /opt/iqror/backups: db_* (public+app, backup.sh) + storage_full_*/storage_inc_* (fayllar: haftada bir
+#     to'liq nusxa, boshqa kunlari o'zgarganlar) + auth_* (auth sxemasi) + secrets_* (kalitlar: .env, docker compose fayllari,
+#     config.json'lar, nginx, unit'lar — backup.sh; KEEP_DAYS, standart 60 kun), web_* (/var/www/iqror), srv_* (xizmatlar kodi papkasi,
+#     masalan /opt/iqror: server kodi va config.json'lar, node_modules'siz). web_*/srv_* (deploy'dan oldingi orqaga qaytarish
+#     arxivlari) — 14 kundan eskisi o'chiriladi. backup.sh root egali nusxadan ishlaydi: /usr/local/sbin/iqror-backup.sh (tungi
+#     cron ham — 4/4).
 #   Tartib: oldindan tekshiruv yoki zaxira muvaffaqiyatsiz bo'lsa — deploy BOSHLANMAYDI (hech narsa o'zgarmaydi).
 #   Chiqish kodi: 0 — hammasi joyida; 1 — boshlanmadi (oldindan tekshiruv/zaxira); deploy.sh xatosi — uning kodi;
 #     2 — deploy bajarildi, lekin keyingi tekshiruvda «!!» bor (yuqoriga qarang).
@@ -88,7 +90,16 @@ echo "---- Ma'lumot tekshiruvi (migration/deploy/predeploy-checks.sql; bo'sh jad
 sudo docker exec -i "$DB_CONT" psql -U postgres -d postgres -X -P pager=off < "$REPO/migration/deploy/predeploy-checks.sql" 2>&1 | sed 's/^/    /'
 
 echo "######## 1/4 Zaxiralar -> $BK"
-sudo env BACKUP_DIR="$BK" DB_CONT="$DB_CONT" bash "$REPO/migration/deploy/backup.sh" \
+# Zaxira skripti ROOT EGALI nusxadan ishlaydi (audit 2026-12-17, R10-7): FETCH_HEAD'dagi backup.sh (git obyekti — ishchi papkadagi
+#   fayl emas) -> $BKBIN (root:root 0755); tungi cron ham shuni ishlatadi (4/4). Repo'dagi faylni oddiy (deploy) foydalanuvchi va
+#   npm o'rnatish skriptlari o'zgartira oladi — root uni ishlatsa, o'sha o'zgarish root huquqi bilan bajarilardi.
+BKBIN=/usr/local/sbin/iqror-backup.sh
+BKTMP=$(mktemp "${TMPDIR:-/tmp}/iqror-backup.XXXXXX")
+if ! { git show "FETCH_HEAD:migration/deploy/backup.sh" > "$BKTMP" && bash -n "$BKTMP" && sudo install -D -o root -g root -m 0755 "$BKTMP" "$BKBIN"; }; then
+  rm -f "$BKTMP"; echo "❌ Zaxira skripti $BKBIN ga o'rnatilmadi — deploy BOSHLANMADI (baza, sayt, kod o'zgarmadi)."; exit 1
+fi
+rm -f "$BKTMP"
+sudo env BACKUP_DIR="$BK" DB_CONT="$DB_CONT" bash "$BKBIN" \
   || { echo "❌ Baza zaxirasi olinmadi — deploy BOSHLANMADI (hech narsa o'zgarmadi)."; exit 1; }
 # auth sxemasi (foydalanuvchilar/parol xeshlari) — backup.sh o'zi oladi (sessiya/token ma'lumotisiz, auth_*). Zaxira fayllari:
 #   noclobber (O_EXCL) bilan YANGI fayl, so'ng mv — oldindan qo'yilgan symlink orqali root boshqa faylni ustidan yozib yubormaydi
@@ -103,7 +114,7 @@ for wd in $(code_dirs); do
   dirs=$(for d in ai-assistant payments server sb auth; do sudo test -d "$wd/$d" && printf '%s ' "$d"; done)
   [ -n "$dirs" ] || continue
   f="$BK/srv_$(echo "${wd#/}" | tr '/' '_')_$T.tgz"
-  bk_write "$f" "tar -czf - -C '$wd' --exclude=node_modules $dirs" || { echo "❌ $wd zaxirasi olinmadi — deploy BOSHLANMADI."; exit 1; }
+  bk_write "$f" "tar -czf - -C '$wd' --exclude=node_modules --exclude='.iqror-npm.*' $dirs" || { echo "❌ $wd zaxirasi olinmadi — deploy BOSHLANMADI."; exit 1; }
   RB="${RB}sudo tar -xzf $f -C $wd ; "
 done
 # Eski web_/srv_ arxivlari (backup.sh faqat *.gz ni tozalaydi):
@@ -200,7 +211,7 @@ for p in "iqror-pay 8790" "iqror-ai 8791" "iqror-auth 8792" "iqror-sheets -"; do
   if [ "$st" = active ] && [ "$nr" = 0 ]; then
     if [ "$2" = - ]; then echo "    $1: active"; else echo "    $1: active  /health: $hl"; fi
   elif ! systemctl is-enabled --quiet "$1" 2>/dev/null && [ "$st" != active ]; then
-    echo "    $1: $st (o'chirilgan/masklangan — deploy unga tegmaydi)"
+    echo "    $1: $st (o'chirilgan/masklangan — deploy uni ishga tushirmaydi; yoqish: sudo systemctl enable --now $1)"
   else
     echo "    !! $1: $st (NRestarts $n0 -> $nr) — yiqilmoqda: sudo journalctl -u $1 -n 50 --no-pager"; bad=1
   fi
@@ -227,36 +238,46 @@ if [ -n "$TGCF" ] && sudo grep -qE '"botToken"[[:space:]]*:[[:space:]]*"[0-9]{5,
   else echo "    ℹ️ Kunlik hisobot cron'i yo'q. O'rnatish (xavfsiz — «Xabarnomalar» → «Kunlik hisobot» yoqilmaguncha yubormaydi): bash $REPO/auth/install-tg-cron.sh"; fi
 else echo "    ℹ️ Telegram bot sozlanmagan (auth config → «telegram» bloki) — xabarlar faqat SMS orqali. Yo'riqnoma: auth/README.md «Telegram bot»"; fi
 # KUNLIK ZAXIRA CRON'i (root). Yo'q bo'lsa — deploy o'zi o'rnatadi: BITTA sudo, root crontab'ning boshqa qatorlari saqlanadi
-#   (grep -a — UTF-8 bo'lmagan qatorlar ham), eski/boshqa yo'ldagi backup.sh qatorlari almashtiriladi, takrorlanmaydi. 22:30 server
-#   vaqti (UTC bo'lsa Toshkent 03:30). DB_CONT / BACKUP_DIR standart bo'lmasa — qatorga yoziladi (tunda ham shu baza/papka).
+#   (grep -a — UTF-8 bo'lmagan qatorlar ham), takrorlanmaydi. 22:30 server vaqti (UTC bo'lsa Toshkent 03:30). DB_CONT / BACKUP_DIR
+#   standart bo'lmasa — qatorga yoziladi (tunda ham shu baza/papka). Cron ROOT EGALI nusxani ($BKBIN, 1/4 da yangilangan) ishlatadi —
+#   repo'dagi backup.sh'ni EMAS (R10-7). Eski serverdagi «…/migration/deploy/backup.sh» qatori (odatda deploy.sh allaqachon o'tkazgan)
+#   — faqat YO'LI almashtiriladi: vaqt, O'ZGARUVCHI=qiymat sozlamalari (KEEP_DAYS, RCLONE_REMOTE …) va log yo'naltirish saqlanadi.
 #   Izohga olingan (#) qator bo'lsa — atayin o'chirilgan deb olinadi: QAYTA YOQILMAYDI (faqat ogohlantirish). O'rnatmaslik:
 #   IQROR_NO_BACKUP_CRON=1 bash migration/deploy/full-deploy.sh
-BKCMD="bash $REPO/migration/deploy/backup.sh"
+BKCMD="$BKBIN"
 [ "$BK" = /opt/iqror/backups ] || BKCMD="BACKUP_DIR=$BK $BKCMD"
 [ "$DB_CONT" = supabase-db ] || BKCMD="DB_CONT=$DB_CONT $BKCMD"
 BKLINE="30 22 * * * $BKCMD >> /var/log/iqror-backup.log 2>&1"
+BKRX='(migration/deploy/backup\.sh|iqror-backup\.sh)'   # bizning zaxira qatorimiz (eski yoki yangi yo'l)
 CUR="$(sudo crontab -l 2>/dev/null || true)"   # o'zgaruvchiga — pipefail + grep -q erta chiqishi (SIGPIPE) soxta «yo'q» bermasin
-ACTIVE="$(printf '%s\n' "$CUR" | grep -av '^[[:space:]]*#' | grep -aF "$REPO/migration/deploy/backup.sh" || true)"
+if printf '%s\n' "$CUR" | grep -av '^[[:space:]]*#' | grep -aq 'migration/deploy/backup\.sh'; then
+  if printf '%s\n' "$CUR" | awk -v bin="$BKBIN" '/^[[:space:]]*#/ { print; next } { gsub(/[^[:space:]]*migration\/deploy\/backup\.sh/, bin); print }' | sudo crontab - 2>/dev/null \
+     && ! sudo crontab -l 2>/dev/null | grep -av '^[[:space:]]*#' | grep -aq 'migration/deploy/backup\.sh'; then
+    echo "    ✓ kunlik zaxira cron (root) endi $BKBIN dan ishlaydi (repo'dagi fayldan emas; qatordagi sozlamalar saqlandi)"
+  else echo "    !! root crontab'dagi zaxira qatori hali repo'dagi backup.sh'ni ishlatadi va almashtirib bo'lmadi — migration/deploy/README.md «kunlik zaxira cron»"; bad=1; fi
+  CUR="$(sudo crontab -l 2>/dev/null || true)"
+fi
+ACTIVE="$(printf '%s\n' "$CUR" | grep -av '^[[:space:]]*#' | grep -aE "$BKRX" || true)"
 if [ -n "$ACTIVE" ]; then
   echo "    ✓ kunlik zaxira cron (root) bor: $(printf '%s' "$ACTIVE" | head -n 1 | cut -c1-140)"
   if sudo test -f /var/log/iqror-backup.log && [ -n "$(sudo find /var/log/iqror-backup.log -mmin +1560 2>/dev/null)" ]; then
     echo "    ⚠️ oxirgi tungi zaxira log'i 26 soatdan eski — tekshiring: sudo tail -n 5 /var/log/iqror-backup.log"
   elif sudo test -f /var/log/iqror-backup.log && sudo tail -n 3 /var/log/iqror-backup.log 2>/dev/null | grep -q '❌'; then
-    echo "    !! oxirgi tungi zaxira XATO bilan tugagan: sudo tail -n 5 /var/log/iqror-backup.log"; bad=1
+    echo "    !! oxirgi tungi zaxira XATO bilan tugagan (masalan diskda joy yetmagan): sudo tail -n 5 /var/log/iqror-backup.log"; bad=1
   fi
-elif printf '%s\n' "$CUR" | grep -a '^[[:space:]]*#' | grep -aq 'migration/deploy/backup\.sh'; then
-  echo "    ⚠️ kunlik zaxira cron izohga olingan (o'chirilgan) — qayta yoqilmadi. Yoqish: sudo crontab -e (qator boshidagi # ni olib tashlang)"
+elif printf '%s\n' "$CUR" | grep -a '^[[:space:]]*#' | grep -aqE "$BKRX"; then
+  echo "    ⚠️ kunlik zaxira cron izohga olingan (o'chirilgan) — qayta yoqilmadi. Yoqish: sudo crontab -e (qator boshidagi # ni olib tashlang; yo'li — $BKBIN)"
 elif [ "${IQROR_NO_BACKUP_CRON:-}" = 1 ]; then
   echo "    ⚠️ kunlik zaxira cron yo'q (IQROR_NO_BACKUP_CRON=1 — o'rnatilmadi)"
 elif ! sudo sh -c 'command -v crontab' >/dev/null 2>&1; then
   echo "    !! kunlik zaxira cron o'rnatib bo'lmadi: cron o'rnatilmagan — sudo apt install -y cron && sudo systemctl enable --now cron, so'ng deployni qayta ishga tushiring"; bad=1
-elif { printf '%s\n' "$CUR" | grep -av 'migration/deploy/backup\.sh' || true; printf '%s\n' "$BKLINE"; } | sudo crontab - 2>/dev/null \
-     && sudo crontab -l 2>/dev/null | grep -aF "$REPO/migration/deploy/backup.sh" >/dev/null; then
+elif { [ -z "$CUR" ] || printf '%s\n' "$CUR"; printf '%s\n' "$BKLINE"; } | sudo crontab - 2>/dev/null \
+     && sudo crontab -l 2>/dev/null | grep -aF "$BKBIN" >/dev/null; then
   echo "    ✓ kunlik zaxira cron (root) O'RNATILDI — har kuni 22:30 (server vaqti): $BKLINE"
   echo "      Ertaga tekshiring: sudo tail -n 3 /var/log/iqror-backup.log"
 else echo "    !! kunlik zaxira cron yo'q va o'rnatib bo'lmadi — migration/deploy/README.md «kunlik zaxira cron yo'q» bandini bajaring"; bad=1; fi
 # cron xizmatining o'zi ishlayaptimi (qator bor, lekin xizmat to'xtagan bo'lsa — zaxira hech qachon olinmaydi).
-if sudo crontab -l 2>/dev/null | grep -av '^[[:space:]]*#' | grep -aF 'migration/deploy/backup.sh' >/dev/null && command -v pgrep >/dev/null 2>&1 \
+if sudo crontab -l 2>/dev/null | grep -av '^[[:space:]]*#' | grep -aE "$BKRX" >/dev/null && command -v pgrep >/dev/null 2>&1 \
    && ! pgrep -x cron >/dev/null 2>&1 && ! pgrep -x crond >/dev/null 2>&1; then
   echo "    !! cron xizmati ishlamayapti — tungi zaxira olinmaydi: sudo systemctl enable --now cron"; bad=1
 fi

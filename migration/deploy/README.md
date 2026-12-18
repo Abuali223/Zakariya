@@ -22,7 +22,7 @@ VPS'da nusxalab ishga tushirasiz.
 | `iqror-ai.service` | AI yordamchi doimiy (systemd) | `/etc/systemd/system/` |
 | `iqror-pay.service` | To'lov serveri doimiy (systemd) | `/etc/systemd/system/` |
 | `iqror-sheets.service` | Google Sheets'ga avtomatik yozish (ixtiyoriy; o'rnatish — `sheets/README.md`) | `/etc/systemd/system/` |
-| `backup.sh` | Zaxira: maktab ma'lumotlari (`public` + `app`, Supabase konteyneridagi pg_dump — parol kerak emas) + kirish hisoblari (`auth`) + Storage fayllari va metama'lumoti + **sirlar** (`.env`, `config.json`'lar, nginx, unit'lar); 60 kun saqlanadi | bir martalik: `bash ~/iqror-repo/migration/deploy/backup.sh` (→ `~/iqror-backups`); har kuni: `sudo crontab -e` → `30 22 * * * bash /home/ubuntu/iqror-repo/migration/deploy/backup.sh >> /var/log/iqror-backup.log 2>&1` (→ `/opt/iqror/backups`; server UTC'da 22:30 = Toshkent 03:30) |
+| `backup.sh` | Zaxira: maktab ma'lumotlari (`public` + `app`, Supabase konteyneridagi pg_dump — parol kerak emas) + kirish hisoblari (`auth`) + Storage fayllari (haftada bir to'liq nusxa + har kuni o'zgarganlar) va metama'lumoti + **sirlar** (`.env`, docker compose fayllari, `config.json`'lar, nginx, unit'lar); avval eski zaxiralar tozalanadi va diskdagi joy tekshiriladi; 60 kun saqlanadi | bir martalik: `bash ~/iqror-repo/migration/deploy/backup.sh` (→ `~/iqror-backups`); har kuni — root cron **root egali nusxani** ishlatadi: `30 22 * * * /usr/local/sbin/iqror-backup.sh >> /var/log/iqror-backup.log 2>&1` (→ `/opt/iqror/backups`; server UTC'da 22:30 = Toshkent 03:30). Nusxani `deploy.sh` har safar yangilaydi, qatorni `full-deploy.sh` o'rnatadi (pastda «Zaxira …») |
 | `server-1215.sh` (+ `server-1215-nginx.py`, `server-1215-compose.py`, `node-upgrade.sh`) | Reliz 58 (audit 2026-12-15) deploy'idan KEYINGI server qadamlari — avtomatik: auth `gotrueUrl`, nginx GoTrue chegarasi, `GOTRUE_RATE_LIMIT_HEADER`, begona telefon qatorlari (faqat tekshiruv), Node 20 → 24 LTS, xizmatlar holati. Har qadamda zaxira, tekshiruv, xato bo'lsa — o'zi qaytaradi | deploy'dan keyin: `bash ~/iqror-repo/migration/deploy/server-1215.sh --check`, so'ng `bash ~/iqror-repo/migration/deploy/server-1215.sh` (pastda) |
 | `RESTORE.md` | Zaxiradan tiklash (yangi serverda): sirlar, baza, auth, storage, xizmatlar, tekshirish ro'yxati, RTO jurnali, har chorak mashq | — |
 
@@ -33,10 +33,11 @@ VPS'da nusxalab ishga tushirasiz.
 4. Server config'lar (`ai-assistant/config.json`, `payments/config.json`) — `backend:"supabase"`.
 5. systemd: `iqror-ai`, `iqror-pay` — enable --now.
 6. nginx + certbot (SSL).
-7. `backup.sh` ni root crontab'ga (yuqoridagi qator). Zaxira fayllari faqat egasiga o'qiladi (600); ularni serverdan TASHQARIGA ham
-   ko'chiring (`RCLONE_REMOTE`, pastda «Zaxira: 60 kun, sirlar, tashqi nusxa»). `backup.sh` fayllari (`db_*`, `auth_*`, `storage_*`,
-   `storage_meta_*`, `secrets_*`) — 60 kundan (`KEEP_DAYS`), deploy arxivlari (`web_*`, `srv_*`) — 14 kundan eskisi o'chiriladi,
-   faqat papkaning o'zida; qo'lda qo'yilgan boshqa fayllar va ichki papkalar tegilmaydi. Tiklash — `RESTORE.md`.
+7. Kunlik zaxira cron'i — `full-deploy.sh` o'zi o'rnatadi (`/usr/local/sbin/iqror-backup.sh` — root egali nusxa; yuqoridagi qator).
+   Zaxira fayllari faqat egasiga o'qiladi (600); ularni serverdan TASHQARIGA ham ko'chiring (`RCLONE_REMOTE`, pastda «Zaxira: 60 kun,
+   sirlar, tashqi nusxa»). `backup.sh` fayllari (`db_*`, `auth_*`, `storage_meta_*`, `secrets_*`) — 60 kundan (`KEEP_DAYS`), storage —
+   oxirgi 2 ta to'liq nusxa o'z kunlik fayllari bilan (`STORAGE_KEEP_FULLS`), deploy arxivlari (`web_*`, `srv_*`) — 14 kundan eskisi
+   o'chiriladi, faqat papkaning o'zida; qo'lda qo'yilgan boshqa fayllar va ichki papkalar tegilmaydi. Tiklash — `RESTORE.md`.
 8. `../CUTOVER-CHECKLIST.md` bo'yicha to'liq sinov → cutover.
 
 ## To'liq deploy — tavsiya etilgan BITTA buyruq (`full-deploy.sh`)
@@ -49,16 +50,17 @@ Avval yangi `deploy.sh` va `migration/` olinadi — shuning uchun juda eski serv
 1. **Oldindan tekshiruv (faqat o'qiydi):** baza konteyneri, xizmatlar (papka / yoqilgan / holat), diskdagi joy, uzoq
    tranzaksiyalar (60 s gacha kutadi), `predeploy-checks.sql` (to'qnashuvchi o'quvchi kalitlari, chetida bo'sh joyli kalitlar,
    takroriy maosh kalitlari, arvoh kodlar, ota-ona bog'lanishi holati, deploy qayta yozadigan qatorlar soni).
-2. **Zaxiralar** → `/opt/iqror/backups` (root, 600): `backup.sh` — `db_*` (public+app) + `auth_*` (hisoblar va parol xeshlari;
-   sessiya/token jadvallarining ma'lumotisiz; olinmasa faqat ogohlantiradi) + `storage_*` (rasm/video — papka topilmasa
-   `⚠️ storage papkasi topilmadi` va xulosada «storage YO'Q»), `web_*` (`/var/www/iqror`), `srv_*` (xizmatlar kodi papkasi,
-   `config.json`'lar bilan, `node_modules`'siz).
-   Zaxira olinmasa — deploy **boshlanmaydi**.
+2. **Zaxiralar** → `/opt/iqror/backups` (root, 600): `backup.sh` (FETCH_HEAD'dagi versiyasi avval `/usr/local/sbin/iqror-backup.sh`
+   ga — root egali nusxaga — o'rnatiladi va shu ishga tushiriladi) — `db_*` (public+app) + `auth_*` (hisoblar va parol xeshlari;
+   sessiya/token jadvallarining ma'lumotisiz; olinmasa faqat ogohlantiradi) + `storage_full_*` / `storage_inc_*` (rasm/video — papka
+   topilmasa `⚠️ storage papkasi topilmadi` va xulosada «storage YO'Q»), `web_*` (`/var/www/iqror`), `srv_*` (xizmatlar kodi papkasi,
+   `config.json`'lar bilan, `node_modules`'siz). Zaxira olinmasa (masalan diskda joy yetmasa) — deploy **boshlanmaydi**.
 3. **`deploy.sh`** (pastda). 4. **Keyingi tekshiruvlar:** sayt fayllari va server kodi fayl-ma-fayl shu versiya bilan solishtiriladi,
    bazadagi yangi obyektlar (har qatordagi «kutilgan N» bilan solishtiring: funksiyalar, ID qo'riqchilari, `change_log`
    triggerlari — 39, `camera_days` — 1), 7/7 «BIR XIL», xizmatlar va `/health`, Eskiz shablonlari (hech narsa yubormaydi),
    SMS cron, Telegram bot kaliti bormi (qiymati chiqarilmaydi) va kunlik hisobot cron'i, kunlik zaxira cron (yo'q bo'lsa o'zi
-   o'rnatadi; cron xizmati va oxirgi tungi zaxira log'i tekshiriladi).
+   o'rnatadi — `/usr/local/sbin/iqror-backup.sh`; eski `…/migration/deploy/backup.sh` qatori bo'lsa — faqat yo'lini almashtiradi,
+   qatordagi sozlamalar saqlanadi; cron xizmati va oxirgi tungi zaxira log'i tekshiriladi).
 
 Natija: oxirgi qator `✅ TO'LIQ DEPLOY MUVAFFAQIYATLI` (chiqish kodi 0). `⚠️ … «!!» qatorlari bor` (kod 2) — deploy bajarilgan,
 lekin `!!` bilan boshlangan qatorlarni ko'rib chiqing. `❌` (kod 1 yoki boshqa) — xabarni o'qing. Butun chiqish `~/iqror-deploy-<vaqt>.log`
@@ -131,19 +133,26 @@ Buyruqlar oddiy foydalanuvchidan (ubuntu); `sudo` o'zi kerakli joyda. Kod blokla
    *Endi `full-deploy.sh` cron yo'q bo'lsa uni O'ZI o'rnatadi* («✓ kunlik zaxira cron (root) O'RNATILDI»; `DB_CONT` /
    `BACKUP_DIR` standart bo'lmasa — qatorga yoziladi). Izohga olingan (`#`) qator — atayin o'chirilgan deb olinadi va qayta
    yoqilmaydi; umuman o'rnatmaslik: `IQROR_NO_BACKUP_CRON=1 bash migration/deploy/full-deploy.sh`. Kunlik zaxiraga kirish
-   hisoblari (`auth_*.sql.gz` — xodim/ota-ona hisoblari, parol xeshlari; kirish tokenlari OLINMAYDI) ham kiradi. Quyidagi qo'lda
-   yo'l — faqat deploy o'rnata olmagan bo'lsa (`!! … o'rnatib bo'lmadi`; `cron o'rnatilmagan` bo'lsa avval
-   `sudo apt install -y cron && sudo systemctl enable --now cron`):
-1. Bir marta, BITTA `sudo` bilan (root crontab'ning boshqa qatorlari saqlanadi; qayta ishlatsa ham takrorlanmaydi):
+   hisoblari (`auth_*.sql.gz` — xodim/ota-ona hisoblari, parol xeshlari; kirish tokenlari OLINMAYDI) ham kiradi.
+   **Cron root egali nusxani ishlatadi** (audit 2026-12-17, R10-7): `/usr/local/sbin/iqror-backup.sh` (root:root 0755). Avvalgi qator
+   (`bash /home/ubuntu/iqror-repo/migration/deploy/backup.sh`) oddiy foydalanuvchi o'zgartira oladigan faylni ROOT sifatida ishga
+   tushirardi — repo'dagi faylga yozilgan har narsa tunda root bo'lib bajarilardi. `deploy.sh` har safar nusxani FETCH_HEAD'dagi
+   (git obyekti) versiya bilan yangilaydi va eski yo'lli faol qatorni topsa — faqat YO'LINI almashtiradi (vaqt, `KEEP_DAYS=…`,
+   `RCLONE_REMOTE=…` kabi sozlamalar va log yo'naltirish saqlanadi; qayta ishga tushirishda hech narsa o'zgarmaydi). Repo'dagi
+   `backup.sh`ni o'zgartirish tungi zaxiraga ta'sir qilmaydi — keyingi deploy'gacha. Quyidagi qo'lda yo'l — faqat deploy o'rnata
+   olmagan bo'lsa (`!! … o'rnatib bo'lmadi`; `cron o'rnatilmagan` bo'lsa avval `sudo apt install -y cron && sudo systemctl enable --now cron`):
+1. Bir marta, `sudo` bilan: root nusxa (repo'dagi git versiyasidan) va cron qatori (root crontab'ning boshqa qatorlari saqlanadi; qayta
+   ishlatsa ham takrorlanmaydi):
 ```bash
-sudo sh -c '{ crontab -l 2>/dev/null | grep -av "migration/deploy/backup\.sh"; echo "30 22 * * * bash /home/ubuntu/iqror-repo/migration/deploy/backup.sh >> /var/log/iqror-backup.log 2>&1"; } | crontab - && crontab -l'
+cd ~/iqror-repo && git fetch origin claude/iqror-med-school-impl-iqdntl && git show FETCH_HEAD:migration/deploy/backup.sh > /tmp/iqror-backup.sh && sudo install -D -o root -g root -m 0755 /tmp/iqror-backup.sh /usr/local/sbin/iqror-backup.sh && rm -f /tmp/iqror-backup.sh
+sudo sh -c '{ crontab -l 2>/dev/null | grep -avE "migration/deploy/backup\.sh|iqror-backup\.sh"; echo "30 22 * * * /usr/local/sbin/iqror-backup.sh >> /var/log/iqror-backup.log 2>&1"; } | crontab - && crontab -l'
 ```
-2. Cron muhitida (tor PATH bilan) hozir sinash — oxirgi qator `backup OK` bo'lishi kerak:
+2. Cron muhitida (tor PATH bilan) hozir sinash — `backup OK` qatori bo'lishi va undan keyin `❌` bo'lmasligi kerak:
 ```bash
-sudo env -i PATH=/usr/bin:/bin HOME=/root bash /home/ubuntu/iqror-repo/migration/deploy/backup.sh
+sudo env -i PATH=/usr/bin:/bin HOME=/root /usr/local/sbin/iqror-backup.sh
 ```
-   `docker buyrug'i topilmadi` / `baza topilmadi` chiqsa — repo'dagi `backup.sh` eski (cron PATH tuzatmasidan oldingi): avval
-   `cd ~/iqror-repo && git fetch origin claude/iqror-med-school-impl-iqdntl && git checkout FETCH_HEAD -- migration/deploy/backup.sh`.
+   `docker buyrug'i topilmadi` / `baza topilmadi` chiqsa — nusxa eski (cron PATH tuzatmasidan oldingi): 1-banddagi birinchi buyruqni
+   qayta bajaring. `❌ … DISKDA JOY YETMAYDI` — pastdagi «Zaxira …» bo'limi.
 3. `systemctl is-active cron` — `active`; `date` — UTC (22:30 UTC = Toshkent 03:30; server Toshkent vaqtida bo'lsa — `30 3 * * *`).
    Ertasi kuni: `tail -n 3 /var/log/iqror-backup.log` — bugungi sana va `backup OK`. Zaxiralarni vaqti-vaqti bilan serverdan TASHQARIGA ham ko'chiring.
 
@@ -199,8 +208,9 @@ uchun kerak; «Eslatma» tugmasi va OTP auth serveri sozlamasidan ketadi. Kerak 
 (`sudo cp … config.json.bak`), `sms.eskizEmail`/`sms.eskizPassword` ni auth sozlamasidagi qiymatlar bilan yozing, diagnostika
 ko'rsatgan JSON tekshiruvidan o'tkazing va cron qo'ying (`payments/README.md` §7.4). Kalit va parollarni hech kimga yubormang.
 
-Faqat deploy (zaxira va tekshiruvlarsiz): `bash ~/iqror-repo/deploy.sh` — kod (o'zini ham) + paketlar + oldindan tekshiruv (xizmat
-kodi papkasi — bazaga tegishdan OLDIN) + SQL (bitta tranzaksiya) + `/sb` + sahifalar + server kodi + xizmatlar + 7/7 baza tekshiruvi.
+Faqat deploy (zaxira va tekshiruvlarsiz): `bash ~/iqror-repo/deploy.sh` — kod (o'zini ham) + oldindan tekshiruv (xizmat kodi papkasi,
+node paketlari — bazaga tegishdan OLDIN; pastda «Node paketlari») + zaxira skriptining root nusxasi + SQL (bitta tranzaksiya) + `/sb`
++ sahifalar + server kodi + xizmatlar + 7/7 baza tekshiruvi.
 
 **`Kassa tekshiruvi` qatori (`migration/kassa-checks.sql`)** — «Kassa» / moliya modulining o'rnatishdan keyingi tekshiruvi; bazaga
 hech narsa YOZMAYDI, chiqishida ism, telefon va pul summalari yo'q (ko'chirib yuborish xavfsiz). Deploy uni o'zi ishga tushiradi:
@@ -225,15 +235,39 @@ sudo docker exec -i supabase-db psql -U postgres -d postgres -X -P pager=off < ~
 
 ## Zaxira: 60 kun, sirlar, shifrlash, tashqi nusxa (`backup.sh`)
 Har tungi zaxira (`/opt/iqror/backups`, root, 600): `db_*` (public+app), `auth_*` (hisoblar, parol xeshlari; seans/token
-ma'lumotisiz), `storage_*` (rasm/video fayllari), `storage_meta_*` (fayllar yozuvi — busiz rasmlarni tiklab bo'lmaydi),
-`secrets_*` (Supabase `/opt/iqror/supabase/docker/.env`, `/opt/iqror/{auth,payments,ai-assistant}/config.json`, `sb-config.js`,
-`/etc/nginx/sites-available/iqror`, `/etc/systemd/system/iqror-*.service`). Topilmagan fayl NOMI logga yoziladi
-(`sirlar: topilmadi …`) — ichidagi qiymatlar hech qachon logga chiqmaydi. Oxirgi qator: `backup OK -> … + auth + storage +
-storage metama’lumoti + sirlar (N fayl…)`. Sozlash (cron qatorida `O'ZGARUVCHI=qiymat bash …/backup.sh` ko'rinishida):
+ma'lumotisiz), `storage_full_*` / `storage_inc_*` (rasm/video fayllari — pastda), `storage_meta_*` (fayllar yozuvi — busiz rasmlarni
+tiklab bo'lmaydi), `secrets_*` (Supabase `/opt/iqror/supabase/docker/.env` va shu papkadagi docker compose fayllari —
+`docker-compose.yml`, `server-1215.sh` o'zgartiradigan `docker-compose.override.yml`, `volumes/api/kong.yml`;
+`/opt/iqror/{auth,payments,ai-assistant}/config.json`, `sb-config.js`, `/etc/nginx/sites-available/iqror`,
+`/etc/systemd/system/iqror-*.service`). Topilmagan fayl NOMI logga yoziladi (`sirlar: topilmadi …`) — ichidagi qiymatlar hech
+qachon logga chiqmaydi. Oxirgi qator: `backup OK -> … + auth + storage (…) + storage metama’lumoti + sirlar (N fayl…)`.
+
+**Disk to'lmasin (audit 2026-12-17, R10-3).** Tartib: avval eski zaxiralar tozalanadi, so'ng diskdagi bo'sh joy tekshiriladi
+(yozishdan keyin kamida `BACKUP_MIN_FREE_MB` qolishi kerak). Baza uchun joy yetmasa — `❌ … DISKDA JOY YETMAYDI … zaxira OLINMADI`
+(chiqish kodi 1; `full-deploy.sh` bunda deploy'ni boshlamaydi). Faqat storage sig'masa yoki uni yozib bo'lmasa — baza, auth, sirlar
+saqlanadi, `backup OK … (storage YO‘Q …)` dan KEYIN `❌ … storage …` qatori chiqadi: admin «🩺 Tizim holati» zaxirani qizil
+ko'rsatadi, `full-deploy.sh` — `!! oxirgi tungi zaxira XATO`. Bunday kunda: `df -h /opt/iqror/backups`, eski zaxiralarni serverdan
+tashqariga ko'chiring yoki `KEEP_DAYS` / `STORAGE_KEEP_FULLS` ni kamaytiring. Har oilaning eng yangi fayli (va oxirgi muvaffaqiyatli
+storage to'liq nusxasi) yangisi yozilmaguncha o'chirilmaydi.
+
+**Storage — haftada bir to'liq nusxa, boshqa kunlari o'zgarganlar** (avval har kecha butun papka arxivlanardi — 60 ta to'liq nusxa
+diskni to'ldirardi). `storage_full_<vaqt>.tar.gz` (+ `.snar` — GNU tar ro'yxati, tiklashda kerak emas) — to'liq nusxa;
+`storage_inc_<vaqt>.tar.gz` — shu to'liq nusxadan beri o'zgargan fayllar. Tiklash: eng yaqin to'liq nusxa + o'sha kungi `storage_inc`
+(`RESTORE.md` §7). Saqlanadi: oxirgi `STORAGE_KEEP_FULLS` ta to'liq nusxa o'z kunlik fayllari bilan (standart 2 — taxminan 2 hafta);
+eski formatdagi `storage_<vaqt>.tar.gz` (har kecha to'liq) ham to'liq nusxa hisoblanadi — yangi format bilan birinchi to'liq nusxa
+olinishidan OLDIN ulardan faqat eng oxirgisi qoldiriladi (bo'shagan joy — bir necha o'n GB bo'lishi mumkin). Uzoqroq rasm/video
+tarixi kerak bo'lsa — `STORAGE_KEEP_FULLS` ni oshiring yoki tashqi nusxada (`RCLONE_REMOTE`) saqlang.
+
+Sozlash — cron qatorida `O'ZGARUVCHI=qiymat` ko'rinishida (`30 22 * * * KEEP_DAYS=30 RCLONE_REMOTE=… /usr/local/sbin/iqror-backup.sh >> …`;
+`deploy.sh` / `full-deploy.sh` qatorni yangilaganda bu sozlamalar saqlanadi):
 
 | O'zgaruvchi | Standart | Nima |
 |---|---|---|
-| `KEEP_DAYS` | `60` | necha kun saqlanadi |
+| `KEEP_DAYS` | `60` | `db_*`, `auth_*`, `storage_meta_*`, `secrets_*` necha kun saqlanadi |
+| `STORAGE_FULL_DAYS` | `7` | storage to'liq nusxasi necha kunda bir olinadi (oradagi kunlar — faqat o'zgarganlar) |
+| `STORAGE_KEEP_FULLS` | `2` | nechta storage to'liq nusxasi (o'z kunlik fayllari bilan) saqlanadi |
+| `STORAGE_FULL` | — | `1` — shu safar storage to'liq nusxasi (masalan katta tozalashdan keyin) |
+| `BACKUP_MIN_FREE_MB` | `1024` | zaxiradan keyin diskda kamida shuncha MB bo'sh qolishi kerak (aks holda — `❌`) |
 | `SUPA_ENV` / `SRV_DIR` / `WEB_DIR` / `NGINX_SITE` / `UNIT_DIR` | `/opt/iqror/supabase/docker/.env` / `/opt/iqror` / `/var/www/iqror` / `/etc/nginx/sites-available/iqror` / `/etc/systemd/system` | sirlar yo'llari (server tuzilishi boshqacha bo'lsa) |
 | `SECRETS_EXTRA` | — | qo'shimcha fayllar (bo'shliq bilan) |
 | `BACKUP_GPG_RECIPIENT` | — | sirlar faylini gpg ochiq kaliti bilan shifrlash (`secrets_*.tar.gz.gpg`; yopiq kalit serverda EMAS — direktor kompyuterida) |
@@ -242,7 +276,27 @@ storage metama’lumoti + sirlar (N fayl…)`. Sozlash (cron qatorida `O'ZGARUVC
 
 Shifrlash so'ralgan-u, bajarilmasa (kalit/parol fayli yo'q) — sirlar fayli ochiq holda SAQLANMAYDI (ogohlantirish). Tashqi nusxa
 sozlash: `sudo apt install -y rclone && sudo rclone config` (masalan Google Drive yoki S3 + ustidan «crypt»), so'ng cron qatorida
-`RCLONE_REMOTE=iqrorcrypt:zaxira`. Har chorak tiklash mashqi — `RESTORE.md` §11.
+`RCLONE_REMOTE=iqrorcrypt:zaxira` (har kecha faqat shu kungi fayllar ketadi: storage — haftada bir to'liq nusxa, boshqa kunlari
+o'zgarganlar). Har chorak tiklash mashqi — `RESTORE.md` §11 (haqiqiy Supabase'ga tiklash mashqi — §11.2).
+
+## Node paketlari (lockfile) — `deploy.sh` (audit 2026-12-15 A10-F6, 2026-12-17 R10-1/R10-2)
+Xizmatlar paketlarni o'z kod papkasidan yuklaydi: umumiy `server/sb-admin.js` — `@supabase/supabase-js`'ni `/opt/iqror/server/node_modules`
+dan (auth, to'lov, AI, Sheets — hammasi shu orqali), auth — `auth/node_modules`, AI — `@anthropic-ai/sdk`'ni `ai-assistant/node_modules`
+dan. Versiyalar repo'dagi `server/`, `auth/`, `payments/`, `ai-assistant/` papkalaridagi `package-lock.json`'da QOTIRILGAN (sinovdan
+o'tganlari: `@supabase/supabase-js` 2.119.2, `ws` 8.23.0, `@anthropic-ai/sdk` 0.68.0; `package.json`'da ham aniq versiya).
+`deploy.sh` (2/7) har kod papkasida lockfile o'zgargan yoki o'rnatilgan paketlar lockfile'dan farq qilgan / yo'q bo'lsa
+`npm ci --omit=dev --ignore-scripts` ni papka EGASI (`iqror`) nomidan, yonidagi vaqtinchalik papkaga (`.iqror-npm.new`) bajaradi va
+versiyalarni tekshiradi — bazaga tegishdan OLDIN; yangi paketlar 6/7 da, xizmatlar qayta ishga tushishidan oldin bir zumda joyiga
+qo'yiladi. Chiqishda har papka uchun `✓ … @supabase/supabase-js 2.119.2`. O'zgarmagan bo'lsa — hech narsa o'rnatilmaydi.
+- `❌ … npm ci xato` — odatda serverdan `registry.npmjs.org` ga ulanish (yoki disk): baza, sayt, ishlab turgan paketlar O'ZGARMAGAN;
+  tuzatib qayta ishga tushiring. `❌ Node v20 …` — `bash ~/iqror-repo/migration/deploy/node-upgrade.sh` (Node 24 LTS), so'ng deploy.
+- Bir marta (birinchi shunday deploy'da) qo'lda o'rnatilgan eski `/opt/iqror/*/node_modules` (lockfile'siz, `^2.45.0` dan) lockfile'dagi
+  aniq versiyalarga almashtiriladi — internet kerak. Repo'dagi `~/iqror-repo/node_modules` endi ishlatilmaydi (o'chirish mumkin).
+- Dasturchi uchun — versiyani yangilash: papkadagi `package.json`'da aniq versiyani o'zgartiring, o'sha papkada
+  `npm install --package-lock-only --ignore-scripts`, sinovlar, ikkala faylni commit qiling (`sb/_core.js`dagi brauzer versiyasi bilan bir xil).
+Sinov: `node --test tests/deploy-restore.test.mjs` — soxta sudo / systemctl / docker / npm / crontab bilan: o'chirilgan xizmatlar kodi va
+paketlari, `npm` xatosida baza o'zgarmasligi, paketlarni qayta o'rnatmaslik, root zaxira nusxasi va cron qatorini almashtirish,
+`backup.sh` (avval tozalash, disk tekshiruvi, storage to'liq / kunlik nusxa va tiklash, sirlar ro'yxati).
 
 ## Tashqi kuzatuv (UptimeRobot) va Telegram ogohlantirish
 Server o'zini o'zi kuzatolmaydi (o'chib qolsa — xabar ham yubormaydi). Bepul tashqi xizmat (UptimeRobot yoki shunga o'xshash —
@@ -344,7 +398,7 @@ qaytarish holatlari).
 `WorkingDirectory=/opt/iqror` dan ishlaydi. Shuning uchun `deploy.sh` (6-bosqich) har xizmatning
 `WorkingDirectory`'sini tekshiradi: u repo bo'lmasa va server kodi papkasiga o'xshasa (`payments/`, `ai-assistant/`
 yoki `auth/` bor) — **server kodini o'sha papkaga ham yozadi** (faqat git'dagi fayllar: `ai-assistant payments server sb auth`).
-`config.json`, `node_modules`, `backups/`, `supabase/` va boshqa fayllar **tegilmaydi** (egasi va ruxsatlari ham — maxfiy
+`config.json`, `backups/`, `supabase/` va boshqa fayllar **tegilmaydi** (`node_modules` — lockfile bo'yicha, yuqoridagi «Node paketlari»; egasi va ruxsatlari ham — maxfiy
 `config.json`'ni 0600 qilib qo'ygan bo'lsangiz, shunday qoladi); yangi/yangilangan kod fayllari `payments/` papkasi egasi nomidan
 yoziladi (ruxsatlari 0644/0755 — tizim umask'iga bog'liq emas), mavjud papkalarning egasi/ruxsati o'zgarmaydi; yo'q papkalar
 (birinchi marta `auth/`, `sb/`) shu egasi nomiga yaratiladi. Bularning hammasi **bazaga tegishdan OLDIN** (2-bosqichda, `sudo`
@@ -352,6 +406,9 @@ bilan — `/opt/iqror` 0750 bo'lsa ham) tekshiriladi: egasi yoza olmaydigan kod 
 egali `server/`) yoki server kodiga o'xshamaydigan `WorkingDirectory` bo'lsa — deploy **boshlanmaydi** va tuzatish buyrug'ini
 ko'rsatadi (`sudo chown -R iqror:iqror …` yoki `sudo chmod o+x /opt/iqror`). Hech narsa qilish shart emas — deploy chiqishida
 «… kodi /opt/iqror dan ishlaydi — server kodi o'sha yerga ham yozilmoqda» qatorini ko'rasiz.
+
+O'chirilgan (disabled, masklanmagan) xizmatning kodi va paketlari ham yangilanadi, lekin u qayta ishga TUSHIRILMAYDI (zaxiradan
+tiklashda unit'lar avval o'chiq holda qo'yiladi — `RESTORE.md` §8); uning papkasidagi muammo faqat ogohlantirish beradi.
 
 Tekshirish (ixtiyoriy): `systemctl show -p WorkingDirectory iqror-pay` va deploy'dan keyin
 `sudo journalctl -u iqror-pay -n 20 --no-pager` (xatosiz ishga tushganini ko'rish).

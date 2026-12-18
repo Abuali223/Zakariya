@@ -40,7 +40,7 @@ create table if not exists public.fin_ko4_signs (
   "dayHash"     text not null check ("dayHash" ~ '^[0-9a-f]{64}$'),
   role          text not null check (role in ('cashier', 'accountant')),
   method        text not null check (method in ('paper', 'eri')),
-  pkcs7         text check (pkcs7 is null or (length(pkcs7) between 100 and 65536 and pkcs7 ~ '^[A-Za-z0-9+/=\s]+$')),
+  pkcs7         text check (pkcs7 is null or (length(pkcs7) >= 100 and length(pkcs7) <= 65536 and pkcs7 ~ '^[A-Za-z0-9+/=\s]+$')),
   "certSerial"  text check ("certSerial" is null or "certSerial" ~ '^[0-9A-Fa-f]{1,64}$'),
   "certName"    text not null default '' check (length("certName") <= 200),
   "certTin"     text check ("certTin" is null or "certTin" ~ '^[0-9]{9}$|^[0-9]{14}$'),
@@ -53,6 +53,14 @@ create table if not exists public.fin_ko4_signs (
   constraint fin_ko4_signs_eri_chk check ((method = 'eri') = (pkcs7 is not null) and (method <> 'eri' or ("certSerial" is not null and "certTo" is not null)))
 );
 create index if not exists fin_ko4_signs_day_idx on public.fin_ko4_signs ("dayId");
+-- pkcs7 cheklovi PostgreSQL o'zi chop etadigan (kanonik) ko'rinishda (audit 2026-12-17, R10-5): avvalgi «length(pkcs7) between 100 and
+--   65536 and …» ichma-ich AND bo'lib saqlanardi, pg_dump/tiklashdan keyin esa tekis AND bo'lib qaytadi — «create table if not exists»
+--   uni hech qachon qayta yozmagani uchun verify-db (7/7) va kassa-checks (23) har deploy'da «ta'rifi farqli» derdi. Ma'nosi aynan
+--   o'sha. Har zanjirda qayta yaratiladi (eski, tiklangan yoki qo'lda o'zgartirilgan baza ham toza zanjir bilan bir xil bo'ladi;
+--   jadval kichik — tekshiruv bir zumda, qulf yuqoridagi siyosat bilan bir xil).
+alter table public.fin_ko4_signs drop constraint if exists fin_ko4_signs_pkcs7_check;
+alter table public.fin_ko4_signs add constraint fin_ko4_signs_pkcs7_check
+  check (pkcs7 is null or (length(pkcs7) >= 100 and length(pkcs7) <= 65536 and pkcs7 ~ '^[A-Za-z0-9+/=\s]+$'));
 
 do $$ begin
   alter table public.fin_ko4_cfg enable row level security;
