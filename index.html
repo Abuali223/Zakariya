@@ -353,6 +353,19 @@
   .kab-att-card .metrics .m{background:var(--bg);border-radius:10px;padding:12px;text-align:center}
   .kab-att-card .metrics .m b{font-family:var(--serif);font-weight:700;font-size:20px;color:var(--teal);display:block}
   .kab-att-card .metrics .m span{font-size:11.5px;color:var(--muted);margin-top:2px;display:block}
+  /* Kabinet: baholar jadvali + grafik (ixtiyoriy «Baholar» moduli — config/academic.gradesEnabled) */
+  .gtable-wrap{overflow-x:auto;margin-bottom:14px}
+  .gtable{width:100%;border-collapse:collapse;font-size:13.5px;min-width:340px}
+  .gtable th{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:8px 6px;text-align:center;border-bottom:1px solid var(--border)}
+  .gtable th:first-child{text-align:left}
+  .gtable td{padding:7px 6px;text-align:center;border-bottom:1px solid var(--border)}
+  .gtable tbody tr:last-child td{border-bottom:none}
+  .gtable .gsub{font-weight:600;color:var(--ink);text-align:left}
+  .gtable .gavg{font-weight:700;color:var(--teal)}
+  .gtable .gcell{font-weight:700;color:var(--muted)}
+  .gtable .gcell.g5{color:#1F9982}.gtable .gcell.g4{color:#2E9A88}.gtable .gcell.g3{color:#B98A2E}.gtable .gcell.g2{color:#C86A3A}
+  .gchart{background:var(--bg);border-radius:12px;padding:14px 12px 6px}
+  .gchart-t{font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.06em}
   .att-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin-bottom:10px}
   .att-legend span{display:inline-flex;align-items:center;gap:5px}
   .inv-list{display:flex;flex-direction:column;gap:12px}
@@ -418,6 +431,7 @@
     #kab-detail.kab-2col > .kab-main{margin-top:0}
     .kab-att-card .metrics{gap:12px}
     .ktt-grid{grid-template-columns:repeat(3,1fr)}
+    .gchart svg{max-width:560px}
   }
   /* Kabinet: dars jadvali + uy vazifalari */
   .ktt-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
@@ -889,6 +903,9 @@ const T = {
     kab_pay_title:"To‘lovlar",kab_pay_loading:"To‘lovlar yuklanmoqda…",kab_pay_none:"Hozircha to‘lov hisob-fakturasi yo‘q.",kab_pay_paid:"To‘landi",kab_pay_soon:"To‘lov tez orada ulanadi",kab_pay_note:"Tugmani bosib Click yoki Uzum ilovasi orqali to‘lang. To‘lov qabul qilingach, holat avtomatik «To‘landi» bo‘ladi.",som:"so‘m",
     kab_tt_title:"Dars jadvali",kab_tt_loading:"Jadval yuklanmoqda…",kab_tt_none:"Dars jadvali hali kiritilmagan.",
     kab_wd_mon:"Dushanba",kab_wd_tue:"Seshanba",kab_wd_wed:"Chorshanba",kab_wd_thu:"Payshanba",kab_wd_fri:"Juma",kab_wd_sat:"Shanba",
+    kab_gr_title:"Baholar",kab_gr_loading:"Baholar yuklanmoqda…",kab_gr_none:"Hozircha baho kiritilmagan.",
+    kab_gr_avg:"O‘rtacha",kab_gr_subjects:"Fanlar",kab_gr_quarters:"Choraklar",
+    kab_gr_subject:"Fan",kab_gr_year:"Yillik",kab_gr_dynamics:"O‘sish dinamikasi (chorak o‘rtachasi)",
     kab_hw_title:"Uy vazifalari",kab_hw_loading:"Vazifalar yuklanmoqda…",kab_hw_none:"Hozircha uy vazifasi yo‘q.",
     kab_hw_done:"Bajardi",kab_hw_notdone:"Bajarmadi",kab_hw_unmarked:"Tekshirilmagan",kab_hw_rate:"Bajarilish",
     kab_hw_note:"O‘qituvchi har vazifani tekshirib «Bajardi» yoki «Bajarmadi» deb belgilaydi. Maktabda baho qo‘yilmaydi — ball faqat monitoringda.",
@@ -992,6 +1009,9 @@ const T = {
     kab_pay_title:"Оплаты",kab_pay_loading:"Загрузка оплат…",kab_pay_none:"Пока нет счетов на оплату.",kab_pay_paid:"Оплачено",kab_pay_soon:"Оплата скоро будет подключена",kab_pay_note:"Нажмите кнопку и оплатите через приложение Click или Uzum. После оплаты статус автоматически станет «Оплачено».",som:"сум",
     kab_tt_title:"Расписание",kab_tt_loading:"Загрузка расписания…",kab_tt_none:"Расписание пока не внесено.",
     kab_wd_mon:"Понедельник",kab_wd_tue:"Вторник",kab_wd_wed:"Среда",kab_wd_thu:"Четверг",kab_wd_fri:"Пятница",kab_wd_sat:"Суббота",
+    kab_gr_title:"Оценки",kab_gr_loading:"Загрузка оценок…",kab_gr_none:"Оценки пока не внесены.",
+    kab_gr_avg:"Средний",kab_gr_subjects:"Предметы",kab_gr_quarters:"Четверти",
+    kab_gr_subject:"Предмет",kab_gr_year:"Год",kab_gr_dynamics:"Динамика роста (среднее за четверть)",
     kab_hw_title:"Домашние задания",kab_hw_loading:"Загрузка заданий…",kab_hw_none:"Домашних заданий пока нет.",
     kab_hw_done:"Выполнил",kab_hw_notdone:"Не выполнил",kab_hw_unmarked:"Не проверено",kab_hw_rate:"Выполнение",
     kab_hw_note:"Учитель проверяет каждое задание и отмечает «Выполнил» или «Не выполнил». Оценки в школе не ставятся — баллы только в мониторинге.",
@@ -1386,7 +1406,7 @@ function renderKabinet(){
   }).join('');
   const s = findStudent(active);
   // Maktabdan chiqqan farzand (s.left — arxiv qoidasi, toChild): rasmiy profil tugmasi o'rnida aniq xabar (A7-07; server ham rad etadi).
-  const detail = s ? (studentCardHTML(s)+`<div class="kab-main"><div id="kab-ann"></div><div id="kab-menu"></div><div id="kab-tg"></div><div class="kab-att-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">${s.left?`<div id="kab-dl-left" class="small" style="color:#B45309">${esc(t.kab_dl_left)}</div>`:`<div class="small" style="color:var(--muted)">${esc(t.kab_dl_hint)}</div><button id="kab-dl-btn" class="btn" style="background:var(--brand,#1F9982);color:#fff;border:none;padding:10px 16px;border-radius:10px;font-weight:600;cursor:pointer">${esc(t.kab_dl)}</button>`}</div><div id="kab-profile"></div><div id="kab-tsummary"></div><div id="kab-invoices"></div><div id="kab-health"></div><div id="kab-att"></div><div id="kab-monitoring"></div><div id="kab-timetable"></div><div id="kab-exams"></div><div id="kab-homework"></div><div id="kab-rating"></div><div id="kab-feedback"></div></div>`)
+  const detail = s ? (studentCardHTML(s)+`<div class="kab-main"><div id="kab-ann"></div><div id="kab-menu"></div><div id="kab-tg"></div><div class="kab-att-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">${s.left?`<div id="kab-dl-left" class="small" style="color:#B45309">${esc(t.kab_dl_left)}</div>`:`<div class="small" style="color:var(--muted)">${esc(t.kab_dl_hint)}</div><button id="kab-dl-btn" class="btn" style="background:var(--brand,#1F9982);color:#fff;border:none;padding:10px 16px;border-radius:10px;font-weight:600;cursor:pointer">${esc(t.kab_dl)}</button>`}</div><div id="kab-profile"></div><div id="kab-tsummary"></div><div id="kab-invoices"></div><div id="kab-health"></div><div id="kab-att"></div><div id="kab-grades"></div><div id="kab-monitoring"></div><div id="kab-timetable"></div><div id="kab-exams"></div><div id="kab-homework"></div><div id="kab-rating"></div><div id="kab-feedback"></div></div>`)
     : `<div class="cls-empty" style="margin-top:16px">${esc(t.kab_missing)} <b>${esc(active)}</b></div>`;
   host.innerHTML = `<div class="kab-children"><div class="kab-children-l">${esc(t.kab_children)} <span class="kab-cnt">${childIds.length}</span></div>
       <div class="kab-chips">${chips}${pendChips}</div>${addForm}</div>
@@ -1397,7 +1417,7 @@ function renderKabinet(){
   host.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async(e)=>{ e.stopPropagation(); if(!confirm(t.kab_remove_q)) return; try{ await A.removeChild(b.dataset.rm); }catch(err){} renderKabinet(); });
   wireAdd();
   if(s){ const dl=$("#kab-dl-btn"); if(dl) dl.onclick=()=>downloadParentProfile(s, dl);
-    renderKabRank(s); renderKabAnnouncements(s); renderKabMenu(); renderKabTelegram(); renderKabProfile(s.id); renderKabTeacherSummary(s.id); renderKabInvoices(s.id); renderKabHealth(s.id); renderKabAttendance(s.id); renderKabMonitoring(s.id); renderKabTimetable(s); renderKabExams(s); renderKabHomework(s); renderKabRating(s); renderKabFeedback(s); }
+    renderKabRank(s); renderKabAnnouncements(s); renderKabMenu(); renderKabTelegram(); renderKabProfile(s.id); renderKabTeacherSummary(s.id); renderKabInvoices(s.id); renderKabHealth(s.id); renderKabAttendance(s.id); renderKabGrades(s.id); renderKabMonitoring(s.id); renderKabTimetable(s); renderKabExams(s); renderKabHomework(s); renderKabRating(s); renderKabFeedback(s); }
 }
 
 // 🚌 Maktab avtobusi — kabinetда jonli xarita (Leaflet + OpenStreetMap).
@@ -1916,6 +1936,55 @@ async function renderKabMonitoring(studentId){
   const bars=Object.keys(bySubj).sort((a,b)=>a.localeCompare(b)).map(k=>{ const v=bySubj[k].v; return `<div class="subrow"><span>${esc(k)}</span><div class="sb"><i style="width:${Math.max(0,Math.min(100,v))}%"></i></div><b>${v}</b></div>`; }).join('');
   fillBars(bars||noneBar);
 }
+// «Baholar» (choraklik, 2–5) — ixtiyoriy modul (2026-12-18): jadval va chorak o'rtachasi grafigi; o'chiq bo'lsa ko'rinmaydi.
+function growthChart(qAvg, t){
+  const labels=["I","II","III","IV"];
+  const pts=qAvg.map((v,i)=>({i,v})).filter(p=>p.v!=null);
+  if(!pts.length) return "";
+  const W=320,H=124,padL=24,padR=12,padT=14,padB=26,ymin=2,ymax=5;
+  const x=i=>padL+(i/3)*(W-padL-padR);
+  const y=v=>padT+(1-(Math.max(ymin,Math.min(ymax,v))-ymin)/(ymax-ymin))*(H-padT-padB);
+  const grid=[2,3,4,5].map(g=>`<line x1="${padL}" y1="${y(g).toFixed(1)}" x2="${W-padR}" y2="${y(g).toFixed(1)}" stroke="var(--border)" stroke-width="1"/><text x="${padL-6}" y="${(y(g)+3).toFixed(1)}" text-anchor="end" font-size="9" fill="var(--muted)">${g}</text>`).join('');
+  const xlab=labels.map((l,i)=>`<text x="${x(i).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="var(--muted)">${l}</text>`).join('');
+  const path=pts.map((p,k)=>`${k?'L':'M'}${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  const dots=pts.map(p=>`<circle cx="${x(p.i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="4" fill="#155A4E"/><text x="${x(p.i).toFixed(1)}" y="${(y(p.v)-9).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#155A4E">${p.v.toFixed(1)}</text>`).join('');
+  return `<div class="gchart"><div class="gchart-t">${esc(t.kab_gr_dynamics)}</div><svg viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(t.kab_gr_dynamics)}">${grid}${xlab}<path d="${path}" fill="none" stroke="#2E9A88" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>${dots}</svg></div>`;
+}
+async function renderKabGrades(studentId){
+  const t=T[lang], box=$("#kab-grades"); if(!box || !(window.IqrorFB&&window.IqrorFB.getGrades)) return;
+  // Ixtiyoriy modul: Direktor «Sozlamalar»da yoqmagan bo'lsa (standart) — kartochka umuman chiqmaydi.
+  const on=window.IqrorFB.getGradesEnabled ? await window.IqrorFB.getGradesEnabled() : false;
+  if($("#kab-grades")!==box) return;
+  if(!on){ box.innerHTML=''; return; }
+  box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_gr_title)}</div><div class="cls-empty" style="margin:0;padding:16px">${esc(t.kab_gr_loading)}</div></div>`;
+  const g=await window.IqrorFB.getGrades(studentId);
+  if($("#kab-grades")!==box) return;
+  const subjects=(g&&g.subjects)?g.subjects:{};
+  const QS=["q1","q2","q3","q4"];
+  const gv=v=>{ v=Number(v); return v>0?v:null; };
+  const cellCls=v=>{ v=Number(v); return v>=5?'g5':v>=4?'g4':v>=3?'g3':v>=2?'g2':''; };
+  const names=Object.keys(subjects).filter(n=>QS.some(q=>gv(subjects[n][q])!=null)).sort((a,b)=>a.localeCompare(b));
+  if(!names.length){ box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_gr_title)}</div><div class="cls-empty" style="margin:0;padding:16px">${esc(t.kab_gr_none)}</div></div>`; return; }
+  const rows=names.map(n=>{
+    const cells=QS.map(q=>{ const v=gv(subjects[n][q]); return `<td class="gcell ${v?cellCls(v):''}">${v!=null?v:'—'}</td>`; }).join('');
+    const vals=QS.map(q=>gv(subjects[n][q])).filter(x=>x!=null);
+    const avg=vals.length?(vals.reduce((s,x)=>s+x,0)/vals.length):null;
+    return `<tr><td class="gsub">${esc(n)}</td>${cells}<td class="gavg">${avg!=null?avg.toFixed(1):'—'}</td></tr>`;
+  }).join('');
+  const qAvg=QS.map(q=>{ const vals=names.map(n=>gv(subjects[n][q])).filter(x=>x!=null); return vals.length?vals.reduce((s,x)=>s+x,0)/vals.length:null; });
+  const allVals=names.flatMap(n=>QS.map(q=>gv(subjects[n][q])).filter(x=>x!=null));
+  const overall=allVals.length?(allVals.reduce((s,x)=>s+x,0)/allVals.length):null;
+  box.innerHTML=`<div class="kab-att-card">
+    <div class="subs-l">${esc(t.kab_gr_title)}${g&&g.year?` · ${esc(g.year)}`:''}</div>
+    <div class="metrics">
+      <div class="m"><b>${overall!=null?overall.toFixed(1):'—'}</b><span>${esc(t.kab_gr_avg)}</span></div>
+      <div class="m"><b>${names.length}</b><span>${esc(t.kab_gr_subjects)}</span></div>
+      <div class="m"><b>${qAvg.filter(x=>x!=null).length}/4</b><span>${esc(t.kab_gr_quarters)}</span></div>
+    </div>
+    <div class="gtable-wrap"><table class="gtable"><thead><tr><th>${esc(t.kab_gr_subject)}</th><th>I</th><th>II</th><th>III</th><th>IV</th><th>${esc(t.kab_gr_year)}</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${growthChart(qAvg,t)}
+  </div>`;
+}
 async function renderKabAttendance(studentId){
   const t=T[lang], box=$("#kab-att"); if(!box || !(window.IqrorFB&&window.IqrorFB.getAttendance)) return;
   box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_att_title)}</div><div class="cls-empty" style="margin:0;padding:16px">${esc(t.kab_att_loading)}</div></div>`;
@@ -2376,6 +2445,26 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         if(!db||!fsMod||!studentId) return 0;
         const { doc, getDoc } = fsMod;
         try{ const s=await getDoc(doc(db,'student_credit',String(studentId))); return s.exists()?(Number((s.data()||{}).credit)||0):0; }catch(e){ return 0; }
+      },
+      async getGrades(studentId){
+        if(!db||!fsMod||!studentId) return null;
+        const { collection, getDocs, query, where } = fsMod;
+        try{
+          const snap = await getDocs(query(collection(db,'grades'), where('studentId','==',studentId)));
+          // FAQAT eng so'nggi o'quv yili (jadval sarlavhasi bitta yilni ko'rsatadi; admin ham yil bo'yicha yuritadi).
+          //   Avval barcha yillar birlashtirilib, joriy yilda hali qo'yilmagan choraklar o'tgan yildan to'ldirilardi.
+          const rows=[]; snap.forEach(s=>rows.push(s.data()||{}));
+          const year=rows.map(d=>String(d.year||'')).sort().pop()||'';
+          const subjects={};
+          rows.filter(d=>String(d.year||'')===year).forEach(d=>{ const subs=d.subjects||{}; Object.keys(subs).forEach(name=>{ subjects[name]=Object.assign({},subjects[name]||{},subs[name]); }); });
+          return { subjects, year };
+        }catch(e){ return null; }
+      },
+      // «Baholar» moduli yoqilganmi (config/academic.gradesEnabled === true); o'qib bo'lmasa — o'chiq deb olinadi
+      async getGradesEnabled(){
+        if(!db||!fsMod) return false;
+        const { doc, getDoc } = fsMod;
+        try{ const s=await getDoc(doc(db,'config','academic')); return !!(s.exists() && (s.data()||{}).gradesEnabled===true); }catch(e){ return false; }
       },
       async getAIConfig(){
         if(!db||!fsMod) return null;

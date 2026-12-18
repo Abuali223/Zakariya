@@ -159,7 +159,7 @@ const CK = 'uz-4-A';
   const P = await login(ids.R_PAR1, '/index.html#kabinet'); const pp = P.pg;
   await pp.waitForSelector('#kab-homework .khw-item', { timeout: 30000 }).catch(() => {});
   await pp.waitForTimeout(800);
-  const kab = await pp.evaluate(() => ({ grades: !!document.getElementById('kab-grades'),
+  const kab = await pp.evaluate(() => ({ grades: !!((document.getElementById('kab-grades') || {}).innerHTML || '').trim(),   // modul o'chiq — idish bo'sh
     items: [...document.querySelectorAll('#kab-homework .khw-item')].map(x => ({ st: x.dataset.khw, t: (x.querySelector('.khw-text') || {}).innerText || '', b: ((x.querySelector('.khw-st') || {}).innerText || '').trim(), d: ((x.querySelector('.khw-due') || {}).textContent || '').trim() })),
     m: [...document.querySelectorAll('#kab-hw-metrics .m')].map(x => ((x.querySelector('b') || {}).textContent || '') + '|' + ((x.querySelector('span') || {}).textContent || '')) }));
   const it = t => kab.items.find(x => x.t === t) || {};
