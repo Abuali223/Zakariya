@@ -4983,6 +4983,12 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   test-audit-12-c1 ichida); Node — barcha to'plamlar 0 fail (assets/js 47 fayl 578 ta; xizmatlar; tests/: sw 6/6, deploy-restore
   13/13, server-1215 37/37, o'quv platformasi seansi 16/16 va bosh sahifa 8/8 — brauzerda); brauzer e2e (kassa-e2e run-all) — 40 o'tish,
   953 tekshiruv, hammasi o'tdi (rc=0, fail=0, direct=0). Har yangi sinov ESKI kodda (fbad5b1) yiqilishi alohida tekshirildi.
+- **Prod (2026-12-18, egasi):** server-1215.sh 2-raund — XULOSA ✅ 9, ⚠️ 0, ❌ 0, hech narsa orqaga qaytarilmadi: Node v20.20.2 →
+  v24.24.0 (iqror-auth, iqror-pay, iqror-ai ishlayapti); nginx — kirish va SMS / ro'yxatdan o'tish yo'llariga IP boshiga daqiqasiga 6 ta
+  chegara (navbat 20 / 10, token yangilash va serverning o'zi — istisno); GoTrue — override fayliga bitta qator
+  (GOTRUE_RATE_LIMIT_HEADER), konteyner sog'lom; sayt va admin panel ochiladi, baza va akkauntlarga tegilmadi. Reliz 59 deploy'ining
+  Node 22+ sharti bajarildi. Eslatma: maktab tarmog'idan (bitta tashqi IP) bir daqiqada 20 dan ortiq kirish urinishi bo'lsa 429 —
+  kerak bo'lsa maktab IP'si geo istisnosiga qo'shiladi.
 
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
