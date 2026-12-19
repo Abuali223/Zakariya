@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>IQRO Academy: ishga qabul anketasi</title>
+<style>
+  :root{--teal:#155A4E;--teal-2:#1C7A69;--cream:#F4F1EA;--ink:#20302B;--muted:#6b7d76;--border:#e3ddd0;--white:#fff;--gold:#C79A3A;--red:#b3261e;--serif:Georgia,'Times New Roman',serif;--sans:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:var(--sans);background:var(--cream);color:var(--ink);line-height:1.55}
+  .wrap{max-width:760px;margin:0 auto;padding:18px 16px 70px}
+  header.top{text-align:center;padding:18px 0 6px}
+  .logo{display:inline-flex;align-items:center;gap:10px;font-family:var(--serif);font-weight:700;font-size:21px;color:var(--teal)}
+  .logo .mark{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,var(--teal),var(--teal-2));display:inline-block}
+  h1{font-family:var(--serif);font-size:24px;margin:10px 0 2px}
+  h2{font-family:var(--serif);font-size:20px;margin:0 0 4px;color:var(--teal)}
+  h3{font-size:15px;margin:14px 0 6px}
+  .sub{color:var(--muted);margin:0 0 14px}
+  .card{background:var(--white);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:14px;box-shadow:0 2px 12px rgba(21,90,78,.05)}
+  .item{border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:12px 0;background:#fcfbf8}
+  .item-h{display:flex;justify-content:space-between;align-items:center;font-weight:700;color:var(--teal)}
+  label{display:block;font-weight:600;font-size:14px;margin:12px 0 5px}
+  label.inl{display:flex;gap:8px;align-items:flex-start;font-weight:500;margin:8px 0;cursor:pointer}
+  label.inl input{width:auto;margin-top:4px}
+  input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font-size:15px;font-family:var(--sans);background:var(--white);color:var(--ink)}
+  textarea{min-height:96px;resize:vertical}
+  .bad{border-color:var(--red)!important;background:#fff6f5}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+  @media(max-width:560px){.row2{grid-template-columns:1fr}}
+  .btn{display:inline-block;border:none;border-radius:11px;padding:12px 22px;font-size:15px;font-weight:700;cursor:pointer;font-family:var(--sans)}
+  .btn.gold{background:var(--gold);color:#2a2000}
+  .btn.teal{background:var(--teal);color:#fff}
+  .btn.ghost{background:transparent;color:var(--teal);border:1px solid var(--border)}
+  .btn.sm{padding:7px 12px;font-size:13px}
+  .btn.link{background:none;color:var(--teal);padding:4px 0;text-decoration:underline;font-weight:600}
+  .btn:disabled{opacity:.55;cursor:default}
+  .nav{display:flex;justify-content:space-between;gap:10px;margin-top:18px;flex-wrap:wrap}
+  .choice{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:8px 0;font-size:15px;cursor:pointer;font-family:var(--sans);color:var(--ink)}
+  .choice:hover{border-color:var(--teal)}
+  .choice .m{color:var(--muted);font-size:13px}
+  .muted{color:var(--muted)}
+  .small{font-size:13px}
+  .note{background:#eef5f2;border:1px solid #d5e6df;border-radius:12px;padding:12px 14px;font-size:14px;color:#33564c;margin:10px 0}
+  .warn{background:#fff5e6;border:1px solid #f0d9a8;border-radius:12px;padding:12px 14px;font-size:14px;color:#6b4a00;margin:10px 0}
+  .ok{background:#e9f6ee;border:1px solid #bfe4cc;border-radius:12px;padding:18px;color:#1d5b34;text-align:center}
+  .err{color:var(--red);font-size:14px;margin-top:10px;white-space:pre-line}
+  .foot{text-align:center;color:var(--muted);font-size:13px;margin-top:22px}
+  .prog{height:6px;background:#e6e0d3;border-radius:6px;overflow:hidden;margin:4px 0 14px}
+  .prog>i{display:block;height:100%;background:var(--teal)}
+  .q{border-top:1px solid var(--border);padding-top:14px;margin-top:14px}
+  .q:first-of-type{border-top:none;margin-top:0;padding-top:0}
+  .q-num{display:inline-block;background:var(--teal);color:#fff;border-radius:8px;padding:1px 8px;font-size:12px;font-weight:700;margin-right:6px}
+  .q-text{font-size:15px;font-weight:600;margin:0 0 6px;white-space:pre-line}
+  .req{color:var(--red)}
+  .timer{position:sticky;top:0;z-index:5;background:var(--teal);color:#fff;border-radius:0 0 12px 12px;padding:8px 14px;font-weight:700;text-align:center;margin:-18px -16px 12px}
+  .timer.low{background:var(--red)}
+  .langs{display:flex;gap:8px;justify-content:center;margin:8px 0}
+  .rv{border-top:1px solid var(--border);padding:12px 0}
+  .rv:first-of-type{border-top:none}
+  .rv-h{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .rv-h b{color:var(--teal)}
+  .kv{display:grid;grid-template-columns:170px 1fr;gap:3px 12px;font-size:14px;margin-top:6px}
+  .kv>div:nth-child(odd){color:var(--muted)}
+  @media(max-width:560px){.kv{grid-template-columns:1fr}.kv>div:nth-child(odd){margin-top:6px}}
+  .appno{font-family:var(--serif);font-size:30px;font-weight:700;color:var(--teal);letter-spacing:1px;margin:8px 0}
+  .print-only{display:none}
+  @media print{
+    body{background:#fff}
+    .noprint,.timer,.foot,header.top .sub{display:none!important}
+    .print-only{display:block}
+    .card{box-shadow:none;border:none;padding:0}
+    .wrap{max-width:none;padding:0}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <span class="logo"><span class="mark"></span>IQRO ACADEMY</span>
+    <h1 id="h-title">Ishga qabul anketasi</h1>
+    <p class="sub" id="h-sub"></p>
+  </header>
+  <div id="view"><div class="card"><div class="muted">Yuklanmoqda…</div></div></div>
+  <div class="foot noprint">
+    <button class="btn link small" id="clear-device" type="button"></button>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+  import { getFirestore, rpc } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+  const cfg={apiKey:"x",authDomain:"x",projectId:"x"};
+  try{ const app=initializeApp(cfg); getFirestore(app); }catch(e){}
+
+  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const LS_DRAFT='iqro_hr_draft_v1', LS_PROF='iqro_hr_profile_v1';
+  const STEPS=['pos','personal','edu','exp','ref','lang','qs','expect','review'];
+  const view=document.getElementById('view');
+  const qsParams=new URLSearchParams(location.search);
+  const INVITE=(qsParams.get('t')||'').replace(/[^a-f0-9]/gi,'').slice(0,80);
+
+  // ---------- Matnlar (bot matnlari asosida) ----------
+  const T={
+    uz:{
+      title:"Ishga qabul anketasi", sub:"Anketani to'ldiring va lavozim bo'yicha savollarga javob bering. Javoblaringizni HR bo'limi ko'rib chiqadi.",
+      chooseLang:"Muloqot tilini tanlang", loading:"Yuklanmoqda…", errNet:"Tizim bilan bog'lanishda xatolik. Birozdan so'ng qayta urinib ko'ring.",
+      clearDevice:"Bu qurilmadagi anketa ma'lumotlarini o'chirish", clearConfirm:"Bu qurilmada saqlangan qoralama va ma'lumotlar o'chirilsinmi?", cleared:"O'chirildi.",
+      resumeQ:"Siz boshlagan anketa topildi.", resume:"Davom ettirish", restart:"Yangidan boshlash",
+      step:"Qadam", next:"Davom etish", back:"Orqaga", toReview:"Tekshirishga qaytish", add:"Qo'shish", del:"O'chirish",
+      s_pos:"Bo'lim va lavozim", selDept:"Qaysi bo'limga ariza topshirmoqchisiz?", selPos:"bo'limidan lavozimni tanlang:", backDepts:"Bo'limlarga qaytish",
+      noOpen:"Hozircha ochiq lavozimlar yo'q.", qcount:"savol", minutes:"daqiqa",
+      inviteFor:"Sizga shaxsiy havola yuborilgan. Lavozim:",
+      s_personal:"Shaxsiy ma'lumotlar", reuseQ:"Bu qurilmada avvalgi arizangiz ma'lumotlari saqlangan", reuse:"Avvalgi ma'lumotlarni ishlatish",
+      fullName:"Familiya, ism, otasining ismi (lotin yozuvida)", fullNamePh:"Masalan: Karimov Akmal Rustamovich",
+      dob:"Tug'ilgan sana", phone:"Asosiy telefon raqam", phone2:"Qo'shimcha telefon (ixtiyoriy)", address:"Yashash manzili (viloyat, shahar/tuman, mahalla)", addressPh:"Masalan: Andijon viloyati, Andijon shahri, Boburshox MFY",
+      s_edu:"Ta'lim", eduItem:"Ta'lim", inst:"O'quv muassasasi (OTM, litsey, kollej yoki maktab)", level:"Ta'lim darajasi", major:"Mutaxassislik / yo'nalish", majorPh:"Masalan: Matematika va informatika",
+      year:"Bitirgan (yoki bitiradigan) yil", eduStatus:"O'qish holati", addEdu:"Yana ta'lim qo'shish",
+      levels:["O'rta ta'lim","O'rta maxsus / Kasb-hunar","Bakalavr","Magistr","PhD / Doktorantura","Boshqa"],
+      eduStatuses:["Tamomlagan","Hozir o'qimoqda","O'qishni to'xtatgan"],
+      s_exp:"Ish tajribasi", hasExp:"Avvalgi ish tajribangiz bormi?", expYes:"Ha, ish tajribam bor", expNo:"Ish tajribam yo'q",
+      expItem:"Ish joyi", org:"Tashkilot / muassasa", role:"Lavozim", start:"Boshlagan oy va yil", end:"Bo'shagan oy va yil", current:"Hozir ham shu yerda ishlayman", duties:"Asosiy vazifalaringiz (qisqa)", addExp:"Yana ish joyi qo'shish",
+      s_ref:"Tavsiyanoma beruvchilar", refIntro:"So'nggi ish joylaringizdan (ko'pi bilan 2 ta) sizni tavsiya qila oladigan mas'ul shaxsni kiriting.",
+      refNone:"Bu ish joyidan tavsiya bera oladigan shaxs yo'q", refName:"To'liq ism-familiyasi", refPos:"Lavozimi", refPosPh:"Masalan: Maktab direktori", refPhone:"Telefon raqami", refRel:"Sizga kim bo'lgan?",
+      rels:["Bevosita rahbar","Bo'lim boshlig'i","Tashkilot direktori","Hamkasb","Boshqa"],
+      refConsent:"Men ushbu shaxsni ogohlantirganimni va uning telefon raqamini ishga qabul jarayonida tekshirish uchun taqdim etishga roziligini olganimni tasdiqlayman.",
+      s_lang:"Tillarni bilish darajasi", lUz:"O'zbek tili", lRu:"Rus tili", lEn:"Ingliz tili", lvls:["Ona tili","C2","C1","B2","B1","A2","A1","Bilmayman"], addLang:"Boshqa til qo'shish", lvl:"Daraja", langName:"Til nomi", langNamePh:"Masalan: Koreys tili",
+      s_qs:"Lavozim bo'yicha savollar", multiHint:"Bir nechta variantni belgilashingiz mumkin", numHint:"Faqat raqam (0–100)", left:"Qolgan vaqt", timeUp:"Ajratilgan vaqt tugadi. Javoblaringizni imkon qadar tezroq yuboring.",
+      noQs:"Bu lavozim uchun savollar yo'q, davom eting.", qsNote:"Savollar sahifasini ochganingizdan boshlab vaqt hisoblanadi.",
+      s_expect:"Ish sharoitlari", salary:"Kutilayotgan oylik maosh (ixtiyoriy)", salaryPh:"Masalan: 8 000 000 so'm", startDate:"Ishni boshlash mumkin bo'lgan eng yaqin sana",
+      starts:["Darhol / Ertadan","1 hafta ichida","2 hafta ichida","1 oy ichida"], otherDate:"Aniq sana", empStatus:"Hozirgi bandlik holati", emps:["Ishlayapman","Ishsizman","Talabaman","Boshqa"],
+      s_review:"Arizani yakuniy tekshirish", reviewSub:"Barcha ma'lumotlaringiz to'g'riligini tekshiring.", edit:"Tahrirlash",
+      consent:"Men ushbu arizada keltirilgan barcha ma'lumotlar to'g'ri ekanligini va IQRO Academy tomonidan ishga qabul qilish maqsadida qayta ishlanishiga roziman.",
+      remember:"Ma'lumotlarimni keyingi ariza uchun shu qurilmada eslab qolish (umumiy kompyuterda belgilamang)",
+      submit:"Tasdiqlash va yuborish", submitting:"Yuborilmoqda…",
+      done:"Arizangiz qabul qilindi!", appNo:"Ariza raqami", doneNote:"HR bo'limi arizangizni ko'rib chiqib, siz bilan telefon orqali bog'lanadi. Ariza raqamini saqlab qo'ying.",
+      print:"Nusxasini chop etish / PDF", newApp:"Boshqa lavozimga ariza", alreadySent:"Bu anketa avval yuborilgan.",
+      none:"ko'rsatilmagan", yes:"Ha", no:"Yo'q", now:"hozirgacha", position:"Lavozim", department:"Bo'lim", answered:"Javob",
+      e:{name:"Ism-familiyani faqat lotin harflarida kiriting (kamida familiya va ism).", dob:"Tug'ilgan sana noto'g'ri (yosh 16 dan 75 gacha bo'lishi kerak).", phone:"Telefon raqami noto'g'ri. +998901234567 ko'rinishida kiriting.", phone2:"Qo'shimcha telefon noto'g'ri.",
+        address:"Manzilni to'liqroq kiriting.", eduMin:"Kamida bitta ta'lim ma'lumotini kiriting.", fill:"Belgilangan maydonlarni to'ldiring.", year:"Yilni to'g'ri kiriting (masalan: 2019).",
+        hasExp:"Ish tajribangiz bor-yo'qligini tanlang.", expMin:"Kamida bitta ish joyini kiriting yoki \"Ish tajribam yo'q\"ni tanlang.", expDates:"Sanalar noto'g'ri: tugash sanasi boshlanishdan keyin va kelajakda bo'lmasligi kerak.",
+        refConsent:"Har bir tavsiyanoma beruvchi uchun rozilikni tasdiqlang.", lang:"Har bir til uchun darajani tanlang.", answer:"Belgilangan savollarga javob bering.", number:"0 dan 100 gacha raqam kiriting.",
+        start:"Ishni boshlash sanasini tanlang.", startPast:"Sana bugundan oldin bo'lmasin.", emp:"Bandlik holatini tanlang.", consent:"Arizani yuborish uchun rozilikni tasdiqlang.",
+        busy:"Hozir murojaatlar juda ko'p. Bir necha daqiqadan so'ng qayta urinib ko'ring.", invite_bad:"Havola noto'g'ri.", invite_used:"Bu havola orqali ariza allaqachon yuborilgan.", invite_expired:"Havolaning muddati tugagan. HR bo'limiga murojaat qiling.",
+        position:"Bu lavozim hozir yopiq.", session:"Anketa muddati tugadi. Iltimos, qayta yuboring.", too_big:"Matnlar juda uzun. Qisqartiring.", lists:"Ro'yxatlarda juda ko'p yozuv bor.", references:"Tavsiyanoma beruvchilar ma'lumoti noto'g'ri.",
+        answer_required:"Majburiy savolga javob berilmagan.", answer_bad:"Javoblardan biri noto'g'ri.", answer_exclusive:"\"Yo'q\" turidagi variant boshqa variantlar bilan birga tanlanmaydi.", payload:"Ma'lumotlar noto'g'ri."}
+    },
+    ru:{
+      title:"Анкета соискателя", sub:"Заполните анкету и ответьте на вопросы по должности. Ваши ответы рассмотрит HR-отдел.",
+      chooseLang:"Выберите язык", loading:"Загрузка…", errNet:"Ошибка соединения с сервером. Попробуйте чуть позже.",
+      clearDevice:"Удалить данные анкеты с этого устройства", clearConfirm:"Удалить черновик и сохранённые данные с этого устройства?", cleared:"Удалено.",
+      resumeQ:"Найдена начатая вами анкета.", resume:"Продолжить", restart:"Начать заново",
+      step:"Шаг", next:"Далее", back:"Назад", toReview:"Вернуться к проверке", add:"Добавить", del:"Удалить",
+      s_pos:"Отдел и должность", selDept:"В какой отдел вы хотите подать заявку?", selPos:": выберите должность", backDepts:"Назад к отделам",
+      noOpen:"Сейчас открытых вакансий нет.", qcount:"вопр.", minutes:"мин",
+      inviteFor:"Вам отправлена персональная ссылка. Должность:",
+      s_personal:"Личные данные", reuseQ:"На этом устройстве сохранены данные вашей прошлой заявки", reuse:"Использовать сохранённые данные",
+      fullName:"Фамилия, имя, отчество (кириллицей)", fullNamePh:"Например: Каримов Акмал Рустамович",
+      dob:"Дата рождения", phone:"Основной номер телефона", phone2:"Дополнительный телефон (необязательно)", address:"Адрес проживания (область, город/район, махалля)", addressPh:"Например: Андижанская обл., г. Андижан, МСГ Бобуршох",
+      s_edu:"Образование", eduItem:"Образование", inst:"Учебное заведение (вуз, лицей, колледж или школа)", level:"Уровень образования", major:"Специальность / направление", majorPh:"Например: Математика и информатика",
+      year:"Год окончания (или ожидаемый)", eduStatus:"Статус обучения", addEdu:"Добавить ещё образование",
+      levels:["Среднее","Среднее специальное / Профессиональное","Бакалавр","Магистр","PhD / Докторантура","Другое"],
+      eduStatuses:["Окончил(а)","Обучаюсь в настоящее время","Обучение прервано"],
+      s_exp:"Опыт работы", hasExp:"Есть ли у вас опыт работы?", expYes:"Да, есть опыт работы", expNo:"Опыта работы нет",
+      expItem:"Место работы", org:"Организация / учреждение", role:"Должность", start:"Месяц и год начала", end:"Месяц и год окончания", current:"Работаю здесь сейчас", duties:"Основные обязанности (кратко)", addExp:"Добавить ещё место работы",
+      s_ref:"Рекомендатели", refIntro:"Укажите ответственное лицо, которое может дать рекомендацию, с последних мест работы (не более 2).",
+      refNone:"С этого места работы рекомендателя нет", refName:"Полное ФИО", refPos:"Должность", refPosPh:"Например: Директор школы", refPhone:"Номер телефона", refRel:"Кем вам приходился?",
+      rels:["Непосредственный руководитель","Начальник отдела","Директор организации","Коллега","Другое"],
+      refConsent:"Подтверждаю, что предупредил(а) этого человека и получил(а) его согласие на передачу номера телефона для проверки в процессе подбора.",
+      s_lang:"Владение языками", lUz:"Узбекский язык", lRu:"Русский язык", lEn:"Английский язык", lvls:["Родной","C2","C1","B2","B1","A2","A1","Не владею"], addLang:"Добавить язык", lvl:"Уровень", langName:"Название языка", langNamePh:"Например: Корейский язык",
+      s_qs:"Вопросы по должности", multiHint:"Можно выбрать несколько вариантов", numHint:"Только число (0–100)", left:"Осталось", timeUp:"Отведённое время истекло. Отправьте ответы как можно скорее.",
+      noQs:"Для этой должности вопросов нет, продолжайте.", qsNote:"Время отсчитывается с момента открытия страницы вопросов.",
+      s_expect:"Условия работы", salary:"Ожидаемая зарплата (необязательно)", salaryPh:"Например: 8 000 000 сум", startDate:"Ближайшая дата выхода на работу",
+      starts:["Сразу / С завтрашнего дня","В течение 1 недели","В течение 2 недель","В течение 1 месяца"], otherDate:"Конкретная дата", empStatus:"Текущий статус занятости", emps:["Работаю","Не работаю","Студент(ка)","Другое"],
+      s_review:"Проверка заявки", reviewSub:"Проверьте правильность всех данных.", edit:"Изменить",
+      consent:"Я подтверждаю достоверность всех указанных сведений и даю согласие IQRO Academy на обработку моих персональных данных в целях подбора персонала.",
+      remember:"Запомнить мои данные на этом устройстве для следующей заявки (не отмечайте на общем компьютере)",
+      submit:"Подтвердить и отправить", submitting:"Отправка…",
+      done:"Ваша заявка принята!", appNo:"Номер заявки", doneNote:"HR-отдел рассмотрит заявку и свяжется с вами по телефону. Сохраните номер заявки.",
+      print:"Распечатать копию / PDF", newApp:"Заявка на другую должность", alreadySent:"Эта анкета уже была отправлена.",
+      none:"не указано", yes:"Да", no:"Нет", now:"по настоящее время", position:"Должность", department:"Отдел", answered:"Ответ",
+      e:{name:"Введите ФИО кириллицей (минимум фамилия и имя).", dob:"Неверная дата рождения (возраст от 16 до 75 лет).", phone:"Неверный номер. Введите в формате +998901234567.", phone2:"Неверный дополнительный номер.",
+        address:"Укажите адрес подробнее.", eduMin:"Укажите хотя бы одно образование.", fill:"Заполните отмеченные поля.", year:"Введите корректный год (например: 2019).",
+        hasExp:"Укажите, есть ли у вас опыт работы.", expMin:"Добавьте хотя бы одно место работы или выберите «Опыта работы нет».", expDates:"Неверные даты: окончание должно быть позже начала и не в будущем.",
+        refConsent:"Подтвердите согласие для каждого рекомендателя.", lang:"Выберите уровень для каждого языка.", answer:"Ответьте на отмеченные вопросы.", number:"Введите число от 0 до 100.",
+        start:"Выберите дату выхода на работу.", startPast:"Дата не может быть раньше сегодняшней.", emp:"Выберите статус занятости.", consent:"Подтвердите согласие для отправки заявки.",
+        busy:"Сейчас слишком много обращений. Попробуйте через несколько минут.", invite_bad:"Неверная ссылка.", invite_used:"По этой ссылке заявка уже отправлена.", invite_expired:"Срок действия ссылки истёк. Обратитесь в HR-отдел.",
+        position:"Эта вакансия сейчас закрыта.", session:"Срок анкеты истёк. Пожалуйста, отправьте снова.", too_big:"Тексты слишком длинные. Сократите их.", lists:"Слишком много записей в списках.", references:"Неверные данные рекомендателей.",
+        answer_required:"Не дан ответ на обязательный вопрос.", answer_bad:"Один из ответов неверен.", answer_exclusive:"Вариант «нет» нельзя выбирать вместе с другими.", payload:"Неверные данные."}
+    }
+  };
+  const t=k=>(T[S.lang||'uz']||T.uz)[k];
+  const te=k=>(T[S.lang||'uz']||T.uz).e[k]||k;
+
+  // ---------- Holat ----------
+  const fresh=()=>({v:1,lang:null,step:'start',key:null,pos:null,deptSel:null,personal:{},education:[],has_exp:null,experience:[],refs:{},
+    languages:{uz:'',ru:'',en:''},custom:[],answers:{},expect:{},consent:false,remember:false,review:false,submitted:null});
+  let S=fresh(), QS=null, QMETA=null, CATALOG=null, timerH=null, busy=false;
+  const uid=()=>Math.random().toString(36).slice(2,10);
+  function save(){ try{ if(S.submitted) localStorage.removeItem(LS_DRAFT); else if(S.lang) localStorage.setItem(LS_DRAFT,JSON.stringify(S)); }catch(e){} }
+  function loadDraft(){ try{ const d=JSON.parse(localStorage.getItem(LS_DRAFT)||'null'); return d&&d.v===1?d:null; }catch(e){ return null; } }
+  function loadProfile(){ try{ const p=JSON.parse(localStorage.getItem(LS_PROF)||'null'); return p&&p.personal?p:null; }catch(e){ return null; } }
+
+  // ---------- Yordamchilar ----------
+  const digits=s=>String(s||'').replace(/\D/g,'');
+  function normPhone(s){ let d=digits(s); if(d.length===9) d='998'+d; return /^998\d{9}$/.test(d)?'+'+d:null; }
+  function ageOf(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||''); if(!m) return null; const b=new Date(+m[1],+m[2]-1,+m[3]); if(isNaN(b)) return null;
+    const n=new Date(); let a=n.getFullYear()-b.getFullYear(); if(n.getMonth()<b.getMonth()||(n.getMonth()===b.getMonth()&&n.getDate()<b.getDate())) a--; return a; }
+  const todayISO=()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+  const monthNow=()=>todayISO().slice(0,7);
+  const fmtDate=iso=>{ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||''); return m?`${m[3]}.${m[2]}.${m[1]}`:(iso||''); };
+  const fmtMonth=ym=>{ const m=/^(\d{4})-(\d{2})$/.exec(ym||''); return m?`${m[2]}.${m[1]}`:(ym||''); };
+  function getPath(o,p){ return p.split('.').reduce((a,k)=>a==null?undefined:a[k],o); }
+  function setPath(o,p,v){ const ks=p.split('.'); let c=o; for(let i=0;i<ks.length-1;i++){ const k=ks[i]; if(c[k]==null) c[k]=/^\d+$/.test(ks[i+1])?[]:{}; c=c[k]; } c[ks[ks.length-1]]=v; }
+  const qText=q=>(S.lang==='ru'?(q.text_ru||q.text_uz):(q.text_uz||q.text_ru))||'';
+  const oText=o=>(S.lang==='ru'?(o.ru||o.uz):(o.uz||o.ru))||'';
+  const posName=()=>S.pos?(S.lang==='ru'?(S.pos.name_ru||S.pos.name_uz):(S.pos.name_uz||S.pos.name_ru)):'';
+  const deptName=()=>S.pos?(S.lang==='ru'?(S.pos.dept_ru||S.pos.dept_uz):(S.pos.dept_uz||S.pos.dept_ru)):'';
+  function visible(q){ const si=q.show_if; if(!si||!si.q) return true; const a=S.answers[si.q];
+    if(a==null||a===''||(Array.isArray(a)&&!a.length)) return false; const has=Array.isArray(a)?a.includes(si.opt):String(a)===String(si.opt); return si.op==='not_has'?!has:has; }
+  function activeSteps(){ return STEPS.filter(s=>s!=='ref'||refJobs().length>0); }
+  function refJobs(){ if(S.has_exp!==true) return []; return S.experience.filter(j=>j.org).slice().sort((a,b)=>String(b.start||'').localeCompare(String(a.start||''))).slice(0,2); }
+  const field=(lbl,inner,req)=>`<label>${esc(lbl)}${req?' <span class="req">*</span>':''}</label>${inner}`;
+  const inp=(path,opts={})=>`<input data-f="${esc(path)}" type="${opts.type||'text'}" value="${esc(getPath(S,path)??'')}"${opts.ph?` placeholder="${esc(opts.ph)}"`:''}${opts.max?` maxlength="${opts.max}"`:''}${opts.min?` min="${esc(opts.min)}"`:''}${opts.maxv?` max="${esc(opts.maxv)}"`:''}${opts.ac?` autocomplete="${opts.ac}"`:''}${opts.im?` inputmode="${opts.im}"`:''}>`;
+  const sel=(path,list)=>{ const v=getPath(S,path)??''; return `<select data-f="${esc(path)}"><option value="">—</option>${list.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('')}</select>`; };
+  const area=(path,max,ph)=>`<textarea data-f="${esc(path)}" maxlength="${max}"${ph?` placeholder="${esc(ph)}"`:''}>${esc(getPath(S,path)??'')}</textarea>`;
+  function header(stepKey){ const st=activeSteps(); const i=st.indexOf(stepKey); const n=st.length;
+    return `<div class="small muted">${esc(t('step'))} ${i+1} / ${n}${S.pos&&stepKey!=='pos'?' · '+esc(posName()):''}</div><div class="prog"><i style="width:${Math.round((i+1)/n*100)}%"></i></div><h2>${esc(t('s_'+stepKey))}</h2>`; }
+  function navBtns(stepKey){
+    return `<div class="err" id="err" style="display:none"></div><div class="nav noprint">${stepKey!=='personal'||!INVITE?`<button class="btn ghost" data-act="back">${esc(t('back'))}</button>`:'<span></span>'}<button class="btn teal" data-act="next">${esc(S.review?t('toReview'):t('next'))}</button></div>`; }
+  function showErr(msg){ const e=document.getElementById('err'); if(e){ e.textContent=msg; e.style.display='block'; e.scrollIntoView({block:'center',behavior:'smooth'}); } else alert(msg); }
+  function mark(sel){ const el=view.querySelector(`[data-f="${CSS.escape(sel)}"]`); if(el) el.classList.add('bad'); return el; }
+  function errMsg(e){ const m=(e&&e.msg)||''; return te(m)!==m?te(m):(t('errNet')+(m?` (${m})`:'')); }
+
+  // ---------- Ko'rinishlar ----------
+  function render(){
+    document.documentElement.lang=S.lang==='ru'?'ru':'uz';
+    document.getElementById('h-title').textContent=t('title');
+    document.getElementById('h-sub').textContent=S.step==='start'?'':t('sub');
+    document.getElementById('clear-device').textContent=t('clearDevice');
+    clearInterval(timerH); timerH=null;
+    const fn={start:vStart,pos:vPos,personal:vPersonal,edu:vEdu,exp:vExp,ref:vRef,lang:vLangs,qs:vQs,expect:vExpect,review:vReview,done:vDone,resume:vResume}[S.step];
+    view.innerHTML=(fn||vStart)();
+    if(S.step==='qs') startTimer();
+    if(S.step==='pos' && !CATALOG && !INVITE) loadCatalog();
+    window.scrollTo({top:0});
+  }
+  // 'start' = muloqot tilini tanlash; STEPS dagi 'lang' = tillarni bilish darajasi
+  function vStart(){
+    return `<div class="card" style="text-align:center"><p><b>Muloqot tilini tanlang</b><br><span class="muted">Выберите язык</span></p>
+      <div class="langs"><button class="btn teal" data-act="setlang" data-v="uz">O'zbekcha</button><button class="btn teal" data-act="setlang" data-v="ru">Русский</button></div></div>`;
+  }
+  function vResume(){
+    return `<div class="card"><p><b>${esc(t('resumeQ'))}</b>${S.pos?'<br>'+esc(posName()):''}</p>
+      <div class="nav"><button class="btn ghost" data-act="restart">${esc(t('restart'))}</button><button class="btn teal" data-act="resume">${esc(t('resume'))}</button></div></div>`;
+  }
+  function vPos(){
+    let body;
+    if(INVITE) body=`<div class="muted">${esc(t('loading'))}</div>`;
+    else if(!CATALOG) body=`<div class="muted">${esc(t('loading'))}</div>`;
+    else if(CATALOG.error) body=`<div class="err">${esc(CATALOG.error)}</div><div class="nav"><button class="btn ghost" data-act="reloadcat">↻</button></div>`;
+    else if(!CATALOG.departments.length) body=`<div class="note">${esc(t('noOpen'))}</div>`;
+    else if(!S.deptSel){
+      body=`<p>${esc(t('selDept'))}</p>`+CATALOG.departments.map(d=>`<button class="choice" data-act="dept" data-v="${esc(d.id)}">${esc(S.lang==='ru'?(d.name_ru||d.name_uz):d.name_uz)}</button>`).join('');
+    } else {
+      const d=CATALOG.departments.find(x=>x.id===S.deptSel)||{positions:[]};
+      const dn=S.lang==='ru'?(d.name_ru||d.name_uz):d.name_uz;
+      body=`<p><b>${esc(dn)}</b> ${esc(t('selPos'))}</p>`+(d.positions||[]).map(p=>`<button class="choice" data-act="pickpos" data-v="${esc(p.id)}">${esc(S.lang==='ru'?(p.name_ru||p.name_uz):p.name_uz)}<div class="m">${p.qcount} ${esc(t('qcount'))}${p.time_limit_min?` · ${p.time_limit_min} ${esc(t('minutes'))}`:''}</div></button>`).join('')
+        +`<div class="nav"><button class="btn ghost" data-act="backdept">${esc(t('backDepts'))}</button></div>`;
+    }
+    return `<div class="card">${header('pos')}${body}<div class="err" id="err" style="display:none"></div></div>`;
+  }
+  function vPersonal(){
+    const prof=loadProfile(); const empty=!S.personal.full_name;
+    return `<div class="card">${header('personal')}
+      ${INVITE&&S.pos?`<div class="note">${esc(t('inviteFor'))} <b>${esc(posName())}</b></div>`:''}
+      ${prof&&empty?`<div class="note">${esc(t('reuseQ'))} (<b>${esc(prof.personal.full_name)}</b>). <button class="btn sm teal" data-act="reuse">${esc(t('reuse'))}</button></div>`:''}
+      ${field(t('fullName'),inp('personal.full_name',{ph:t('fullNamePh'),max:120,ac:'name'}),1)}
+      <div class="row2"><div>${field(t('dob'),inp('personal.dob',{type:'date',maxv:todayISO()}),1)}</div>
+      <div>${field(t('phone'),inp('personal.phone',{type:'tel',ph:'+998 90 123 45 67',max:20,ac:'tel',im:'tel'}),1)}</div></div>
+      ${field(t('phone2'),inp('personal.phone2',{type:'tel',ph:'+998 …',max:20,im:'tel'}))}
+      ${field(t('address'),inp('personal.address',{ph:t('addressPh'),max:300,ac:'street-address'}),1)}
+      ${navBtns('personal')}</div>`;
+  }
+  function vEdu(){
+    if(!S.education.length) S.education.push({uid:uid()});
+    const items=S.education.map((e,i)=>`<div class="item"><div class="item-h">${esc(t('eduItem'))} ${i+1}${S.education.length>1?`<button class="btn sm ghost" data-act="del-edu" data-i="${i}">${esc(t('del'))}</button>`:''}</div>
+      ${field(t('inst'),inp(`education.${i}.institution`,{max:200}),1)}
+      <div class="row2"><div>${field(t('level'),sel(`education.${i}.level`,t('levels')),1)}</div><div>${field(t('eduStatus'),sel(`education.${i}.status`,t('eduStatuses')),1)}</div></div>
+      ${field(t('major'),inp(`education.${i}.major`,{ph:t('majorPh'),max:200}),1)}
+      ${field(t('year'),inp(`education.${i}.year`,{type:'number',min:'1950',maxv:String(new Date().getFullYear()+8),im:'numeric'}),1)}</div>`).join('');
+    return `<div class="card">${header('edu')}${items}
+      ${S.education.length<10?`<button class="btn ghost sm" data-act="add-edu">+ ${esc(t('addEdu'))}</button>`:''}${navBtns('edu')}</div>`;
+  }
+  function vExp(){
+    let jobs='';
+    if(S.has_exp===true){
+      if(!S.experience.length) S.experience.push({uid:uid()});
+      jobs=S.experience.map((j,i)=>`<div class="item"><div class="item-h">${esc(t('expItem'))} ${i+1}${S.experience.length>1?`<button class="btn sm ghost" data-act="del-exp" data-i="${i}">${esc(t('del'))}</button>`:''}</div>
+        ${field(t('org'),inp(`experience.${i}.org`,{max:200}),1)}
+        ${field(t('role'),inp(`experience.${i}.role`,{max:150}),1)}
+        <div class="row2"><div>${field(t('start'),inp(`experience.${i}.start`,{type:'month',maxv:monthNow()}),1)}</div>
+        <div>${j.current?'':field(t('end'),inp(`experience.${i}.end`,{type:'month',maxv:monthNow()}),1)}</div></div>
+        <label class="inl"><input type="checkbox" data-f="experience.${i}.current" data-rerender="1"${j.current?' checked':''}> ${esc(t('current'))}</label>
+        ${field(t('duties'),area(`experience.${i}.duties`,1500),1)}</div>`).join('')
+        +(S.experience.length<15?`<button class="btn ghost sm" data-act="add-exp">+ ${esc(t('addExp'))}</button>`:'');
+    }
+    return `<div class="card">${header('exp')}<p>${esc(t('hasExp'))}</p>
+      <label class="inl"><input type="radio" name="hasexp" data-act="hasexp" data-v="1"${S.has_exp===true?' checked':''}> ${esc(t('expYes'))}</label>
+      <label class="inl"><input type="radio" name="hasexp" data-act="hasexp" data-v="0"${S.has_exp===false?' checked':''}> ${esc(t('expNo'))}</label>
+      ${jobs}${navBtns('exp')}</div>`;
+  }
+  function vRef(){
+    const jobs=refJobs();
+    const items=jobs.map((j,n)=>{ const r=S.refs[j.uid]||(S.refs[j.uid]={}); const p=`refs.${j.uid}`;
+      return `<div class="item"><div class="item-h">${n+1}. ${esc(j.org)}${j.role?` <span class="muted small">(${esc(j.role)})</span>`:''}</div>
+        <label class="inl"><input type="checkbox" data-f="${p}.none" data-rerender="1"${r.none?' checked':''}> ${esc(t('refNone'))}</label>
+        ${r.none?'':`${field(t('refName'),inp(`${p}.name`,{max:120}),1)}
+        <div class="row2"><div>${field(t('refPos'),inp(`${p}.position`,{ph:t('refPosPh'),max:120}),1)}</div><div>${field(t('refPhone'),inp(`${p}.phone`,{type:'tel',ph:'+998 …',max:20,im:'tel'}),1)}</div></div>
+        ${field(t('refRel'),sel(`${p}.relation`,t('rels')),1)}
+        <label class="inl"><input type="checkbox" data-f="${p}.consent"${r.consent?' checked':''}> <span>${esc(t('refConsent'))}</span></label>`}</div>`; }).join('');
+    return `<div class="card">${header('ref')}<p class="muted">${esc(t('refIntro'))}</p>${items}${navBtns('ref')}</div>`;
+  }
+  function vLangs(){
+    const lv=t('lvls');
+    const cust=S.custom.map((c,i)=>`<div class="row2 item"><div>${field(t('langName'),inp(`custom.${i}.name`,{ph:t('langNamePh'),max:60}),1)}</div><div>${field(t('lvl'),sel(`custom.${i}.level`,lv),1)}<div style="text-align:right"><button class="btn sm ghost" data-act="del-lang" data-i="${i}">${esc(t('del'))}</button></div></div></div>`).join('');
+    return `<div class="card">${header('lang')}
+      <div class="row2"><div>${field(t('lUz'),sel('languages.uz',lv),1)}</div><div>${field(t('lRu'),sel('languages.ru',lv),1)}</div></div>
+      ${field(t('lEn'),sel('languages.en',lv),1)}${cust}
+      ${S.custom.length<9?`<button class="btn ghost sm" data-act="add-lang" style="margin-top:10px">+ ${esc(t('addLang'))}</button>`:''}${navBtns('lang')}</div>`;
+  }
+  function vQs(){
+    if(!QS) return `<div class="card">${header('qs')}<div class="muted">${esc(t('loading'))}</div><div class="err" id="err" style="display:none"></div></div>`;
+    let n=0;
+    const body=QS.length?QS.map(q=>{ const vis=visible(q); if(vis) n++; return `<div class="q" data-q="${esc(q.id)}"${vis?'':' style="display:none"'}>${qHtml(q,n)}</div>`; }).join(''):`<div class="note">${esc(t('noQs'))}</div>`;
+    return `${QMETA&&QMETA.limit?`<div class="timer noprint" id="timer"></div>`:''}<div class="card">${header('qs')}${body}${navBtns('qs')}</div>`;
+  }
+  function qHtml(q,n){
+    const a=S.answers[q.id]; const req=q.required!==false; const id=esc(q.id);
+    let inner='';
+    if(q.type==='single') inner=(q.options||[]).map(o=>`<label class="inl"><input type="radio" name="q_${id}" data-qa="${id}" value="${esc(o.id)}"${a===o.id?' checked':''}> <span>${esc(oText(o))}</span></label>`).join('');
+    else if(q.type==='multi') inner=`<div class="small muted">${esc(t('multiHint'))}</div>`+(q.options||[]).map(o=>`<label class="inl"><input type="checkbox" data-qa="${id}" data-excl="${o.exclusive?1:0}" value="${esc(o.id)}"${Array.isArray(a)&&a.includes(o.id)?' checked':''}> <span>${esc(oText(o))}</span></label>`).join('');
+    else if(q.type==='number') inner=`<input type="number" data-qa="${id}" min="0" max="100" step="any" inputmode="decimal" value="${esc(a??'')}" placeholder="${esc(t('numHint'))}" style="max-width:220px">`;
+    else inner=`<textarea data-qa="${id}" maxlength="4000">${esc(a??'')}</textarea>`;
+    return `<p class="q-text"><span class="q-num">${n}</span>${esc(qText(q))}${req?' <span class="req">*</span>':''}</p>${inner}`;
+  }
+  function renumberQs(){ let n=0; for(const q of QS||[]){ const el=view.querySelector(`.q[data-q="${CSS.escape(q.id)}"]`); if(!el) continue; const v=visible(q); el.style.display=v?'':'none'; if(v){ n++; const b=el.querySelector('.q-num'); if(b) b.textContent=n; } } }
+  function vExpect(){
+    const st=S.expect.start||''; const preset=t('starts').includes(st); const isDate=/^\d{4}-\d{2}-\d{2}$/.test(st)||S.expect._date;
+    return `<div class="card">${header('expect')}
+      ${field(t('salary'),inp('expect.salary',{ph:t('salaryPh'),max:60}))}
+      <label>${esc(t('startDate'))} <span class="req">*</span></label>
+      ${t('starts').map(s=>`<label class="inl"><input type="radio" name="st" data-act="startpreset" value="${esc(s)}"${st===s?' checked':''}> ${esc(s)}</label>`).join('')}
+      <label class="inl"><input type="radio" name="st" data-act="startdate"${isDate&&!preset?' checked':''}> ${esc(t('otherDate'))}</label>
+      ${isDate&&!preset?inp('expect.start',{type:'date',min:todayISO()}):''}
+      ${field(t('empStatus'),sel('expect.emp_status',t('emps')),1)}
+      ${navBtns('expect')}</div>`;
+  }
+  // Ko'rib chiqish va chop etish uchun umumiy xulosa
+  function summary(withEdit){
+    const P=S.personal; const kv=rows=>`<div class="kv">${rows.map(([k,v])=>`<div>${esc(k)}</div><div>${esc(v==null||v===''?t('none'):v)}</div>`).join('')}</div>`;
+    const sec=(title,step,html)=>`<div class="rv"><div class="rv-h"><b>${esc(title)}</b>${withEdit&&!(step==='pos'&&INVITE)?`<button class="btn sm ghost noprint" data-act="edit" data-v="${step}">${esc(t('edit'))}</button>`:''}</div>${html}</div>`;
+    let out=sec(t('s_pos'),'pos',kv([[t('department'),deptName()],[t('position'),posName()]]));
+    out+=sec(t('s_personal'),'personal',kv([[t('fullName'),P.full_name],[t('dob'),fmtDate(P.dob)+(ageOf(P.dob)!=null?` (${ageOf(P.dob)})`:'')],[t('phone'),normPhone(P.phone)||P.phone],[t('phone2'),P.phone2?(normPhone(P.phone2)||P.phone2):''],[t('address'),P.address]]));
+    out+=sec(t('s_edu'),'edu',S.education.map((e,i)=>`<div class="small" style="margin-top:6px">${i+1}. <b>${esc(e.institution)}</b>, ${esc(e.level)}, ${esc(e.major)}, ${esc(e.year)} (${esc(e.status)})</div>`).join(''));
+    out+=sec(t('s_exp'),'exp',S.has_exp===false?`<div class="small">${esc(t('expNo'))}</div>`:S.experience.map((j,i)=>`<div class="small" style="margin-top:6px">${i+1}. <b>${esc(j.org)}</b>, ${esc(j.role)}: ${esc(fmtMonth(j.start))} – ${esc(j.current?t('now'):fmtMonth(j.end))}<br><span class="muted">${esc(j.duties)}</span></div>`).join(''));
+    if(refJobs().length) out+=sec(t('s_ref'),'ref',refJobs().map(j=>{ const r=S.refs[j.uid]||{}; return `<div class="small" style="margin-top:6px"><b>${esc(j.org)}</b>: ${r.none?esc(t('refNone')):`${esc(r.name)}, ${esc(r.position)}, ${esc(normPhone(r.phone)||r.phone)}, ${esc(r.relation)}`}</div>`; }).join(''));
+    out+=sec(t('s_lang'),'lang',kv([[t('lUz'),S.languages.uz],[t('lRu'),S.languages.ru],[t('lEn'),S.languages.en],...S.custom.map(c=>[c.name,c.level])]));
+    if(QS&&QS.length){ let n=0; out+=sec(t('s_qs'),'qs',QS.filter(visible).map(q=>{ n++; return `<div class="small" style="margin-top:6px"><b>${n}. ${esc(qText(q))}</b><br>${esc(ansText(q)||t('none'))}</div>`; }).join('')); }
+    out+=sec(t('s_expect'),'expect',kv([[t('salary'),S.expect.salary],[t('startDate'),/^\d{4}-/.test(S.expect.start||'')?fmtDate(S.expect.start):S.expect.start],[t('empStatus'),S.expect.emp_status]]));
+    return out;
+  }
+  function ansText(q){ const a=S.answers[q.id]; if(a==null||a==='') return ''; const opt=id=>{ const o=(q.options||[]).find(x=>x.id===id); return o?oText(o):id; };
+    if(q.type==='single') return opt(a); if(q.type==='multi') return (Array.isArray(a)?a:[]).map(opt).join('; '); return String(a); }
+  function vReview(){
+    return `<div class="card">${header('review')}<p class="muted">${esc(t('reviewSub'))}</p>${summary(true)}
+      <div class="rv noprint"><label class="inl"><input type="checkbox" data-f="consent"${S.consent?' checked':''}> <span>${esc(t('consent'))}</span></label>
+      <label class="inl small"><input type="checkbox" data-f="remember"${S.remember?' checked':''}> <span>${esc(t('remember'))}</span></label></div>
+      <div class="err" id="err" style="display:none"></div>
+      <div class="nav noprint"><button class="btn ghost" data-act="back">${esc(t('back'))}</button><button class="btn gold" data-act="submit" id="submit-btn">${esc(t('submit'))}</button></div></div>`;
+  }
+  function vDone(){
+    const sub=S.submitted||{};
+    return `<div class="card"><div class="ok"><div style="font-size:18px;font-weight:700">${esc(t('done'))}</div>
+      <div>${esc(t('appNo'))}:</div><div class="appno">${esc(sub.app_no||'')}</div><div class="small">${esc(t('doneNote'))}</div></div>
+      ${sub.snapshot?`<div class="print-only"><h2>IQRO Academy · ${esc(t('appNo'))}: ${esc(sub.app_no)}</h2></div><div style="margin-top:14px">${sub.snapshot}</div>`:''}
+      <div class="nav noprint"><button class="btn ghost" data-act="newapp">${esc(t('newApp'))}</button>${sub.snapshot?`<button class="btn teal" data-act="print">${esc(t('print'))}</button>`:''}</div></div>`;
+  }
+
+  // ---------- Taymer ----------
+  function startTimer(){
+    if(!QMETA||!QMETA.limit) return;
+    const tick=()=>{ const el=document.getElementById('timer'); if(!el){ clearInterval(timerH); return; }
+      const left=Math.max(0,Math.round((QMETA.deadline-Date.now())/1000));
+      if(left<=0){ el.textContent=t('timeUp'); el.classList.add('low'); return; }
+      el.textContent=`${t('left')}: ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`; el.classList.toggle('low',left<120); };
+    tick(); timerH=setInterval(tick,1000);
+  }
+
+  // ---------- Server ----------
+  async function loadCatalog(){
+    try{ const r=await rpc('hr_catalog',{}); CATALOG={departments:(r&&r.departments)||[]}; }
+    catch(e){ CATALOG={error:t('errNet')}; }
+    if(S.step==='pos') render();
+  }
+  async function startSession(posId){
+    const r=await rpc('hr_start',{p_position:posId||null,p_lang:S.lang,p_invite:INVITE||null});
+    if(!r||!r.ok) throw {msg:(r&&r.msg)||'net'};
+    S.key=r.key; S.pos=r.position;
+    if(r.prefill&&!S.personal.full_name){ S.personal.full_name=r.prefill.full_name||''; S.personal.phone=r.prefill.phone||''; }
+    QS=null; QMETA=null; save();
+  }
+  async function loadQuestions(retry){
+    try{
+      const r=await rpc('hr_questions',{p_key:S.key});
+      if(!r||!r.ok){
+        if(r&&r.msg==='session'&&!retry){ await startSession(S.pos&&S.pos.id); return loadQuestions(true); }
+        if(r&&r.msg==='submitted'){ S.submitted={app_no:'',snapshot:''}; save(); S.step='done'; render(); showErr(t('alreadySent')); return; }
+        throw {msg:(r&&r.msg)||'net'};
+      }
+      QS=Array.isArray(r.questions)?r.questions:[];
+      QMETA={limit:r.time_limit_min||0,deadline:Date.now()+(Number(r.remaining_sec)||0)*1000};
+    }catch(e){ QS=null; if(S.step==='qs'){ render(); showErr(errMsg(e)); } return; }
+    if(S.step==='qs'||S.step==='review') render();
+  }
+
+  // ---------- Tekshirish ----------
+  function validate(step){
+    view.querySelectorAll('.bad').forEach(el=>el.classList.remove('bad'));
+    const P=S.personal, L=S.lang;
+    if(step==='personal'){
+      const nm=String(P.full_name||'').trim().replace(/\s+/g,' ');
+      const re=L==='ru'?/^[А-Яа-яЁёЎўҚқҒғҲҳ'’\- ]+$/:/^[A-Za-zʻʼ'’‘`\- ]+$/;
+      if(nm.length<5||nm.split(' ').length<2||!re.test(nm)){ mark('personal.full_name'); return te('name'); }
+      P.full_name=nm;
+      const a=ageOf(P.dob); if(a==null||a<16||a>75){ mark('personal.dob'); return te('dob'); }
+      if(!normPhone(P.phone)){ mark('personal.phone'); return te('phone'); }
+      if(P.phone2&&!normPhone(P.phone2)){ mark('personal.phone2'); return te('phone2'); }
+      if(String(P.address||'').trim().length<3){ mark('personal.address'); return te('address'); }
+    }
+    if(step==='edu'){
+      if(!S.education.length) return te('eduMin');
+      let bad=false; const y=new Date().getFullYear();
+      S.education.forEach((e,i)=>{ for(const k of ['institution','level','major','status']) if(String(e[k]||'').trim().length<(k==='institution'||k==='major'?2:1)){ mark(`education.${i}.${k}`); bad=true; }
+        const yr=+e.year; if(!(yr>=1950&&yr<=y+8)){ mark(`education.${i}.year`); bad=true; } });
+      if(bad) return te('fill');
+    }
+    if(step==='exp'){
+      if(S.has_exp==null) return te('hasExp');
+      if(S.has_exp){
+        if(!S.experience.length) return te('expMin');
+        let bad=false, dates=false; const mn=monthNow();
+        S.experience.forEach((j,i)=>{ for(const k of ['org','role']) if(String(j[k]||'').trim().length<2){ mark(`experience.${i}.${k}`); bad=true; }
+          if(String(j.duties||'').trim().length<5){ mark(`experience.${i}.duties`); bad=true; }
+          if(!/^\d{4}-\d{2}$/.test(j.start||'')){ mark(`experience.${i}.start`); bad=true; }
+          else if(j.start>mn){ mark(`experience.${i}.start`); dates=true; }
+          if(!j.current){ if(!/^\d{4}-\d{2}$/.test(j.end||'')){ mark(`experience.${i}.end`); bad=true; } else if(j.end<j.start||j.end>mn){ mark(`experience.${i}.end`); dates=true; } } });
+        if(bad) return te('fill'); if(dates) return te('expDates');
+      }
+    }
+    if(step==='ref'){
+      let bad=false, cons=false;
+      for(const j of refJobs()){ const r=S.refs[j.uid]||{}; if(r.none) continue; const p=`refs.${j.uid}`;
+        if(String(r.name||'').trim().length<3){ mark(`${p}.name`); bad=true; }
+        if(String(r.position||'').trim().length<2){ mark(`${p}.position`); bad=true; }
+        if(!normPhone(r.phone)){ mark(`${p}.phone`); bad=true; }
+        if(!r.relation){ mark(`${p}.relation`); bad=true; }
+        if(!r.consent) cons=true; }
+      if(bad) return te('fill'); if(cons) return te('refConsent');
+    }
+    if(step==='lang'){
+      let bad=false; for(const k of ['uz','ru','en']) if(!S.languages[k]){ mark(`languages.${k}`); bad=true; }
+      S.custom.forEach((c,i)=>{ if(String(c.name||'').trim().length<2){ mark(`custom.${i}.name`); bad=true; } if(!c.level){ mark(`custom.${i}.level`); bad=true; } });
+      if(bad) return te('lang');
+    }
+    if(step==='qs'){
+      if(!QS) return t('loading');
+      let first=null, numBad=false;
+      for(const q of QS){ if(!visible(q)) continue; const a=S.answers[q.id]; const empty=a==null||a===''||(Array.isArray(a)&&!a.length);
+        if(q.type==='number'&&!empty){ const n=Number(a); if(!isFinite(n)||n<0||n>100){ numBad=true; first=first||q.id; continue; } }
+        if(empty&&q.required!==false){ first=first||q.id; } }
+      if(first){ const el=view.querySelector(`.q[data-q="${CSS.escape(first)}"]`); if(el){ el.style.outline='2px solid #b3261e'; el.style.outlineOffset='6px'; } return numBad?te('number'):te('answer'); }
+    }
+    if(step==='expect'){
+      const st=S.expect.start||'';
+      if(!st){ return te('start'); }
+      if(/^\d{4}-\d{2}-\d{2}$/.test(st)&&st<todayISO()){ mark('expect.start'); return te('startPast'); }
+      if(!S.expect.emp_status){ mark('expect.emp_status'); return te('emp'); }
+    }
+    return null;
+  }
+
+  // ---------- Navigatsiya ----------
+  async function go(step){
+    S.step=step; save();
+    if(step==='qs'&&!QS){ render(); await loadQuestions(); return; }
+    if(step==='review'&&!QS&&S.key){ render(); await loadQuestions(); return; }
+    render();
+  }
+  function next(){
+    const err=validate(S.step); if(err){ showErr(err); return; }
+    if(S.review){ S.review=false; return go('review'); }
+    const st=activeSteps(); const i=st.indexOf(S.step); go(st[Math.min(i+1,st.length-1)]);
+  }
+  function back(){
+    if(S.review){ S.review=false; return go('review'); }
+    const st=activeSteps(); const i=st.indexOf(S.step);
+    if(i<=0){ S.step='start'; save(); render(); return; }
+    if(S.step==='personal'&&!INVITE){ S.deptSel=null; }
+    go(st[i-1]);
+  }
+  function buildPayload(){
+    const P=S.personal; const vis={};
+    for(const q of QS||[]){ if(!visible(q)) continue; const a=S.answers[q.id]; if(a==null||a===''||(Array.isArray(a)&&!a.length)) continue; vis[q.id]=q.type==='number'?Number(a):a; }
+    const strip=o=>{ const c={...o}; delete c.uid; return c; };
+    return {
+      personal:{full_name:P.full_name,dob:P.dob,phone:normPhone(P.phone),phone2:P.phone2?normPhone(P.phone2):'',address:String(P.address||'').trim()},
+      education:S.education.map(e=>({institution:e.institution,level:e.level,major:e.major,year:String(e.year||''),status:e.status})),
+      no_experience:S.has_exp===false,
+      experience:S.has_exp?S.experience.map(j=>({org:j.org,role:j.role,start:j.start,end:j.current?'':j.end,current:!!j.current,duties:j.duties})):[],
+      references:refJobs().filter(j=>!(S.refs[j.uid]||{}).none).map(j=>{ const r=S.refs[j.uid]; return {org:j.org,name:r.name,position:r.position,phone:normPhone(r.phone),relation:r.relation,consent:!!r.consent}; }),
+      languages:[{lang:t('lUz'),level:S.languages.uz},{lang:t('lRu'),level:S.languages.ru},{lang:t('lEn'),level:S.languages.en},...S.custom.map(c=>({lang:c.name,level:c.level}))],
+      answers:vis,
+      expect:{salary:String(S.expect.salary||'').trim(),start:S.expect.start,emp_status:S.expect.emp_status},
+      consent:S.consent===true
+    };
+  }
+  async function submit(){
+    if(busy) return;
+    for(const st of activeSteps().filter(s=>s!=='pos'&&s!=='review')){ const e=validate(st); if(e){ S.review=true; await go(st); showErr(e); return; } }
+    if(!S.consent){ showErr(te('consent')); return; }
+    const btn=document.getElementById('submit-btn'); busy=true; if(btn){ btn.disabled=true; btn.textContent=t('submitting'); }
+    try{
+      let r=await rpc('hr_submit',{p_key:S.key,p_payload:buildPayload()});
+      if(r&&!r.ok&&r.msg==='session'){ await startSession(S.pos&&S.pos.id); await rpc('hr_questions',{p_key:S.key}); r=await rpc('hr_submit',{p_key:S.key,p_payload:buildPayload()}); }
+      if(!r||!r.ok){
+        if(r&&r.q&&/^answer_/.test(r.msg||'')){ S.review=true; await go('qs'); const el=view.querySelector(`.q[data-q="${CSS.escape(r.q)}"]`); if(el){ el.style.outline='2px solid #b3261e'; el.scrollIntoView({block:'center'}); } showErr(te(r.msg)); return; }
+        throw {msg:(r&&r.msg)||'net'};
+      }
+      const snapshot=summary(false);
+      if(S.remember){ try{ localStorage.setItem(LS_PROF,JSON.stringify({personal:S.personal,education:S.education,has_exp:S.has_exp,experience:S.experience,refs:S.refs,languages:S.languages,custom:S.custom})); }catch(e){} }
+      S.submitted={app_no:r.app_no,snapshot}; S.step='done';
+      try{ localStorage.removeItem(LS_DRAFT); }catch(e){}
+      render();
+    }catch(e){ showErr(errMsg(e)); }
+    finally{ busy=false; const b=document.getElementById('submit-btn'); if(b){ b.disabled=false; b.textContent=t('submit'); } }
+  }
+
+  // ---------- Hodisalar ----------
+  view.addEventListener('input',ev=>{
+    const el=ev.target;
+    if(el.type==='checkbox'||el.type==='radio'||el.tagName==='SELECT') return;
+    if(el.dataset.f){ setPath(S,el.dataset.f,el.type==='checkbox'?el.checked:el.value); el.classList.remove('bad'); save(); if(el.dataset.rerender) render(); return; }
+    if(el.dataset.qa){ onAnswer(el); }
+  });
+  function onAnswer(el){
+    const id=el.dataset.qa; const q=(QS||[]).find(x=>x.id===id); if(!q) return;
+    if(q.type==='multi'){
+      const boxes=[...view.querySelectorAll(`input[data-qa="${CSS.escape(id)}"]`)];
+      if(el.checked&&el.dataset.excl==='1') boxes.forEach(b=>{ if(b!==el) b.checked=false; });
+      else if(el.checked) boxes.forEach(b=>{ if(b.dataset.excl==='1') b.checked=false; });
+      S.answers[id]=boxes.filter(b=>b.checked).map(b=>b.value);
+    } else if(q.type==='single'){ if(el.checked) S.answers[id]=el.value; }
+    else S.answers[id]=el.value;
+    const box=el.closest('.q'); if(box) box.style.outline='';
+    save(); renumberQs();
+  }
+  // 'change' delegatsiyasi: input hodisasi chiqmaydigan elementlar uchun
+  view.addEventListener('change',ev=>{ const el=ev.target; if(el.dataset.f&&(el.type==='checkbox'||el.type==='radio'||el.tagName==='SELECT')){ setPath(S,el.dataset.f,el.type==='checkbox'?el.checked:el.value); el.classList.remove('bad'); save(); if(el.dataset.rerender) render(); }
+    else if(el.dataset.qa&&(el.type==='checkbox'||el.type==='radio')) onAnswer(el); });
+
+  view.addEventListener('click',async ev=>{
+    const b=ev.target.closest('[data-act]'); if(!b) return; const act=b.dataset.act, v=b.dataset.v;
+    if(act==='setlang'){ S.lang=v;
+      if(INVITE&&!S.key){ S.step='pos'; render(); try{ await startSession(null); S.step='personal'; save(); render(); }catch(e){ render(); showErr(errMsg(e)); } return; }
+      S.step=S.key?'personal':'pos'; save(); render(); return; }
+    if(act==='resume'){ go(S.step_saved||'personal'); return; }
+    if(act==='restart'){ try{ localStorage.removeItem(LS_DRAFT); }catch(e){} S=fresh(); QS=null; QMETA=null; render(); return; }
+    if(act==='reloadcat'){ CATALOG=null; render(); return; }
+    if(act==='dept'){ S.deptSel=v; save(); render(); return; }
+    if(act==='backdept'){ S.deptSel=null; save(); render(); return; }
+    if(act==='pickpos'){ if(busy) return; busy=true; b.disabled=true;
+      try{ if(!S.key||!S.pos||S.pos.id!==v){ S.answers={}; await startSession(v); } go('personal'); }catch(e){ showErr(errMsg(e)); }
+      finally{ busy=false; } return; }
+    if(act==='reuse'){ const p=loadProfile(); if(p){ Object.assign(S,{personal:{...p.personal},education:p.education||[],has_exp:p.has_exp??null,experience:p.experience||[],refs:p.refs||{},languages:p.languages||S.languages,custom:p.custom||[]}); save(); render(); } return; }
+    if(act==='add-edu'){ S.education.push({uid:uid()}); save(); render(); return; }
+    if(act==='del-edu'){ S.education.splice(+b.dataset.i,1); save(); render(); return; }
+    if(act==='hasexp'){ S.has_exp=v==='1'; save(); render(); return; }
+    if(act==='add-exp'){ S.experience.push({uid:uid()}); save(); render(); return; }
+    if(act==='del-exp'){ S.experience.splice(+b.dataset.i,1); save(); render(); return; }
+    if(act==='add-lang'){ S.custom.push({}); save(); render(); return; }
+    if(act==='del-lang'){ S.custom.splice(+b.dataset.i,1); save(); render(); return; }
+    if(act==='startpreset'){ S.expect.start=b.value; S.expect._date=false; save(); render(); return; }
+    if(act==='startdate'){ S.expect._date=true; if(t('starts').includes(S.expect.start)) S.expect.start=''; save(); render(); return; }
+    if(act==='edit'){ if(v==='pos'){ S.review=false; S.deptSel=null; go('pos'); return; } S.review=true; go(v==='lang'?'lang':v); return; }
+    if(act==='next'){ next(); return; }
+    if(act==='back'){ back(); return; }
+    if(act==='submit'){ submit(); return; }
+    if(act==='print'){ window.print(); return; }
+    if(act==='newapp'){ const keep=S.lang; S=fresh(); S.lang=keep; S.step='pos'; QS=null; QMETA=null; CATALOG=null;
+      if(INVITE){ history.replaceState(null,'',location.pathname); location.reload(); return; } render(); return; }
+  });
+
+  document.getElementById('clear-device').addEventListener('click',()=>{
+    if(!confirm(t('clearConfirm'))) return;
+    try{ localStorage.removeItem(LS_DRAFT); localStorage.removeItem(LS_PROF); }catch(e){}
+    S=fresh(); QS=null; QMETA=null; render();
+  });
+
+  // ---------- Boshlash ----------
+  const d=loadDraft();
+  if(d&&d.lang&&d.key&&!d.submitted&&(!INVITE||d.invite===INVITE)&&d.step!=='start'&&d.step!=='done'){
+    S=Object.assign(fresh(),d); S.step_saved=d.step; S.step='resume';
+  }
+  S.invite=INVITE||null;
+  render();
+</script>
+</body>
+</html>

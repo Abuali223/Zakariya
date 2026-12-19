@@ -1494,7 +1494,7 @@ const ROLE_LABEL = { director:'Direktor', admin:'Ma‘muriyat rahbari', admin_he
 // Har bir xodim roli ko'radigan tab(lar) (Direktor — superuser, hammasi).
 // Ma'muriyat rahbari (admin/admin_head): qabul (arz-shikoyat/kasal keyingi paketlarда qo'shiladi).
 const ROLE_TABS = { kurator:['attendance','profile'], teacher:['homework','monitoring','profile'], zavuch:['homework','monitoring','exams','olympiads','announce','profile','archive'],
-  hr:['teachers','staff','staffatt'], admin:['enrollments','feedback','canteen'], admin_head:['enrollments','feedback','canteen'],
+  hr:['teachers','staff','staffatt','hrrecruit'], admin:['enrollments','feedback','canteen'], admin_head:['enrollments','feedback','canteen'],
   reception:['enrollments','students','archive'],   // Qabulxona xodimi: arizalar (qabul) + o'quvchilar ro'yxati + arxiv (ma'lumotnoma beradi)
   finance_mgr:['payments','finance','planfact','accounting','pricetable','staffatt','notify'], treasurer:['payments'], kassir:['payments','students','staffatt'], marketing_mgr:['marketing','enrollments'], nurse:['medical','sick'],
   // Buxgalter (2-ro'yxat, moliya rejasi F1.21): bo'limlari allowedTabs()'da qo'shiladi — «Tasdiqlash», «To‘lovlar», «Kassa»,
@@ -1694,7 +1694,7 @@ function navRebuild(){
   const ab=nav.querySelector(`button[data-tab="${tab}"]`), grp=ab&&ab.closest('.nav-grp');
   nav.querySelectorAll('.nav-grp').forEach(el=>el.classList.toggle('has-on', el===grp));
   v2NavAfterOpen(tab);
-  setTabBadge('enrollments', BADGES.enrollments||0); setTabBadge('applications', BADGES.applications||0);
+  setTabBadge('enrollments', BADGES.enrollments||0); setTabBadge('applications', BADGES.applications||0); setTabBadge('hrrecruit', BADGES.hrrecruit||0);
 }
 // Modullarga beriladigan yordamchilar (modul admin.html ichki funksiyalarini shu orqali ishlatadi).
 function finCtx(){ return { $, esc, toast, rpc, fmtSom, openModal, closeModal, printHTML, SESSION, finMod, qrDataUrl,   // qrDataUrl — F2.12: patta QR
@@ -2147,6 +2147,7 @@ function buildTabs(){
     {k:'checkins', icon:mi('M480-480q-66 0-113-47t-47-113q0-66 47-113t113-47q66 0 113 47t47 113q0 66-47 113t-113 47ZM160-160v-112q0-34 17.5-62.5T224-378q62-31 126-46.5T480-440q66 0 130 15.5T736-378q29 15 46.5 43.5T800-272v112H160Zm80-80h480v-32q0-11-5.5-20T700-306q-54-27-109-40.5T480-360q-56 0-111 13.5T260-306q-9 5-14.5 14t-5.5 20v32Zm240-320q33 0 56.5-23.5T560-640q0-33-23.5-56.5T480-720q-33 0-56.5 23.5T400-640q0 33 23.5 56.5T480-560Z'), t:'Kirish nazorati'},
     {k:'staffatt', icon:mi('M480-120q-150 0-255-105T120-480q0-150 105-255t255-105q150 0 255 105t105 255q0 150-105 255T480-120Zm112-192 56-56-128-128v-184h-80v216l152 152Z'), t:'Xodimlar davomati'},
     {k:'applications', icon:mi('M240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v440q0 33-23.5 56.5T720-80H240Zm280-520v-200H240v640h480v-440H520ZM360-280h240v-80H360v80Zm0-160h240v-80H360v80Zm-120-320v200-200 640-640Zm157 400 57-57 46 46 96-96 57 57-153 153-100-100Z'), t:'O‘qituvchi tanlovi'},
+    {k:'hrrecruit', icon:mi('M480-480q-66 0-113-47t-47-113q0-66 47-113t113-47q66 0 113 47t47 113q0 66-47 113t-113 47ZM160-160v-112q0-34 17.5-62.5T224-378q62-31 126-46.5T480-440q66 0 130 15.5T736-378q29 15 46.5 43.5T800-272v112H160Z'), t:'Ishga qabul (HR)'},
     {k:'pricetable', icon:mi('M120-120v-720h720v720H120Zm80-80h240v-160H200v160Zm320 0h240v-160H520v160ZM200-360h240v-160H200v160Zm320 0h240v-160H520v160ZM200-600h560v-160H200v160Z'), t:'Narx jadvali'},
     {k:'payments', icon:mi('M240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm0 160q-100 0-170-70T0-480q0-100 70-170t170-70h480q100 0 170 70t70 170q0 100-70 170t-170 70H240Zm0-80h480q66 0 113-47t47-113q0-66-47-113t-113-47H240q-66 0-113 47t-47 113q0 66 47 113t113 47Zm240-160Z'), t:'To‘lovlar'},
     {k:'finance', icon:mi('M240-160q-33 0-56.5-23.5T160-240v-480q0-33 23.5-56.5T240-800h480q33 0 56.5 23.5T800-720v80h-80v-80H240v480h480v-80h80v80q0 33-23.5 56.5T720-160H240Zm320-160q-33 0-56.5-23.5T480-400v-160q0-33 23.5-56.5T560-640h240q33 0 56.5 23.5T880-560v160q0 33-23.5 56.5T800-320H560Zm240-80v-160H560v160h240Zm-120-40q17 0 28.5-11.5T700-480q0-17-11.5-28.5T660-520q-17 0-28.5 11.5T620-480q0 17 11.5 28.5T660-440Z'), t:'Moliya'},
@@ -2199,7 +2200,7 @@ const NAV_GROUPS = [
   { g:'boshqaruv', t:'Boshqaruv',            icon:'dashboard',  keys:['dashboard','weekly','changelog'] },
   { g:'qabul',     t:'O‘quvchilar',          icon:'students',   keys:['enrollments','students','archive','classes','marketing','sales','feedback'] },
   { g:'talim',     t:'O‘quv jarayoni',       icon:'grades',     keys:['attendance','grades','homework','monitoring','profile','timetable','exams','olympiads','announce'] },
-  { g:'xodimlar',  t:'Xodimlar',             icon:'staff',      keys:['teachers','staff','staffatt','applications'] },
+  { g:'xodimlar',  t:'Xodimlar',             icon:'staff',      keys:['teachers','staff','staffatt','applications','hrrecruit'] },
   { g:'moliya',    t:'Moliya',               icon:'finance',    keys:['payments','kassa','finance','accounting','planfact','pricetable'] },
   { g:'xizmat',    t:'Xizmatlar',            icon:'medical',    keys:['medical','sick','canteen','bus','checkins'] },
   { g:'sayt',      t:'Veb-sayt',             icon:'news',       keys:['news','achievements_school','achievements_students','gallery','testimonials','plans','admission_steps','faq','events'] },
@@ -2373,6 +2374,7 @@ function renderTab(tab){
   if(tab==='checkins') return renderCheckins();
   if(tab==='staffatt') return renderStaffAttendance();
   if(tab==='applications') return renderApplications();
+  if(tab==='hrrecruit') return renderHrRecruit();
   if(tab==='changelog') return renderChangeLog();
   if(tab==='pricetable') return renderPriceTable();
   if(tab==='payments') return renderPayments();
@@ -2396,7 +2398,7 @@ function renderTab(tab){
 }
 
 /* ---- Bildirishnoma belgilari (yangi arizalar) — real vaqt ---- */
-const BADGES = { enrollments:0, applications:0 };
+const BADGES = { enrollments:0, applications:0, hrrecruit:0 };
 let badgeUnsub = [];
 function setTabBadge(tabKey, n){
   document.querySelectorAll(`#tabs button[data-tab="${tabKey}"]`).forEach(b=>{
@@ -2425,6 +2427,8 @@ function watchBadges(){
   badgeUnsub.push(onSnapshot(collection(db,'enrollments'), snap=>{ const seen=enrollSeenAt(); const n=snap.docs.filter(d=>{ const x=d.data()||{}; const t=Date.parse(x.created||x.ts||'')||0; return t>seen; }).length; BADGES.enrollments=n; setTabBadge('enrollments', n); updateBell(); }, ()=>{}));
   // O'qituvchi arizalari (applications) — hali baholanmaganlari
   badgeUnsub.push(onSnapshot(collection(db,'applications'), snap=>{ const n=snap.docs.filter(d=>((d.data()||{}).status||'submitted')!=='graded').length; BADGES.applications=n; setTabBadge('applications', n); updateBell(); }, ()=>{}));
+  // Ishga qabul (HR) anketalari — hali ko'rilmagan (status='new'); qo'ng'iroqcha umumiy soniga qo'shilmaydi (u qabul/tanlovga olib boradi)
+  badgeUnsub.push(onSnapshot(collection(db,'hr_applications'), snap=>{ const n=snap.docs.filter(d=>((d.data()||{}).status||'new')==='new').length; BADGES.hrrecruit=n; setTabBadge('hrrecruit', n); }, ()=>{}));
 }
 
 /* ---- Firestore helpers ----
@@ -10558,6 +10562,476 @@ async function renderApplications(){
   $('#app-card').querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>delDoc('applications', b.dataset.del)));
   $('#app-card').querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>openApplication(rows.find(r=>r._id===b.dataset.view), renderApplications)));
 }
+/* ---- Ishga qabul (HR): nomzod anketalari, lavozim savollari, shaxsiy havolalar ----
+   Nomzod /ishga-qabul.html sahifasida bo'lim va lavozim tanlab, anketa to'ldiradi va lavozim savollariga javob beradi.
+   Ball serverda hisoblanadi (to'g'ri javoblar nomzodga hech qachon yuborilmaydi — migration/hr-recruit.sql).
+   Bazaga yozish: arizalar faqat hr_grade RPC orqali (holat, sanalar, qo'lda ball); lavozim/savollar — hr_departments/hr_positions
+   (RLS: app.is_hr — Direktor va HR). */
+const HR_STATUS = {
+  new:['Yangi','#e6f0ff','#1d4ed8'], reviewing:['Ko‘rib chiqilmoqda','#fff4dc','#92400e'], hr_interview:['HR suhbati','#eef5f2','#155A4E'],
+  demo:['Namuna dars','#eef5f2','#155A4E'], principal:['Direktor suhbati','#eef5f2','#155A4E'], hired:['Qabul qilindi','#e9f6ee','#1d5b34'],
+  reserved:['Zaxirada','#f3ecff','#6b21a8'], rejected:['Rad etildi','#fbeae1','#C2410C'], withdrawn:['Nomzod voz kechdi','#eee','#555'] };
+const HR_ADDR = { uz:'Andijon sh., Boburshox ko‘chasi 86-uy (IQRO Academy)', ru:'г. Андижан, ул. Бобуршох, 86 (IQRO Academy)' };
+const HR_DOCS = { uz:['Pasport yoki ID-karta','Diplom(lar) va ilovasi','Tegishli sertifikatlar (IELTS, CEFR, Milliy sertifikat va h.k.)','086/u shakldagi tibbiy ma’lumotnoma','Shaxsiy tibbiy daftarcha','3×4 rasm (elektron shaklda)','STIR / JShShIR (INN / INPS)','Sudlanmaganlik haqida ma’lumotnoma (my.gov.uz)','Psixonevrologik va narkologik dispanser hisobida turmaslik haqida ma’lumotnoma'],
+  ru:['Паспорт или ID-карта','Диплом(ы) с приложением','Соответствующие сертификаты (IELTS, CEFR, Национальный сертификат и т.д.)','Медицинская справка формы 086/у','Личная медицинская книжка','Фото 3×4 (в электронном виде)','ИНН / ПИНФЛ (STIR / JShShIR)','Справка об отсутствии судимости (my.gov.uz)','Справка о том, что не состоите на учёте в психоневрологическом и наркологическом диспансерах'] };
+let HR_SUB = 'apps';
+const hrLink = () => location.origin + location.pathname.replace(/[^/]*$/,'') + 'ishga-qabul.html';
+const hrChip = st => { const c=HR_STATUS[st]||[st||'—','#eee','#555']; return `<span class="chip" style="background:${c[1]};color:${c[2]}">${esc(c[0])}</span>`; };
+const hrLocalDT = v => { if(!v) return ''; const d=new Date(v); if(isNaN(d)) return ''; const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+const hrDT = v => { if(!v) return ''; const d=new Date(v); if(isNaN(d)) return ''; const p=n=>String(n).padStart(2,'0'); return `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+async function hrCopy(txt){ try{ await navigator.clipboard.writeText(txt); toast('Nusxalandi ✓'); }catch(e){ try{ const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Nusxalandi ✓'); }catch(_){ toast('Nusxalab bo‘lmadi', true); } } }
+
+async function renderHrRecruit(){
+  const tabs=[['apps','Anketalar'],['pos','Lavozimlar va savollar'],['inv','Havolalar']];
+  $('#view').innerHTML = `<div class="page-head"><h2>Ishga qabul (HR)</h2></div>
+    <p class="small muted" style="margin:-8px 0 12px">Nomzodlar <b>${esc(hrLink())}</b> sahifasida anketa to‘ldirib, lavozim savollariga javob beradi. Ball avtomatik hisoblanadi, yozma javoblarni siz baholaysiz.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${tabs.map(([k,t])=>`<button class="btn sm ${HR_SUB===k?'gold':'ghost'}" data-hrsub="${k}">${esc(t)}</button>`).join('')}</div>
+    <div id="hr-body"><div class="card"><div class="loading">Yuklanmoqda…</div></div></div>`;
+  $('#view').querySelectorAll('[data-hrsub]').forEach(b=>b.addEventListener('click',()=>{ HR_SUB=b.dataset.hrsub; renderHrRecruit(); }));
+  if(HR_SUB==='pos') return hrPositionsView();
+  if(HR_SUB==='inv') return hrInvitesView();
+  return hrAppsView();
+}
+
+/* -- Anketalar ro'yxati -- */
+let HR_FILTER = { st:'', pos:'', q:'' };
+async function hrAppsView(){
+  const vg=VIEW_GEN, body=$('#hr-body');
+  let rows, poss;
+  try{ [rows, poss] = await Promise.all([loadCol('hr_applications', null), loadCol('hr_positions', null)]); }
+  catch(e){ if(vg===VIEW_GEN) body.innerHTML=`<div class="card"><div class="empty">Xatolik: ${esc(errText(e))}</div></div>`; return; }
+  if(vg!==VIEW_GEN) return;
+  rows.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+  const posOpts=[...new Map(rows.map(r=>[r.position_id, r.position_name||r.position_id])).entries()];
+  body.innerHTML = `<div class="card" style="padding:14px 18px;margin-bottom:14px"><div class="att-controls">
+      <label>Holat<select id="hrf-st"><option value="">Hammasi</option>${Object.entries(HR_STATUS).map(([k,v])=>`<option value="${k}"${HR_FILTER.st===k?' selected':''}>${esc(v[0])}</option>`).join('')}</select></label>
+      <label>Lavozim<select id="hrf-pos"><option value="">Hammasi</option>${posOpts.map(([id,n])=>`<option value="${esc(id)}"${HR_FILTER.pos===id?' selected':''}>${esc(n)}</option>`).join('')}</select></label>
+      <label>Qidirish<input id="hrf-q" type="search" placeholder="Ism, telefon yoki raqam" value="${esc(HR_FILTER.q)}"></label></div></div>
+    <div class="card" id="hr-list"></div>`;
+  const draw=()=>{
+    const q=HR_FILTER.q.trim().toLowerCase();
+    const list=rows.filter(r=>(!HR_FILTER.st||r.status===HR_FILTER.st)&&(!HR_FILTER.pos||r.position_id===HR_FILTER.pos)
+      &&(!q||[r.full_name,r.phone,r.app_no].some(x=>String(x||'').toLowerCase().includes(q))));
+    if(!rows.length){ $('#hr-list').innerHTML=`<div class="empty">Hozircha anketa yo‘q. Nomzodlarni <b>${esc(hrLink())}</b> sahifasiga yo‘naltiring (avval «Lavozimlar va savollar»da lavozim qo‘shing).</div>`; return; }
+    if(!list.length){ $('#hr-list').innerHTML=`<div class="empty">Filtrga mos anketa yo‘q.</div>`; return; }
+    $('#hr-list').innerHTML = `<div class="tablewrap"><table><thead><tr><th>Raqam</th><th>Ism</th><th>Lavozim</th><th>Telefon</th><th>Sana</th><th>Ball</th><th>Holat</th><th></th></tr></thead><tbody>${list.map(r=>{
+      const pct=r.score_pct!=null?Number(r.score_pct):null, pass=pct!=null&&r.pass_percent!=null&&pct>=Number(r.pass_percent);
+      const score=pct==null?'<span class="td-na">—</span>':`<b style="color:${pass?'#1d5b34':'#C2410C'}">${esc(String(pct))}%</b>`;
+      const marks=[r.needs_review?'<span class="chip" style="background:#fff4dc;color:#92400e" title="Yozma javoblar baholanmagan">baholash kerak</span>':'', r.late?'<span class="chip" style="background:#fbeae1;color:#C2410C" title="Ajratilgan vaqtdan kech yuborilgan">kech</span>':''].join(' ');
+      return `<tr><td>${esc(r.app_no||'')}</td><td>${esc(r.full_name||'')}</td><td>${esc(r.position_name||'')}</td>
+        <td>${r.phone?`<a href="tel:+${esc(String(r.phone).replace(/\D/g,''))}">+${esc(String(r.phone).replace(/\D/g,''))}</a>`:''}</td>
+        <td>${esc(hrDT(r.created_at))}</td><td>${score} ${marks}</td><td>${hrChip(r.status)}</td>
+        <td class="td-actions"><div class="row-actions"><button class="btn sm" data-view="${esc(r._id)}">Ko‘rish</button><button class="btn sm danger" data-del="${esc(r._id)}">O‘chir</button></div></td></tr>`; }).join('')}</tbody></table></div>`;
+    labelTable();
+    $('#hr-list').querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>hrOpenApp(rows.find(r=>r._id===b.dataset.view))));
+    $('#hr-list').querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{ const r=rows.find(x=>x._id===b.dataset.del); if(!r) return;
+      if(!confirm(`${r.app_no} — ${r.full_name}: anketa o‘chirilsinmi?\n\n⚠️ Bu amalni ortga qaytarib bo‘lmaydi.`)) return;
+      try{ await deleteDoc(doc(db,'hr_applications',r._id)); toast('O‘chirildi'); if(vg===VIEW_GEN) hrAppsView(); }catch(e){ toast('O‘chirilmadi: '+errText(e), true); } }));
+  };
+  $('#hrf-st').addEventListener('change',e=>{ HR_FILTER.st=e.target.value; draw(); });
+  $('#hrf-pos').addEventListener('change',e=>{ HR_FILTER.pos=e.target.value; draw(); });
+  $('#hrf-q').addEventListener('input',e=>{ HR_FILTER.q=e.target.value; draw(); });
+  draw();
+}
+
+/* -- Anketa tafsiloti, baholash va tanlov bosqichlari -- */
+function hrAppHtml(r, forPrint){
+  const D=r.data||{}, P=D.personal||{};
+  const kv=rows=>`<div style="display:grid;grid-template-columns:190px 1fr;gap:4px 12px;font-size:14px">${rows.map(([k,v])=>`<div class="muted">${esc(k)}</div><div>${esc(v==null||v===''?'—':v)}</div>`).join('')}</div>`;
+  const sec=(t,h)=>`<div style="margin:0 0 14px"><div style="font-weight:700;color:var(--teal,#155A4E);margin-bottom:6px">${esc(t)}</div>${h}</div>`;
+  const ym=s=>{ const m=/^(\d{4})-(\d{2})/.exec(s||''); return m?`${m[2]}.${m[1]}`:(s||''); };
+  const dmy=s=>{ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||''); return m?`${m[3]}.${m[2]}.${m[1]}`:(s||''); };
+  const ph=s=>s?('+'+String(s).replace(/\D/g,'')):'';
+  let h='';
+  h+=sec('Shaxsiy ma’lumotlar', kv([['F.I.Sh.',P.full_name||r.full_name],['Tug‘ilgan sana',dmy(P.dob)+(P.age!=null?` (${P.age} yosh)`:'')],['Telefon',ph(P.phone||r.phone)],['Qo‘shimcha telefon',ph(P.phone2)],['Manzil',P.address],['Anketa tili',r.lang==='ru'?'Rus':'O‘zbek']]));
+  h+=sec('Ta’lim', (D.education||[]).map((e,i)=>`<div class="small" style="margin-bottom:4px">${i+1}. <b>${esc(e.institution)}</b>, ${esc(e.level)}, ${esc(e.major)}, ${esc(e.year)} (${esc(e.status)})</div>`).join('')||'—');
+  h+=sec('Ish tajribasi', D.no_experience?'<div class="small">Ish tajribasi yo‘q</div>':(D.experience||[]).map((j,i)=>`<div class="small" style="margin-bottom:6px">${i+1}. <b>${esc(j.org)}</b>, ${esc(j.role)}: ${esc(ym(j.start))} – ${esc(j.current?'hozirgacha':ym(j.end))}<br><span class="muted">${esc(j.duties)}</span></div>`).join('')||'—');
+  h+=sec('Tavsiyanoma beruvchilar', (D.references||[]).map(x=>`<div class="small" style="margin-bottom:4px"><b>${esc(x.org)}</b>: ${esc(x.name)}, ${esc(x.position)}, ${esc(ph(x.phone))}, ${esc(x.relation)} <span class="muted">(rozilik tasdiqlangan)</span></div>`).join('')||'<div class="small muted">Ko‘rsatilmagan</div>');
+  h+=sec('Tillar', kv((D.languages||[]).map(l=>[l.lang,l.level])));
+  const E=D.expect||{};
+  h+=sec('Ish sharoitlari', kv([['Kutilayotgan maosh',E.salary],['Boshlash sanasi',/^\d{4}-\d{2}-\d{2}$/.test(E.start||'')?dmy(E.start):E.start],['Bandlik holati',E.emp_status]]));
+  const ans=Array.isArray(r.answers)?r.answers:[];
+  h+=sec(`Lavozim savollari (${ans.length})`, ans.map((a,i)=>{
+    const max=Number(a.points_max)||0; let mark='';
+    if(a.type==='text'){ mark = max>0 ? (forPrint ? `<span class="muted">${a.points_manual!=null?esc(String(a.points_manual)):'—'}/${max}</span>`
+        : `<label class="small" style="display:inline-flex;gap:6px;align-items:center">Ball <input type="number" data-man="${esc(a.qid)}" min="0" max="${max}" step="0.5" value="${a.points_manual!=null?esc(String(a.points_manual)):''}" style="width:80px"> / ${max}</label>`) : '<span class="muted small">baholanmaydi</span>'; }
+    else if(max>0){ const got=Number(a.points_auto)||0; mark=`<b style="color:${got>=max?'#1d5b34':got>0?'#92400e':'#C2410C'}">${got>=max?'✓':got>0?'±':'✗'} ${esc(String(got))}/${max}</b>`; }
+    else mark='<span class="muted small">kalit belgilanmagan</span>';
+    return `<div style="border-top:1px dashed #e3ddd0;padding:8px 0"><div class="small muted">${i+1}-savol · ${esc(a.qid)}</div><div style="font-weight:600;white-space:pre-wrap">${esc(a.text)}</div>
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-top:4px"><div style="white-space:pre-wrap">${esc(a.answer||'—')}</div><div style="flex:0 0 auto">${mark}</div></div></div>`; }).join('')||'—');
+  return h;
+}
+function hrTemplate(kind, lang, r, f){
+  const ru=lang==='ru', name=r.full_name||'', pos=r.position_name||'';
+  const when=v=>v?hrDT(v):(ru?'[дата и время]':'[sana va vaqt]');
+  if(kind==='invite') return ru
+    ? `Здравствуйте, ${name}!\nБлагодарим за заявку на должность «${pos}» в IQRO Academy. Приглашаем вас на собеседование: ${when(f.hr_interview_at)}.\nАдрес: ${HR_ADDR.ru}.\nПри себе имейте паспорт. Если время не подходит, сообщите нам, пожалуйста.`
+    : `Assalomu alaykum, ${name}!\nIQRO Academy’dagi «${pos}» lavozimiga arizangiz uchun rahmat. Sizni suhbatga taklif qilamiz: ${when(f.hr_interview_at)}.\nManzil: ${HR_ADDR.uz}.\nO‘zingiz bilan pasport olib keling. Vaqt to‘g‘ri kelmasa, iltimos, bizga xabar bering.`;
+  if(kind==='demo') return ru
+    ? `Здравствуйте, ${name}!\nПриглашаем вас провести показательный урок: ${when(f.demo_at)}${f.demo_topic?`, тема: «${f.demo_topic}»`:''}.\nАдрес: ${HR_ADDR.ru}.`
+    : `Assalomu alaykum, ${name}!\nSizni namuna dars o‘tishga taklif qilamiz: ${when(f.demo_at)}${f.demo_topic?`, mavzu: «${f.demo_topic}»`:''}.\nManzil: ${HR_ADDR.uz}.`;
+  if(kind==='principal') return ru
+    ? `Здравствуйте, ${name}!\nПриглашаем вас на собеседование с директором: ${when(f.principal_at)}.\nАдрес: ${HR_ADDR.ru}.`
+    : `Assalomu alaykum, ${name}!\nSizni direktor bilan suhbatga taklif qilamiz: ${when(f.principal_at)}.\nManzil: ${HR_ADDR.uz}.`;
+  if(kind==='hired') return ru
+    ? `Здравствуйте, ${name}!\nРады сообщить, что вы приняты на должность «${pos}» в IQRO Academy. Пожалуйста, подготовьте документы:\n${HR_DOCS.ru.map((d,i)=>`${i+1}. ${d}`).join('\n')}\nО дате выхода на работу сообщим дополнительно.`
+    : `Assalomu alaykum, ${name}!\nSizni IQRO Academy’dagi «${pos}» lavozimiga qabul qilinganingizni ma’lum qilamiz. Iltimos, quyidagi hujjatlarni tayyorlang:\n${HR_DOCS.uz.map((d,i)=>`${i+1}. ${d}`).join('\n')}\nIshga chiqish sanasini alohida xabar qilamiz.`;
+  if(kind==='reserved') return ru
+    ? `Здравствуйте, ${name}!\nСпасибо за участие в отборе на должность «${pos}». Сейчас вакансия закрыта, но мы сохранили вашу анкету в резерве и свяжемся с вами, когда появится подходящее место.`
+    : `Assalomu alaykum, ${name}!\n«${pos}» lavozimi bo‘yicha tanlovda qatnashganingiz uchun rahmat. Hozircha o‘rin band, ammo anketangizni zaxiraga oldik va mos o‘rin ochilganda siz bilan bog‘lanamiz.`;
+  if(kind==='rejected') return ru
+    ? `Здравствуйте, ${name}!\nСпасибо за интерес к IQRO Academy и время, уделённое заявке на должность «${pos}». К сожалению, сейчас мы не можем продолжить с вашей кандидатурой. Желаем вам успехов.`
+    : `Assalomu alaykum, ${name}!\nIQRO Academy’ga qiziqishingiz va «${pos}» lavozimiga ariza uchun vaqt ajratganingiz uchun rahmat. Afsuski, hozircha nomzodingiz bo‘yicha davom eta olmaymiz. Sizga omad tilaymiz.`;
+  if(kind==='withdrawn') return ru
+    ? `Здравствуйте, ${name}!\nМы получили ваше решение отказаться от участия в отборе на должность «${pos}». Спасибо, что сообщили. Будем рады вашей заявке в будущем.`
+    : `Assalomu alaykum, ${name}!\n«${pos}» lavozimi bo‘yicha tanlovdan voz kechganingiz haqidagi xabaringizni oldik. Xabar berganingiz uchun rahmat. Kelajakda arizangizni kutib qolamiz.`;
+  return '';
+}
+function hrOpenApp(r){
+  if(!r) return;
+  const vg=VIEW_GEN;
+  const pct=r.score_pct!=null?Number(r.score_pct):null, pass=pct!=null&&r.pass_percent!=null&&pct>=Number(r.pass_percent);
+  const total=(Number(r.score_auto)||0)+(Number(r.score_manual)||0);
+  const mins=r.time_spent_sec!=null?Math.round(Number(r.time_spent_sec)/60):null;
+  const head=`<div class="card" style="margin:0 0 14px;padding:14px 18px;background:#f7f5ef"><div style="display:flex;flex-wrap:wrap;gap:18px;align-items:center">
+      <div><div class="small muted">Ball</div><div style="font-family:var(--serif);font-size:22px;font-weight:700;color:${pct==null?'inherit':pass?'#1d5b34':'#C2410C'}">${pct==null?'—':esc(String(pct))+'%'}</div><div class="small muted">${esc(String(total))} / ${esc(String(r.score_max||0))} · o‘tish ${esc(String(r.pass_percent??'—'))}%</div></div>
+      <div><div class="small muted">Holat</div>${hrChip(r.status)}</div>
+      <div><div class="small muted">Yuborilgan</div><div>${esc(hrDT(r.created_at))}</div>${mins!=null?`<div class="small muted">savollarga ${mins} daqiqa${r.late?' · <b style="color:#C2410C">vaqtdan kech</b>':''}</div>`:''}</div>
+      ${r.needs_review?'<div class="chip" style="background:#fff4dc;color:#92400e">Yozma javoblarni baholang</div>':''}</div></div>`;
+  const stOpts=Object.entries(HR_STATUS).map(([k,v])=>`<option value="${k}"${r.status===k?' selected':''}>${esc(v[0])}</option>`).join('');
+  const form=`<div class="card" style="margin:16px 0 0;padding:14px 16px;background:#f7f5ef">
+      <div style="font-weight:700;margin-bottom:8px">Tanlov bosqichlari</div>
+      <div class="att-controls">
+        <label>Holat<select id="hr-st">${stOpts}</select></label>
+        <label>1. HR suhbati<input id="hr-int" type="datetime-local" value="${esc(hrLocalDT(r.hr_interview_at))}"></label>
+        <label>2. Namuna dars<input id="hr-demo" type="datetime-local" value="${esc(hrLocalDT(r.demo_at))}"></label>
+        <label>Namuna dars mavzusi<input id="hr-topic" maxlength="300" value="${esc(r.demo_topic||'')}"></label>
+        <label>3. Direktor suhbati<input id="hr-prin" type="datetime-local" value="${esc(hrLocalDT(r.principal_at))}"></label>
+      </div>
+      <label class="small" style="display:block;margin-top:10px">Tavsiyanoma tekshiruvi (namuna darsdan keyin)<textarea id="hr-ref" rows="2" maxlength="4000" style="width:100%">${esc(r.ref_notes||'')}</textarea></label>
+      <label class="small" style="display:block;margin-top:8px">Rad etish sababi (ichki)<input id="hr-rej" maxlength="1000" style="width:100%" value="${esc(r.rejection_reason||'')}"></label>
+      <label class="small" style="display:block;margin-top:8px">HR izohi (ichki)<textarea id="hr-note" rows="2" maxlength="4000" style="width:100%">${esc(r.hr_note||'')}</textarea></label>
+    </div>
+    <div class="card" style="margin:12px 0 0;padding:14px 16px">
+      <div style="font-weight:700;margin-bottom:8px">Nomzodga xabar matni</div>
+      <div class="att-controls"><label>Xabar<select id="hr-tpl"><option value="invite">Suhbatga taklif</option><option value="demo">Namuna darsga taklif</option><option value="principal">Direktor suhbatiga taklif</option><option value="hired">Qabul qilindi + hujjatlar ro‘yxati</option><option value="reserved">Zaxiraga olindi</option><option value="rejected">Rad javobi</option><option value="withdrawn">Voz kechganini qabul qilish</option></select></label>
+        <label>Til<select id="hr-tpl-lang"><option value="uz"${r.lang!=='ru'?' selected':''}>O‘zbek</option><option value="ru"${r.lang==='ru'?' selected':''}>Rus</option></select></label></div>
+      <textarea id="hr-tpl-txt" rows="6" style="width:100%;margin-top:8px"></textarea>
+      <div class="small muted" style="margin-top:4px">Matnni nusxalab, nomzodga Telegram yoki SMS orqali o‘zingiz yuborasiz. Sana va vaqt yuqoridagi maydonlardan olinadi.</div>
+      <div style="margin-top:8px"><button type="button" class="btn sm" id="hr-tpl-copy">Nusxalash</button></div>
+    </div>`;
+  $('#modal').innerHTML = `<div class="modal-h"><h3>${esc(r.app_no||'')} · ${esc(r.full_name||'')} — ${esc(r.position_name||'')}</h3><button class="x" id="m-x">×</button></div>
+    <div class="modal-b">${head}${hrAppHtml(r,false)}${form}</div>
+    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn ghost" id="hr-print">Chop etish / PDF</button><button type="button" class="btn gold" id="hr-save">Saqlash</button></div>`;
+  openModal('wide'); $('#m-x').onclick=closeModal; $('#m-cancel').onclick=closeModal;
+  const cur=()=>({ hr_interview_at:$('#hr-int').value?new Date($('#hr-int').value).toISOString():'', demo_at:$('#hr-demo').value?new Date($('#hr-demo').value).toISOString():'',
+    principal_at:$('#hr-prin').value?new Date($('#hr-prin').value).toISOString():'', demo_topic:$('#hr-topic').value.trim() });
+  const fillTpl=()=>{ $('#hr-tpl-txt').value=hrTemplate($('#hr-tpl').value, $('#hr-tpl-lang').value, r, cur()); };
+  ['#hr-tpl','#hr-tpl-lang','#hr-int','#hr-demo','#hr-prin','#hr-topic'].forEach(s=>$(s).addEventListener('change',fillTpl));
+  const autoTpl={hr_interview:'invite',demo:'demo',principal:'principal',hired:'hired',reserved:'reserved',rejected:'rejected',withdrawn:'withdrawn'};
+  $('#hr-st').addEventListener('change',()=>{ const k=autoTpl[$('#hr-st').value]; if(k){ $('#hr-tpl').value=k; fillTpl(); } });
+  if(autoTpl[r.status]) $('#hr-tpl').value=autoTpl[r.status];
+  fillTpl();
+  $('#hr-tpl-copy').onclick=()=>hrCopy($('#hr-tpl-txt').value);
+  $('#hr-print').onclick=()=>{
+    const w=window.open('','_blank'); if(!w){ toast('Brauzer yangi oynani to‘sdi', true); return; }
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(r.app_no||'Anketa')}</title><style>body{font-family:system-ui,Segoe UI,Roboto,sans-serif;color:#20302B;margin:28px;line-height:1.5}.muted{color:#6b7d76}.small{font-size:13px}h1{font-family:Georgia,serif;color:#155A4E;font-size:22px;margin:0 0 4px}</style></head><body>
+      <h1>IQRO Academy · ${esc(r.app_no||'')}</h1><div class="muted" style="margin-bottom:16px">${esc(r.position_name||'')} · ${esc(r.department_name||'')} · ${esc(hrDT(r.created_at))}${pct!=null?` · ball ${esc(String(pct))}%`:''}</div>${hrAppHtml(r,true)}</body></html>`);
+    w.document.close(); w.focus(); setTimeout(()=>w.print(),300);
+  };
+  $('#hr-save').onclick=async()=>{
+    const manual={}; let bad=false;
+    $('#modal').querySelectorAll('[data-man]').forEach(i=>{ const v=String(i.value).trim(); if(v===''){ manual[i.dataset.man]=''; return; } const n=Number(v); if(!isFinite(n)||n<0||n>Number(i.max)){ bad=true; i.style.borderColor='#C2410C'; } else manual[i.dataset.man]=n; });
+    if(bad){ toast('Ball 0 va savolning eng yuqori balli oralig‘ida bo‘lsin.', true); return; }
+    const c=cur();
+    const patch={ status:$('#hr-st').value, note:$('#hr-note').value.trim(), rejection_reason:$('#hr-rej').value.trim(), ref_notes:$('#hr-ref').value.trim(),
+      demo_topic:c.demo_topic, hr_interview_at:c.hr_interview_at, demo_at:c.demo_at, principal_at:c.principal_at };
+    const btn=$('#hr-save'); btn.disabled=true;
+    try{ const res=await rpc('hr_grade',{ p_id:r._id, p_manual:manual, p_patch:patch });
+      if(!res||!res.ok) throw { message: res&&res.msg==='date' ? 'sana noto‘g‘ri' : (res&&res.msg)||'xato' };
+      toast('Saqlandi ✓'); if($('#hr-save')===btn) closeModal(); if(vg===VIEW_GEN) hrAppsView();
+    }catch(e){ btn.disabled=false; toast('Saqlanmadi: '+errText(e), true); }
+  };
+}
+
+/* -- Lavozimlar va savollar -- */
+const HR_EXCL = ["sertifikatim yo'q","сертификата нет","tajribam yo'q","опыта нет","tayyorlamaganman","не готовил(а)","qo'shimcha yo'nalish yo'q","нет","ushbu tizimlarda ishlamaganman","не работал(а) в данных системах","crm tizimida ishlamaganman","не работал(а) в crm","crm da ishlamaganman"];
+const hrNorm = s => String(s||'').trim().toLowerCase().replace(/[ʻʼ‘’`´]/g,"'").replace(/\s+/g,' ');
+async function hrPositionsView(){
+  const vg=VIEW_GEN, body=$('#hr-body');
+  let deps, poss;
+  try{ [deps, poss] = await Promise.all([loadCol('hr_departments', null), loadCol('hr_positions', null)]); }
+  catch(e){ if(vg===VIEW_GEN) body.innerHTML=`<div class="card"><div class="empty">Xatolik: ${esc(errText(e))}</div></div>`; return; }
+  if(vg!==VIEW_GEN) return;
+  const bySort=(a,b)=>(Number(a.sort)||0)-(Number(b.sort)||0)||String(a.name_uz||'').localeCompare(String(b.name_uz||''));
+  deps.sort(bySort); poss.sort(bySort);
+  const orphan=poss.filter(p=>!deps.some(d=>d._id===p.dept_id));
+  const posRow=p=>{ const n=Array.isArray(p.questions)?p.questions.length:0; const keyed=(p.questions||[]).filter(q=>(q.options||[]).some(o=>o.correct)||q.ok_min!=null||q.ok_max!=null||(q.type==='text'&&Number(q.points)>0)).length;
+    return `<tr><td>${esc(p._id)}</td><td>${esc(p.name_uz||'')}<div class="small muted">${esc(p.name_ru||'')}</div></td><td>${n} ta${n?`<div class="small muted">${keyed} tasida baholash kaliti</div>`:''}</td>
+      <td>${p.time_limit_min?esc(String(p.time_limit_min))+' daq':'—'} · ${esc(String(p.pass_percent??70))}%</td><td>${p.active?'<span class="chip" style="background:#e9f6ee;color:#1d5b34">Ochiq</span>':'<span class="chip" style="background:#eee;color:#555">Yopiq</span>'}</td>
+      <td class="td-actions"><div class="row-actions"><button class="btn sm gold" data-q="${esc(p._id)}">Savollar</button><button class="btn sm" data-ep="${esc(p._id)}">Tahrir</button><button class="btn sm danger" data-dp="${esc(p._id)}">O‘chir</button></div></td></tr>`; };
+  const depCard=d=>{ const ps=poss.filter(p=>p.dept_id===d._id);
+    return `<div class="card" style="padding:14px 18px;margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div><b>${esc(d.name_uz||d._id)}</b> <span class="small muted">${esc(d.name_ru||'')} · ${esc(d._id)}${d.active===false?' · yopiq':''}</span></div>
+      <div class="row-actions"><button class="btn sm" data-np="${esc(d._id)}">+ Lavozim</button><button class="btn sm" data-ed="${esc(d._id)}">Tahrir</button><button class="btn sm danger" data-dd="${esc(d._id)}">O‘chir</button></div></div>
+      ${ps.length?`<div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Kod</th><th>Lavozim</th><th>Savollar</th><th>Vaqt · o‘tish</th><th>Holat</th><th></th></tr></thead><tbody>${ps.map(posRow).join('')}</tbody></table></div>`:'<div class="small muted" style="margin-top:6px">Lavozim yo‘q</div>'}</div>`; };
+  body.innerHTML = `<div class="card" style="padding:14px 18px;margin-bottom:14px">
+      <div style="font-weight:700;margin-bottom:6px">Google Sheets’dan import (CSV)</div>
+      <p class="small muted" style="margin:0 0 10px">Jadvalning <b>Positions</b> va <b>Questions</b> varaqlarini «Fayl → Yuklab olish → CSV» bilan saqlab, shu yerga yuklang. Mavjud kodli lavozimlar yangilanadi; savollar fayli berilgan lavozimlarning savollari to‘liq almashtiriladi. To‘g‘ri javoblar va ballni keyin «Savollar» oynasida belgilaysiz.</p>
+      <div class="att-controls"><label>Positions.csv<input type="file" id="hr-csv-pos" accept=".csv,text/csv"></label><label>Questions.csv<input type="file" id="hr-csv-q" accept=".csv,text/csv"></label>
+        <label>&nbsp;<button class="btn gold" id="hr-import" style="width:100%">Tekshirish va import</button></label></div>
+      <div class="small" style="margin-top:8px"><button class="btn sm ghost" id="hr-tpl-pos">Positions shabloni</button> <button class="btn sm ghost" id="hr-tpl-q">Questions shabloni</button></div>
+      <div id="hr-import-res" class="small" style="margin-top:8px"></div></div>
+    <div style="margin-bottom:12px"><button class="btn gold" id="hr-new-dep">+ Bo‘lim qo‘shish</button></div>
+    ${deps.map(depCard).join('')||'<div class="card"><div class="empty">Hali bo‘lim yo‘q. CSV import qiling yoki «Bo‘lim qo‘shish» bilan boshlang.</div></div>'}
+    ${orphan.length?`<div class="card" style="padding:14px 18px"><b>Bo‘limsiz lavozimlar</b><div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Kod</th><th>Lavozim</th><th>Savollar</th><th>Vaqt · o‘tish</th><th>Holat</th><th></th></tr></thead><tbody>${orphan.map(posRow).join('')}</tbody></table></div></div>`:''}`;
+  labelTable();
+  const reload=()=>{ if(vg===VIEW_GEN) hrPositionsView(); };
+  $('#hr-new-dep').onclick=()=>hrEditDep(null, deps, reload);
+  body.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>hrEditDep(deps.find(d=>d._id===b.dataset.ed), deps, reload));
+  body.querySelectorAll('[data-dd]').forEach(b=>b.onclick=async()=>{ const d=deps.find(x=>x._id===b.dataset.dd); if(poss.some(p=>p.dept_id===d._id)){ toast('Avval bo‘limdagi lavozimlarni o‘chiring yoki boshqa bo‘limga o‘tkazing.', true); return; }
+    if(!confirm(`«${d.name_uz}» bo‘limi o‘chirilsinmi?`)) return; try{ await deleteDoc(doc(db,'hr_departments',d._id)); toast('O‘chirildi'); reload(); }catch(e){ toast('O‘chirilmadi: '+errText(e), true); } });
+  body.querySelectorAll('[data-np]').forEach(b=>b.onclick=()=>hrEditPos(null, b.dataset.np, deps, poss, reload));
+  body.querySelectorAll('[data-ep]').forEach(b=>b.onclick=()=>hrEditPos(poss.find(p=>p._id===b.dataset.ep), null, deps, poss, reload));
+  body.querySelectorAll('[data-dp]').forEach(b=>b.onclick=async()=>{ const p=poss.find(x=>x._id===b.dataset.dp);
+    if(!confirm(`«${p.name_uz}» lavozimi va uning savollari o‘chirilsinmi?\n\nKelgan anketalar saqlanib qoladi. Vaqtincha yopish uchun «Tahrir → Yopiq» qulayroq.`)) return;
+    try{ await deleteDoc(doc(db,'hr_positions',p._id)); toast('O‘chirildi'); reload(); }catch(e){ toast('O‘chirilmadi: '+errText(e)+' (bu lavozimga anketa yoki havola bog‘langan bo‘lsa, «Yopiq» qiling)', true); } });
+  body.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>hrEditQuestions(poss.find(p=>p._id===b.dataset.q), reload));
+  const dl=(name,text)=>{ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); };
+  $('#hr-tpl-pos').onclick=()=>dl('Positions.csv','position_code,department_code,department_name_uz,department_name_ru,position_name_uz,position_name_ru,active,display_order\nFIN_CASHIER,FIN,Moliya bo‘limi,Финансовый отдел,Kassir,Кассир,yes,1\n');
+  $('#hr-tpl-q').onclick=()=>dl('Questions.csv','question_id,position_code,position_name_uz,display_order,question_text_uz,question_text_ru,answer_type,options_uz,options_ru,required,screening_purpose,conditional_on\nQ_1,FIN_CASHIER,Kassir,1,1C dasturida ishlaganmisiz?,Работали ли вы в 1С?,Single choice,Ha;Yo‘q,Да;Нет,yes,,ALWAYS\n');
+  $('#hr-import').onclick=()=>hrImportCsv(deps, poss, reload);
+}
+function hrParseCsv(text){
+  const rows=[]; let row=[], f='', q=false; text=String(text||'').replace(/^\ufeff/,'');
+  for(let i=0;i<text.length;i++){ const c=text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=c; }
+    else if(c==='"') q=true; else if(c===','){ row.push(f); f=''; } else if(c==='\n'||c==='\r'){ if(c==='\r'&&text[i+1]==='\n') i++; row.push(f); f=''; if(row.some(x=>x.trim()!=='')) rows.push(row); row=[]; } else f+=c; }
+  row.push(f); if(row.some(x=>x.trim()!=='')) rows.push(row);
+  if(!rows.length) return [];
+  const head=rows[0].map(h=>h.trim().toLowerCase());
+  return rows.slice(1).map(r=>Object.fromEntries(head.map((h,i)=>[h,(r[i]||'').trim()])));
+}
+function hrQuestionsFromCsv(list){
+  // list: bitta lavozimning Questions qatorlari. Javob: savollar massivi va ogohlantirishlar.
+  const warn=[]; const typeMap={'single choice':'single','multiple choice':'multi','number':'number','text':'text'};
+  const sorted=list.slice().sort((a,b)=>(Number(a.display_order)||0)-(Number(b.display_order)||0));
+  const qs=sorted.map(r=>{
+    const type=typeMap[hrNorm(r.answer_type)]; if(!type) warn.push(`${r.question_id}: noma’lum javob turi «${r.answer_type}» — matnli savol qilindi`);
+    const t=type||'text'; const ou=String(r.options_uz||'').split(';').map(s=>s.trim()).filter(Boolean), orr=String(r.options_ru||'').split(';').map(s=>s.trim());
+    const q={ id:String(r.question_id||'').trim(), type:t, text_uz:r.question_text_uz||'', text_ru:r.question_text_ru||'', required:!/^(no|false|yo'?q|0|нет)$/i.test(hrNorm(r.required)), points:t==='text'?0:1 };
+    if(r.screening_purpose) q.note=r.screening_purpose;
+    if(t==='single'||t==='multi'){ q.options=ou.map((u,i)=>{ const o={id:'o'+(i+1), uz:u, ru:orr[i]||''}; if(t==='multi'&&(HR_EXCL.includes(hrNorm(u))||HR_EXCL.includes(hrNorm(orr[i])))) o.exclusive=true; return o; });
+      if(ou.length<2) warn.push(`${q.id}: variantlar 2 tadan kam`); }
+    q._cond=String(r.conditional_on||'').trim();
+    return q; });
+  for(const q of qs){ const c=q._cond; delete q._cond; if(!c||/^always$/i.test(c)) continue;
+    const m=/^(\S+)\s*(!=|==|=)\s*(.+)$/.exec(c); const ref=m&&qs.find(x=>x.id===m[1]);
+    if(!m||!ref||!ref.options){ warn.push(`${q.id}: shart «${c}» tushunilmadi — savol doim ko‘rsatiladi`); continue; }
+    const tok=m[3].trim(); let opt=null;
+    if(/^no_cert$/i.test(tok)) opt=ref.options.find(o=>/sertifikat\w* yo'q|сертификата нет/.test(hrNorm(o.uz)+' '+hrNorm(o.ru)));
+    if(!opt) opt=ref.options.find(o=>hrNorm(o.uz)===hrNorm(tok)||hrNorm(o.ru)===hrNorm(tok)||o.id===tok);
+    if(!opt) opt=ref.options.find(o=>o.exclusive);
+    if(!opt){ warn.push(`${q.id}: shartdagi variant topilmadi — savol doim ko‘rsatiladi`); continue; }
+    q.show_if={ q:ref.id, op:m[2]==='!='?'not_has':'has', opt:opt.id }; }
+  const ids=new Set(); qs.forEach(q=>{ if(!q.id||ids.has(q.id)) warn.push(`Savol kodi bo‘sh yoki takror: «${q.id}»`); ids.add(q.id); });
+  return { qs, warn };
+}
+async function hrImportCsv(deps, poss, reload){
+  const res=$('#hr-import-res'); const fp=$('#hr-csv-pos').files[0], fq=$('#hr-csv-q').files[0];
+  if(!fp&&!fq){ toast('Kamida bitta CSV faylni tanlang.', true); return; }
+  const readF=f=>f?f.text():Promise.resolve('');
+  let P=[], Q=[];
+  try{ const [tp,tq]=await Promise.all([readF(fp),readF(fq)]); P=fp?hrParseCsv(tp):[]; Q=fq?hrParseCsv(tq):[]; }catch(e){ toast('Faylni o‘qib bo‘lmadi', true); return; }
+  if(fp&&!('position_code' in (P[0]||{}))){ res.innerHTML='<span style="color:#C2410C">Positions faylida position_code ustuni topilmadi.</span>'; return; }
+  if(fq&&!('question_id' in (Q[0]||{}))){ res.innerHTML='<span style="color:#C2410C">Questions faylida question_id ustuni topilmadi.</span>'; return; }
+  const newDeps=new Map(), newPos=new Map();
+  for(const r of P){ if(!r.position_code) continue;
+    if(r.department_code) newDeps.set(r.department_code,{ name_uz:r.department_name_uz||r.department_code, name_ru:r.department_name_ru||'', sort:newDeps.has(r.department_code)?newDeps.get(r.department_code).sort:newDeps.size+1, active:true });
+    newPos.set(r.position_code,{ dept_id:r.department_code||null, name_uz:r.position_name_uz||r.position_code, name_ru:r.position_name_ru||'', active:!/^(no|false|0|yo'?q)$/i.test(hrNorm(r.active)), sort:Number(r.display_order)||0 }); }
+  const byPos=new Map(); for(const r of Q){ if(!r.position_code) continue; if(!byPos.has(r.position_code)) byPos.set(r.position_code,[]); byPos.get(r.position_code).push(r); }
+  const known=id=>newPos.has(id)||poss.some(p=>p._id===id);
+  const missing=[...byPos.keys()].filter(id=>!known(id));
+  const warns=[]; const qsets=new Map();
+  for(const [pid,list] of byPos){ if(!known(pid)) continue; const {qs,warn}=hrQuestionsFromCsv(list); qsets.set(pid,qs); warn.forEach(w=>warns.push(`${pid} · ${w}`)); }
+  const replacing=[...qsets.keys()].filter(id=>{ const p=poss.find(x=>x._id===id); return p&&Array.isArray(p.questions)&&p.questions.length; });
+  const qn=[...qsets.values()].reduce((a,b)=>a+b.length,0);
+  res.innerHTML = `<div>Bo‘limlar: <b>${newDeps.size}</b> · lavozimlar: <b>${newPos.size}</b> · savollar: <b>${qn}</b> (${qsets.size} lavozimga)</div>
+    ${missing.length?`<div style="color:#C2410C">Bu lavozim kodlari topilmadi, ularning savollari o‘tkazib yuboriladi: ${esc(missing.join(', '))}</div>`:''}
+    ${replacing.length?`<div style="color:#92400e">Savollari almashtiriladigan lavozimlar: ${esc(replacing.join(', '))}</div>`:''}
+    ${warns.length?`<details style="margin-top:4px"><summary>${warns.length} ta ogohlantirish</summary>${warns.map(w=>`<div>${esc(w)}</div>`).join('')}</details>`:''}`;
+  if(!newDeps.size&&!newPos.size&&!qn){ toast('Import uchun ma’lumot topilmadi.', true); return; }
+  if(!confirm(`Import: ${newDeps.size} bo‘lim, ${newPos.size} lavozim, ${qn} savol.${replacing.length?`\n${replacing.length} lavozimning mavjud savollari almashtiriladi (to‘g‘ri javob belgilari ham).`:''}\nDavom etamizmi?`)) return;
+  const btn=$('#hr-import'); btn.disabled=true; let done=0;
+  try{
+    const now=new Date().toISOString();
+    for(const [id,d] of newDeps){ await setDoc(doc(db,'hr_departments',id), { ...d, updatedAt:now }); done++; }
+    for(const [id,p] of newPos){ const data={ ...p, updatedAt:now }; if(qsets.has(id)) data.questions=qsets.get(id); await setDoc(doc(db,'hr_positions',id), data); done++; }
+    for(const [id,qs] of qsets){ if(newPos.has(id)) continue; await setDoc(doc(db,'hr_positions',id), { questions:qs, updatedAt:now }); done++; }
+    toast('Import tugadi ✓'); reload();
+  }catch(e){ btn.disabled=false; toast(`Import to‘xtadi (${done} ta yozuv saqlandi): ${errText(e)}`, true); }
+}
+function hrEditDep(d, deps, reload){
+  $('#modal').innerHTML = `<div class="modal-h"><h3>${d?'Bo‘limni tahrirlash':'Yangi bo‘lim'}</h3><button class="x" id="m-x">×</button></div>
+    <div class="modal-b"><div class="att-controls">
+      <label>Kod (lotin, masalan FIN)<input id="hd-id" maxlength="40" value="${esc(d?d._id:'')}"${d?' disabled':''}></label>
+      <label>Nomi (o‘zbekcha)<input id="hd-uz" maxlength="120" value="${esc(d?d.name_uz||'':'')}"></label>
+      <label>Nomi (ruscha)<input id="hd-ru" maxlength="120" value="${esc(d?d.name_ru||'':'')}"></label>
+      <label>Tartib raqami<input id="hd-sort" type="number" value="${esc(String(d?d.sort??0:deps.length+1))}"></label>
+      <label>Holat<select id="hd-act"><option value="1"${!d||d.active!==false?' selected':''}>Ochiq</option><option value="0"${d&&d.active===false?' selected':''}>Yopiq</option></select></label></div></div>
+    <div class="modal-f"><button class="btn ghost" id="m-cancel">Bekor</button><button class="btn gold" id="hd-save">Saqlash</button></div>`;
+  openModal(); $('#m-x').onclick=closeModal; $('#m-cancel').onclick=closeModal;
+  $('#hd-save').onclick=async()=>{ const id=d?d._id:$('#hd-id').value.trim().toUpperCase(); const uz=$('#hd-uz').value.trim();
+    if(!/^[A-Z0-9_]{2,40}$/.test(id)){ toast('Kod: lotin harflari, raqam va «_» (2–40 belgi).', true); return; }
+    if(!d&&deps.some(x=>x._id===id)){ toast('Bu kod band.', true); return; }
+    if(!uz){ toast('Nomini kiriting.', true); return; }
+    try{ await setDoc(doc(db,'hr_departments',id), { name_uz:uz, name_ru:$('#hd-ru').value.trim(), sort:Number($('#hd-sort').value)||0, active:$('#hd-act').value==='1', updatedAt:new Date().toISOString() });
+      toast('Saqlandi ✓'); closeModal(); reload(); }catch(e){ toast('Saqlanmadi: '+errText(e), true); } };
+}
+function hrEditPos(p, deptId, deps, poss, reload){
+  $('#modal').innerHTML = `<div class="modal-h"><h3>${p?'Lavozimni tahrirlash':'Yangi lavozim'}</h3><button class="x" id="m-x">×</button></div>
+    <div class="modal-b"><div class="att-controls">
+      <label>Kod (lotin, masalan FIN_CASHIER)<input id="hp-id" maxlength="60" value="${esc(p?p._id:'')}"${p?' disabled':''}></label>
+      <label>Bo‘lim<select id="hp-dep">${deps.map(d=>`<option value="${esc(d._id)}"${(p?p.dept_id:deptId)===d._id?' selected':''}>${esc(d.name_uz||d._id)}</option>`).join('')}</select></label>
+      <label>Nomi (o‘zbekcha)<input id="hp-uz" maxlength="150" value="${esc(p?p.name_uz||'':'')}"></label>
+      <label>Nomi (ruscha)<input id="hp-ru" maxlength="150" value="${esc(p?p.name_ru||'':'')}"></label>
+      <label>Savollarga vaqt, daqiqa (0 — cheklanmagan)<input id="hp-time" type="number" min="0" max="600" value="${esc(String(p?p.time_limit_min??0:0))}"></label>
+      <label>O‘tish bali, %<input id="hp-pass" type="number" min="0" max="100" value="${esc(String(p?p.pass_percent??70:70))}"></label>
+      <label>Tartib raqami<input id="hp-sort" type="number" value="${esc(String(p?p.sort??0:0))}"></label>
+      <label>Holat<select id="hp-act"><option value="1"${!p||p.active?' selected':''}>Ochiq (nomzodlarga ko‘rinadi)</option><option value="0"${p&&!p.active?' selected':''}>Yopiq</option></select></label></div></div>
+    <div class="modal-f"><button class="btn ghost" id="m-cancel">Bekor</button><button class="btn gold" id="hp-save">Saqlash</button></div>`;
+  openModal(); $('#m-x').onclick=closeModal; $('#m-cancel').onclick=closeModal;
+  $('#hp-save').onclick=async()=>{ const id=p?p._id:$('#hp-id').value.trim().toUpperCase(); const uz=$('#hp-uz').value.trim();
+    if(!/^[A-Z0-9_]{2,60}$/.test(id)){ toast('Kod: lotin harflari, raqam va «_» (2–60 belgi).', true); return; }
+    if(!p&&poss.some(x=>x._id===id)){ toast('Bu kod band.', true); return; }
+    if(!uz){ toast('Nomini kiriting.', true); return; }
+    const tl=Math.max(0,Math.min(600,Math.round(Number($('#hp-time').value)||0))), pp=Math.max(0,Math.min(100,Number($('#hp-pass').value)||0));
+    const data={ dept_id:$('#hp-dep').value||null, name_uz:uz, name_ru:$('#hp-ru').value.trim(), time_limit_min:tl||null, pass_percent:pp, sort:Number($('#hp-sort').value)||0, active:$('#hp-act').value==='1', updatedAt:new Date().toISOString() };
+    if(!p) data.questions=[];
+    try{ await setDoc(doc(db,'hr_positions',id), data); toast('Saqlandi ✓'); closeModal(); reload(); }catch(e){ toast('Saqlanmadi: '+errText(e), true); } };
+}
+function hrEditQuestions(p, reload){
+  if(!p) return;
+  let qs=JSON.parse(JSON.stringify(Array.isArray(p.questions)?p.questions:[]));
+  const nextId=()=>{ let n=qs.length+1; while(qs.some(q=>q.id==='Q_'+n)) n++; return 'Q_'+n; };
+  const setP=(path,val)=>{ const ks=path.split('.'); let c=qs; for(let i=0;i<ks.length-1;i++) c=c[ks[i]]; c[ks[ks.length-1]]=val; };
+  const draw=()=>{
+    const qHtml=(q,i)=>{ const opts=Array.isArray(q.options)?q.options:[];
+      const earlier=qs.slice(0,i).filter(x=>(x.type==='single'||x.type==='multi')&&(x.options||[]).length);
+      const si=q.show_if||{}; const siQ=earlier.find(x=>x.id===si.q);
+      return `<div class="card" style="margin:0 0 12px;padding:12px 14px">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><b>${i+1}. <span class="small muted">${esc(q.id)}</span></b>
+          <div class="row-actions"><button class="btn sm ghost" data-up="${i}"${i?'':' disabled'}>↑</button><button class="btn sm ghost" data-down="${i}"${i<qs.length-1?'':' disabled'}>↓</button><button class="btn sm danger" data-rmq="${i}">O‘chir</button></div></div>
+        <div class="att-controls">
+          <label>Javob turi<select data-p="${i}.type" data-rr="1">${[['single','Bitta variant'],['multi','Bir nechta variant'],['number','Son (0–100)'],['text','Yozma javob']].map(([v,t])=>`<option value="${v}"${q.type===v?' selected':''}>${t}</option>`).join('')}</select></label>
+          <label>Ball<input type="number" min="0" step="0.5" data-p="${i}.points" data-num="1" value="${esc(String(q.points??0))}"></label>
+          <label>Majburiy<select data-p="${i}.required" data-bool="1"><option value="1"${q.required!==false?' selected':''}>Ha</option><option value="0"${q.required===false?' selected':''}>Yo‘q</option></select></label>
+          ${q.type==='number'?`<label>To‘g‘ri oraliq: kamida<input type="number" data-p="${i}.ok_min" data-num="1" value="${esc(q.ok_min??'')}"></label><label>ko‘pi bilan<input type="number" data-p="${i}.ok_max" data-num="1" value="${esc(q.ok_max??'')}"></label>`:''}
+        </div>
+        <label class="small" style="display:block;margin-top:6px">Savol (o‘zbekcha)<textarea rows="2" style="width:100%" data-p="${i}.text_uz">${esc(q.text_uz||'')}</textarea></label>
+        <label class="small" style="display:block">Savol (ruscha)<textarea rows="2" style="width:100%" data-p="${i}.text_ru">${esc(q.text_ru||'')}</textarea></label>
+        ${q.type==='single'||q.type==='multi'?`<div class="small" style="margin-top:6px"><b>Variantlar</b> <span class="muted">(to‘g‘ri javobni belgilang${q.type==='multi'?'; «yo‘q» turidagi variant boshqalar bilan birga tanlanmaydi':''})</span></div>
+          ${opts.map((o,j)=>`<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap">
+            <input style="flex:1;min-width:140px" placeholder="o‘zbekcha" data-p="${i}.options.${j}.uz" value="${esc(o.uz||'')}"><input style="flex:1;min-width:140px" placeholder="ruscha" data-p="${i}.options.${j}.ru" value="${esc(o.ru||'')}">
+            <label class="small" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" data-p="${i}.options.${j}.correct"${o.correct?' checked':''}> to‘g‘ri</label>
+            ${q.type==='multi'?`<label class="small" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" data-p="${i}.options.${j}.exclusive"${o.exclusive?' checked':''}> «yo‘q»</label>`:''}
+            <button class="x" data-rmo="${i}.${j}" title="O‘chirish">×</button></div>`).join('')}
+          <button class="btn sm ghost" data-addo="${i}" style="margin-top:6px">+ Variant</button>`:''}
+        ${q.type==='text'?'<div class="small muted" style="margin-top:6px">Yozma javobni anketada o‘zingiz baholaysiz (0 dan shu ballgacha). Ball 0 bo‘lsa, savol baholanmaydi.</div>':''}
+        <div class="att-controls" style="margin-top:6px">
+          <label>Ko‘rsatish sharti<select data-siq="${i}"><option value="">Doim ko‘rsatiladi</option>${earlier.map(x=>`<option value="${esc(x.id)}"${si.q===x.id?' selected':''}>${esc(x.id)}: ${esc(String(x.text_uz||'').slice(0,40))}</option>`).join('')}</select></label>
+          ${siQ?`<label>Agar javob<select data-siop="${i}"><option value="not_has"${si.op==='not_has'?' selected':''}>bu variant EMAS</option><option value="has"${si.op==='has'?' selected':''}>bu variant</option></select></label>
+            <label>Variant<select data-siopt="${i}">${(siQ.options||[]).map(o=>`<option value="${esc(o.id)}"${si.opt===o.id?' selected':''}>${esc(o.uz||o.ru||o.id)}</option>`).join('')}</select></label>`:''}
+        </div>
+        ${q.note?`<div class="small muted" style="margin-top:6px">HR uchun izoh (nomzodga ko‘rinmaydi): ${esc(q.note)}</div>`:''}
+      </div>`; };
+    $('#modal .modal-b').innerHTML = `<p class="small muted" style="margin:0 0 10px">To‘g‘ri javoblar, ball va izohlar faqat serverda saqlanadi, nomzodga ko‘rsatilmaydi. Ball: bitta variantli savolda to‘g‘ri tanlov uchun to‘liq ball; ko‘p variantlida (to‘g‘ri − noto‘g‘ri) / to‘g‘rilar soni ulushi; sonli savolda oraliqqa tushsa to‘liq ball.</p>
+      ${qs.map(qHtml).join('')||'<div class="empty" style="margin-bottom:10px">Hali savol yo‘q.</div>'}
+      <button class="btn ghost" id="hq-add">+ Savol qo‘shish</button>`;
+    const B=$('#modal .modal-b');
+    B.querySelectorAll('[data-p]').forEach(el=>el.addEventListener(el.tagName==='SELECT'||el.type==='checkbox'?'change':'input',()=>{
+      let v=el.type==='checkbox'?el.checked:el.value; if(el.dataset.num) v=String(v).trim()===''?null:Number(v); if(el.dataset.bool) v=v==='1';
+      setP(el.dataset.p,v);
+      if(el.dataset.rr){ const q=qs[+el.dataset.p.split('.')[0]]; if((q.type==='single'||q.type==='multi')&&!Array.isArray(q.options)) q.options=[{id:'o1',uz:'',ru:''},{id:'o2',uz:'',ru:''}]; draw(); } }));
+    B.querySelectorAll('[data-siq]').forEach(el=>el.addEventListener('change',()=>{ const q=qs[+el.dataset.siq]; if(!el.value){ delete q.show_if; } else { const ref=qs.find(x=>x.id===el.value); q.show_if={q:el.value, op:'not_has', opt:((ref.options||[]).find(o=>o.exclusive)||(ref.options||[])[0]||{}).id}; } draw(); }));
+    B.querySelectorAll('[data-siop]').forEach(el=>el.addEventListener('change',()=>{ qs[+el.dataset.siop].show_if.op=el.value; }));
+    B.querySelectorAll('[data-siopt]').forEach(el=>el.addEventListener('change',()=>{ qs[+el.dataset.siopt].show_if.opt=el.value; }));
+    B.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.up; [qs[i-1],qs[i]]=[qs[i],qs[i-1]]; draw(); });
+    B.querySelectorAll('[data-down]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.down; [qs[i+1],qs[i]]=[qs[i],qs[i+1]]; draw(); });
+    B.querySelectorAll('[data-rmq]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.rmq; if(!confirm('Savol o‘chirilsinmi?')) return; const id=qs[i].id; qs.splice(i,1); qs.forEach(q=>{ if(q.show_if&&q.show_if.q===id) delete q.show_if; }); draw(); });
+    B.querySelectorAll('[data-addo]').forEach(b=>b.onclick=()=>{ const q=qs[+b.dataset.addo]; q.options=q.options||[]; let n=q.options.length+1; while(q.options.some(o=>o.id==='o'+n)) n++; q.options.push({id:'o'+n,uz:'',ru:''}); draw(); });
+    B.querySelectorAll('[data-rmo]').forEach(b=>b.onclick=()=>{ const [i,j]=b.dataset.rmo.split('.').map(Number); const q=qs[i]; const oid=q.options[j].id; q.options.splice(j,1); qs.forEach(x=>{ if(x.show_if&&x.show_if.q===q.id&&x.show_if.opt===oid) delete x.show_if; }); draw(); });
+    $('#hq-add').onclick=()=>{ qs.push({id:nextId(), type:'single', text_uz:'', text_ru:'', required:true, points:1, options:[{id:'o1',uz:'',ru:''},{id:'o2',uz:'',ru:''}]}); draw(); const cards=B.querySelectorAll('.card'); if(cards.length) cards[cards.length-1].scrollIntoView({block:'center'}); };
+  };
+  $('#modal').innerHTML = `<div class="modal-h"><h3>Savollar — ${esc(p.name_uz||p._id)}</h3><button class="x" id="m-x">×</button></div>
+    <div class="modal-b"></div><div class="modal-f"><button class="btn ghost" id="m-cancel">Yopish</button><button class="btn gold" id="hq-save">Saqlash</button></div>`;
+  openModal('wide'); $('#m-x').onclick=closeModal; $('#m-cancel').onclick=closeModal; draw();
+  $('#hq-save').onclick=async()=>{
+    for(const [i,q] of qs.entries()){
+      if(!String(q.text_uz||'').trim()&&!String(q.text_ru||'').trim()){ toast(`${i+1}-savol matni bo‘sh.`, true); return; }
+      if((q.type==='single'||q.type==='multi')){ q.options=(q.options||[]).filter(o=>String(o.uz||'').trim()||String(o.ru||'').trim()); if(q.options.length<2){ toast(`${i+1}-savolda kamida 2 ta variant bo‘lsin.`, true); return; } }
+      else delete q.options;
+      if(q.type!=='number'){ delete q.ok_min; delete q.ok_max; }
+      if(q.type!=='multi'&&q.options) q.options.forEach(o=>delete o.exclusive);
+      if(q.type==='single'&&q.options.filter(o=>o.correct).length>1){ toast(`${i+1}-savol bitta variantli: faqat bitta to‘g‘ri javob belgilang.`, true); return; }
+      q.points=Math.max(0,Number(q.points)||0);
+    }
+    const btn=$('#hq-save'); btn.disabled=true;
+    try{ await setDoc(doc(db,'hr_positions',p._id), { questions:qs, updatedAt:new Date().toISOString() }); toast('Savollar saqlandi ✓'); closeModal(); reload(); }
+    catch(e){ btn.disabled=false; toast('Saqlanmadi: '+errText(e), true); }
+  };
+}
+
+/* -- Shaxsiy havolalar -- */
+async function hrInvitesView(){
+  const vg=VIEW_GEN, body=$('#hr-body');
+  let invs, poss;
+  try{ [invs, poss] = await Promise.all([loadCol('hr_invites', null), loadCol('hr_positions', null)]); }
+  catch(e){ if(vg===VIEW_GEN) body.innerHTML=`<div class="card"><div class="empty">Xatolik: ${esc(errText(e))}</div></div>`; return; }
+  if(vg!==VIEW_GEN) return;
+  invs.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+  const pn=id=>{ const p=poss.find(x=>x._id===id); return p?p.name_uz:id; };
+  const link=id=>hrLink()+'?t='+id;
+  const st=i=>i.used_at?'<span class="chip" style="background:#e9f6ee;color:#1d5b34">Anketa yuborilgan</span>':(i.expires_at&&new Date(i.expires_at)<new Date())?'<span class="chip" style="background:#eee;color:#555">Muddati o‘tgan</span>':'<span class="chip" style="background:#e6f0ff;color:#1d4ed8">Kutilmoqda</span>';
+  body.innerHTML = `<div class="card" style="padding:14px 18px;margin-bottom:14px">
+      <div style="font-weight:700;margin-bottom:4px">Umumiy havola</div>
+      <p class="small muted" style="margin:0 0 8px">Har kim ochib, istalgan ochiq lavozimni tanlay oladi. E’lon yoki Telegram kanalga qo‘ying.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><code style="word-break:break-all">${esc(hrLink())}</code><button class="btn sm" id="hr-copy-pub">Nusxalash</button></div></div>
+    <div class="card" style="padding:14px 18px;margin-bottom:14px">
+      <div style="font-weight:700;margin-bottom:4px">Shaxsiy havola yaratish</div>
+      <p class="small muted" style="margin:0 0 8px">Bitta nomzod uchun: lavozim oldindan tanlangan, ism va telefon to‘ldirilgan bo‘ladi, havola bir marta ishlaydi.</p>
+      <div class="att-controls">
+        <label>Lavozim<select id="hi-pos">${poss.filter(p=>p.active).map(p=>`<option value="${esc(p._id)}">${esc(p.name_uz||p._id)}</option>`).join('')}</select></label>
+        <label>Nomzod F.I.Sh.<input id="hi-name" maxlength="120"></label>
+        <label>Telefon<input id="hi-phone" type="tel" placeholder="+998 …" maxlength="20"></label>
+        <label>Amal qilish muddati, kun<input id="hi-days" type="number" min="1" max="365" value="14"></label>
+      </div>
+      <label class="small" style="display:block;margin-top:8px">Izoh (ichki)<input id="hi-note" maxlength="500" style="width:100%"></label>
+      <div style="margin-top:10px"><button class="btn gold" id="hi-create">Havola yaratish</button></div>
+      <div id="hi-out" style="margin-top:10px"></div></div>
+    <div class="card" id="hi-list">${invs.length?`<div class="tablewrap"><table><thead><tr><th>Nomzod</th><th>Lavozim</th><th>Yaratilgan</th><th>Muddati</th><th>Holat</th><th></th></tr></thead><tbody>${invs.map(i=>`<tr>
+      <td>${esc(i.full_name||'—')}${i.phone?`<div class="small muted">+${esc(i.phone)}</div>`:''}${i.note?`<div class="small muted">${esc(i.note)}</div>`:''}</td><td>${esc(pn(i.position_id))}</td><td>${esc(hrDT(i.created_at))}</td><td>${i.expires_at?esc(hrDT(i.expires_at)):'—'}</td><td>${st(i)}</td>
+      <td class="td-actions"><div class="row-actions">${i.used_at?'':`<button class="btn sm" data-cp="${esc(i._id)}">Havolani nusxalash</button>`}<button class="btn sm danger" data-di="${esc(i._id)}">O‘chir</button></div></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Hali shaxsiy havola yo‘q.</div>'}</div>`;
+  labelTable();
+  $('#hr-copy-pub').onclick=()=>hrCopy(hrLink());
+  body.querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>hrCopy(link(b.dataset.cp)));
+  body.querySelectorAll('[data-di]').forEach(b=>b.onclick=async()=>{ if(!confirm('Havola o‘chirilsinmi? U endi ishlamaydi.')) return;
+    try{ await deleteDoc(doc(db,'hr_invites',b.dataset.di)); toast('O‘chirildi'); if(vg===VIEW_GEN) hrInvitesView(); }catch(e){ toast('O‘chirilmadi: '+errText(e)+' (anketa yuborilgan havolani o‘chirib bo‘lmaydi)', true); } });
+  $('#hi-create').onclick=async()=>{
+    const pos=$('#hi-pos').value; if(!pos){ toast('Avval ochiq lavozim qo‘shing.', true); return; }
+    const ph=String($('#hi-phone').value).replace(/\D/g,''); const phone=ph.length===9?'998'+ph:ph;
+    if(phone&&!/^998\d{9}$/.test(phone)){ toast('Telefon noto‘g‘ri (+998 va 9 raqam).', true); return; }
+    const btn=$('#hi-create'); btn.disabled=true;
+    try{ const r=await rpc('hr_invite_create',{ p_position:pos, p_name:$('#hi-name').value.trim(), p_phone:phone, p_note:$('#hi-note').value.trim(), p_days:Math.max(1,Math.min(365,Number($('#hi-days').value)||14)) });
+      if(!r||!r.ok) throw { message:(r&&r.msg)||'xato' };
+      const url=link(r.id);
+      $('#hi-out').innerHTML=`<div class="small" style="background:#eef5f2;border:1px solid #d5e6df;border-radius:8px;padding:8px 10px">Havola tayyor: <code style="word-break:break-all">${esc(url)}</code> <button class="btn sm" id="hi-copy">Nusxalash</button></div>`;
+      $('#hi-copy').onclick=()=>hrCopy(url); hrCopy(url);
+      setTimeout(()=>{ if(vg===VIEW_GEN&&HR_SUB==='inv'){ const keep=$('#hi-out').innerHTML; hrInvitesView().then(()=>{ const o=$('#hi-out'); if(o){ o.innerHTML=keep; const c=$('#hi-copy'); if(c) c.onclick=()=>hrCopy(url); } }); } }, 400);
+    }catch(e){ btn.disabled=false; toast('Yaratilmadi: '+errText(e), true); }
+  };
+}
+
 const APP_LEVELS=['Boshlang‘ich','O‘rta','Yuqori','Ekspert'], APP_RECS=['Tavsiya etiladi','Suhbatga chaqirish','Tavsiya etilmaydi'];
 function openApplication(r, onSaved){
   if(!r) return;
