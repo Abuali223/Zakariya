@@ -184,7 +184,9 @@ if [ -n "$UPFROM" ]; then
   new_db
   if apply_chain "$BASE" "$TMPD/base.log" --no-lock-timeout; then ok "U1 asos ($UPFROM, «--dev» qatorlarisiz — bugungi prod) superuser bo'lmagan rol bilan qurildi ($(grep -c '^-> ' "$TMPD/base.log") fayl)"
   else bad "U1 asos qurilmadi: $(last_file "$TMPD/base.log") — $(first_err "$TMPD/base.log")"; fi
-  [ "$(q -d "$DB" -c "select to_regprocedure('app.kassa_version()') is null")" = "t" ] && ok "U2 asosda moliya moduli yo'q (app.kassa_version yo'q)" || bad "U2 asosda moliya moduli bor"
+  # 2026-12-15 dan (reliz 58 deploy'i) prod'da moliya moduli yashirin o'rnatilgan — asos ikki xil bo'lishi mumkin; ikkalasi ham to'g'ri.
+  if [ "$(q -d "$DB" -c "select to_regprocedure('app.kassa_version()') is null")" = "t" ]; then ok "U2 asosda moliya moduli yo'q (app.kassa_version yo'q)"
+  else ok "U2 asosda moliya moduli bor — yashirin o'rnatilgan prod (reliz $(q -d "$DB" -c "select app.kassa_version()"))"; fi
   if [ -n "$SEED" ]; then
     if { echo "set session authorization $ROLE;"; cat "$SEED"; } | $PSQL_CMD -v ON_ERROR_STOP=1 -q -d "$DB" > "$TMPD/seed.log" 2>&1 && ! grep -q ERROR "$TMPD/seed.log"; then
       ok "U3 urug' yuklandi ($ROLE nomidan; $(basename "$SEED"): $(q -d "$DB" -c "select count(*) || ' o''quvchi, ' || (select count(*) from public.invoices) || ' faktura, ' || (select count(*) from public.payments) || ' to''lov' from public.students"))"
@@ -194,6 +196,10 @@ if [ -n "$UPFROM" ]; then
     if apply_chain "$CUR" "$TMPD/up$i.log" $DEV; then ok "U4.$i yangi zanjir deploy.sh kabi (bitta tranzaksiya, lock_timeout 20s) — $(grep -c '^-> ' "$TMPD/up$i.log") fayl, 0 xato"
     else bad "U4.$i yangi zanjir qo'llanmadi: $(last_file "$TMPD/up$i.log") — $(first_err "$TMPD/up$i.log")"; fi
   done
+  # U6: yashirin holat yangilashdan keyin ham saqlanadi — zanjir kassaGoLive'ga tegmaydi, asosiy kassada hujjat paydo bo'lmaydi.
+  u6=$(q -d "$DB" -c "select coalesce((select \"kassaGoLive\"::text from public.fin_org where id = 'main'), 'bo''sh') || '|' ||
+         (select count(*) from public.cash_docs c join public.cash_desks k on k.id = c.desk where not k.\"isTest\")")
+  [ "$u6" = "bo'sh|0" ] && ok "U6 yashirin holat saqlandi: kassaGoLive bo'sh, asosiy kassada hujjat yo'q" || bad "U6 yashirin holat buzildi: $u6"
   { echo "set session authorization $ROLE;"; cat "$HERE/kassa-checks.sql"; } | $PSQL_CMD -d "$DB" -P pager=off > "$TMPD/kc.log" 2>&1
   nbad=$(grep -c '^!!' "$TMPD/kc.log")
   if [ "$nbad" = 0 ] && grep -q 'muammo topilmadi' "$TMPD/kc.log"; then ok "U5 kassa-checks.sql ($ROLE nomidan): «!!» qatori yo'q — $(grep -E 'Kassa tekshiruvi' "$TMPD/kc.log" | tail -1)"

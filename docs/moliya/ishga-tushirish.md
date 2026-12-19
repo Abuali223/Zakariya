@@ -169,6 +169,19 @@ o‘tgan va buxgalter stenddagi ko‘rikdan keyin yozma rozilik bergan; yakuniy 
 cd ~/iqror-repo && git fetch origin claude/iqror-med-school-impl-iqdntl && git checkout FETCH_HEAD -- deploy.sh migration && bash migration/deploy/full-deploy.sh
 ```
 Deploy chiqishida tekshiriladi: «7/7 baza tekshiruvi — BIR XIL»; «✓ Kassa tekshiruvi: muammo topilmadi (modul relizi N)».
+**Holat (2026-12-19):** moliya fayllari 14-dekabrdan kanonik zanjirda bo‘lgani uchun modul jonli bazaga **15-dekabrdagi reliz 58
+deploy’i bilan allaqachon yashirin o‘rnatilgan** (17-dekabr deploy’i, fbad5b1 — «kassa sinovi o‘tdi»); `kassaGoLive` bo‘sh. Shu sabab bu
+band endi — joriy kodni (reliz 59 va keyingi HR / baholar / jadval o‘zgarishlari) shu buyruq bilan chiqarish va quyidagi ko‘rik.
+Mashq (lokal, superuser bo‘lmagan rol): `NSC_DB=sinov_t_nsc bash migration/test-chain-nosuper.sh --upgrade-from fbad5b1 --seed /tmp/seed.sql` —
+asos reliz 58 (kassa bor), yangi zanjir ikki marta xatosiz, U6 — yashirin holat saqlanadi (`kassaGoLive` bo‘sh, asosiy kassada hujjat yo‘q),
+«muammo topilmadi (modul relizi 59)». Deploy chiqishida endi qo‘shimcha qator: «✓ Kassa yashirin holatda: ishga tushirish sanasi
+belgilanmagan» (asosiy kassada hujjat bo‘lsa — ⚠️ ogohlantirish; sana belgilangan bo‘lsa — ℹ️ qatori).
+Deploy’dan oldin (reliz 59 tartibi): `node -v` — 22+ (17-dekabrdan 24.24.0); deploy’dan keyin Supabase Studio → Storage → public:
+«Allowed MIME types» — image/jpeg, image/png, image/webp, image/gif, video/* (deploy o‘rnata olmasa ogohlantiradi); admin oynalari yangilanadi.
+**Orqaga qaytarish:** yashirinlik kalitining o‘zi — `kassaGoLive` bo‘sh (deploy unga tegmaydi), shuning uchun bazani qaytarish shart emas;
+kod muammosida — deploy oxirida chiqadigan buyruqlar: sayt `sudo tar -xzf /opt/iqror/backups/web_<vaqt>.tgz -C /var/www`, server kodi —
+o‘sha yerda ko‘rsatilgan `srv_<vaqt>` arxivi va xizmatlarni qayta ishga tushirish. Bazani zaxiradan tiklash — faqat maslahatlashib
+(`migration/deploy/README.md`, `RESTORE.md`): deploy’dan keyin kiritilgan to‘lovlar yo‘qoladi.
 Keyin, hali hech narsa kiritmasdan:
 - Direktor hisobida «Moliya» → «Kassa» ochiladi: «Kassa hali ishga tushirilmagan» kartasi va «ishga tushirilgan deb belgilanmagan» eslatmasi ko‘rinadi.
 - «💵 To‘lov», «Maosh berish», «Qaytarish» oynalari avvalgidek ishlaydi (fiskal chek maydoni yo‘q) — bitta haqiqiy to‘lovni kutib kuzatish kifoya, sinov to‘lovi kiritilmaydi.

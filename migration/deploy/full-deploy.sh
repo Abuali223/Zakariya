@@ -198,6 +198,23 @@ if [ -f "$REPO/migration/kassa-checks.sql" ]; then
       fi ;;
   esac
 fi
+# Kassa «yashirin» holati (ishga-tushirish.md §3.3; FAQAT O'QIYDI). Ishga tushirish sanasi (kassaGoLive) bo'sh — bo'lim o'rnatilgan,
+#   lekin naqd pul avvalgidek orderisiz yoziladi; yashirin davrda asosiy kassada hujjat bo'lmaydi (sinash — faqat «Sinov kassasi»da).
+#   Ma'lumot uchun: deploy natijasini o'zgartirmaydi. Modul yo'q bazada so'rov bo'sh qaytadi — hech narsa chiqmaydi.
+KH=$(psql_at -F '|' -c "select coalesce(to_char(o.\"kassaGoLive\", 'DD.MM.YYYY'), ''),
+         case when o.\"kassaGoLive\" is null then 'none' when o.\"kassaGoLive\" <= app.fin_today() then 'live' else 'planned' end,
+         (select count(*) from public.cash_docs c join public.cash_desks k on k.id = c.desk where not k.\"isTest\")
+       from public.fin_org o where o.id = 'main'" 2>/dev/null | head -n 1 || true)
+if [ -n "$KH" ]; then
+  IFS='|' read -r KGL KST KND <<< "$KH"; case "$KND" in ''|*[!0-9]*) KND=0;; esac
+  case "$KST" in
+    none)
+      echo "    ✓ Kassa yashirin holatda: ishga tushirish sanasi belgilanmagan — «To'lov», «Maosh berish», «Qaytarish» avvalgidek"
+      [ "$KND" = 0 ] || echo "    ⚠️ Asosiy kassada $KND ta hujjat bor — yashirin davrda bo'lmasligi kerak (sinash faqat «Sinov kassasi»da); buxgalter bilan ko'ring" ;;
+    planned) echo "    ℹ️ Kassa ishga tushirish sanasi belgilangan: $KGL (shu kungacha yashirin)" ;;
+    live)    echo "    ℹ️ Kassa ishga tushgan: $KGL dan (asosiy kassada $KND ta hujjat)" ;;
+  esac
+fi
 # Xizmatlar: ishlayaptimi va deploy'dan keyin YIQILIB qayta ishga tushmadimi. deploy.sh har xizmatni qo'lda qayta ishga
 #   tushiradi — systemd bunda NRestarts'ni 0 qiladi; shundan keyin 0 dan katta qiymat = xizmat yiqilib, o'zi qayta
 #   ko'tarilgan (3 s kutib yana qaraladi). /health — port config.json'da boshqacha bo'lsa javob bo'lmasligi mumkin, bu xato emas.

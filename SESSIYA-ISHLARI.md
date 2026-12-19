@@ -4990,6 +4990,23 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   Node 22+ sharti bajarildi. Eslatma: maktab tarmog'idan (bitta tashqi IP) bir daqiqada 20 dan ortiq kirish urinishi bo'lsa 429 —
   kerak bo'lsa maktab IP'si geo istisnosiga qo'shiladi.
 
+## 141) Kassa yashirin o'rnatish (§3.3) tayyorlandi — jonli bazada modul reliz 58 bilan allaqachon yashirin; deploy chiqishida yashirin holat qatori — 2026-12-19
+- **Egasi:** kassa yashirin o'rnatishini tayyorlashga «Ha, boshlaymiz» (qabul sinovi va buxgalter tasdig'i haqidagi savolga javob).
+- **Aniqlandi:** moliya fayllari 14-dekabrdan kanonik zanjirda (§138) — 15-dekabrdagi reliz 58 deploy'i (147 migratsiya) va 17-dekabr deploy'i
+  (fbad5b1, «kassa sinovi o'tdi») modulni jonli bazaga allaqachon yashirin o'rnatgan; `kassaGoLive` bo'sh. Prod hozir reliz 58 da; §3.3
+  endi — joriy kodni (reliz 59 + HR / baholar / dars jadvali; 70e8e38 dan keyin kassa fayllari o'zgarmagan) full-deploy.sh bilan chiqarish.
+- **O'zgarishlar:** `full-deploy.sh` — kassa tekshiruvidan keyin faqat o'qiydigan «yashirin holat» qatori (sana belgilanmagan / belgilangan /
+  ishga tushgan; yashirin davrda asosiy kassada hujjat bo'lsa ⚠️); `test-chain-nosuper.sh` — U2 asosda modul bor bo'lsa ham to'g'ri (reliz
+  ko'rsatiladi; avval «bor» FAIL edi — asos fbad5b1 bo'lganda), yangi U6 — yangilashdan keyin `kassaGoLive` bo'sh va asosiy kassada hujjat yo'q;
+  `ishga-tushirish.md` §3.3 holati, oldindan shartlar va orqaga qaytarish.
+- **Sinov (lokal PG16):** prod yangilash mashqi fbad5b1 (reliz 58) + stend urug'i → joriy zanjir ikki marta — 14/14 (U5: «muammo topilmadi
+  (modul relizi 59)»); toza zanjir (superuser emas) 9/9; SQL to'plamlari — har biri toza nusxada, 78 fayldan 77 tasi JAMI bilan yashil
+  (1136 PASS, 0 FAIL), test-auth-rls — kutilgan 7 rad bilan aynan; poyga: kassa 78/78, moliya 9/9, c2 7/7, c4 2/2 (c1 — test-audit-12-c1 ichida);
+  `node --test assets/js/*.test.mjs` 589/589; tests/ — 39 o'tdi, 19 o'tkazib yuborildi (docker / brauzer kerak), 0 fail. Brauzer e2e bu
+  muhitda ishga tushirilmadi (PostgREST / Chromium yo'q) — reliz 59 dagi 40 o'tish / 953 tekshiruv kassa kodiga hali ham tegishli.
+  payments / auth `npm test` — paketlar o'rnatilmagan, ishga tushirilmadi.
+- **Keyingi qadam (egasi «ha» deganda, server):** §3.3 buyrug'i va ko'rik ro'yxati.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
