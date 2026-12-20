@@ -1612,7 +1612,9 @@ function openSettings() {
 // ---------------------------------------------------------------- davr surati va qulfi (F1.16)
 // Surat — davr oxiridagi holat (qarzdorlik, avanslar, kassa qoldig'i, to'lanmagan ish haqi …): o'zgarmaydi, xeshi bilan saqlanadi.
 //   Qulf — shu sanagacha pul yozuvlari kiritilmaydi va o'zgartirilmaydi. Olish va qulfni surish — faqat Direktor; ko'rish — 2-ro'yxat ham.
-const SNAP_KIND = { year_end: 'Yil yakuni', month_end: 'Oy yakuni', manual: 'Qo‘lda' };
+// Surat turi: 31.12 — moliyaviy (kalendar) yil yakuni (buxgalteriya hisoboti), 30.06 — o'quv yili yakuni (egasi, 2026-12-20: o'quv yili
+//   2-sentyabr – 30-iyun; server 60-reliz va undan keyin), boshqa oy oxiri, qo'lda tanlangan kun (fin-period.sql fin_snapshot_take).
+const SNAP_KIND = { year_end: 'Moliyaviy yil yakuni (31.12)', school_year_end: 'O‘quv yili yakuni (30.06)', month_end: 'Oy yakuni', manual: 'Qo‘lda' };
 const prevMonthEnd = today => { const d = new Date(String(today).slice(0, 7) + '-01T12:00:00Z'); d.setUTCDate(0); return d.toISOString().slice(0, 10); };
 function saveJson(name, obj) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' }));
@@ -1752,8 +1754,8 @@ async function openPeriodForm() {
       <div class="small" id="kpd-lock" style="background:#eef3f1;border-radius:10px;padding:10px 12px;font-weight:600">${L.lockedThrough ? `Davr <b>${esc(dmy(L.lockedThrough))}</b> gacha yopilgan — shu sanagacha ${esc(lockScope(sv))}.` : 'Davr yopilmagan: orqaga sanali yozuvlar cheklanmagan (to‘lovda — 31 kungacha).'}</div>
       ${mcHtml}
       ${m.director ? `<div style="margin-top:12px"><b>Yangi surat</b>
-        <div class="small muted" style="margin-top:2px">Davr oxiridagi holat saqlanadi: o‘quvchilar bo‘yicha qarzdorlik va avanslar, biriktirilmagan tushumlar, kassa qoldig‘i, to‘lanmagan ish haqi. Surat keyin o‘zgarmaydi. Yil yakuni — 31-dekabr holati, yanvar yozuvlari boshlanguncha olinadi.</div>
-        <div class="grid2">${lbl('Qaysi kun oxiri holati', `<input id="kpd-day" type="date" value="${esc(def)}" max="${esc(today)}" style="${FLD}">`)}${lbl('Izoh', `<input id="kpd-note" type="text" maxlength="300" placeholder="masalan: 2026-yil yakuni" style="${FLD}">`)}</div>
+        <div class="small muted" style="margin-top:2px">Davr oxiridagi holat saqlanadi: o‘quvchilar bo‘yicha qarzdorlik va avanslar, biriktirilmagan tushumlar, kassa qoldig‘i, to‘lanmagan ish haqi. Surat keyin o‘zgarmaydi. O‘quv yili yakuni — 30-iyun holati (o‘quv yili 2-sentyabr – 30-iyun). Moliyaviy yil yakuni — 31-dekabr holati (buxgalteriya hisoboti uchun), yanvar yozuvlari boshlanguncha olinadi.</div>
+        <div class="grid2">${lbl('Qaysi kun oxiri holati', `<input id="kpd-day" type="date" value="${esc(def)}" max="${esc(today)}" style="${FLD}">`)}${lbl('Izoh', `<input id="kpd-note" type="text" maxlength="300" placeholder="masalan: 2026–2027 o‘quv yili yakuni" style="${FLD}">`)}</div>
         <label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-weight:700"><input type="checkbox" id="kpd-lockit" checked style="${CHK}"> Shu sanagacha davrni yopish (orqaga sanali yozuvlar taqiqlanadi)</label>
         <div style="margin-top:10px"><button type="button" class="btn gold" id="kpd-take">Surat olish</button></div>
         <details style="margin-top:12px"><summary class="small" style="cursor:pointer;font-weight:700">Davr qulfini o‘zgartirish</summary>
@@ -2346,7 +2348,7 @@ async function openPaySheet() {
   const y0 = Number(today.slice(5, 7)) >= 9 ? Number(today.slice(0, 4)) : Number(today.slice(0, 4)) - 1;
   $('#modal').innerHTML = `<div class="modal-h"><h3>Ish haqi to‘lov qaydnomasi</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b">
-      <div class="small muted">Xodimning o‘quv yili (sentyabr – avgust) davomidagi naqd maosh, avans va kassaga qaytargan pullari — har to‘lov alohida qatorda, imzo uchun; boshqa xodimlarning summalari ko‘rsatilmaydi (buxgalter, Sh-8 B17).</div>
+      <div class="small muted">Xodimning o‘quv yili (2-sentyabr – 30-iyun) va undan keyingi yozgi ta’til (iyul – avgust) davomidagi naqd maosh, avans va kassaga qaytargan pullari — har to‘lov alohida qatorda, imzo uchun; boshqa xodimlarning summalari ko‘rsatilmaydi (buxgalter, Sh-8 B17).</div>
       ${lbl('Xodim', `<select id="ps-emp" style="${FLD}"><option value="">— tanlang —</option>${(ppl || []).map(x => `<option value="${esc(x.ref)}">${esc(x.name || '—')}${x.code ? ' · ' + esc(x.code) : ''}${x.pos ? ' · ' + esc(x.pos) : ''}${x.left ? ' (ketgan)' : ''}</option>`).join('')}</select>`)}
       ${lbl('O‘quv yili', `<select id="ps-year" style="${FLD}">${[0, 1, 2].map(i => `<option value="${y0 - i}">${y0 - i}/${y0 - i + 1}</option>`).join('')}</select>`)}</div>
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn gold" id="ps-print">🖨 Chop etish</button></div>`;

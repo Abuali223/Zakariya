@@ -1450,21 +1450,21 @@ export function accCardHtml(card, ctx, W) {
 }
 
 const PS = {
-  'uz-cyrl': { title: 'ИШ ҲАҚИ ТЎЛОВ ҚАЙДНОМАСИ', year: (a, b) => `${a}/${b} ўқув йили (сентябрь – август)`, emp: 'Ходим', code: 'Табел рақами',
+  'uz-cyrl': { title: 'ИШ ҲАҚИ ТЎЛОВ ҚАЙДНОМАСИ', year: (a, b) => `${a}/${b} ўқув йили (2-сентябрь – 30-июнь) ва ёзги таътил (июль – август)`, emp: 'Ходим', code: 'Табел рақами',
     pos: 'Лавозими', teacher: 'Ўқитувчи', cols: ['№', 'Ой', 'Тўлов тури', 'Ҳужжат', 'Сана', 'Сумма', 'Олувчи имзоси'],
     kinds: { salary: 'Иш ҳақи', advance: 'Иш ҳақи аванси', salaryReturn: 'Иш ҳақи кассага қайтарилди', advanceReturn: 'Аванс кассага қайтарилди' },
     months: ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'],
     paid: 'Жами берилди (чиқим касса ордерлари)', returned: 'Кассага қайтарилди (кирим касса ордерлари)', net: 'Соф тўланди', words: 'сўз билан',
     legacy: (n, sum) => `Касса ишга тушгунга қадар касса ҳужжатисиз ёзилган нақд тўловлар: ${n} та, ${sum} — бу қайдномага киритилмаган.`,
     note: 'Қайднома фақат шу ходимга тегишли; бошқа ходимларнинг суммалари кўрсатилмайди.', cashier: 'Кассир', acq: 'Танишдим: ходим', printed: 'чоп этилди' },
-  'uz-latn': { title: 'ISH HAQI TO‘LOV QAYDNOMASI', year: (a, b) => `${a}/${b} o‘quv yili (sentyabr – avgust)`, emp: 'Xodim', code: 'Tabel raqami',
+  'uz-latn': { title: 'ISH HAQI TO‘LOV QAYDNOMASI', year: (a, b) => `${a}/${b} o‘quv yili (2-sentyabr – 30-iyun) va yozgi ta’til (iyul – avgust)`, emp: 'Xodim', code: 'Tabel raqami',
     pos: 'Lavozimi', teacher: 'O‘qituvchi', cols: ['№', 'Oy', 'To‘lov turi', 'Hujjat', 'Sana', 'Summa', 'Oluvchi imzosi'],
     kinds: { salary: 'Ish haqi', advance: 'Ish haqi avansi', salaryReturn: 'Ish haqi kassaga qaytarildi', advanceReturn: 'Avans kassaga qaytarildi' },
     months: ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'],
     paid: 'Jami berildi (chiqim kassa orderlari)', returned: 'Kassaga qaytarildi (kirim kassa orderlari)', net: 'Sof to‘landi', words: 'so‘z bilan',
     legacy: (n, sum) => `Kassa ishga tushgunga qadar kassa hujjatisiz yozilgan naqd to‘lovlar: ${n} ta, ${sum} — bu qaydnomaga kiritilmagan.`,
     note: 'Qaydnoma faqat shu xodimga tegishli; boshqa xodimlarning summalari ko‘rsatilmaydi.', cashier: 'Kassir', acq: 'Tanishdim: xodim', printed: 'chop etildi' },
-  ru: { title: 'ПЛАТЁЖНАЯ ВЕДОМОСТЬ ПО ЗАРАБОТНОЙ ПЛАТЕ', year: (a, b) => `${a}/${b} учебный год (сентябрь – август)`, emp: 'Сотрудник', code: 'Табельный номер',
+  ru: { title: 'ПЛАТЁЖНАЯ ВЕДОМОСТЬ ПО ЗАРАБОТНОЙ ПЛАТЕ', year: (a, b) => `${a}/${b} учебный год (2 сентября – 30 июня) и летние каникулы (июль – август)`, emp: 'Сотрудник', code: 'Табельный номер',
     pos: 'Должность', teacher: 'Учитель', cols: ['№', 'Месяц', 'Вид выплаты', 'Документ', 'Дата', 'Сумма', 'Подпись получателя'],
     kinds: { salary: 'Заработная плата', advance: 'Аванс по заработной плате', salaryReturn: 'Возврат заработной платы в кассу', advanceReturn: 'Возврат аванса в кассу' },
     months: ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'],
@@ -1473,6 +1473,8 @@ const PS = {
     note: 'Ведомость относится только к этому сотруднику; суммы других сотрудников не показываются.', cashier: 'Кассир', acq: 'Ознакомлен: сотрудник', printed: 'напечатано' },
 };
 // O'quv yili (sentyabrdan boshlanadigan yil): '2027-01' / '2027-01-15' → 2026; '2026-09' → 2026. Noto'g'ri qiymat — null.
+//   Qaydnoma OYLAR bo'yicha: o'quv yili (2-sentyabr – 30-iyun) oylari va undan keyingi yozgi ta'til (iyul – avgust) — 12 oy, yozdagi
+//   maosh ham shu xodimning shu yilgi qaydnomasida (egasi, 2026-12-20; buxgalter, 2026-11-26: har xodimga yil davomida bitta qaydnoma).
 export function eduYearOf(v) {
   const m = /^(\d{4})-(\d{2})/.exec(String(v || '')); if (!m) return null;
   const y = Number(m[1]), mo = Number(m[2]); if (!(mo >= 1 && mo <= 12)) return null;

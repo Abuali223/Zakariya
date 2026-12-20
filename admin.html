@@ -2592,10 +2592,9 @@ function finPmKey(k){ k=String(k==null?'':k); return Object.prototype.hasOwnProp
 function cashRefundSums(list){ let total=0, credit=0;
   (list||[]).forEach(x=>{ if(!x) return; const a=Number(x.amount)||0; if(x.target==='invoice') total+=a; else if(x.target==='credit'){ total+=a; credit+=a; } });
   return { total, credit }; }
-// Yillik prognoz (A6-09): o'rtacha oylik yig'im — shu yil M gacha hisob-fakturasi BOR oylar bo'yicha (bekor qilingan / qaytarilgansiz).
+// Yillik prognoz (A6-09): o'rtacha oylik yig'im — shu o'quv yili M gacha hisob-fakturasi BOR oylar bo'yicha (bekor qilingan / qaytarilgansiz).
 //   Avval yil boshidan o'tgan KALENDAR oylariga bo'linardi: tizim yil o'rtasida ishga tushgan (oldingi tarix Google jadvalda qolgan) —
 //   noyabrda 3 oylik yig'im 11 ga bo'linib, «Qolgan oy uchun» ~4 baravar kam chiqardi. 2 oydan kam ma'lumot — prognoz yo'q (ok:false).
-//   Qolgan oylar — kalendar bo'yicha (12 − M oyi).
 // O'quv yili prognozi: maktab yili 2-sentyabrdan 30-iyungacha (10 oy: sentyabr–iyun). M ('YYYY-MM') qaysi o'quv yiliga
 //   tegishli bo'lsa, o'sha yil olinadi: sentyabr–dekabr — shu yil boshlangan, yanvar–avgust — o'tgan yil boshlangan o'quv yili.
 //   Iyul–avgust (yozgi ta'til) — o'quv yili 30-iyunda yakunlangan: qolgan oy 0. Yozgi oylar hisob-fakturasi o'quv yili
@@ -3832,8 +3831,27 @@ function listPageCut(sizes, limit){
   return { groups, shown, rest: all.reduce((a,b)=>a+b, 0)-shown };
 }
 // LIST-PAGE:END
-// O'quv yili boshi (1-sentabr): sinf tanlovlarida shu o'quv yilida o'qigan (faol yoki shu yil chiqqan / bitirgan) o'quvchilar.
-function acadYearStart(){ return String(academicYear()).slice(0,4)+'-09-01'; }
+// ACAD-YEAR:BEGIN
+// O'quv yili (egasi, 2026-12-20): «Sentyabr 2-sanasidan iyun 30-sanasiga qadar o'quv yili hisoblanadi; maktab yil yakuni o'quv yiliga
+//   bog'liq». 1-iyul – 1-sentyabr — yozgi ta'til: hozirgina TUGAGAN o'quv yiliga tegishli (yakuniy baholar, bitiruvchilar, yangi sinfga
+//   o'tkazish shu yil nomi bilan), yangi yil 2-sentyabrdan. Avval chegara 1-sentyabr edi va yil «sentyabr–avgust» deb yozilardi.
+//   Kalit 'YYYY-YYYY' (baho, xarakteristika, fan izohi) o'zgarmaydi. Chegara bazadagi app.acad_year_start / app.acad_summer
+//   (migration/attendance-sync.sql) bilan AYNAN bir xil; sana — Toshkent kuni ('YYYY-MM-DD'). Buxgalteriya (bosh kitob, yilni yopish,
+//   31.12 qoldiq, soliq hisobotlari) — qonun bo'yicha kalendar yili, bu yerga tegishli emas.
+const ACAD_FROM='09-02', ACAD_TO='06-30', ACAD_MONTHS=10;   // o'quv oylari: sentyabr–iyun
+function acadStartYear(day){ const s=String(day||'').slice(0,10); if(!/^\d{4}-\d{2}-\d{2}$/.test(s)) return NaN; const y=Number(s.slice(0,4)); return s.slice(5)>=ACAD_FROM?y:y-1; }
+function acadSummer(day){ const md=String(day||'').slice(5,10); return /^\d{2}-\d{2}$/.test(md) && md>='07-01' && md<ACAD_FROM; }
+function academicYear(day){ const y=acadStartYear(day||tkDay(new Date())); return `${y}-${y+1}`; }
+function acadYearStartOf(year){ return String(year||academicYear()).slice(0,4)+'-'+ACAD_FROM; }
+function acadYearEndOf(year){ return (Number(String(year||academicYear()).slice(0,4))+1)+'-'+ACAD_TO; }
+// Sinf tanlovlarida shu o'quv yilida o'qigan (faol yoki shu yil chiqqan / bitirgan) o'quvchilar — o'quv yili boshidan (2-sentyabr).
+function acadYearStart(){ return acadYearStartOf(academicYear()); }
+// «2026–2027 o‘quv yili» (withDates — «(02.09.2026 – 30.06.2027)» bilan)
+function acadYearLabel(year, withDates){ const y=Number(String(year||academicYear()).slice(0,4)), dm=md=>md.slice(3)+'.'+md.slice(0,2);
+  return `${y}–${y+1} o‘quv yili`+(withDates?` (${dm(ACAD_FROM)}.${y} – ${dm(ACAD_TO)}.${y+1})`:''); }
+// Bitiruv sanasi (standart): o'quv yili oxiri — 30-iyun (yozgi ta'tilda — hozirgina tugagan yilning 30-iyuni).
+function gradDefaultDay(today){ return acadYearEndOf(academicYear(today)); }
+// ACAD-YEAR:END
 // Sinf -> o'quvchilar. Odatda shu o'quv yilida o'qiganlar bilan: bitirgan sinf o'quv yili oxirigacha tanlovda qoladi (4-chorak
 //   baholari, yakuniy xarakteristika, davomatni tuzatish; o'qituvchi biriktiruvi qayta saqlanganda jim o'chib ketmasin), o'tgan yillar
 //   bitiruvchilaridan iborat sinf esa chiqmaydi. keepArchived — davomat / baho / monitoring / xarakteristika: davr bo'yicha o'zlari saralaydi.
@@ -4198,11 +4216,11 @@ function wireSubjectPicker(id, cb){
   });
 }
 const QUARTERS=[['q1','1-chorak'],['q2','2-chorak'],['q3','3-chorak'],['q4','4-chorak']];
-// Joriy chorak (standart tanlov): sentabr–oktabr — 1, noyabr–dekabr — 2, yanvar–mart — 3, aprel–avgust — 4 (Toshkent sanasi).
+// Joriy chorak (standart tanlov): sentabr–oktabr — 1, noyabr–dekabr — 2, yanvar–mart — 3, aprel–iyun — 4 (Toshkent sanasi); iyul–avgust
+//   (yozgi ta'til) — tugagan o'quv yilining 4-choragi (yakuniy baholarni tuzatish). O'quv yili — academicYear (ACAD-YEAR bloki).
 //   Avval tanlov doim «1-chorak» edi — 2-chorakda baho sezilmay 1-chorakka yozilishi mumkin edi (Direktor tekshiruvi 2026-11-30).
 function curQuarterKey(d){ const m=Number(String(tkDay(d||new Date())).slice(5,7)); return (m===9||m===10)?'q1':(m>=11?'q2':(m<=3?'q3':'q4')); }
 const quarterOpts=()=>{ const cq=curQuarterKey(); return QUARTERS.map(q=>`<option value="${q[0]}"${q[0]===cq?' selected':''}>${esc(q[1])}</option>`).join(''); };
-function academicYear(){ const d=new Date(), y=d.getFullYear(), m=d.getMonth()+1; return m>=9?`${y}-${y+1}`:`${y-1}-${y}`; }
 // «Baholar» — choraklik baho jurnali, IXTIYORIY modul (2026-12-18): config/academic.gradesEnabled bilan yoqiladi (standart o'chiq —
 //   Iqro'da baho qo'yilmaydi, faqat uy vazifasi va «Monitoring»). Baholar 2–5, bazada app.grades_guard va app.grades_values_guard tekshiradi.
 function gradeCls(v){ v=Number(v); return v>=5?'g5':v>=4?'g4':v>=3?'g3':v>=2?'g2':''; }
@@ -4210,7 +4228,7 @@ async function renderGrades(){
   const year=academicYear();
   $('#view').innerHTML = `<div class="page-head"><h2>Baholar</h2></div>
     <div class="card" style="padding:18px 20px;margin-bottom:16px">
-      <div class="gr-year">${year} o‘quv yili</div>
+      <div class="gr-year" title="O‘quv yili: 2-sentyabrdan 30-iyungacha (iyul–avgust — yozgi ta’til)">${esc(acadYearLabel(year, true))}</div>
       <div class="att-controls">
         <label>Sinf<select id="gr-class"><option value="">— tanlang —</option></select></label>
         <label>Fan${fanPicker('gr-subject')}</label>
@@ -4266,7 +4284,7 @@ async function renderGrades(){
     }catch(e){}
     if(myGen!==grGen || !$('#gr-body')) return;
     // Arxivdagi o'quvchi — shu o'quv yilida chiqqan bo'lsa yoki shu yilga baho hujjati bo'lsa (o'tgan yillar bitiruvchilari — yo'q).
-    const yStart=String(year).slice(0,4)+'-09-01';
+    const yStart=acadYearStartOf(year);   // o'quv yili boshi — 2-sentyabr (ACAD-YEAR)
     const ordered=cls.list.filter(s=>stuInPeriod(s, yStart, Object.prototype.hasOwnProperty.call(existing, s.studentId||s._id))).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
     const state={}; ordered.forEach(s=>{ const sid=s.studentId||s._id; state[sid]=(existing[sid]==null?'':String(existing[sid])); });
     const optsFor=v=>['','5','4','3','2'].map(o=>`<option value="${o}" ${String(v)===o?'selected':''}>${o||'—'}</option>`).join('');
@@ -5014,7 +5032,7 @@ async function renderProfile(){
       snaps.forEach((sn,i)=>{ const sid=cls.list[i].studentId||cls.list[i]._id; if(sn&&sn.exists()){ const d=sn.data(); existing[sid]={text:String(d.text||''), when:d.updatedAt, by:d.byName||''}; } });
     }catch(e){}
     // Arxivdagi o'quvchi — shu o'quv yilida (oylik xulosa — shu oyda) chiqqan bo'lsa (ko'chirish ma'lumotnomasi uchun yakuniy xarakteristika) yoki yozuvi bo'lsa.
-    const from = type==='summary' ? month+'-01' : String(year).slice(0,4)+'-09-01';
+    const from = type==='summary' ? month+'-01' : acadYearStartOf(year);   // o'quv yili boshi — 2-sentyabr (ACAD-YEAR)
     const ordered=cls.list.filter(s=>stuInPeriod(s, from, !!existing[s.studentId||s._id])).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
     const state={}, touched=new Set();   // touched — foydalanuvchi shu ekranda o'zgartirgan matnlar (A3-07: faqat ular yoziladi)
     const rows=ordered.map(s=>{ const sid=s.studentId||s._id; const ex=existing[sid]; state[sid]=ex?ex.text:'';
@@ -8570,14 +8588,16 @@ async function renderArchive(opts){
 async function openGraduation(all, onDone){
   if(!SESSION.isAdmin){ toast('Bitiruvni faqat direktor rasmiylashtiradi',true); return; }
   const TD=tkDay(new Date());
+  // Standart bitiruv sanasi — o'quv yili oxiri, 30-iyun (egasi, 2026-12-20: o'quv yili 2-sentyabr – 30-iyun; ACAD-YEAR). Avval bugun edi.
+  const GD=gradDefaultDay(TD);
   const {classes,keys}=classGroupsMap(activeRoster(all, TD), true);
   const ks=keys.filter(k=>(classes[k].list||[]).length);
   const F='padding:8px 10px;border:1px solid var(--border);border-radius:9px;font:inherit;width:100%';
   $('#modal').innerHTML=`<div class="modal-h"><h3>🎓 Bitiruv</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b">
       <p class="small muted" style="margin-top:0">Tanlangan sinflarning BARCHA faol o‘quvchilari «maktabni tugatgan» (bitiruvchi) sifatida yoziladi: bitiruv kunidan keyin faktura chiqmaydi, ular shu kundan «🗄 Arxiv»ga o‘tadi (kelajak sana bo‘lsa — shu kungacha ro‘yxatda qoladi). Ma’lumotlari o‘chmaydi. Alohida o‘quvchi uchun — «⏯️ Holat» → «Chiqarish» → sabab «🎓 Maktabni tugatdi».</p>
-      <label class="small" style="display:flex;flex-direction:column;gap:4px;margin-bottom:10px">Bitiruv sanasi (shu kungacha to‘lanadi)<input type="date" id="gr-dt" value="${TD}" style="${F}"></label>
-      <label class="small" style="display:flex;flex-direction:column;gap:4px;margin-bottom:10px">Izoh (ixtiyoriy)<input id="gr-note" maxlength="300" placeholder="masalan: 2026–2027 o‘quv yili bitiruvchisi" style="${F}"></label>
+      <label class="small" style="display:flex;flex-direction:column;gap:4px;margin-bottom:10px">Bitiruv sanasi (shu kungacha to‘lanadi; o‘quv yili 30-iyunda tugaydi)<input type="date" id="gr-dt" value="${GD}" style="${F}"></label>
+      <label class="small" style="display:flex;flex-direction:column;gap:4px;margin-bottom:10px">Izoh (ixtiyoriy)<input id="gr-note" maxlength="300" placeholder="masalan: ${esc(acadYearLabel(academicYear(TD)))} bitiruvchisi" style="${F}"></label>
       <div class="small" style="font-weight:700;margin-bottom:6px">Sinflar</div>
       <div id="gr-cls" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px">${ks.map(k=>`<label class="small" style="display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--border);border-radius:8px"><input type="checkbox" data-grk="${esc(k)}"${classes[k].g===11?' checked':''}> ${esc(classes[k].label)} <span class="muted">(${classes[k].list.length})</span></label>`).join('')||'<div class="empty">Faol o‘quvchisi bor sinf yo‘q.</div>'}</div>
       <div id="gr-tot" class="small" style="margin-top:10px"></div>
@@ -12491,7 +12511,7 @@ async function renderMarketing(){
     const reklama=perMonthReklama(M);
     const konv=nLeads?Math.round(nQab/nLeads*100):0;
     const cac=nQab?Math.round(reklama/nQab):0;
-    const yearVal=avgFee*9;
+    const yearVal=avgFee*ACAD_MONTHS;   // yillik to'lov — o'quv yili oylari (sentyabr–iyun, 10 oy; egasi 2026-12-20). Avval 9 oy olinardi.
     const roiY=(reklama>0&&nQab>0)?Math.round(nQab*yearVal/reklama):null;
     const roiM=(reklama>0&&nQab>0)?Math.round(nQab*avgFee/reklama):null;
 

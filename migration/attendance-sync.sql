@@ -18,7 +18,7 @@ do $iqror_guard$ begin raise exception 'iqror: attendance-sync.sql ALOHIDA ishga
 --    JORIY va keyingi davr satrlari yangi kalitga o'tkaziladi:
 --      attendance — month  >= joriy oy (Toshkent);
 --      monitoring — period >= joriy oy, eski / yangi sinf raundi qulflangan (yopilgan) satrdan tashqari (audit 2026-12-17, R2-2);
---      grades     — year    = joriy o'quv yili (sentabr–avgust, 'YYYY-YYYY').
+--      grades     — year    = joriy o'quv yili ('YYYY-YYYY'; 2-sentyabr – 30-iyun, yozgi ta'tilda — o'zgarmaydi: app.acad_summer).
 --    O'tgan davrlar (tarix) o'zgartirilmaydi. Kalit formulasi admin.html classKeyOf() bilan AYNAN bir xil.
 --
 -- 2) «DAVOMAT %» (students.attendance) — har davomat yozuvi o'zgarganda AVTOMATIK qayta hisoblanadi.
@@ -44,6 +44,20 @@ $$;
 -- Toshkent vaqti (UTC+5) — sinf ko'chirish qoidasi shundan oladi (sinovda vaqtni almashtirib tekshirish mumkin).
 create or replace function app.tashkent_now() returns timestamp language sql stable as $$ select now() at time zone 'Asia/Tashkent' $$;
 
+-- O'quv yili (egasi, 2026-12-20): «Sentyabr 2-sanasidan iyun 30-sanasiga qadar o'quv yili hisoblanadi; maktab yil yakuni o'quv yiliga
+--   bog'liq». 1-iyul – 1-sentyabr — yozgi ta'til: hozirgina TUGAGAN o'quv yiliga tegishli (yangi yil 2-sentyabrdan). Avval chegara
+--   1-sentyabr edi (extract(month) >= 9). Bitta ta'rif — barcha joyda shu yordamchilar (admin.html ACAD-YEAR bloki bilan AYNAN bir xil):
+--     app.acad_year_start(kun) — kun tegishli (yozda — hozirgina tugagan) o'quv yili boshlangan kalendar yil: 2026-09-02 … 2027-09-01 -> 2026;
+--     app.acad_year_key(kun)   — 'YYYY-YYYY' kaliti (baho, xarakteristika, fan izohi);
+--     app.acad_summer(kun)     — yozgi ta'til (1-iyul … 1-sentyabr): sinf o'zgarishi = yangi o'quv yiliga o'tkazish.
+--   Buxgalteriya yili (bosh kitob, yilni yopish, 31.12) — kalendar, bu yordamchilarga tegishli emas.
+create or replace function app.acad_year_start(p_day date) returns int language sql immutable parallel safe as $$
+  select extract(year from p_day)::int - case when extract(month from p_day)::int * 100 + extract(day from p_day)::int >= 902 then 0 else 1 end $$;
+create or replace function app.acad_year_key(p_day date) returns text language sql immutable parallel safe as $$
+  select app.acad_year_start(p_day)::text || '-' || (app.acad_year_start(p_day) + 1)::text $$;
+create or replace function app.acad_summer(p_day date) returns boolean language sql immutable parallel safe as $$
+  select extract(month from p_day)::int * 100 + extract(day from p_day)::int between 701 and 901 $$;
+
 create or replace function app.sync_student_class_rows()
 returns trigger language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
@@ -51,9 +65,7 @@ declare
   v_old  text := app.student_class_key(old.lang, old.grade, old."classLetter", old.track);
   v_now  timestamp := app.tashkent_now();
   v_mon  text := to_char(v_now, 'YYYY-MM');
-  v_y    int  := extract(year from v_now)::int;
-  v_ay   text := case when extract(month from v_now) >= 9 then v_y::text || '-' || (v_y + 1)::text
-                      else (v_y - 1)::text || '-' || v_y::text end;
+  v_ay   text := app.acad_year_key(v_now::date);   -- joriy (yozda — hozirgina tugagan) o'quv yili, 2-sentyabrdan
   v_sids text[];
 begin
   if v_new = v_old then return new; end if;
@@ -77,11 +89,11 @@ begin
   update public.monitoring m set "classKey" = v_new
    where m."studentId" = any(v_sids) and m.period >= v_mon and m."classKey" is distinct from v_new
      and not app.monitoring_round_locked(m.period, m."classKey") and not app.monitoring_round_locked(m.period, v_new);
-  -- O'quv yili yozuvlari (choraklik baho, tavsifnoma, fan izohlari) faqat O'QUV YILI ICHIDA (sentyabr–iyun) ko'chiriladi —
-  --   o'quvchi yil o'rtasida boshqa sinfga o'tsa, shu yilning yozuvlari u bilan ketadi. IYUL–AVGUSTda sinf o'zgarishi =
-  --   yangi o'quv yiliga o'tkazish (5-A -> 6-A): v_ay hali TUGAGAN yil, uning yozuvlari eski sinfda qolishi kerak
+  -- O'quv yili yozuvlari (choraklik baho, tavsifnoma, fan izohlari) faqat O'QUV YILI ICHIDA (2-sentyabr – 30-iyun) ko'chiriladi —
+  --   o'quvchi yil o'rtasida boshqa sinfga o'tsa, shu yilning yozuvlari u bilan ketadi. YOZGI TA'TILDA (1-iyul – 1-sentyabr) sinf
+  --   o'zgarishi = yangi o'quv yiliga o'tkazish (5-A -> 6-A): v_ay hali TUGAGAN yil, uning yozuvlari eski sinfda qolishi kerak
   --   (ilgari tugagan yilning baholari va tavsifnomalari yangi sinf nomiga o'tib ketardi).
-  if extract(month from v_now) not in (7, 8) then
+  if not app.acad_summer(v_now::date) then
     update public.grades set "classKey" = v_new
      where "studentId" = any(v_sids) and year = v_ay and "classKey" is distinct from v_new;
     -- Tavsifnoma / fan izohlari ham sinf kaliti bilan (RLS yangi sinf rahbariga shu kalit bo'yicha ruxsat beradi).

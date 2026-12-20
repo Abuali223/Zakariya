@@ -15,7 +15,9 @@ const allErrs = [];
   const dm = d => d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4);
   const pme = q(`select (date_trunc('month', app.fin_today()) - interval '1 day')::date`);          // o'tgan oyning oxirgi kuni
   const lockNext = q(`select (date_trunc('month', app.fin_today()))::date`);                         // qulfdan keyingi kun
-  const kindLbl = pme.slice(5) === '12-31' ? 'Yil yakuni' : 'Oy yakuni';
+  // surat turi: 31.12 — moliyaviy yil yakuni, 30.06 — o'quv yili yakuni (egasi, 2026-12-20: o'quv yili 2-sentyabr – 30-iyun), boshqa — oy yakuni
+  const kindKey = pme.slice(5) === '12-31' ? 'year_end' : pme.slice(5) === '06-30' ? 'school_year_end' : 'month_end';
+  const kindLbl = { year_end: 'Moliyaviy yil yakuni (31.12)', school_year_end: 'O‘quv yili yakuni (30.06)', month_end: 'Oy yakuni' }[kindKey];
   asUser(ids.R_DIR, `select public.fin_org_set('{"nameUz":"«SINOV MAKTAB» МЧЖ","t1":1000000,"l1":200000,"orgCashMax":1000000000,"kassaGoLive":"${today}"}'::jsonb)::text`);
   asUser(ids.R_DIR, `select public.kassa_opening_set('{"amount":1000000,"startDay":"${today}"}'::jsonb)::text`);
   async function login(uid, vp) {
@@ -56,7 +58,7 @@ const allErrs = [];
     ok('davr yopildi: holat satri va bazadagi qulf', (await s.pg.$eval('#kpd-lock', e => e.textContent)).includes(`${dm(pme)} gacha yopilgan`) && q(`select "lockedThrough" from public.fin_org where id='main'`) === pme,
       [await s.pg.$eval('#kpd-lock', e => e.textContent), q(`select "lockedThrough" from public.fin_org where id='main'`)]);
     ok('bazada: surat o‘zgarmas jadvalda, xesh mazmun bilan mos, turi va «kechikkan» belgisi',
-      q(`select kind || ':' || version || ':' || late || ':' || (hash = encode(sha256(convert_to(payload::text, 'UTF8')), 'hex')) || ':' || "asOfDay" from public.fin_snapshots`) === `${pme.slice(5) === '12-31' ? 'year_end' : 'month_end'}:1:true:true:${pme}`,
+      q(`select kind || ':' || version || ':' || late || ':' || (hash = encode(sha256(convert_to(payload::text, 'UTF8')), 'hex')) || ':' || "asOfDay" from public.fin_snapshots`) === `${kindKey}:1:true:true:${pme}`,
       q(`select kind, version, late, "asOfDay" from public.fin_snapshots`));
     await s.pg.click('[data-snap-chk]'); await s.pg.waitForTimeout(900);
     ok('«Tekshirish»: xesh mos', /Surat butun: xesh mos/.test(await s.toasts()), await s.toasts());

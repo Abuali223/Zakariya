@@ -16,9 +16,7 @@ do $g$ begin
     raise exception 'test-grades-module.sql: o''quvchilar jadvali bo''sh emas — faqat bo''sh sinov bazasida ishga tushiring';
   end if;
 end $g$;
-select set_config('zz.ay', case when extract(month from app.tashkent_now()) >= 9
-                               then extract(year from app.tashkent_now())::int || '-' || (extract(year from app.tashkent_now())::int + 1)
-                               else (extract(year from app.tashkent_now())::int - 1) || '-' || extract(year from app.tashkent_now())::int end, true);
+select set_config('zz.ay', app.acad_year_key(app.tashkent_now()::date), true);   -- joriy o'quv yili (2-sentyabr – 30-iyun; yozda — tugagan yil)
 set local iqror.migrating = '1';
 insert into public.users (id, email, role, status) values
   ('U_DIR','d@example.org','director','active'), ('U_ZAV','z@example.org','zavuch','active'),

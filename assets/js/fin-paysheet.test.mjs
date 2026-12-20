@@ -54,7 +54,7 @@ test('paySheetRef: maosh / avans / qaytim orderi → xodim kaliti va o‘quv yil
 
 test('paySheetHtml (kirill): sarlavha, yil, xodim, 12 oy qatori, to‘lovlar va qaytimlar, jamlar, so‘z bilan, kassagacha yozuvlar, imzolar', () => {
   const t = text(paySheetHtml(sheet, ctx(), W));
-  assert.match(t, /ИШ ҲАҚИ ТЎЛОВ ҚАЙДНОМАСИ 2026\/2027 ўқув йили \(сентябрь – август\)/);
+  assert.match(t, /ИШ ҲАҚИ ТЎЛОВ ҚАЙДНОМАСИ 2026\/2027 ўқув йили \(2-сентябрь – 30-июнь\) ва ёзги таътил \(июль – август\)/);
   assert.match(t, /Ходим: Sinov Muallima Табел рақами: IQT-1 Лавозими: Ўқитувчи/);
   assert.match(t, /№ Ой Тўлов тури Ҳужжат Сана Сумма Олувчи имзоси/);
   assert.match(t, /1 сентябрь 2026 Иш ҳақи аванси Ч-1 15\.09\.2026 500 000=00 2 Аванс кассага қайтарилди К-1 20\.09\.2026 −50 000=00 3 Иш ҳақи Ч-2 05\.10\.2026 2 000 000=00 4 Иш ҳақи кассага қайтарилди К-2 07\.10\.2026 −100 000=00 октябрь 2026 — — — —/);
@@ -69,12 +69,12 @@ test('paySheetHtml (kirill): sarlavha, yil, xodim, 12 oy qatori, to‘lovlar va 
 
 test('paySheetHtml (lotin, rus): sarlavha, lavozim, turlar; qaytimsiz va kassagacha yozuvsiz — o‘sha qatorlar yo‘q; bo‘sh yil', () => {
   const lt = text(paySheetHtml(sheet, ctx({ lang: 'uz-latn' }), W));
-  assert.match(lt, /ISH HAQI TO‘LOV QAYDNOMASI 2026\/2027 o‘quv yili \(sentyabr – avgust\)/);
+  assert.match(lt, /ISH HAQI TO‘LOV QAYDNOMASI 2026\/2027 o‘quv yili \(2-sentyabr – 30-iyun\) va yozgi ta’til \(iyul – avgust\)/);
   assert.match(lt, /1 sentyabr 2026 Ish haqi avansi Ch-1 15\.09\.2026 500 000=00 2 Avans kassaga qaytarildi K-1/);
   const st = Object.assign({}, sheet, { party: { id: 'staff:s1', code: 'IQX-1', name: 'Sinov Xodima', kind: 'staff', position: 'Hamshira' },
     rows: [sheet.rows[0]], totals: { paid: 500000, returned: 0, net: 500000 }, legacy: { n: 0, sum: 0 } });
   const ru = text(paySheetHtml(st, ctx({ lang: 'ru' }), W));
-  assert.match(ru, /ПЛАТЁЖНАЯ ВЕДОМОСТЬ ПО ЗАРАБОТНОЙ ПЛАТЕ 2026\/2027 учебный год \(сентябрь – август\) Сотрудник: Sinov Xodima Табельный номер: IQX-1 Должность: Hamshira/);
+  assert.match(ru, /ПЛАТЁЖНАЯ ВЕДОМОСТЬ ПО ЗАРАБОТНОЙ ПЛАТЕ 2026\/2027 учебный год \(2 сентября – 30 июня\) и летние каникулы \(июль – август\) Сотрудник: Sinov Xodima Табельный номер: IQX-1 Должность: Hamshira/);
   assert.match(ru, /1 сентябрь 2026 Аванс по заработной плате Р-1 15\.09\.2026 500 000=00/);
   assert.match(ru, /Итого выдано \(расходные кассовые ордера\): 500 000=00 Чистая выплата: 500 000=00 \(прописью: Пятьсот тысяч сумов 00 тийин\)/);
   assert.ok(!/Возвращено в кассу/.test(ru) && !/до запуска кассы/.test(ru), 'qaytim va kassagacha yozuv bo‘lmasa — qatorlari yo‘q');

@@ -36,10 +36,8 @@ end $g$;
 select set_config('zz.m',  to_char(app.tashkent_now(), 'YYYY-MM'), true),
        set_config('zz.pm', to_char(app.tashkent_now() - interval '1 month', 'YYYY-MM'), true),
        set_config('zz.nm', to_char(app.tashkent_now() + interval '1 month', 'YYYY-MM'), true),
-       set_config('zz.ay', case when extract(month from app.tashkent_now()) >= 9
-                               then extract(year from app.tashkent_now())::int || '-' || (extract(year from app.tashkent_now())::int + 1)
-                               else (extract(year from app.tashkent_now())::int - 1) || '-' || extract(year from app.tashkent_now())::int end, true),
-       set_config('zz.yr', (extract(month from app.tashkent_now()) not in (7, 8))::text, true);
+       set_config('zz.ay', app.acad_year_key(app.tashkent_now()::date), true),               -- o'quv yili 2-sentyabr – 30-iyun (egasi, 2026-12-20)
+       set_config('zz.yr', (not app.acad_summer(app.tashkent_now()::date))::text, true);    -- yozgi ta'til: 1-iyul – 1-sentyabr
 set local iqror.migrating = '1';
 insert into public.users (id, email, role, status) values
   ('U_DIR','d@example.org','director','active'), ('U_ZAV','z@example.org','zavuch','active'),

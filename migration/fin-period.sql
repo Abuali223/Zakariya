@@ -435,7 +435,10 @@ begin
     perform app.fin_lock_ready(v_as);   -- yopib bo'lmasa — surat ham olinmaydi (bitta amal)
   end if;
   perform pg_advisory_xact_lock(hashtext('iqror_fin_snapshot'));
+  -- Turi: 31.12 — moliyaviy (kalendar) yil yakuni (buxgalteriya hisoboti; 'year_end'); 30.06 — o'quv yili yakuni (egasi, 2026-12-20:
+  --   o'quv yili 2-sentyabr – 30-iyun, maktab yil yakuni o'quv yiliga bog'liq; 'school_year_end'); boshqa oy oxiri — 'month_end'.
   v_kind := case when to_char(v_as, 'MM-DD') = '12-31' then 'year_end'
+                 when to_char(v_as, 'MM-DD') = '06-30' then 'school_year_end'
                  when (v_as + 1) = date_trunc('month', v_as + 1)::date then 'month_end' else 'manual' end;
   select coalesce(max(s.version), 0) + 1 into v_ver from public.fin_snapshots s where s."asOfDay" = v_as;
   v_data := app.fin_snapshot_data(v_as);

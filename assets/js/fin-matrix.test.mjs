@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { yearDefault, yearOptions, periodLabel, monthLabel, rowMonths, matrixTotals, controlCheck, payrollNote, articleLabel, matrixSheets, fileName,
-         classifyNotes, MONEY, METHOD_LBL, SOURCE_LBL } from './fin-matrix.js';
+         classifyNotes, MONEY, METHOD_LBL, SOURCE_LBL, matrixCols, colVals } from './fin-matrix.js';
 
 const z = () => Array(12).fill(0);
 const at = (i, v) => { const a = z(); a[i] = v; return a; };
@@ -41,10 +41,14 @@ const M0 = () => ({
   unclassified: [{ category: 'Noma’lum toifa', rows: 1, total: 33000 }],
 });
 
-test('standart yil: o‘quv yili 1-sentyabrdan, avgustda — o‘tgan yil; kalendar — joriy; noto‘g‘ri sana — 0', () => {
+test('standart yil: o‘quv yili 2-sentyabrdan (egasi, 2026-12-20), yozgi ta’tilda — tugagan yil; kalendar — joriy; noto‘g‘ri sana — 0', () => {
   assert.equal(yearDefault('school', '2026-11-27'), 2026);
   assert.equal(yearDefault('school', '2026-08-31'), 2025);
-  assert.equal(yearDefault('school', '2026-09-01'), 2026);
+  assert.equal(yearDefault('school', '2026-09-01'), 2025, '1-sentyabr — hali yozgi ta’til (tugagan 2025/26 yil)');
+  assert.equal(yearDefault('school', '2026-09-02'), 2026, '2-sentyabr — yangi o‘quv yili');
+  assert.equal(yearDefault('school', '2027-06-30'), 2026);
+  assert.equal(yearDefault('school', '2027-07-01'), 2026, 'yozgi ta’til — tugagan yil');
+  assert.equal(yearDefault('school', '2026-09'), 2026, 'faqat oy — sentyabrdan yangi yil');
   assert.equal(yearDefault('calendar', '2026-11-27'), 2026);
   assert.equal(yearDefault('calendar', ''), 0);
 });
@@ -55,7 +59,7 @@ test('yillar ro‘yxati: joriydan 2024 gacha (kamayish tartibida); sana yo‘q �
   assert.deepEqual(yearOptions('calendar', ''), [2024]);
 });
 test('davr va oy yorlig‘i', () => {
-  assert.equal(periodLabel('school', 2026), '2026/2027 o‘quv yili (01.09.2026 – 31.08.2027)');
+  assert.equal(periodLabel('school', 2026), '2026/2027 o‘quv yili (sentyabr – iyun; 30.06.2027 da yakunlanadi) va yozgi ta’til (iyul – avgust 2027)');
   assert.equal(periodLabel('calendar', 2027), '2027 kalendar yili (01.01.2027 – 31.12.2027)');
   assert.equal(monthLabel('2026-09'), 'Sen 2026');
   assert.equal(monthLabel('2027-01'), 'Yan 2027');
@@ -113,9 +117,11 @@ test('XLSX: 4 varaq, sarlavhalar, jami qatorlari, hisobdor va hisoblash bloklari
   assert.deepEqual(sh.map(s => s.name), ['Matritsa', 'Usullar', 'Maosh taqsimoti', 'Nazorat']);
   const m1 = sh[0].rows, find = (rows, a, b) => rows.find(r => r[0] === a && (b === undefined || r[1] === b));
   assert.equal(m1[0][0], 'RP-09 — barcha to‘lov usullari bo‘yicha statiya matritsasi');
-  assert.equal(m1[1][0], '2026/2027 o‘quv yili (01.09.2026 – 31.08.2027) · Sinov maktabi');
+  assert.equal(m1[1][0], '2026/2027 o‘quv yili (sentyabr – iyun; 30.06.2027 da yakunlanadi) va yozgi ta’til (iyul – avgust 2027) · Sinov maktabi');
   assert.deepEqual(m1[4].slice(0, 4), ['Yo‘nalish', 'Statiya', 'Belgi', 'Sen 2026']);
-  assert.equal(m1[4].length, 3 + 12 + 1);
+  // o'quv yili rejimi: 10 oy + «O‘quv yili jami» + 2 yozgi oy + «Yozgi ta’til jami» + «Jami» (egasi, 2026-12-20: yil yakuni — 30-iyun)
+  assert.equal(m1[4].length, 3 + 10 + 1 + 2 + 1 + 1);
+  assert.deepEqual(m1[4].slice(12, 18), ['Iyun 2027', 'O‘quv yili jami (sentyabr – iyun)', 'Iyul 2027', 'Avg 2027', 'Yozgi ta’til jami (iyul – avgust)', 'Jami']);
   assert.equal(find(m1, 'Kirim', 'IN-01 Ta’lim xizmati')[3 + 1], 500000);
   assert.equal(find(m1, 'JAMI KIRIM').at(-1), 500000);
   assert.equal(find(m1, 'JAMI CHIQIM').at(-1), 223000);
@@ -140,7 +146,22 @@ test('XLSX: 4 varaq, sarlavhalar, jami qatorlari, hisobdor va hisoblash bloklari
   assert.deepEqual(m4.find(r => r[0] === 'Moslik'), ['Moslik', '', 'mos']);
   M.sources[0].total = 1; assert.deepEqual(matrixSheets(M, {})[3].rows.find(r => r[0] === 'Moslik'), ['Moslik', '', 'MOS EMAS']);
   assert.deepEqual(m4.find(r => r[0] === 'Noma’lum toifa'), ['Noma’lum toifa', 1, 33000]);
-  assert.equal(sh[0].cols.length, 16);
+  assert.equal(sh[0].cols.length, 18);
+});
+test('o‘quv yili rejimi: «O‘quv yili jami» (sentyabr–iyun) va «Yozgi ta’til jami» (iyul–avgust) ustunlari; kalendar — oraliq jamsiz', () => {
+  const M = M0(), cols = matrixCols(M);
+  assert.equal(cols.length, 14);
+  assert.deepEqual(cols.filter(c => c.seg).map(c => [c.h, c.seg]), [['O‘quv yili jami (sentyabr – iyun)', [0, 10]], ['Yozgi ta’til jami (iyul – avgust)', [10, 12]]]);
+  const arr = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 100, 200];
+  assert.deepEqual(colVals(cols, arr), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 55, 100, 200, 300]);
+  // XLSX qatori: oraliq jamlar + oxirgi «Jami» (12 oy) — o'quv yili + yozgi ta'til
+  const row = matrixSheets(M, {})[0].rows.find(r => r[0] === 'JAMI KIRIM');
+  assert.equal(row[3 + 10], row.slice(3, 13).reduce((a, b) => a + b, 0));
+  assert.equal(row[3 + 13], row[3 + 11] + row[3 + 12]);
+  assert.equal(row.at(-1), row[3 + 10] + row[3 + 13]);
+  const C = { ...M0(), kind: 'calendar', year: 2027, months: ['2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-06', '2027-07', '2027-08', '2027-09', '2027-10', '2027-11', '2027-12'] };
+  assert.equal(matrixCols(C).some(c => c.seg), false);
+  assert.equal(matrixSheets(C, {})[0].rows[4].length, 3 + 12 + 1);
 });
 test('F2.3 eski xarajatlar tasnifi (M.classify): yozuvi bor oylar — qisman / imzo kutilmoqda / imzolangan / eskirgan; «Nazorat» varag‘ida', () => {
   const M = { ...M0(), classify: [

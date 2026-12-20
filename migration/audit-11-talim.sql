@@ -76,23 +76,27 @@ revoke all on function app.sid_in_class(text, text) from public, anon, authentic
 -- audit 2026-12-17, R2-4: sinf xodimi (Direktor / O'IBDO' emas) shu yozuvni yoza / o'chira oladimi. Sinf kalitlari har yili qayta
 --   ishlatiladi: arxivdagi bitiruvchi oxirgi sinf kalitida qoladi (admin.html classMoveList), yuqori sinfga o'tganlarning o'tgan yil
 --   yozuvlari eski kalitda. Rost — faqat:
---     * davr O'TGAN o'quv yilida emas (sentyabr–avgust, Toshkent; attendance-sync.sql v_ay bilan bir xil) — joriy yoki keyingi;
+--     * davr O'TGAN o'quv yilida emas (o'quv yili 2-sentyabr – 30-iyun, yozgi ta'til — tugagan yilga; Toshkent; app.acad_year_start —
+--       attendance-sync.sql, egasi 2026-12-20) — joriy yoki keyingi. Oylik davr oy bo'yicha: sentyabr — yangi yil, iyul–avgust — tugagan yil;
 --     * o'quvchi HOZIR shu sinfda (moslash app.sid_in_class bilan bir xil; bir nechta mos kelsa — birortasi yetarli);
 --     * o'quvchi davr boshida hali arxivda emas edi (admin.html stuInPeriod bilan bir xil: «chiqdi» va chiqqan kuni — exitAt, bo'lmasa
 --       stopFrom — davr boshidan oldin va bugun yoki o'tgan, yoki sana yo'q -> yolg'on). Shu davrda chiqqan o'quvchining yozuvlari
 --       (yakuniy xarakteristika, chiqqan kunigacha davomat) avvalgidek.
 --   Davr: 'YYYY-MM' (davomat, oylik xulosa, monitoring) — oy boshi; 'YYYY-YYYY' / 'YYYY-YYYY-qN' (baho, xarakteristika, fan izohi) —
---   o'quv yili boshi (1-sentyabr). Boshqa ko'rinish — yolg'on. RLS policy'larida ham ishlatiladi — plpgsql (reja keshlanadi).
+--   o'quv yili boshi (2-sentyabr; avval 1-sentyabr edi). Boshqa ko'rinish — yolg'on. RLS policy'larida ham ishlatiladi — plpgsql (reja keshlanadi).
 create or replace function app.class_rec_open(p_sid text, p_ck text, p_period text) returns boolean
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
-declare v_now timestamp := app.tashkent_now(); v_today text := to_char(v_now, 'YYYY-MM-DD'); v_from text; v_ay0 text;
+declare v_now timestamp := app.tashkent_now(); v_today text := to_char(v_now, 'YYYY-MM-DD'); v_from text; v_py int;
 begin
-  if coalesce(p_period, '') ~ '^\d{4}-(0[1-9]|1[0-2])$' then v_from := p_period || '-01';
-  elsif coalesce(p_period, '') ~ '^\d{4}-\d{4}(-q[1-4])?$' then v_from := left(p_period, 4) || '-09-01';
+  if coalesce(p_period, '') ~ '^\d{4}-(0[1-9]|1[0-2])$' then
+    v_from := p_period || '-01';
+    v_py := left(p_period, 4)::int - case when substr(p_period, 6, 2)::int >= 9 then 0 else 1 end;   -- oy qaysi o'quv yiliga tegishli
+  elsif coalesce(p_period, '') ~ '^\d{4}-\d{4}(-q[1-4])?$' then
+    v_from := left(p_period, 4) || '-09-02';
+    v_py := left(p_period, 4)::int;
   else return false;
   end if;
-  v_ay0 := (extract(year from v_now)::int - case when extract(month from v_now) >= 9 then 0 else 1 end)::text || '-09-01';
-  if v_from < v_ay0 then return false; end if;
+  if v_py < app.acad_year_start(v_now::date) then return false; end if;
   return coalesce(btrim(p_sid), '') <> '' and exists (
     select 1 from public.students s
      cross join lateral (select case when left(coalesce(s."exitAt", ''), 10) ~ '^\d{4}-\d{2}-\d{2}$' then left(s."exitAt", 10)
@@ -361,9 +365,8 @@ do $fix$
 declare
   v_now timestamp := app.tashkent_now();
   v_mon text := to_char(v_now, 'YYYY-MM');
-  v_ay  text := case when extract(month from v_now) >= 9 then extract(year from v_now)::int || '-' || (extract(year from v_now)::int + 1)
-                     else (extract(year from v_now)::int - 1) || '-' || extract(year from v_now)::int end;
-  v_yr  boolean := extract(month from v_now) not in (7, 8);   -- iyul–avgust: sinf o'zgarishi = yangi o'quv yiliga o'tkazish
+  v_ay  text := app.acad_year_key(v_now::date);           -- joriy (yozda — hozirgina tugagan) o'quv yili (2-sentyabrdan; attendance-sync.sql)
+  v_yr  boolean := not app.acad_summer(v_now::date);       -- yozgi ta'til (1-iyul – 1-sentyabr): sinf o'zgarishi = yangi o'quv yiliga o'tkazish
   t text; v_n int; v_ids text;
 begin
   foreach t in array array['monitoring', 'student_summaries', 'grades', 'characteristics', 'subject_notes'] loop

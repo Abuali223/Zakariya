@@ -42,11 +42,13 @@ const sum = a => r2((a || []).reduce((s, x) => s + num(x), 0));
 const dmy = v => { const t = String(v || ''); return /^\d{4}-\d{2}-\d{2}/.test(t) ? `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}` : t; };
 
 // ---------------------------------------------------------------- sof funksiyalar
-// Standart yil: o'quv yili — 1-sentyabrdan yangisi (avgustda — o'tgan o'quv yili), kalendar — joriy yil.
+// Standart yil: o'quv yili — 2-sentyabrdan yangisi (egasi, 2026-12-20: o'quv yili 2-sentyabr – 30-iyun; iyul – 1-sentyabr yozgi ta'til —
+//   hozirgina tugagan yil), kalendar — joriy yil. Faqat oy berilsa ('YYYY-MM') — sentyabrdan yangi yil.
 export function yearDefault(kind, today) {
   const t = String(today || ''); if (!/^\d{4}-\d{2}/.test(t)) return 0;
-  const y = +t.slice(0, 4), m = +t.slice(5, 7);
-  return kind === 'school' ? (m >= 9 ? y : y - 1) : y;
+  const y = +t.slice(0, 4), m = +t.slice(5, 7), md = /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(5, 10) : `${t.slice(5, 7)}-02`;
+  if (kind !== 'school') return y;
+  return m > 9 || md >= '09-02' ? y : y - 1;
 }
 // Tanlash mumkin yillar: 2024 dan joriygacha (server keyingi yilni ham qabul qiladi — bo'sh; ro'yxatda yo'q).
 export function yearOptions(kind, today) {
@@ -54,8 +56,21 @@ export function yearOptions(kind, today) {
   for (let y = Math.max(hi, 2024); y >= 2024; y--) out.push(y);
   return out;
 }
-export const periodLabel = (kind, year) => kind === 'school' ? `${year}/${year + 1} o‘quv yili (01.09.${year} – 31.08.${year + 1})` : `${year} kalendar yili (01.01.${year} – 31.12.${year})`;
+// O'quv yili rejimi: o'quv yili 2-sentyabr – 30-iyun («yil yakuni» — 30-iyun), keyin yozgi ta'til (iyul – avgust). Davr 12 oy — pul harakati
+//   yo'qolmasin (yozdagi maosh, ta'mir, oldindan to'lov ham kirsin); jadvalda o'quv yili va yozgi ta'til jamlari alohida ustun (matrixCols).
+export const periodLabel = (kind, year) => kind === 'school'
+  ? `${year}/${year + 1} o‘quv yili (sentyabr – iyun; 30.06.${year + 1} da yakunlanadi) va yozgi ta’til (iyul – avgust ${year + 1})`
+  : `${year} kalendar yili (01.01.${year} – 31.12.${year})`;
 export const monthLabel = ym => { const s = String(ym || ''); return /^\d{4}-\d{2}$/.test(s) ? `${MO[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}` : s; };
+// Jadval ustunlari: oylar; o'quv yili rejimida (12 oy, sentyabrdan) — iyundan keyin «O‘quv yili jami» (sentyabr–iyun), avgustdan keyin
+//   «Yozgi ta’til jami» (iyul–avgust). [{ h — sarlavha, i — oy indeksi | seg — [dan, gacha) oraliq jam }]. Oxirgi «Jami» — alohida (12 oy).
+export function matrixCols(M) {
+  const ms = (M && M.months) || [], mh = ms.map(monthLabel);
+  if (!(M && M.kind === 'school' && ms.length === 12)) return mh.map((h, i) => ({ h, i }));
+  return [...mh.slice(0, 10).map((h, i) => ({ h, i })), { h: 'O‘quv yili jami (sentyabr – iyun)', seg: [0, 10] },
+          ...mh.slice(10).map((h, i) => ({ h, i: i + 10 })), { h: 'Yozgi ta’til jami (iyul – avgust)', seg: [10, 12] }];
+}
+export const colVals = (cols, arr) => cols.map(c => c.seg ? sum((arr || []).slice(c.seg[0], c.seg[1])) : r2(num(arr && arr[c.i])));
 // Qatorning oylari: berilgan usullar yig'indisi ('money' — pul usullari, aks holda bitta usul)
 export function rowMonths(r, view) {
   const ms = view === 'money' ? MONEY : [view];
@@ -118,10 +133,10 @@ export const fileName = M => `RP-09_${M && M.kind === 'school' ? `oquv-${M.year}
 
 // XLSX varaqlari: Matritsa (pul harakati + hisobdor + hisoblash), Usullar (statiya × usul), Maosh taqsimoti, Nazorat.
 export function matrixSheets(M, o) {
-  const ms = (M && M.months) || [], mh = ms.map(monthLabel), head = periodLabel(M.kind, num(M.year)), org = (o && o.org) || '';
+  const cols = matrixCols(M), mh = cols.map(c => c.h), head = periodLabel(M.kind, num(M.year)), org = (o && o.org) || '';
   const top = t => [[t], [head + (org ? ' · ' + org : '')], ['Tuzilgan: ' + String(M.generatedAt || '').replace('T', ' ').slice(0, 16) + ' · summalar so‘mda'], []];
   const rows = (M && M.rows) || [], T = matrixTotals(M);
-  const line = (a, b, c, arr) => [a, b, c, ...arr.map(r2), sum(arr)];
+  const line = (a, b, c, arr) => [a, b, c, ...colVals(cols, arr), sum(arr)];
   // 1) Matritsa
   const m1 = [...top('RP-09 — barcha to‘lov usullari bo‘yicha statiya matritsasi'), ['Yo‘nalish', 'Statiya', 'Belgi', ...mh, 'Jami']];
   for (const dir of ['in', 'out']) {
@@ -156,7 +171,7 @@ export function matrixSheets(M, o) {
   if (K.unclassified.length) { m4.push([], ['Statiyasiz xarajat toifalari', 'Yozuvlar', 'Jami']); for (const u of K.unclassified) m4.push([u.category || '(toifasiz)', num(u.rows), r2(u.total)]); }
   const CN = classifyNotes(M);
   if (CN.length) { m4.push([], ['Eski xarajatlar statiya tasnifi (noyabr–yanvar, F2.3)', 'Yozuvlar', 'Holat']); for (const c of CN) m4.push([monthLabel(c.month), c.n, c.text]); }
-  const wide = [12, 34, 18, ...ms.map(() => 13), 15];
+  const wide = [12, 34, 18, ...cols.map(c => c.seg ? 16 : 13), 15];
   return [{ name: 'Matritsa', rows: m1, cols: wide.map(w => ({ wch: w })) }, { name: 'Usullar', rows: m2, cols: wide.map(w => ({ wch: w })) },
           { name: 'Maosh taqsimoti', rows: m3, cols: [16, 30, 14, 16, 14, 52].map(w => ({ wch: w })) },
           { name: 'Nazorat', rows: m4, cols: [52, 12, 18].map(w => ({ wch: w })) }];
@@ -172,7 +187,7 @@ export async function openMatrix(ctx, o) {
     <div class="modal-b">
       <div class="small muted">Barcha pul harakati statiyalar bo‘yicha, oylar kesimida: kassa orderlari, kassadan tashqari o‘quv to‘lovlari (onlayn, terminal, bank, o‘zaro hisob), «Buxgalteriya» xarajatlari, qaytarishlar, maosh va avans to‘lovlari. Hisobdor xarajatlari va hisoblangan maosh (vedomost × lavozim) — alohida, pul jamiga kirmaydi.</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 10px">
-        ${lbl('Davr turi', `<select id="mx-kind" style="${FLD}">${opt('school', 'O‘quv yili (sentyabr–avgust)', SEL.kind)}${opt('calendar', 'Kalendar yili (yanvar–dekabr)', SEL.kind)}</select>`)}
+        ${lbl('Davr turi', `<select id="mx-kind" style="${FLD}">${opt('school', 'O‘quv yili (sentyabr–iyun) + yozgi ta’til', SEL.kind)}${opt('calendar', 'Kalendar yili (yanvar–dekabr)', SEL.kind)}</select>`)}
         ${lbl('Yil', `<select id="mx-year" style="${FLD}"></select>`)}
         ${lbl('Ko‘rinish', `<select id="mx-view" style="${FLD}">${opt('money', 'Pul harakati (barcha usullar)', SEL.view)}${[...MONEY, 'accountable', 'accrual'].map(k => opt(k, METHOD_LBL[k], SEL.view)).join('')}</select>`)}
       </div>
@@ -209,9 +224,11 @@ export async function openMatrix(ctx, o) {
 
 function draw(M) {
   const nw = (v, bold) => `<${bold ? 'b' : 'span'} style="white-space:nowrap">${esc(som(v))}</${bold ? 'b' : 'span'}>`;   // summa qator o'rtasida bo'linmasin
-  const view = SEL.view, T = matrixTotals(M), K = controlCheck(M), mh = (M.months || []).map(monthLabel);
+  const view = SEL.view, T = matrixTotals(M), K = controlCheck(M), cols = matrixCols(M), mh = cols.map(c => c.h);
   const rows = (M.rows || []).filter(r => sum(rowMonths(r, view)) !== 0);
-  const cells = arr => arr.map(x => `<td style="text-align:right;white-space:nowrap">${x ? esc(som(x)) : ''}</td>`).join('') + `<td style="text-align:right;white-space:nowrap"><b>${esc(som(sum(arr)))}</b></td>`;
+  const SEGBG = 'background:#F2F7F5';   // o'quv yili / yozgi ta'til oraliq jami ustuni
+  const cells = arr => colVals(cols, arr).map((x, j) => cols[j].seg ? `<td style="text-align:right;white-space:nowrap;${SEGBG}"><b>${esc(som(x))}</b></td>`
+    : `<td style="text-align:right;white-space:nowrap">${x ? esc(som(x)) : ''}</td>`).join('') + `<td style="text-align:right;white-space:nowrap"><b>${esc(som(sum(arr)))}</b></td>`;
   const flag = r => (r.transfer ? chip('ichki o‘tkazma', '#344054', '#F2F4F7', 'Bankka topshirish / bankdan olish, o‘z hisoblari orasida — daromad ham, xarajat ham emas') : '')
     + (r.approx ? chip('≈ toifadan', '#B54708', '#FEF3E2', 'Statiya xarajat toifasidan olingan (taxminiy): yozuvda statiya yo‘q yoki (noyabr–yanvar eski yozuvlari) buxgalter hali tasdiqlamagan — «🏷 Statiya tasnifi»') : '');
   const CN = classifyNotes(M);
@@ -234,7 +251,7 @@ function draw(M) {
       <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">${ok(K.ok, `Jami = Σ hujjatlar (${K.docs} ta)`)}${ok(K.kassaOk, 'kassa orderlari')}${K.payrollWarn ? chip(`maosh: ${K.payrollWarn} oyda e’tibor`, '#B54708', '#FEF3E2') : ''}${K.unclassified.length ? chip(`statiyasiz toifalar: ${K.unclassified.length}`, '#B54708', '#FEF3E2') : ''}</div>
       ${CN.length ? `<div id="mx-cls" style="margin-top:6px">Eski xarajatlar statiyasi (noyabr–yanvar): ${CN.map(c => `<span data-clm="${esc(c.month)}">${esc(monthLabel(c.month))} — ${c.warn ? chip(c.text, '#B54708', '#FEF3E2') : esc(c.text)}</span>`).join(' · ')}</div>` : ''}</div>
     <div class="small muted" style="margin-top:8px">Ko‘rinish: <b>${esc(view === 'money' ? 'pul harakati (barcha usullar)' : METHOD_LBL[view] || view)}</b></div>
-    ${rows.length ? `<div class="tablewrap" style="max-height:420px;overflow:auto;margin-top:6px"><table id="mx-tbl"><thead><tr><th>Statiya</th>${mh.map(h => `<th style="text-align:right;white-space:nowrap">${esc(h)}</th>`).join('')}<th style="text-align:right">Jami</th></tr></thead><tbody>
+    ${rows.length ? `<div class="tablewrap" style="max-height:420px;overflow:auto;margin-top:6px"><table id="mx-tbl"><thead><tr><th>Statiya</th>${cols.map(c => `<th style="text-align:right;${c.seg ? SEGBG + ';white-space:normal;min-width:110px' : 'white-space:nowrap'}">${esc(c.h)}</th>`).join('')}<th style="text-align:right">Jami</th></tr></thead><tbody>
       ${hasIn ? trs('in') + sub('in') : ''}${hasOut ? trs('out') + sub('out') : ''}
       ${view === 'money' ? tot('Sof pul oqimi (ichki o‘tkazmalarsiz)', T.net) : ''}</tbody></table></div>` : '<div class="empty" style="margin-top:8px">Bu davrda tanlangan ko‘rinish bo‘yicha harakat yo‘q.</div>'}
     <h4 style="margin:14px 0 6px">Maosh taqsimoti (vedomost × lavozim)</h4>

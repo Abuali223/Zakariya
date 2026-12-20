@@ -25,10 +25,11 @@ do $g$ begin
     raise exception 'test-audit-12-c6.sql: o''quvchilar jadvali bo''sh emas — faqat bo''sh sinov bazasida ishga tushiring';
   end if;
 end $g$;
--- joriy / o'tgan oy; joriy o'quv yili (sentyabr–avgust) va o'tgan o'quv yili, uning may oyi va bitiruv kuni (Toshkent)
+-- joriy / o'tgan oy; joriy o'quv yili (2-sentyabr – 30-iyun, yozda — tugagan yil; app.acad_year_start) va o'tgan o'quv yili, uning may oyi
+--   va bitiruv kuni (Toshkent)
 select set_config('zz.m',  to_char(app.tashkent_now(), 'YYYY-MM'), true),
        set_config('zz.pm', to_char(app.tashkent_now() - interval '1 month', 'YYYY-MM'), true),
-       set_config('zz.y0', (extract(year from app.tashkent_now())::int - case when extract(month from app.tashkent_now()) >= 9 then 0 else 1 end)::text, true);
+       set_config('zz.y0', app.acad_year_start(app.tashkent_now()::date)::text, true);
 select set_config('zz.ay',   current_setting('zz.y0') || '-' || (current_setting('zz.y0')::int + 1), true),
        set_config('zz.pay',  (current_setting('zz.y0')::int - 1) || '-' || current_setting('zz.y0'), true),
        set_config('zz.pmay', current_setting('zz.y0') || '-05', true),
