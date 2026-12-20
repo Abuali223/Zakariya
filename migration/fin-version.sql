@@ -236,6 +236,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --        bank — app.fin_bank_exp_follow, OP-25 INPS (6520, sys_out_inps), linkSrc 'refund', OP-06 / OP-07 faqat karta, tarix taklifi,
 --        fin_bank_line_set davr qulfi, kanal qulfi (iqror_ch), RP-09 / RP-10 bank qatorlari, fin_rc_items / fin_rc_days qaytarilgan tushum;
 --        KO-4 pkcs7 cheklovi kanonik ko'rinishda.
+--   60 — hujjatlar faqat o'zbek lotinida (egasi, 2026-12-18; SESSIYA §142): fin_org."printLang" doim 'uz-latn' (ustun standarti va har
+--        deployda; fin_org_set qiymatni saqlamaydi), shakllarda kirill qolmadi; ma'lumotnoma raqami «OM-» / «ID-» (eski «ОМ-» / «ИД-»
+--        deployda o'giriladi — app.fin_cert_guard faqat zanjirdagi aniq prefiks almashinuviga ruxsat beradi). O'quv yili 2-sentyabr – 30-iyun
+--        (egasi, 2026-12-20): davr surati 30.06 — 'school_year_end' (fin_snapshot_take), 31.12 — 'year_end' (moliyaviy yil); o'quv
+--        yordamchilari app.acad_year_start / acad_year_key / acad_summer (attendance-sync.sql, moliya doirasidan tashqarida).
 --   51 — F5.6: muvofiqlik taqvimi va eslatmalar (fin-compliance.sql): CL-21, CL-13, CL-15, CL-25 va §4.12 davriy ishlari, muddat va holat
 --        (bajarildi / taalluqli emas — sabab bilan), oy yopish — bosh kitob qulfidan; fin_cal_marks, fin_cal_state, fin_cal_mark.
 --   50 — F5.5: nazorat hisobotlari (fin-gl-control.sql, RP-21): butunlik (aylanma Dt = Kt, 1-shakl, 4-shakl, hisoblash matritsasi = 270,
@@ -254,5 +259,5 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 59 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 60 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

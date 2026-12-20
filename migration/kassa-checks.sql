@@ -27,7 +27,7 @@ set default_transaction_read_only = on;
 \pset null ''
 \set bad 0
 \set err 0
-\set want_ver 59
+\set want_ver 60
 \set ver 0
 -- har band bo'yicha muammo qatorlari soni (c1 … c24) — sinov (test-kassa-checks.sql) shularni o'qiydi
 \set c1 0 \set c2 0 \set c3 0 \set c4 0 \set c5 0 \set c6 0 \set c7 0 \set c8 0 \set c9 0 \set c10 0 \set c11 0
@@ -383,7 +383,7 @@ select :bad + :ROW_COUNT as bad, :err + (:'ERROR' = 'true')::int as err, :ROW_CO
 
 -- <barmoq-izlari> Shu reliz toza zanjiridan olingan himoya mantig'i izlari (23-band). Qo'lda tahrirlanmaydi — qayta yozish:
 --   bash migration/kassa-fingerprints.sh   (lokal PostgreSQL'da vaqtinchalik bazaga --dev zanjirni quradi va shu blokni almashtiradi)
-\set fp_rel 59
+\set fp_rel 60
 \set fp_pg 16
 select $fp$
 constraint|cash_counts.cash_counts_counted_check|4771070363f33300
@@ -833,7 +833,7 @@ func|app.fin_card_manual(p_from date, p_to date)|a0f646bc6ff11c35
 func|app.fin_card_open(p_acc text)|8daa84c6d13aa58c
 func|app.fin_cert_build(p jsonb)|98177f0f5b4a9732
 func|app.fin_cert_employer(p_cp text, p_from date, p_to date)|d45c7d3da3ce42a1
-func|app.fin_cert_guard()|9abeb88bdf562093
+func|app.fin_cert_guard()|1b0ffdaee48745e5
 func|app.fin_cert_json(p_id text)|a7ef65ca6a5e86b5
 func|app.fin_cert_org()|3cb5fbeaeb0c08cc
 func|app.fin_cert_org_of(p_pid text)|14c5b7cf08641189
@@ -1126,7 +1126,7 @@ func|app.kassa_tuition_info(p_pay_id text)|bc91bdae2f75c015
 func|app.kassa_tuition_post(p_pay_id text, p_amount numeric, p_payer_name text, p_captured timestamp with time zone, p_extra jsonb, p_before jsonb, p_apply_dup boolean)|13bcb0807603b2a5
 func|app.kassa_user_cards(p_uid text)|2fecd501adbfa623
 func|app.kassa_user_label(p_name text, p_ref_type text, p_ref_id text, p_uid text)|1619d01296fbe3b6
-func|app.kassa_version()|7b0ad81a5eefeb78
+func|app.kassa_version()|4a75388b1c451b88
 func|app.kassa_vtok()|83ce0606e28b4575
 func|app.kassa_week_kpi(p_desk text, p_from date, p_to date)|23dc58b8b45d39cc
 func|app.kassa_z_day(p_desk text, p_day date, p_late boolean, p_captured timestamp with time zone)|e388c6c761abaa22
@@ -1149,7 +1149,7 @@ func|public.fin_cal_state(p jsonb)|f8bd08d9ec74e423
 func|public.fin_card_detail(p_account text)|19ee37d603a5fbdd
 func|public.fin_card_state()|ffab4b778874be61
 func|public.fin_cert_get(p jsonb)|facf68d109598010
-func|public.fin_cert_issue(p jsonb)|2abcdb003987803c
+func|public.fin_cert_issue(p jsonb)|aaba034bf1ede2ba
 func|public.fin_cert_list(p jsonb)|67ecde711ae1d48a
 func|public.fin_cert_preview(p jsonb)|efe822c08c47dc7c
 func|public.fin_cert_revoke(p jsonb)|4d164033a6140356
@@ -1218,7 +1218,7 @@ func|public.fin_ko4_sign(p jsonb)|21a42786c7ed1875
 func|public.fin_ko4_state(p jsonb)|6b42f9764fe4ef3a
 func|public.fin_marketing_spend()|ccb31e572750a129
 func|public.fin_matrix(p_kind text, p_year integer)|1ea68c68fb505d88
-func|public.fin_org_set(p jsonb)|2a867c4346567c40
+func|public.fin_org_set(p jsonb)|54047180d5a1d4a7
 func|public.fin_pay_cancel(p_id text)|9967f5f69b71b5c0
 func|public.fin_pay_rev_done(p_id text)|a43db7638f9d03df
 func|public.fin_period_lock(p_through date, p_note text)|41051d1fe5b0971c
@@ -1234,7 +1234,7 @@ func|public.fin_regime_state(p jsonb)|46a03e89302bd209
 func|public.fin_rp11(p_month date)|72dae1c9cf42b277
 func|public.fin_signatory_save(p_id text, p_list integer, p_uid text, p_title text, p_full_name text, p_active boolean)|57c06fa6ae46d25c
 func|public.fin_snapshot_get(p_id text)|3d2b401ee33bd279
-func|public.fin_snapshot_take(p jsonb)|cab5e32bc98752ac
+func|public.fin_snapshot_take(p jsonb)|27beed891053b2af
 func|public.fin_snapshots_list()|3a2eceffe9c6adb6
 func|public.kassa_acc_card(p_party text)|c6784a499e78ebb2
 func|public.kassa_adv_report(p jsonb)|e8b2f9920c998685
