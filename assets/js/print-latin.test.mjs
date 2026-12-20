@@ -325,7 +325,33 @@ function render(D) {
     matrixHtml: [P.matrixHtml(matrix(), ctx(), W), P.matrixHtml(matrix({ rows: [], restartAdj: 0, balanced: true }), ctx(), W)],
     bookHtml: books, countHtml: cnt, reportHtml: reports, cpStatementHtml: cps, fixActHtml: fixes, accCardHtml: cards, paySheetHtml: sheets, coverHtml: covers,
     certHtml: certs(D),
+    monthReportHtml: monthReports(D),
   };
+}
+// RP-23 (reliz 61): kassirning oylik hisoboti — barcha tarmoqlar (ogohlantirishlarning har turi, Z holatlari, ochiq kun, sinov, bo'sh oy)
+function monthReports(D) {
+  const org = { nameUz: D.org, nameRu: '', stir: '123456789', place: D.place, printLang: 'uz-latn' };
+  const ctx = { org, signatories: [{ id: 's2', list: 2, fullName: D.acc, active: true }], printedBy: D.kas, printedAt: '2027-02-01T05:00:00Z' };
+  const day = (d, st, o) => Object.assign({ id: 'cd_main_' + d, day: d, status: st, opening: 1000000, in: 500000, out: 200000, closing: 1300000, counted: 1300000, diff: 0, handoverDiff: 0,
+    handoverDiffs: [], nIn: 2, nOut: 1, voids: 0, cashierName: D.kas, closedByName: D.kas, verifiedByName: D.acc, z: { applies: true, needed: true, recorded: true, ok: true, no: 'Z-1' } }, o || {});
+  const days = [day('2027-01-04', 'verified', { diff: -5000, voids: 1 }), day('2027-01-05', 'closed', { handoverDiff: 3000, handoverDiffs: [3000], z: { applies: true, needed: true, recorded: true, ok: false, no: 'Z-2' } }),
+    day('2027-01-06', 'closed', { z: { applies: true, needed: true, recorded: true, missing: true, reason: D.reason } }), day('2027-01-07', 'closed', { z: { applies: true, needed: true, recorded: false } }),
+    day('2027-01-08', 'open', { counted: null, diff: null, z: { applies: false } })];
+  const rep = over => Object.assign({ ok: true, month: '2027-01', from: '2027-01-01', to: '2027-01-31', ended: false, hasOpen: true, desk: { id: 'main', name: D.desk, isTest: true }, masked: false,
+    opening: 1000000, closing: 2535000, restartAdj: 35000, balanced: false,
+    totals: { in: 2500000, nIn: 10, out: 1000000, nOut: 5, voids: 1, firstKo1: 1, lastKo1: 11, firstKo2: 1, lastKo2: 5, transferIn: 1000000, transferOut: 500000, days: 5, closedDays: 3, verifiedDays: 1, openDays: 1, shortage: 5000, surplus: 3000 },
+    days,
+    byArticle: [{ form: 'KO1', articleId: 'IN-01', nameUz: D.art, transfer: false, count: 8, amount: 1500000 }, { form: 'KO1', articleId: 'OP-01', nameUz: D.art, transfer: true, count: 2, amount: 1000000 },
+                { form: 'KO2', articleId: null, nameUz: '', transfer: false, count: 5, amount: 1000000 }],
+    byOp: [{ form: 'KO1', op: 'in_tuition', nameUz: D.rule, count: 10, amount: 2500000 }, { form: 'KO2', op: 'out_expense', nameUz: D.rule, count: 5, amount: 1000000 }],
+    warnings: [{ code: 'unclosed', level: 'bad', n: 1, days: ['2027-01-08'] }, { code: 'shortage', level: 'bad', n: 1, items: [{ day: '2027-01-04', kind: 'close', amount: 5000 }], sum: 5000 },
+               { code: 'surplus', level: 'warn', n: 1, items: [{ day: '2027-01-05', kind: 'handover', amount: 3000 }], sum: 3000 }, { code: 'handover', level: 'bad', n: 1, days: ['2027-01-08'] },
+               { code: 'unverified', level: 'warn', n: 3, days: ['2027-01-05', '2027-01-06', '2027-01-07'] }, { code: 'z', level: 'warn', n: 3, days: ['2027-01-05', '2027-01-06', '2027-01-07'] },
+               { code: 'pending', level: 'warn', n: 1, days: ['2027-01-06'] }, { code: 'undecided', level: 'warn', n: 1, sum: 5000 }, { code: 'unbalanced', level: 'bad', n: 1 }, { code: 'future_code', level: 'warn', n: 2 }] }, over || {});
+  return [P.monthReportHtml(rep(), ctx, W),
+    P.monthReportHtml(rep({ ended: true, hasOpen: false, desk: { id: 'main', name: D.desk, isTest: false }, restartAdj: 0, balanced: true, warnings: [], byArticle: [], byOp: [], days: [],
+      totals: { in: 0, nIn: 0, out: 0, nOut: 0, voids: 0 } }), Object.assign({}, ctx, { signatories: [] }), W),
+    P.monthReportHtml(rep({ days: [days[0], day('2027-01-11', 'verified', { cashierName: D.kas2 })] }), ctx, W)];
 }
 function certs(D) {
   const org = { nameUz: D.org, nameRu: '', stir: '000000001', place: D.place, printLang: 'uz-latn' };

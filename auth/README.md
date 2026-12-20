@@ -301,6 +301,11 @@ Ota-onaga xabar Telegram orqali — **raqami maktabdagi o‘quvchi kartasidagi r
 - **Direktorga kunlik hisobot** (`tg-daily.cjs`): Direktor admin «Xabarnomalar» → «📨 Telegram» → «Telegramni ulash (kunlik
   hisobot)» bilan o‘z hisobidan ulanadi (raqami hisobidagi telefon bilan mos bo‘lishi kerak, hisobda telefon bo‘lsa).
   Kunlar va soat — o‘sha yerda; bir kunda bir marta.
+- **Kassa xabarlari** (moliya reliz 61; `tg-daily.cjs` → `runKassa`, o‘sha cron, o‘sha qabul qiluvchilar, «Kunlik hisobot» yoqilgan
+  bo‘lsa): kassa kuni yopilganda — kun yakuni (bir kunga va bog‘lanishga bir marta, `sms_log` `kassa_close__<kun>__<bog‘lanish>`;
+  qayta ochilib yopilgan kun — yangi xabar), oyning 1–3 kunlari soat «hourFrom»dan keyin — o‘tgan oy kassa hisoboti (RP-23)
+  jamlari (`kassa_month__<YYYY-MM>__<bog‘lanish>`). Sinov kassasi va ochiq kun — xabarsiz; manba — `kassa_month_report` (server
+  61-relizdan eski bo‘lsa — jim o‘tkaziladi). `--dry` — hech narsa yozmaydi va yubormaydi. Sinov: `node auth/tg-daily.test.cjs`.
 
 **O‘rnatish (bir marta, deploydan keyin):**
 1. Telegram’da @BotFather → `/newbot` (nom, masalan *IQROR Academy*), so‘ng `/setjoingroups` → **Disable** (guruhga qo‘shib

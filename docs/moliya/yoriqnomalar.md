@@ -146,6 +146,14 @@ farq bo‘lsa tizim shu kunga kamomad yoki ortiqcha hujjatini o‘zi yozadi — 
 kunlik hisobotni moliya menejeriga topshiring. Kunni **kassa egasi** (kun
 kartasidagi kassir) yopadi; boshqa kassir uning o‘rniga yopsa — kamida 2 kishilik komissiya bilan (yoki avval smena topshiriladi).
 
+**Kun yopilgach — hisobotlar tayyor** (reliz 61). «Sanab yopish»dan keyin darhol **«✅ Kun yopildi — hisobotlar tayyor»** oynasi
+ochiladi: kun yakuni (kun boshi, kirim, chiqim, kun oxiri, sanalgan, tizim hisoblagan farq, Z-hisobot) va tugmalar — **«🖨 Kassa kitobi
+varag‘i (KO-4)»** (2 nusxa), **«🖨 Kunlik hisobot (RP-02)»**, inventarizatsiya o‘tkazilgan bo‘lsa — **«🖨 Inventarizatsiya
+dalolatnomasi (INV-16)»**, **«⬇ Excel (kun)»** (kun orderlari va statiyalar; sizda ismsiz — shaxs turi va o‘quvchi ID bilan, FD-28).
+Direktorga kun yakuni Telegram orqali o‘zi boradi (15 daqiqa ichida; sinov kassasidan — yo‘q). Oynani yopib qo‘ysangiz ham hisobotlar
+yo‘qolmaydi: **«📄 Kunlik hisobot»** tugmasi istalgan kunni ochadi (kunlar ro‘yxatidagi oxirgi 31 kun bilan cheklanmaydi; «‹» / «›» —
+oldingi / keyingi kun) — RP-02, KO-4 va Excel shu yerdan; ochiq kun hisoboti «QORALAMA» belgisi bilan chiqadi.
+
 **Kunni yopishda qurilma navbati va «Қ» blankalari.** Oyna ochilishidan oldin tizim shu qurilma navbatini (⏳) yuboradi;
 yuborilmay qolganlari oynada ko‘rinadi va «hali o‘tkazilmagan yozuvlar» bo‘lib o‘zi hisobga olinadi — qo‘lda kiritmang. Navbat
 boshqa qurilmada bo‘lsa — avval o‘sha qurilmani internetga ulang. Smena topshirishda e’lon qilingan, hali kelmagan yozuvlar oynada
@@ -165,8 +173,13 @@ chiqsa — oyna yangilanadi: pulni qayta sanab, yana yuboring (smena topshirishd
 **Chop etish.** Orderning va KO-4 varag‘ining asl nusxasini kassir (yoki Direktor) chop etadi; buxgalter yoki moliya menejeri chop
 etsa — doim «НУСХА» (asl nusxa hali chop etilmagan bo‘lib qoladi).
 
-**Oy oxiri** — «KO-3» (kassa orderlari jurnali) va «Statiyalar» (oylik statiya matritsasi): oyni tanlab ko‘ring va chop eting
-(«🖨 KO-3», «🖨 Chop etish»). Excel fayllar sizda yo‘q — ularni moliya menejeri, buxgalter yoki Direktor oladi. «Kassir»
+**Oy oxiri** — **«📅 Oylik hisobot»** (RP-23, reliz 61): oyning 1–5 kunlari o‘tgan oyni, keyin joriy oyni ochadi (boshqa oyni tanlash
+mumkin). Oy boshi va oxiridagi qoldiq, kirim va chiqim (KO-3 bilan bir xil), har kun — holati, qoldiqlari, sanash farqi, orderlar soni,
+Z-hisobot; statiya va operatsiya bo‘yicha; ogohlantirishlar (yopilmagan kun, kamomad / ortiqcha, qabul qilinmagan smena topshirish,
+tekshirilmagan kun, Z-hisobot, qarorsiz kamomad). Ogohlantirishlarni oy yopilishidan oldin hal qiling; «🖨 Chop etish» — imzolab
+moliya menejeriga (oy tugamagan yoki yopilmagan kun bo‘lsa — oraliq nusxa «QORALAMA»), «⬇ Excel» — ismsiz (kassir ismlari Direktor
+nusxasida). Shuningdek «KO-3» (kassa orderlari jurnali) va «Statiyalar» (oylik statiya matritsasi): oyni tanlab ko‘ring va chop eting
+(«🖨 KO-3», «🖨 Chop etish»). KO-3 va oylik to‘plam Excel’i sizda yo‘q — ularni moliya menejeri, buxgalter yoki Direktor oladi. «Kassir»
 rolida ochiladigan «Xodimlar davomati» → «Oylik hisobot» → «🖨 PDF / Hisobot» sizda ismsiz chiqadi (xodim — maosh ID va kamera
 ID bilan; ismli nusxa — Direktor va HR’da; FD-28).
 
@@ -440,6 +453,11 @@ Click / Uzum to‘lovida ishlayveradi, kabinetga farzand qo‘shishda — yo‘q
 - **Telegram hisoboti:** kassa qatori (kirim, chiqim, qoldiq; sanaldi / farq — kunni yopishdagi va smena topshirishdagi alohida)
   va «Kassa nazorati» qatori (muddati o‘tgan avans, qabul qilinmay qolgan smena topshirish ham). Nazorat qatori bo‘sh bo‘lmasa — «Kassa» → «Nazorat ro‘yxati». Dushanba
   kuni — qo‘shimcha «Kassa — o‘tgan hafta» qatori (haftalik ko‘rsatkichlar); batafsil — «Kassa» → «KPI».
+- **Kassa xabarlari (reliz 61):** kassir kunni yopganda — alohida qisqa xabar «🏦 Kassa kuni yopildi»: kun boshi + kirim − chiqim =
+  kun oxiri, sanalgan va farq, Z-hisobot, kassir (kun qayta ochilib yopilsa — yana). Soat 19:00 dagi hisobotda kun hali ochiq bo‘lsa —
+  «kun yopilganda alohida xabar keladi». Oyning 1-kuni kechqurun (yetib bormasa — 3-kunigacha) — o‘tgan oy kassa hisoboti (RP-23)
+  jamlari va ogohlantirishlari; batafsil va chop etish — «Kassa» → «📅 Oylik hisobot». Kunlik hisobot qabul qiluvchilari va sozlamasi
+  bilan bir xil («Xabarnomalar» → «Kunlik hisobot» o‘chirilsa — kassa xabarlari ham kelmaydi); sinov kassasidan — yo‘q.
 - **Tasdiqlash:** T1 dan katta chiqim (T1 0 qolsa — har chiqim), yuridik shaxsga kassadan naqd to‘lov (chegara 0 — har biri),
   rahbar yoki ta’sischiga beriladigan pul, qarz — «So‘rovlar» → «Tasdiqlash». Oddiy chiqimni 2-ro‘yxat o‘rniga tasdiqlay olmaysiz
   (moliya menejeri ham, buxgalter ham yo‘q kuni chiqim kutadi — ular telefondan tasdiqlay oladi). O‘zingizga

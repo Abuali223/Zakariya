@@ -3,7 +3,7 @@
 # «Kassa» brauzer ssenariylari — hammasi ketma-ket, har biri YANGI stend bilan (LOKAL; ishga-tushirish.md §3.2, 3-qadam).
 #   bash run-all.sh                     — to'liq to'plam: kassa 1–30 + to'lov va eski oqimlar (dev va prod zanjir) + arxiv, sotuvchi, uy vazifasi,
 #                                          to'lov biriktirish sababi, F3.1 sanalar, dizayn
-#   bash run-all.sh k5 k3 pay:dev ui     — tanlanganlari (kN, pay:dev|prod, legacy:dev|prod, ar — o'quvchilar arxivi, sl — «Sotuvchi» roli, hw — uy vazifasi,
+#   bash run-all.sh k5 k3 pay:dev ui     — tanlanganlari (kN, kh — kassir hisobotlari, pay:dev|prod, legacy:dev|prod, ar — o'quvchilar arxivi, sl — «Sotuvchi» roli, hw — uy vazifasi,
 #                                          pb — biriktirilmagan to'lov sababi va telefon takliflari, f31 — yakunlangan sana va provayder qaytarishi,
 #                                          ui — yagona dizayn). Dizayn bitta — yangi (v2); eski dizayn (v1) 2026-11-24 da olib tashlangan,
 #                                          «kN:v2» kabi eski yozuv ham qabul qilinadi, «:v1» — rad.
@@ -32,6 +32,7 @@ run(){   # kN | pay:dev|prod | legacy:dev|prod | ar | sl | hw | pb | f31 | ui
   case "$name" in
     k1) fresh dev "$spec" && one "$name.$var" e2e-kassa.cjs "$var" ;;
     k[0-9]|k[1-3][0-9]) fresh dev "$spec" && one "$name.$var" "e2e-kassa${name#k}.cjs" "$var" ;;
+    kh) fresh dev "$spec" && one "$name" e2e-kassa-hisobot.cjs ;;   # kassir hisobotlari (reliz 61): kun yopilganda hisobotlar oynasi, kunlik / oylik hisobot
     pay|legacy) fresh "$var" "$spec" && one "$name.$var" "e2e-$name.cjs" ;;
     ar) fresh dev "$spec" && one "$name.$var" e2e-arxiv.cjs "$var" ;;   # o'quvchilar arxivi (egasi 2026-11-18)
     sl) fresh dev "$spec" && one "$name.$var" e2e-sales.cjs "$var" ;;   # «Sotuvchi» roli (egasi 2026-11-19)
@@ -44,7 +45,7 @@ run(){   # kN | pay:dev|prod | legacy:dev|prod | ar | sl | hw | pb | f31 | ui
 }
 if [ $# -gt 0 ]; then SPECS=("$@"); else
   SPECS=(); for n in 5 3 1 2 4 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do SPECS+=("k$n"); done
-  SPECS+=(pay:dev legacy:dev pay:prod legacy:prod ar sl hw pb f31 ui)
+  SPECS+=(kh pay:dev legacy:dev pay:prod legacy:prod ar sl hw pb f31 ui)
 fi
 for s in "${SPECS[@]}"; do run "$s"; done
 bash "$E2E_DIR/stand.sh" down >/dev/null 2>&1 || true

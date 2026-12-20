@@ -69,7 +69,7 @@ const zFill = async pg => { if (!(await pg.$('#kz-no'))) return false; const t =
       /KASSA DAFTARI VARAG‘I/.test(dr) && /KASSIR HISOBOTI/.test(dr) && /QORALAMA/.test(dr) && !/[\u0400-\u04FF]/.test(dr) && prints() === '-', [dr.slice(0, 300), prints()]);
     await k.pg.click('#ks-close'); await k.pg.waitForSelector('#kc-counted');
     await k.pg.fill('#kc-counted', '1 135 000'); await zFill(k.pg);
-    await k.pg.click('#kc-save'); await k.modalGone(); await k.pg.waitForTimeout(1500);
+    await k.pg.click('#kc-save'); await E.closeDone(k.pg, '#kcd-ko4'); await k.modalGone(); await k.pg.waitForTimeout(1500);   // reliz 61: «hisobotlar tayyor» oynasi — KO-4 shu yerdan (eski serverda — savol)
     ok('kassir kunni yopdi: 1 000 000 + 180 000 − 45 000 = 1 135 000, farq 0; KO-4 asl nusxasi chop etildi (jurnalda — kassir)',
       q(`select status || ':' || trim_scale(closing) || ':' || trim_scale(diff) || ':' || ("closedBy" = '${ids.R_KAS}') from public.cash_days where desk = 'main' and day = '${today}'`) === 'closed:1135000:0:true' && prints() === 'original/true',
       [q(`select status, closing, diff, "closedBy" from public.cash_days where desk = 'main'`), prints()]);

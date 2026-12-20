@@ -2622,6 +2622,38 @@ function finSalaryMissing(mExp){ return !(mExp||[]).some(e=>e && String(e.catego
 //   «naqd berilgan» deb ko'rsatilardi — karta va o'zaro hisob ham.
 function finSalMethod(m){ m=String(m==null?'':m).trim().toLowerCase(); return (m===''||m==='cash')?'cash':(m==='offset'?'offset':'card'); }
 // FIN-RPT:END
+// PM-PRINT:BEGIN — «To'lovlar» → «Hisobot» kartasi (to'lov usullari bo'yicha, kassa asosida) — chop etish shakli (moliya reliz 61; sof funksiya,
+//   sinovi: assets/js/kassa-hisobot.test.mjs — blok shu fayldan o'qiladi). Faqat jamlar: o'quvchi va to'lovchi ismi yo'q (FD-28 bo'yicha
+//   ismsiz nusxa talab qilinmaydi); tuzgan xodim — Direktorda ismi, boshqalarda lavozimi (A4 hisobot qoidasi). Matn lotinda (printHTML ham
+//   kirillni lotinga o'giradi). r: { month, filter, period, rows:[{label, n, sum, rn, rs}], total, count, revCount, revSum, refund,
+//   refundCredit, debtLabel, debtNote, debtCount, debt, invCount, invLabel, collected, orphColl, orphDebt, err, at, who }; fmt — pul matni.
+function pmReportHtml(r, fmt){
+  r=r||{}; const f=typeof fmt==='function'?fmt:(v=>{ const n=Math.round(Number(v)||0); return (n<0?'−':'')+String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' so‘m'; });
+  const e=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const n=v=>Number(v)||0;
+  const rows=(r.rows||[]).map(x=>`<tr><td>${e(x.label)}${n(x.rn)?` <span class="muted">· qaytarilgan ${n(x.rn)} ta, −${e(f(-n(x.rs)))}</span>`:''}</td><td class="r">${n(x.n)} ta</td><td class="r b">${e(f(x.sum))}</td></tr>`).join('');
+  const body=(r.err?`<tr><td colspan="3" class="bad">To‘lov yozuvlari o‘qilmadi (${e(r.err)}) — kassa hisoboti to‘liq emas, sahifani yangilab qayta chop eting.</td></tr>`:'')
+    +(rows||(r.err?'':'<tr><td colspan="3" class="muted">Bu davrda to‘lov yo‘q.</td></tr>'))
+    +`<tr class="tot"><td>Jami tushgan (${e(r.period)})${n(r.revCount)?` <span class="muted">· provayder qaytargani ayirilgan: −${e(f(-n(r.revSum)))}</span>`:''}</td><td class="r">${n(r.count)} ta</td><td class="r b">${e(f(r.total))}</td></tr>`
+    +(n(r.refund)>0?`<tr><td class="muted">Qaytarilgan (shu davrda)${n(r.refundCredit)>0?` · shu jumladan avans qaytarish ${e(f(r.refundCredit))}`:''}</td><td></td><td class="r muted">−${e(f(r.refund))}</td></tr>`:'')
+    +`<tr><td>${e(r.debtLabel||'Qarzdorlik')} <span class="muted">(${e(r.debtNote||'')})</span></td><td class="r">${n(r.debtCount)} ta</td><td class="r">${e(f(r.debt))}</td></tr>`;
+  const sum=`${n(r.invCount)} ${e(r.invLabel||'hisob-faktura')} · yig‘ildi (shu oy fakturalari): <b>${e(f(r.collected))}</b> · qarzdorlik: <b>${e(f(r.debt))}</b>${(n(r.orphColl)||n(r.orphDebt))?` · shu jumladan o‘quvchisi topilmagan: ${e(f(r.orphColl))} / ${e(f(r.orphDebt))}`:''}`;
+  return `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>To‘lovlar hisoboti ${e(r.month)}</title>
+    <style>@page{size:A4;margin:16mm} *{box-sizing:border-box} body{font:13px/1.5 'Segoe UI',system-ui,sans-serif;color:#1a2e28;margin:0}
+    .hd{border-bottom:3px solid #1F9982;padding-bottom:10px;margin-bottom:14px} .hd h1{margin:0;font-size:20px;color:#1F9982;letter-spacing:.5px} .hd .sub{font-size:12px;color:#555;margin-top:3px}
+    h2{font-size:14px;margin:16px 0 6px;color:#1F9982;border-left:4px solid #F6C05E;padding-left:8px}
+    table{width:100%;border-collapse:collapse} th,td{border:1px solid #d5ddd8;padding:6px 9px;text-align:left;font-size:12.5px} th{background:#eef3f1}
+    .r{text-align:right;white-space:nowrap} .b{font-weight:700} .tot td{font-weight:700;background:#f6f8f7} .muted{color:#666} .bad{color:#B42318;font-weight:700}
+    .note{font-size:11px;color:#666;margin-top:6px} .sign{margin-top:40px;display:flex;justify-content:space-between;font-size:12.5px}</style></head><body>
+    <div class="hd"><h1>IQROR ACADEMY</h1><div class="sub">To‘lovlar hisoboti — to‘lov usullari bo‘yicha (kassa asosida) · <b>${e(r.month)}</b>${r.filter?' · '+e(r.filter):''} · tuzildi: ${e(r.at)}${r.who?' · '+e(r.who):''}</div></div>
+    <div>${sum}</div>
+    <h2>To‘lov usuli (kassa)</h2>
+    <table><thead><tr><th>Usul</th><th class="r">Soni</th><th class="r">Summa</th></tr></thead><tbody>${body}</tbody></table>
+    <div class="note">To‘lov usuli va sana — kassa asosida (haqiqiy to‘lov yozuvlari, Toshkent vaqti; aralash to‘lov usullarga bo‘linadi). «Yig‘ildi» — shu oy hisob-fakturalariga to‘langan summa (avans / oldingi oy qarzi tufayli kassadan farq qilishi mumkin).</div>
+    <div class="sign"><div>Tuzdi: __________________ <span class="muted">(imzo)</span></div><div>Sana: ${e(r.at)}</div></div>
+    </body></html>`;
+}
+// PM-PRINT:END
 // Kassadagi O'QUV TO'LOVIDAN TASHQARI daromad (A6-02; migration/audit-11-moliya.sql finance_other_income): { m:{'YYYY-MM':{sum, items}}, err }.
 //   «Forma va tovarlar», «Boshqa kirim» (IN-06) — ularning xaridi (KO-2 «Xarajat») «Buxgalteriya» chiqimiga ko'chadi, shuning uchun
 //   Kirim va Foyda ularsiz noto'g'ri edi. Kassa moduli yo'q — bo'sh; baza yangilanmagan (funksiya yo'q) — bo'sh, xatosiz; boshqa xato — err.
@@ -8095,7 +8127,7 @@ async function ntfTgCard(el, _g){
   };
   me();
 }
-const SMS_TYPE_UZ={ new:'Yangi faktura', debt:'Qarz eslatmasi', remind:'Qo‘lda eslatma', payment:'To‘lov qabul qilindi', daily:'Kunlik hisobot' };
+const SMS_TYPE_UZ={ new:'Yangi faktura', debt:'Qarz eslatmasi', remind:'Qo‘lda eslatma', payment:'To‘lov qabul qilindi', daily:'Kunlik hisobot', kassa_close:'Kassa: kun yopildi', kassa_month:'Kassa: oylik hisobot' };   // kassa_* — reliz 61 (auth/tg-daily.cjs, Direktorga Telegram)
 const SMS_ST_UZ={ sent:['✓ Yuborildi','var(--it-bg)','var(--teal)'], failed:['✗ Xato','#FDECEC','#B42318'], unknown:['? Noaniq','#FEF3C7','#B45309'], sending:['⏳ Yuborilmoqda','#E0F2FE','#0369A1'] };
 async function smsLogCard(el, _g){
   const cm=curMonth();
@@ -14475,7 +14507,14 @@ async function renderPayments(){
       +(cashRef>0?`<tr><td data-label="Usul" class="muted">Qaytarilgan (shu davrda)${cashRefCr>0?` <span class="small">· shu jumladan avans qaytarish ${fmtSom(cashRefCr)}</span>`:''}</td><td></td><td data-label="Summa" class="muted">−${fmtSom(cashRef)}</td></tr>`:'')
       +`<tr id="pm-debt-row" style="cursor:pointer" title="Bosing — faqat qarzdorlar ro‘yxatiga o‘tish"><td data-label="Usul" class="muted"><b>${invOverdue(month, tkDay(new Date()))?'Qarzdorlik ▸':'To‘lanmagan ▸'}</b> <span class="small">(${esc(month)} fakturalari${invOverdue(month, tkDay(new Date()))?'':` · muddat ${esc(payDueShort(month))} gacha — hali qarz emas`})</span></td><td data-label="Soni" class="muted">${repSet.filter(r=>debtOf(r)>0).length} ta</td><td data-label="Summa" class="muted">${fmtSom(debtTotal)}</td></tr>`;
     const filterLbl = anyFilter ? ' · filtr' : '';
-    const reportCard=`<div class="card" style="margin-bottom:14px"><div class="cls-card-head"><h3>Hisobot · ${esc(month)}${esc(filterLbl)}</h3><span class="cls-count">${repSet.length} ${anyFilter?'hisob':'hisob-faktura'} · yig‘ildi (shu oy fakturalari): ${fmtSom(collected)} · qarzdorlik: ${fmtSom(debtTotal)}${(orphColl||orphDebt)?` · shu jumladan o‘quvchisi topilmagan: ${fmtSom(orphColl)} / ${fmtSom(orphDebt)}`:''}</span></div>
+    // Reliz 61: «🖨 Chop etish» — kartadagi jamlar A4 shaklida (PM-PRINT bloki; faqat jamlar, ismsiz)
+    const pmRep={ month, filter:anyFilter?'filtr (sinf / til / qidiruv)':'', period:cashLbl, err:cashErr,
+      rows:Object.keys(groups).sort().map(l=>({ label:l, n:groups[l].n, sum:groups[l].sum, rn:groups[l].rn, rs:groups[l].rs })),
+      total:cash.total, count:cash.list.length-cash.rev.count, revCount:cash.rev.count, revSum:cash.rev.sum, refund:cashRef, refundCredit:cashRefCr,
+      debtLabel:invOverdue(month, tkDay(new Date()))?'Qarzdorlik':'To‘lanmagan', debtNote:`${month} fakturalari${invOverdue(month, tkDay(new Date()))?'':` · muddat ${payDueShort(month)} gacha — hali qarz emas`}`,
+      debtCount:repSet.filter(r=>debtOf(r)>0).length, debt:debtTotal, invCount:repSet.length, invLabel:anyFilter?'hisob':'hisob-faktura', collected, orphColl, orphDebt,
+      at:tkDay(new Date()).split('-').reverse().join('.'), who:fd28Named()?((auth.currentUser&&auth.currentUser.displayName)||''):(ROLE_LABEL[SESSION.role]||'') };
+    const reportCard=`<div class="card" style="margin-bottom:14px"><div class="cls-card-head"><h3>Hisobot · ${esc(month)}${esc(filterLbl)}</h3><span class="cls-count">${repSet.length} ${anyFilter?'hisob':'hisob-faktura'} · yig‘ildi (shu oy fakturalari): ${fmtSom(collected)} · qarzdorlik: ${fmtSom(debtTotal)}${(orphColl||orphDebt)?` · shu jumladan o‘quvchisi topilmagan: ${fmtSom(orphColl)} / ${fmtSom(orphDebt)}`:''}</span><button class="btn sm ghost2" id="pm-rep-print" title="Hisobotni chop etish (A4): to‘lov usullari bo‘yicha jamlar, qaytarilgan va qarzdorlik — ismsiz">🖨 Chop etish</button></div>
       <div class="small muted" style="padding:0 16px 6px">To‘lov usuli va sana — <b>kassa asosida</b> (haqiqiy to‘lov yozuvlari, Toshkent vaqti; aralash to‘lov usullarga to‘g‘ri bo‘linadi). «Yig‘ildi» — shu oy hisob-fakturalariga to‘langan summa (avans/oldingi oy qarzi tufayli kassadan farq qilishi mumkin).</div>
       <div class="tablewrap"><table><thead><tr><th>To‘lov usuli (kassa)</th><th>Soni</th><th>Summa</th></tr></thead><tbody>${repRows}</tbody></table></div></div>`;
     const manualRevCard = manualRev.length ? `<div class="card" style="margin-bottom:14px;border-color:#B42318"><div class="cls-card-head"><h3>↩️ Qo‘lda qaytarilishi kerak</h3><span class="cls-count">${manualRev.length} ta · provayder qaytardi/bekor qildi — avtomatik to‘liq ayirilmadi</span></div>
@@ -14597,6 +14636,7 @@ async function renderPayments(){
         if(c.rest<=0){ const m=$('#pm-more'); if(m) m.remove(); } else { const st=$('#pm-more-st'); if(st) st.innerHTML=`Ko‘rsatildi: <b>${c.shown}</b> / ${pmTotal}`; } };
       const mb=$('#pm-more-btn'); if(mb) mb.onclick=()=>reveal(pmLimit+LIST_PAGE);
       const ab=$('#pm-all-btn'); if(ab) ab.onclick=()=>reveal(Infinity); }
+    { const pb=$('#pm-rep-print'); if(pb) pb.addEventListener('click',()=>printHTML(pmReportHtml(pmRep, fmtSom))); }
     // Hisobotдаги «Qarzdorlik» qatorига bosilса — davr/usul filtrini tozalab (aks holда kolleksiya
     //   ko'rinardi), FAQAT qarzdorlar ro'yxatига o'tamiz va o'sha jadvalга suramiz.
     { const dr=$('#pm-debt-row'); if(dr) dr.addEventListener('click',async()=>{

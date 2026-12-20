@@ -161,7 +161,7 @@ const allErrs = [];
     ok('yopish oynasi: farq yo‘q', /Farq yo‘q/.test(await s.pg.$eval('#kc-diff', e => e.textContent)));
     // fiskal chekli kirim (K-1) bor — Z-hisobot talab qilinadi (g7: «Boshqa kirim» boshqa shaxsdan fiskal chek bilan): kassir Z ni kiritadi
     ok('yopish oynasi: Z-hisobot kerak (fiskal chekli kirim bor) — kiritildi', await zFill(s.pg));
-    await s.pg.click('#kc-save'); await s.modalGone();
+    await s.pg.click('#kc-save'); await E.closeDone(s.pg, '#kcd-ko4'); await s.modalGone();   // reliz 61: «hisobotlar tayyor» oynasi — KO-4 shu yerdan (eski serverda — savol)
     const dd = q(`select status || ':' || trim_scale(closing) || ':' || trim_scale(diff) || ':' || "docCount" || ':' || "sheetFrom" || '-' || "sheetTo" || ':' || "sheetRows" from public.cash_days where desk='main'`);
     ok('kun yopildi: kun oxiri 950 000, farq 0, 3 hujjat, varaq 1', dd === 'closed:950000:0:3:1-1:30', dd);
     await s.pg.waitForTimeout(1500);

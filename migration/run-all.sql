@@ -187,6 +187,8 @@ set local iqror.migrating = '1';
 \ir fin-esf.sql
 -- F6.5: B rejimga o'tish ro'yxati — 3 toza yopilish, KO-4 imzolari, buxgalterning yozma roziligi; rejimni Direktor o'tkazadi
 \ir fin-regime.sql
+-- Reliz 61: kassirning oylik hisoboti (RP-23) — kassa_month_report: oy kunlari, jamlar, statiya / operatsiya, ogohlantirishlar (Telegram — auth/tg-daily.cjs)
+\ir kassa-month.sql
 \ir fin-version.sql
 \ir payer-code-mask.sql
 \ir audit-10-davomat.sql

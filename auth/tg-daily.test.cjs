@@ -1,8 +1,11 @@
 // tg-daily.cjs — Direktorga kunlik hisobot: reja (yoqilgan / kun / soat), qabul qiluvchilar (faqat faol Direktor, /sozlamalar),
 //   bir kunda bir marta, bloklangan chat -> tg_blocked, matn (to'lovlar, qarzdorlar, davomat, tasdiqlar, kassa bloki va nazorat
 //   qatori, tizim holati); A6-05: qayta yuborish faqat ANIQ yetkazilmaganda (haqiqiy server/telegram.cjs mijozi bilan ham), oxirgi urinish.
+//   Reliz 61 — kassa xabarlari (runKassa / runCron): kun yopilganda — har kun va bog'lanish uchun bir marta (ochiq kun, sinov kassasi, eski
+//   kun — yo'q; qayta yopilgan kun — yangi xabar), oyning 1-kuni (1–3) soatdan keyin — o'tgan oy hisoboti bir marta, --dry hech narsa
+//   yozmaydi, qayta urinish kunlik hisobot qoidasi bilan, eski server (funksiya yo'q) — jim.
 const { makeFake } = require('./_fake.cjs');
-const { composeDaily, kassaLines, dailyPlan, runDaily } = require('./tg-daily.cjs');
+const { composeDaily, kassaLines, dailyPlan, runDaily, runKassa, runCron, kassaCloseText, kassaMonthText, KASSA_CLOSE_H } = require('./tg-daily.cjs');
 const { makeTelegram } = require('../server/telegram.cjs');
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; console.log('  ✗ FAIL:', name, extra != null ? '→ ' + extra : ''); } };
@@ -25,12 +28,16 @@ function world(o) {
     users: [{ id: 'D1', role: 'director', status: 'active' }, { id: 'D2', role: 'director', status: 'active' }, { id: 'T1', role: 'teacher', status: 'active' },
             { id: 'D3', role: 'director', status: 'active' }, { id: 'P1', role: 'parent', status: 'active' }, { id: 'DB', role: 'director', status: 'blocked' }],
     sms_log: [],
+    cash_desks: [{ id: 'main', name: 'Asosiy kassa', isTest: false, active: true }, { id: 'sinov', name: 'Sinov kassasi', isTest: true, active: true }],
   };
   const fk = makeFake(state);
   const rpcCalls = [];
+  // o.kassa(desk, month) — kassa_month_report javobi (yoki { error }); berilmasa — kassa kuni yo'q oy
+  const kassaOf = (desk, month) => { const r = o.kassa ? o.kassa(desk, month) : null; if (r && r.error) return { data: null, error: r.error };
+    return { data: r || { ok: true, month, desk: { id: desk, name: desk === 'main' ? 'Asosiy kassa' : desk, isTest: desk === 'sinov' }, days: [], totals: {}, warnings: [] }, error: null }; };
   // o.daily — director_daily javobi (obyekt yoki chaqiruv tartib raqami bo'yicha funksiya); o.tgRes — Telegram javobi (n-chi yuborish)
   const dailyOf = () => (typeof o.daily === 'function' ? o.daily(rpcCalls.filter(c => c[0] === 'director_daily').length) : (o.daily || DAILY));
-  const sb = { from: fk.from, rpc: async (fn, args) => { rpcCalls.push([fn, args]); if (fn === 'director_daily') return o.rpcErr ? { data: null, error: { message: 'boom' } } : { data: dailyOf(), error: null }; if (fn === 'tg_blocked') return { data: 1, error: null }; return { data: null, error: { message: 'unknown rpc ' + fn } }; } };
+  const sb = { from: fk.from, rpc: async (fn, args) => { rpcCalls.push([fn, args]); if (fn === 'director_daily') return o.rpcErr ? { data: null, error: { message: 'boom' } } : { data: dailyOf(), error: null }; if (fn === 'tg_blocked') return { data: 1, error: null }; if (fn === 'kassa_month_report') return kassaOf(args.p_desk, args.p_month); return { data: null, error: { message: 'unknown rpc ' + fn } }; } };
   const sent = [];
   const tg = { sendMessage: async (chat, text) => { sent.push({ chat, text }); if (o.tgRes) return o.tgRes(sent.length, chat); return (o.block || []).includes(chat) ? { ok: false, blocked: true, error: 'blocked: Forbidden' } : { ok: true, id: sent.length }; } };
   const health = { runChecks: async () => o.checks || [{ key: 'db', name: 'Baza', ok: true }, { key: 'ai', name: 'AI yordamchi', ok: false, info: 'ulanib bo‘lmadi' }] };
@@ -125,7 +132,7 @@ function world(o) {
     const K2 = { live: true, balance: 2530000, day: { status: 'open', opening: 2000000, receipts: 2730000, payouts: 2200000, closing: 2530000, counted: null, diff: null, n1: 7, n2: 3, voids: 0, transfers: { inAmount: 0, outAmount: 0 } },
       control: { reconcile: 3, staleOpenDay: '2026-10-31', voids: 0, diff: 0, gaps: 1, limitExceeded: true, staleRefunds: 2, fiscalExempt: 1 } };
     const t2 = composeDaily(Object.assign({}, DAILY, { kassa: K2 }), null);
-    ok('ochiq kun: «hali yopilmagan», sanash qatori yo‘q, bank qatori yo‘q', /🏦 Kassa \(ochiq\): .* = 2 530 000 so‘m\n   ⏳ Kun hali yopilmagan — pul sanalmagan\n🔎/.test(t2) && !/Sanaldi|Bank \(ichki/.test(t2), t2);
+    ok('ochiq kun: «hali yopilmagan», yopilganda alohida xabar (reliz 61), sanash qatori yo‘q, bank qatori yo‘q', /🏦 Kassa \(ochiq\): .* = 2 530 000 so‘m\n   ⏳ Kun hali yopilmagan — pul sanalmagan · kun yopilganda alohida xabar keladi\n🔎/.test(t2) && !/Sanaldi|Bank \(ichki/.test(t2), t2);
     ok('nazorat: moslik buzilgan, eski ochiq kun, kechikkan qaytarish, bo‘shliq, fiskal cheksiz, limit',
       /⚠️ moslik buzilgan: 3 ta · ⚠️ yopilmagan kun: 31\.10\.2026 · bekor qilingan: 0 · farq yo‘q · ⚠️ kechikkan qaytarish: 2 · ⚠️ raqamlashda bo‘shliq · fiskal cheksiz: 1 · ⚠️ qoldiq limitdan oshgan/.test(t2), t2);
     const t3 = composeDaily(Object.assign({}, DAILY, { kassa: { live: false, balance: 500000, day: null, control: { reconcile: 0, voids: 0, diff: 0 } } }), null);
@@ -277,6 +284,132 @@ function world(o) {
     const wt = world({ tgRes: () => ({ ok: false, status: 0, timeout: true, error: 'timeout' }) });
     await runDaily({ sb: wt.sb, tg: wt.tg, health: wt.health, now: () => T(19), log: (...m) => lt.push(m.join(' ')) });
     ok('noaniq natija — log: «qayta yuborilmaydi»', lt.some(x => /yetkazilmadi: timeout — natija noaniq .*qayta yuborilmaydi/.test(x)), J(lt));
+  }
+  console.log('\n— reliz 61: kassa xabarlari (kun yopilganda; oy boshida — o‘tgan oy; sinov kassasi va ochiq kun — yo‘q)');
+  {
+    // kassa_month_report kun qatorlari (to'qima): 2026-11-12 payshanba (oyning 1–3 kuni emas — oylik o'tish ishlamaydi); kun 18:45 da yopilgan
+    const DAY = { id: 'cd_main_2026-11-12', day: '2026-11-12', status: 'closed', opening: 2000000, in: 2730000, out: 2205000, closing: 2525000, counted: 2520000, diff: -5000,
+      handoverDiffs: [], nIn: 7, nOut: 4, voids: 1, reopens: 0, cashierName: 'Sinov Kassir', closedByName: 'Sinov Kassir', closedAt: '2026-11-12T13:45:00+00:00',
+      z: { applies: true, needed: true, recorded: true, missing: false, ok: true }, pendingOpen: { n: 0, sum: 0, paperCount: 0, paperSum: 0 } };
+    const OPEN = { id: 'cd_main_2026-11-13', day: '2026-11-13', status: 'open', opening: 2525000, in: 100000, out: 0, closing: 2625000, nIn: 1, nOut: 0, voids: 0, cashierName: 'Sinov Kassir' };
+    const OLD = Object.assign({}, DAY, { id: 'cd_main_2026-11-08', day: '2026-11-08', status: 'verified', closedAt: '2026-11-08T13:00:00+00:00' });   // 72 soatdan eski
+    const SINOV = Object.assign({}, DAY, { id: 'cd_sinov_2026-11-12' });
+    const rep = (desk, month, days) => ({ ok: true, month, desk: { id: desk, name: desk === 'main' ? 'Asosiy kassa' : 'Sinov kassasi', isTest: desk === 'sinov' }, days, totals: {}, warnings: [] });
+    const kas = (main, sinov) => (desk, month) => desk === 'main' ? rep('main', month, main.filter(d => d.day.slice(0, 7) === month)) : rep('sinov', month, (sinov || []).filter(d => d.day.slice(0, 7) === month));
+    const T2 = Date.parse('2026-11-12T15:00:00Z');   // Toshkent 20:00 — kun yopilgandan 1 soat 15 daqiqa keyin
+    const w = world({ kassa: kas([OLD, DAY, OPEN], [SINOV]) });
+    const r1 = await runKassa({ sb: w.sb, tg: w.tg, now: () => T2, log: w.log });
+    ok('kun yopildi: faqat D1 ga (kunlik hisobot qabul qiluvchilari), 1 ta xabar', r1.sent === 1 && J(w.sent.map(x => x.chat)) === '[9001]', J([r1, w.sent.map(x => x.chat)]));
+    const lg = w.state.sms_log.find(x => x.id === 'kassa_close__cd_main_2026-11-12__L1');
+    ok('sms_log: kassa_close__<kun id>__<bog‘lanish>, type kassa_close, telegram, sent, oy', lg && lg.type === 'kassa_close' && lg.channel === 'telegram' && lg.status === 'sent' && lg.month === '2026-11' && w.state.sms_log.length === 1, J(w.state.sms_log));
+    const tx = (w.sent[0] || {}).text || '';
+    ok('matn: sana, kassa, kun boshi + kirim − chiqim = kun oxiri, sanash, kamomad, Z, kassir, vaqt',
+      /^🏦 Kassa kuni yopildi — 12\.11\.2026 \(Asosiy kassa\)\nKun boshi 2 000 000 \+ kirim 2 730 000 \(7 ta\) − chiqim 2 205 000 \(4 ta\) = 2 525 000 so‘m\nSanaldi: 2 520 000 so‘m · ⚠️ KAMOMAD 5 000 so‘m\nbekor qilingan: 1 · Z-hisobot mos ✓\nKassir: Sinov Kassir · yopilgan vaqt: 18:45\n/.test(tx), tx);
+    ok('matn lotinda (kirill harfi yo‘q)', !/[\u0400-\u04FF]/.test(tx), tx);
+    ok('eski (72 soatdan oldin yopilgan) kun, ochiq kun va sinov kassasi — xabarsiz; sinov kassasi hisoboti so‘ralmaydi',
+      !w.sent.some(x => /08\.11\.2026|13\.11\.2026/.test(x.text)) && !w.rpcCalls.some(([fn, a]) => fn === 'kassa_month_report' && a.p_desk === 'sinov') && KASSA_CLOSE_H === 72, J(w.rpcCalls));
+    const r2 = await runKassa({ sb: w.sb, tg: w.tg, now: () => T2 + 15 * 60e3, log: w.log });
+    ok('keyingi run (15 daqiqadan keyin): takror yo‘q', r2.sent === 0 && r2.skipped === 1 && w.sent.length === 1, J(r2));
+    // runCron: kunlik hisobot vaqti (19:00) bilan bir run'da ikkalasi ham, kassa xabari — alohida
+    const wc = world({ kassa: kas([DAY]) });
+    const rc = await runCron({ sb: wc.sb, tg: wc.tg, health: wc.health, now: () => T2, log: wc.log });
+    ok('runCron: kunlik hisobot va kassa xabari — ikkalasi (alohida xabar)', rc.daily.sent === 1 && rc.kassa.sent === 1 && wc.sent.length === 2 && /kunlik hisobot/.test(wc.sent[0].text) && /Kassa kuni yopildi/.test(wc.sent[1].text), J([rc, wc.sent.map(x => x.text.slice(0, 40))]));
+    const wc2 = world({ kassa: kas([Object.assign({}, DAY, { closedAt: '2026-11-12T09:00:00+00:00' })]) });
+    const rc2 = await runCron({ sb: wc2.sb, tg: wc2.tg, health: wc2.health, now: () => Date.parse('2026-11-12T10:30:00Z'), log: wc2.log });
+    ok('runCron 15:30: kunlik hisobot vaqti emas, kun 14:00 da yopilgan — kassa xabari baribir keladi', rc2.daily.sent === 0 && rc2.kassa.sent === 1 && wc2.sent.length === 1, J(rc2));
+  }
+  {
+    const base = { id: 'cd_main_2026-11-02', day: '2026-11-02', status: 'closed', opening: 0, in: 0, out: 0, closing: 0, counted: 0, diff: 0, nIn: 0, nOut: 0, voids: 0, closedAt: '2026-11-02T13:45:00+00:00' };
+    const one = d => (desk, month) => desk === 'main' && month === '2026-11' ? { ok: true, month, desk: { id: 'main', name: 'Asosiy kassa' }, days: [d] } : null;
+    const T2 = Date.parse('2026-11-02T15:00:00Z');
+    const wo = world({ kassa: one({ id: 'cd_main_2026-11-02', day: '2026-11-02', status: 'open', opening: 0, in: 0, out: 0, closing: 0 }) });
+    const ro = await runKassa({ sb: wo.sb, tg: wo.tg, now: () => T2, log: wo.log });
+    ok('ochiq kun — xabar yo‘q', ro.sent === 0 && wo.sent.length === 0 && wo.state.sms_log.length === 0 && ro.reason === 'nothing', J(ro));
+    // qayta ochilib, qayta yopilgan kun — yangi kalit (~1) bilan yangi xabar
+    const wr = world({ kassa: one(base) });
+    await runKassa({ sb: wr.sb, tg: wr.tg, now: () => T2, log: wr.log });
+    let cur = Object.assign({}, base, { reopens: 1, counted: 1000, diff: 1000, closedAt: '2026-11-02T14:30:00+00:00' });
+    wr.sb.rpc = (orig => async (fn, args) => fn === 'kassa_month_report' ? { data: { ok: true, month: args.p_month, desk: { id: 'main', name: 'Asosiy kassa' }, days: args.p_month === '2026-11' ? [cur] : [] }, error: null } : orig(fn, args))(wr.sb.rpc);
+    const rr = await runKassa({ sb: wr.sb, tg: wr.tg, now: () => T2 + 30 * 60e3, log: wr.log });
+    ok('qayta ochilib, qayta yopilgan kun — yangi xabar (kalit ~1), matnda belgisi',
+      rr.sent === 1 && wr.sent.length === 2 && !!wr.state.sms_log.find(x => x.id === 'kassa_close__cd_main_2026-11-02~1__L1') && /qayta ochilgandan keyin yopildi \(1\)/.test(wr.sent[1].text) && /⚠️ ortiqcha 1 000 so‘m/.test(wr.sent[1].text), J([rr, wr.state.sms_log.map(x => x.id)]));
+    // sozlama o'chiq — hech narsa (kassa hisoboti ham so'ralmaydi)
+    const wf = world({ row: { enabled: false }, kassa: one(base) });
+    const rf = await runKassa({ sb: wf.sb, tg: wf.tg, now: () => T2, log: wf.log });
+    ok('«Kunlik hisobot» o‘chiq — kassa xabari ham yo‘q', rf.sent === 0 && rf.reason === 'off' && wf.sent.length === 0 && !wf.rpcCalls.length, J(rf));
+    // eski server (kassa_month_report yo'q) — jim, xatosiz
+    const lgs = [];
+    const we = world({ kassa: () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.kassa_month_report(p_desk, p_month) in the schema cache' } }) });
+    const re = await runKassa({ sb: we.sb, tg: we.tg, now: () => T2, log: (...m) => lgs.push(m.join(' ')) });
+    ok('eski server: funksiya yo‘q — xabarsiz, exit yo‘q, log’da bir qator', re.sent === 0 && re.reason === 'rpc' && !re.exit && we.sent.length === 0 && lgs.length === 1 && /61-relizdan eski/.test(lgs[0]), J([re, lgs]));
+    // ulangan Direktor yo'q
+    const wn = world({ kassa: one(base) }); wn.state.telegram_links.length = 0;
+    ok('ulangan Direktor yo‘q — yuborilmaydi', (await runKassa({ sb: wn.sb, tg: wn.tg, now: () => T2, log: wn.log })).reason === 'norecipients' && wn.sent.length === 0);
+    // --dry: matn qaytadi, hech narsa yozilmaydi va yuborilmaydi
+    const wd = world({ kassa: one(base) });
+    const rd = await runKassa({ sb: wd.sb, tg: wd.tg, now: () => T2, dry: true, log: wd.log });
+    ok('--dry (kun yopildi): matn va kalit qaytadi, sms_log bo‘sh, Telegram’ga hech narsa', rd.dry === true && rd.texts.length === 1 && /Kassa kuni yopildi/.test(rd.texts[0]) && J(rd.keys) === '["kassa_close__cd_main_2026-11-02"]'
+      && wd.state.sms_log.length === 0 && wd.sent.length === 0, J(rd));
+    // qayta urinish: 1-urinish 5xx — RETRY belgisi; keyingi run qayta yuboradi va yetkazadi
+    const wt = world({ kassa: one(base), tgRes: n => (n === 1 ? { ok: false, status: 502, error: 'Bad Gateway' } : { ok: true, id: n }) });
+    await runKassa({ sb: wt.sb, tg: wt.tg, now: () => T2, log: wt.log });
+    const l1 = Object.assign({}, wt.state.sms_log[0]);
+    const rt = await runKassa({ sb: wt.sb, tg: wt.tg, now: () => T2 + 15 * 60e3, log: wt.log });
+    ok('yetkazilmadi (5xx) — retry belgisi; keyingi run qayta yuboradi (2-urinish), keyin takror yo‘q', /^retry: Bad Gateway/.test(l1.error) && l1.status === 'failed' && rt.sent === 1 && rt.retried === 1
+      && wt.state.sms_log[0].status === 'sent' && Number(wt.state.sms_log[0].attempts) === 2 && (await runKassa({ sb: wt.sb, tg: wt.tg, now: () => T2 + 30 * 60e3, log: wt.log })).sent === 0 && wt.sent.length === 2, J([l1, rt, wt.state.sms_log]));
+    // bloklangan chat — tg_blocked, qayta yuborilmaydi
+    const wb = world({ kassa: one(base), block: [9001] });
+    await runKassa({ sb: wb.sb, tg: wb.tg, now: () => T2, log: wb.log });
+    const rb = await runKassa({ sb: wb.sb, tg: wb.tg, now: () => T2 + 15 * 60e3, log: wb.log });
+    ok('bloklagan Direktor: failed + tg_blocked, keyingi run qayta yubormaydi', wb.state.sms_log[0].status === 'failed' && wb.rpcCalls.some(([fn, a]) => fn === 'tg_blocked' && a.p_chat === 9001) && rb.skipped === 1 && wb.sent.length === 1, J(wb.state.sms_log));
+  }
+  {
+    // oylik: 2026-12-01 (seshanba) 19:30 — o'tgan oy (2026-11) hisoboti bir marta; 18:30 da — yo'q; 4-dekabr — yo'q; kassa kuni yo'q oy — yo'q
+    const NOV = { ok: true, month: '2026-11', ended: true, hasOpen: false, desk: { id: 'main', name: 'Asosiy kassa', isTest: false }, opening: 2000000, closing: 1948000, restartAdj: 0, balanced: true,
+      totals: { in: 2153000, nIn: 6, out: 2205000, nOut: 4, voids: 1, days: 3, closedDays: 1, verifiedDays: 2, openDays: 0, shortage: 5000, surplus: 3000, transferIn: 1000000, transferOut: 1500000 },
+      // kunlar 1-dekabrdan 72 soatdan oldin yopilgan — kun yopilgani haqida xabar yo'q, faqat oylik
+      days: [{ id: 'cd_main_2026-11-02', day: '2026-11-02', status: 'verified', closedAt: '2026-11-02T13:45:00+00:00' }, { id: 'cd_main_2026-11-03', day: '2026-11-03', status: 'verified', closedAt: '2026-11-03T13:45:00+00:00' },
+             { id: 'cd_main_2026-11-25', day: '2026-11-25', status: 'closed', closedAt: '2026-11-25T13:45:00+00:00' }],
+      warnings: [{ code: 'shortage', level: 'bad', n: 1, sum: 5000, items: [] }, { code: 'surplus', level: 'warn', n: 1, sum: 3000, items: [] }, { code: 'unverified', level: 'warn', n: 1, days: ['2026-11-25'] },
+                 { code: 'z', level: 'warn', n: 1, days: ['2026-11-25'] }, { code: 'undecided', level: 'warn', n: 1, sum: 5000 }] };
+    const kas = (desk, month) => desk === 'main' && month === '2026-11' ? NOV : null;
+    const D1 = h => Date.parse(`2026-12-01T${String(h - 5).padStart(2, '0')}:30:00Z`);
+    const w = world({ kassa: kas });
+    const r0 = await runKassa({ sb: w.sb, tg: w.tg, now: () => D1(18), log: w.log });
+    ok('1-dekabr 18:30 — oylik hali yo‘q (soat 19:00 dan keyin)', r0.sent === 0 && w.sent.length === 0, J(r0));
+    const r1 = await runKassa({ sb: w.sb, tg: w.tg, now: () => D1(19), log: w.log });
+    const m = w.state.sms_log.find(x => x.id === 'kassa_month__2026-11__L1');
+    ok('1-dekabr 19:30 — o‘tgan oy hisoboti D1 ga bir marta (kassa_month__2026-11__L1, type kassa_month)', r1.sent === 1 && w.sent.length === 1 && m && m.type === 'kassa_month' && m.status === 'sent' && m.month === '2026-11', J([r1, w.state.sms_log]));
+    const tm = (w.sent[0] || {}).text || '';
+    ok('oylik matn: oy, kassa, oy boshi + kirim − chiqim = oy oxiri, kunlar, farqlar, bank, nazorat, ko‘rsatma',
+      /^📅 Kassa — oylik hisobot \(RP-23\): noyabr 2026\n\n🏦 Asosiy kassa\nOy boshi 2 000 000 \+ kirim 2 153 000 \(6 ta\) − chiqim 2 205 000 \(4 ta\) = oy oxiri 1 948 000 so‘m\nKassa kunlari: 3 \(tekshirilgan 2, yopilgan 1\)\nSanash farqlari: ⚠️ kamomad 5 000 · ⚠️ ortiqcha 3 000 so‘m\nBank \(ichki o‘tkazma\): olindi 1 000 000 · topshirildi 1 500 000 so‘m\n🔎 Nazorat: tekshirilmagan kun: 1 · ⚠️ Z-hisobot kiritilmagan \/ mos emas: 1 kun · ⚠️ qarorsiz kamomad: 1 \(5 000 so‘m\)\n\nChop etish va Excel: «Kassa» → «📅 Oylik hisobot»\.$/.test(tm)
+      && !/[\u0400-\u04FF]/.test(tm), tm);
+    const r2 = await runKassa({ sb: w.sb, tg: w.tg, now: () => D1(21), log: w.log });
+    const r3 = await runKassa({ sb: w.sb, tg: w.tg, now: () => Date.parse('2026-12-02T15:00:00Z'), log: w.log });
+    ok('o‘sha kuni keyinroq va ertasi — takror yo‘q', r2.sent === 0 && r3.sent === 0 && w.sent.length === 1, J([r2, r3]));
+    const w2 = world({ kassa: kas });
+    const r4 = await runKassa({ sb: w2.sb, tg: w2.tg, now: () => Date.parse('2026-12-03T15:00:00Z'), log: w2.log });
+    const r5 = await runKassa({ sb: w2.sb, tg: w2.tg, now: () => Date.parse('2026-12-04T15:00:00Z'), log: w2.log });
+    ok('1-kuni yuborilmay qolsa — 3-dekabrgacha yuboriladi; 4-dekabrdan — yo‘q', r4.sent === 1 && r5.sent === 0 && w2.sent.length === 1, J([r4, r5]));
+    const w3 = world({ kassa: () => null });
+    const r6 = await runKassa({ sb: w3.sb, tg: w3.tg, now: () => D1(19), log: w3.log });
+    ok('o‘tgan oyda kassa kuni yo‘q — oylik xabar yo‘q', r6.sent === 0 && w3.sent.length === 0 && r6.reason === 'nothing', J(r6));
+    const w4 = world({ kassa: kas });
+    const r7 = await runKassa({ sb: w4.sb, tg: w4.tg, now: () => D1(19), dry: true, log: w4.log });
+    ok('--dry (oylik): matn qaytadi, sms_log bo‘sh, hech narsa yuborilmaydi', r7.dry === true && J(r7.keys) === '["kassa_month__2026-11"]' && w4.state.sms_log.length === 0 && w4.sent.length === 0, J(r7));
+    const w5 = world({ row: { hourFrom: 8 }, kassa: kas });
+    ok('soat sozlamasi (hourFrom 8) — 1-dekabr 08:30 da yuboriladi', (await runKassa({ sb: w5.sb, tg: w5.tg, now: () => D1(8), log: w5.log })).sent === 1);
+    // sinov kassasi (yagona kassa — sinov) — oylik ham yo'q
+    const w6 = world({ kassa: (desk, month) => month === '2026-11' ? Object.assign({}, NOV, { desk: { id: desk, name: 'Sinov kassasi', isTest: true } }) : null });
+    w6.state.cash_desks = [{ id: 'sinov', name: 'Sinov kassasi', isTest: true, active: true }];
+    const r8 = await runKassa({ sb: w6.sb, tg: w6.tg, now: () => D1(19), log: w6.log });
+    ok('faqat sinov kassasi — oylik va kun xabari yo‘q', r8.sent === 0 && r8.reason === 'nodesk' && w6.sent.length === 0, J(r8));
+    // matn: qayta ishga tushirish farqi va ochiq kun, yopilmagan kun
+    const tmx = kassaMonthText([Object.assign({}, NOV, { restartAdj: -2000, totals: Object.assign({}, NOV.totals, { openDays: 1, shortage: 0, surplus: 0, transferIn: 0, transferOut: 0 }),
+      warnings: [{ code: 'unclosed', level: 'bad', n: 1, days: ['2026-11-30'] }] })], '2026-11');
+    ok('oylik matn: qayta ishga tushirish farqi, ochiq kun, yopilmagan kun, farq yo‘q', /− qayta ishga tushirish farqi 2 000 = oy oxiri/.test(tmx) && /⚠️ ochiq 1\)/.test(tmx) && /Sanash farqlari: yo‘q/.test(tmx) && /🔎 Nazorat: ⚠️ yopilmagan kun: 30\.11$/m.test(tmx) && !/Bank/.test(tmx), tmx);
+    const tcx = kassaCloseText({ day: '2026-11-02', opening: 0, in: 0, out: 0, closing: 0, counted: 0, diff: 0, z: { applies: true, needed: true, recorded: false }, pendingOpen: { n: 2, sum: 300000, paperCount: 1, paperSum: 50000 }, invKind: 'monthly' }, null);
+    ok('kun matni: farq yo‘q, Z kiritilmagan, bog‘lanmagan yozuvlar, INV-16, kassa nomisiz', /Sanaldi: 0 so‘m · farq yo‘q/.test(tcx) && /⚠️ Z-hisobot kiritilmagan · ⚠️ kirim orderi kelmagan navbat yozuvlari: 2 \(300 000 so‘m\) · ⚠️ «Q» blankalari: 1 \(50 000 so‘m\) · INV-16: oylik inventarizatsiya/.test(tcx) && /^🏦 Kassa kuni yopildi — 02\.11\.2026\n/.test(tcx), tcx);
   }
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

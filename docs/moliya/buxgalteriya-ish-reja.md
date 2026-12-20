@@ -742,6 +742,7 @@ imzosi; imzogacha oy «qisman: N tadan M tasi tasdiqlangan», tasdiqlanmagan yoz
 | RP-13…16 | Jurnal, OSV, kartochka va tahlillar; oylik eksport to‘plami E1–E8: kassa qismi E1–E4 (✅ 1b, F1.22 — KO-3, statiya matritsasi, kassa kunlari, hisobdorlar), bosh kitob qismi E5–E8 (jurnal, OSV, kartochkalar, tahlillar) | 4 |
 | RP-17…21 | 1/2-shakl (FD-45 bo‘yicha 3/4 ham); BHMS 9 pul oqimi (230 + 220 + 221 = 240); hisoblash asosidagi matritsa; ota-ona ma’lumotnomasi; nazorat hisobotlari | 5 |
 | RP-22 | Haftalik KPI (o‘z vaqtida yopilgan kunlar, tekshirilmagan, farqlar, EX-49 ulushi, muddati o‘tgan avanslar) — ✅ 1b, `kassa_kpi` | 1b |
+| RP-23 | Kassirning oylik hisoboti (egasi, 2026-12-18): oy boshi / oxiridagi qoldiq, kirim va chiqim (KO-3 bilan bir manba), har kun — holat, qoldiqlar, sanalgan, farq, orderlar soni, Z-hisobot, kassir; statiya va operatsiya bo‘yicha; ogohlantirishlar (yopilmagan kun, kamomad / ortiqcha, qabul qilinmagan smena, tekshirilmagan kun, Z, bog‘lanmagan yozuvlar, qarorsiz kamomad, qoldiqlar mosligi); chop etish (lotin) va XLSX (FD-28) — ✅ reliz 61, `kassa_month_report`. Shu reliz bilan: kun yopilganda «hisobotlar tayyor» oynasi (KO-4, RP-02, INV-16, kun Excel’i), istalgan kunning RP-02 si, Direktorga Telegram — kun yopilganda va oy boshida (`auth/tg-daily.cjs`) | 1b |
 
 ---
 

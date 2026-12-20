@@ -5,13 +5,15 @@
 //   ko'rsatadi va so'rov yuboradi. Raqam, sana, qoldiq va huquqni SERVER belgilaydi.
 //   F1.15: kunlik hisobot (RP-02, «kimdan / kimga qancha» — kun oynasida va chop etishda) va nazorat ro'yxati (RP-06).
 //   F1.16: «Davr» — davr surati (yil / oy yakuni) va yopilgan davr qulfi.
+//   Reliz 61: kassir hisobotlari — kun yopilgach «hisobotlar tayyor» oynasi (KO-4, RP-02, INV-16, Excel), istalgan kunning kunlik
+//   hisoboti («📄 Kunlik hisobot») va oylik hisobot («📅 Oylik hisobot», RP-23 — kassa_month_report).
 //   Kirish:  renderKassa(ctx)            — sahifa
 //            approvalCount(ctx)          — «Tasdiqlash» bo'limidagi navbat soni
 //            approvalRender(ctx, el)     — «Tasdiqlash» bo'limidagi navbat ro'yxati
 // =====================================================================
 let C = null;                                   // admin.html bergan yordamchilar (ctx)
 const ST = { desk: 'main', ov: null, refs: null, people: null, students: null, checks: null };
-const SERVER_VER = 60;                           // shu sahifa kutadigan server relizi (migration/fin-version.sql: app.kassa_version) — birga oshiriladi
+const SERVER_VER = 61;                           // shu sahifa kutadigan server relizi (migration/fin-version.sql: app.kassa_version) — birga oshiriladi
 const NOMINALS = [200000, 100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
 const PARTY_LBL = { student: 'O‘quvchi (to‘lovchi)', employee: 'Xodim', counterparty: 'Kontragent', bank: 'Bank', founder: 'Ta’sischi', other: 'Boshqa (yoziladi)' };
 const CP_KIND = { supplier: 'Yetkazib beruvchi', org: 'Tashkilot', person: 'Jismoniy shaxs', bank: 'Bank', founder: 'Ta’sischi', other: 'Boshqa' };
@@ -431,6 +433,9 @@ function draw() {
   if (m.director || m.list2) acts.push(`<button class="btn ghost2" id="ks-period" title="Davr surati (yil / oy yakuni) va yopilgan davr qulfi">Davr</button>`);
   if (started && (m.director || m.list2 || m.operator)) acts.push(`<button class="btn ghost2" id="ks-ko3" title="KO-3: kirim va chiqim orderlari jurnali — chop etish va Excel">KO-3</button>`);
   if (started && (m.director || m.list2 || m.operator)) acts.push(`<button class="btn ghost2" id="ks-mx" title="Oylik statiya matritsasi (RP-08) — chop etish; buxgalter uchun oylik kassa to‘plami (Excel)">Statiyalar</button>`);
+  // reliz 61: kassir hisobotlari — istalgan kunning kunlik hisoboti (RP-02; kassa_day_book — eski serverda ham bor) va oylik hisobot (RP-23)
+  if (started && (m.director || m.list2 || m.operator)) acts.push(`<button class="btn ghost2" id="ks-dayrep" title="Istalgan kunning kunlik hisoboti (RP-02): chop etish, kassa kitobi varag‘i (KO-4) va Excel">📄 Kunlik hisobot</button>`);
+  if (started && (m.director || m.list2 || m.operator) && reportsOn(s)) acts.push(`<button class="btn ghost2" id="ks-monrep" title="Kassirning oylik hisoboti (RP-23): kunlar, oy jamlari, statiya va operatsiyalar, ogohlantirishlar — chop etish va Excel">📅 Oylik hisobot</button>`);
   if (started && (m.director || m.list2) && Number(s.version) >= 15) acts.push(`<button class="btn ghost2" id="ks-fix" title="Qayta tasnif dalolatnomalari (QT): yopilgan kundagi xarajat orderidagi statiya, oluvchi yoki asos xatosini tuzatish — Direktor tasdig‘i bilan">QT${num(s.pending.fixToApprove) && m.director ? ` (${num(s.pending.fixToApprove)})` : ''}</button>`);
   if (started && (m.operator || m.director || m.list2) && Number(s.version) >= 17) acts.push(`<button class="btn ghost2" id="ks-psheet" title="Xodimning o‘quv yili ish haqi to‘lov qaydnomasi (Sh-8 B17): shu xodimning naqd maosh, avans va qaytimlari — imzo uchun, boshqa xodimlar summalarisiz">Qaydnoma</button>`);
   // F2.12: kassa kitobi — yil muqovasi va varaqlar guvohnomasi (yil oxirida KO-4 1-nusxalari tikiladi; server 21+)
@@ -567,7 +572,7 @@ function draw() {
       <td data-label="Holat"><div>${dayChip(d.status)}<div class="small muted">${closed ? 'yopdi: ' + esc(d.closedByName || nameOf(d.closedBy)) : 'kassir: ' + esc(d.cashierName || nameOf(d.cashierUid))}${d.status === 'verified' ? '<br>tekshirdi: ' + esc(d.verifiedByName || nameOf(d.verifiedBy)) : ''}</div>${closed && pendingText(d.pendingOpen) ? `<div class="small" data-pend="${esc(d.day)}" style="color:#B54708">hali o‘tkazilmagan: ${esc(pendingText(d.pendingOpen))}</div>` : ''}${zt ? `<div class="small" data-zst="${esc(d.day)}" style="${zBad ? (d.status === 'closed' ? 'color:#B42318;font-weight:700' : 'color:#B54708') : 'color:var(--muted)'}">Z: ${esc(zt)}</div>` : ''}${closed && d.invKind ? `<div class="small" data-inv="${esc(d.day)}" style="color:#157347;font-weight:700">INV-16: ${d.invKind === 'yearly' ? 'yillik' : 'oylik'} komissiya inventarizatsiyasi</div>` : ''}</div></td>
       <td data-label="" style="white-space:nowrap"><button class="btn sm" data-view="${esc(d.day)}" title="Kun hujjatlari, sanashlar, jurnal">Ko‘rish</button> <button class="btn sm" data-book="${esc(d.day)}" title="Kassa kitobi varag‘i (KO-4)">🖨 KO-4</button>${d.status === 'closed' && zOp ? ` <button class="btn sm" data-zrep="${esc(d.day)}" title="Onlayn kassa Z-hisobotini kiritish / tuzatish">Z</button>` : ''}${d.status === 'closed' && (m.list2 || m.director) ? ` <button class="btn sm gold" data-verify="${esc(d.day)}">Tekshirish</button>` : ''}${d.status === 'closed' && m.director && d.id === lastId ? ` <button class="btn sm danger" data-reopen="${esc(d.day)}">Qayta ochish</button>` : ''}</td></tr>`;
   }).join('');
-  const daysHtml = days.length ? `<div class="card" style="padding:14px 18px"><b>Kassa kunlari</b><div class="small muted" style="margin:2px 0 8px">Kun oxiri = kun boshi + kirim − chiqim. Kun faqat pul sanalgach yopiladi; farq shu kunning hujjati bo‘lib yoziladi.</div>
+  const daysHtml = days.length ? `<div class="card" style="padding:14px 18px"><b>Kassa kunlari</b><div class="small muted" style="margin:2px 0 8px">Kun oxiri = kun boshi + kirim − chiqim. Kun faqat pul sanalgach yopiladi; farq shu kunning hujjati bo‘lib yoziladi.${days.length >= 31 ? ' Ro‘yxatda — oxirgi 31 kun; oldingi kunlar hisoboti — «📄 Kunlik hisobot».' : ''}</div>
     <div class="tablewrap"><table><thead><tr><th>Kun</th><th style="text-align:right">Kun boshi</th><th style="text-align:right">Kirim</th><th style="text-align:right">Chiqim</th><th style="text-align:right">Kun oxiri</th><th style="text-align:right">Farq</th><th>Holat</th><th></th></tr></thead><tbody>${dayRows}</tbody></table></div></div>` : '';
 
   const ctlHtml = (m.list2 || m.director) && ready ? `<div id="ks-ctl">${ST.checks && ST.checks._desk === ST.desk ? controlHtml(ST.checks, true) : ''}</div>` : '';
@@ -617,6 +622,8 @@ function bind() {
   on('#ks-period', openPeriodForm);
   on('#ks-ko3', () => openJournal());
   on('#ks-mx', openMatrix);
+  on('#ks-dayrep', () => openDayReport());
+  on('#ks-monrep', () => openMonthReport());
   on('#ks-kpi', openKpi);
   on('#ks-book', openBookCover);
   on('#ks-ko4', () => import('./fin-ko4.js').then(mm => mm.openKo4(C, { today: ST.ov && ST.ov.today, desk: ST.desk })).catch(e => C.toast('Xatolik: ' + ((e && e.message) || e))));   // F6.2
@@ -1344,6 +1351,7 @@ async function openCloseForm() {
     if (!confirm(`Kun yopilsinmi? ${dmy(od.day)}\n\nSanalgan: ${som(v.counted)}\nHisobda: ${som(od.balance)}${v.pending ? `\nQurilma navbatida (hali o‘tkazilmagan): ${som(v.pending)} (${v.pendingCount} ta)` : ''}${v.handSum ? `\nSmena topshirishda e’lon qilingan, hali kelmagan: ${som(v.handSum)} (${v.handCount} ta)` : ''}${v.handLeft ? `\nSanalgan pulga sig‘magan smena yozuvlari (ayirilmaydi): ${som(v.handLeftSum)} (${v.handLeft} ta)` : ''}${qs ? `\n«Қ» blankalari: ${som(qs)} (${v.paper.count} ta, № ${v.paper.nos})` : ''}${v.drop.length ? `\nNavbatdan o‘chiriladi (qayta kiritilgan / pul qaytarilgan): ${v.drop.length} ta` : ''}\n${d === 0 ? 'Farq yo‘q.' : (d < 0 ? 'KAMOMAD: ' + som(-d) : 'ORTIQCHA: ' + som(d))}${p.z ? '\n' + zSummary(p.z) : ''}${invLine(iv)}`)) return;
     $('#kc-save').disabled = true;
     await act('kassa_day_close', { p }, r => 'Kun yopildi: ' + countResultText(r), async r => { dropOutbox(v.drop); zToast(r && r.day && r.day.z);
+      if (reportsOn(ST.ov && ST.ov.state)) { openCloseDone(od.day, r, iv.on); return; }   // reliz 61: «hisobotlar tayyor» oynasi (KO-4, RP-02, INV-16, Excel)
       if (iv.on && confirm('Inventarizatsiya dalolatnomasi (INV-16) chop etilsinmi?')) await printInvAct(od.day);
       if (confirm('Kassa kitobi varag‘i (KO-4) chop etilsinmi?')) printBook(od.day); },
       staleReopen(openCloseForm));
@@ -1880,6 +1888,185 @@ async function printReport(day, bookOrNull) {
     if (!book || !book.day) { C.toast('Bu kunda kassa varag‘i yo‘q', true); return; }
     C.printHTML(pm.reportHtml(book, printCtx(book.names, book.isTest, null), wm));
   } catch (e) { C.toast('Chop etib bo‘lmadi: ' + errText(e), true); }
+}
+// ---------------------------------------------------------------- kassir hisobotlari (moliya reliz 61; egasi, 2026-12-18: «kassir kunlik va oylik
+//   hisobotlarni tayyorlay olsin; kun yopilganda o'sha kungi hisobot tayyor bo'lsin; barcha ishlarni avtomatlashtir»)
+//   • Kun yopilgach — «✅ Kun yopildi — hisobotlar tayyor» oynasi: KO-4, RP-02, INV-16 (inventarizatsiya o'tkazilgan bo'lsa) va kun Excel'i
+//     (FD-28: Direktordan boshqaga — ismsiz). Direktorga Telegram xabari — server tomonida (auth/tg-daily.cjs, kunni yopish o'tishi).
+//   • «📄 Kunlik hisobot» — istalgan kun (kassa_day_book kun bo'yicha o'qiydi: kunlar ro'yxatidagi oxirgi 31 kun bilan cheklanmaydi).
+//   • «📅 Oylik hisobot» (RP-23) — kassa_month_report (migration/kassa-month.sql): oy jamlari (KO-3 bilan bir manba), kunlar, statiya va
+//     operatsiya bo'yicha, ogohlantirishlar; chop etish (faqat lotin) va Excel (FD-28: kassir ismlari — faqat Direktor nusxasida).
+//   Server 61-relizdan eski bo'lsa — kun yopilgach avvalgi savollar (INV-16, KO-4), «📅 Oylik hisobot» tugmasi yo'q (server funksiyasi yo'q).
+export const REPORTS_VER = 61;
+export const reportsOn = s => Number((s && s.version) || 0) >= REPORTS_VER;
+// Oylik hisobotning sukut oyi: oyning 1–5 kunlari — o'tgan oy (oy yakuni hisoboti), keyin — joriy oy (oraliq hisobot, «QORALAMA»)
+export function reportMonthDefault(today) {
+  const s = String(today || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+  let y = +s.slice(0, 4), mo = +s.slice(5, 7);
+  if (+s.slice(8, 10) <= 5 && --mo < 1) { mo = 12; y--; }
+  return `${y}-${String(mo).padStart(2, '0')}`;
+}
+// Oy tanlovi: joriy oydan orqaga n ta (sukut — 24), yangisi birinchi
+export function reportMonths(today, n) {
+  const s = String(today || '').slice(0, 7); if (!/^\d{4}-\d{2}$/.test(s)) return [];
+  const out = []; let y = +s.slice(0, 4), mo = +s.slice(5, 7);
+  for (let i = 0; i < (n || 24); i++) { out.push(`${y}-${String(mo).padStart(2, '0')}`); if (--mo < 1) { mo = 12; y--; } }
+  return out;
+}
+// Excel fayl nomi: kind — 'kun' | 'oy'; ismsiz nusxada «-ismsiz» (FD-28)
+export const reportFile = (kind, desk, period, named) => `${kind === 'oy' ? 'Kassa-oylik' : 'Kassa-kuni'}_${desk || 'kassa'}_${period}${named ? '' : '-ismsiz'}.xlsx`;
+// «✅ Kun yopildi — hisobotlar tayyor» oynasi (sof funksiya — kassa-hisobot.test.mjs). r — kassa_day_close javobi (r.day — yopilgan kun, farqni server
+//   hisoblagan); o: { inv — INV-16 tugmasi, isTest — sinov kassasi (Telegram xabari yo'q), named — Excel ismli (Direktor) }.
+export function closeDoneHtml(day, r, o) {
+  r = r || {}; o = o || {};
+  const d = r.day || {}, zt = zText(d.z), pt = pendingText(d.pendingOpen);
+  const row = (id, cls, txt, hint) => `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border-2)"><button type="button" class="btn ${cls}" id="${id}" style="min-width:min(100%,250px)">${txt}</button><span class="small muted">${hint}</span></div>`;
+  return `<div class="modal-h"><h3>✅ Kun yopildi — hisobotlar tayyor (${esc(dmy(day))})</h3><button class="x" id="m-x">×</button></div>
+    <div class="modal-b">
+      <div class="small" id="kcd-sum" style="background:#eef3f1;border-radius:10px;padding:10px 12px">${dayChip(d.status || 'closed')} Kun boshi <b>${esc(som(d.opening))}</b> · kirim <b>${esc(som(d.receipts))}</b> · chiqim <b>${esc(som(d.payouts))}</b> · kun oxiri <b>${esc(som(d.closing))}</b> · sanalgan <b>${esc(som(d.counted))}</b> · <b>${esc(countResultText(r))}</b>${zt ? ` · Z-hisobot: ${esc(zt)}` : ''}${pt ? `<div style="color:#B54708;margin-top:4px">Hali o‘tkazilmagan: ${esc(pt)}</div>` : ''}</div>
+      <div style="margin-top:10px">
+        ${row('kcd-ko4', 'gold', '🖨 Kassa kitobi varag‘i (KO-4)', 'Ikki nusxada chop etilib, kassir va buxgalter imzolaydi')}
+        ${row('kcd-rp02', 'ghost2', '🖨 Kunlik hisobot (RP-02)', 'Kimdan / kimga qancha, statiyalar, sanash va farq')}
+        ${o.inv ? row('kcd-inv', 'ghost2', '🖨 Inventarizatsiya dalolatnomasi (INV-16)', 'Komissiya a’zolari imzolaydi') : ''}
+        ${row('kcd-xlsx', 'ghost2', '⬇ Excel (kun)', o.named ? 'Kun orderlari va statiyalar — ismli nusxa (Direktor)' : 'Kun orderlari va statiyalar — ismsiz nusxa (FD-28: ismli nusxa — Direktorda)')}
+      </div>
+      <div class="small" id="kcd-tg" style="margin-top:10px;${o.isTest ? 'color:var(--muted)' : 'color:#175CD3;font-weight:600'}">${o.isTest
+        ? 'Sinov kassasi — Direktorga Telegram xabari yuborilmaydi; hisobotlarda «SINOV» belgisi.'
+        : '📨 Direktorga kun yakuni (kirim, chiqim, qoldiq, farq, kassir) Telegram orqali avtomatik yuboriladi — 15 daqiqa ichida, Telegram ulangan bo‘lsa.'}</div>
+      <div class="small muted" style="margin-top:6px">Keyin ham chop etish mumkin: «📄 Kunlik hisobot» (istalgan kun) yoki kunlar ro‘yxatidagi «Ko‘rish».</div>
+    </div>
+    <div class="modal-f"><button type="button" class="btn ghost" id="kcd-close">Yopish</button></div>`;
+}
+// Kun yopilgach (reliz 61): hisobotlar oynasi. KO-4 ning ikkinchi chop etilishi — «avval chop etilgan» savoli, keyin shu oynaga qaytadi.
+function openCloseDone(day, r, invOn) {
+  const s = (ST.ov && ST.ov.state) || {}, d = (r && r.day) || {};
+  const inv = !!invOn || d.invKind === 'monthly' || d.invKind === 'yearly';
+  $('#modal').innerHTML = closeDoneHtml(day, r, { inv, isTest: !!(s.desk && s.desk.isTest), named: !!me().director });
+  C.openModal();
+  $('#m-x').onclick = C.closeModal; $('#kcd-close').onclick = C.closeModal;
+  $('#kcd-ko4').onclick = () => printBook(day, () => openCloseDone(day, r, invOn));
+  $('#kcd-rp02').onclick = () => printReport(day);
+  const ib = $('#kcd-inv'); if (ib) ib.onclick = () => printInvAct(day);
+  $('#kcd-xlsx').onclick = () => dayXlsx(day);
+}
+// Kunlik hisobot Excel'i (RP-02 ma'lumoti — kassa_day_book): kun yakuni, orderlar, statiyalar. FD-28: ismli — faqat Direktor; boshqalarga —
+//   shaxs turi va o'quvchi ID bilan, asos va bekor qilish sababisiz (fin-print.js daySheets).
+async function dayXlsx(day, bookOrNull) {
+  const X = window.XLSX;
+  if (!X || !X.utils || !X.writeFile) { C.toast('Excel kutubxonasi hali yuklanmadi — sahifani yangilab qayta urining', true); return; }
+  try {
+    const [pm, book] = await Promise.all([C.finMod('fin-print'), bookOrNull || call('kassa_day_book', { p_desk: ST.desk, p_day: day }), loadRefs()]);
+    if (!book || !book.day) { C.toast('Bu kunda kassa varag‘i yo‘q', true); return; }
+    const named = !!me().director, wb = X.utils.book_new();
+    pm.daySheets(book, Object.assign(printCtx(book.names, book.isTest, null), { named })).forEach(sh => { const ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols; X.utils.book_append_sheet(wb, ws, sh.name); });
+    X.writeFile(wb, reportFile('kun', ST.desk, String(book.day.day || day), named));
+    C.toast(named ? 'Saqlandi: kunlik hisobot (Excel)' : 'Saqlandi: ismsiz (FD-28) — ismli nusxa faqat Direktorda');
+  } catch (e) { C.toast('Excel fayl tuzilmadi: ' + errText(e), true); }
+}
+// «📄 Kunlik hisobot» — istalgan kassa kuni: RP-02, KO-4 va Excel. Ochiq kun — «QORALAMA» bilan (KO-4 — qoralama, jurnalga yozilmaydi).
+const isDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+async function openDayReport(pDay) {
+  const s = ST.ov.state, today = String(s.today || ''), m = me();
+  const d0 = isDay(pDay) ? pDay : String((s.openDay && s.openDay.day) || (s.lastDay && s.lastDay.day) || today);
+  $('#modal').innerHTML = `<div class="modal-h"><h3>📄 Kunlik hisobot</h3><button class="x" id="m-x">×</button></div>
+    <div class="modal-b"><div class="small muted">Istalgan kassa kuni: kunlik hisobot (RP-02), kassa kitobi varag‘i (KO-4) va Excel${m.director ? '' : ' (ismsiz — FD-28)'}. Ochiq kun hisoboti «QORALAMA» belgisi bilan chiqadi.</div>
+      <div style="display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap;margin-top:8px">
+        <button type="button" class="btn ghost2" id="kdr-prev" title="Oldingi kun">‹</button>
+        <label class="small" style="font-weight:700;display:flex;flex-direction:column;gap:6px;flex:1;min-width:150px">Kun<input id="kdr-day" type="date" value="${esc(d0)}" max="${esc(today)}" style="${FLD}"></label>
+        <button type="button" class="btn ghost2" id="kdr-next" title="Keyingi kun">›</button>
+        <button type="button" class="btn ghost2" id="kdr-load">Ko‘rsatish</button></div>
+      <div id="kdr-body" style="margin-top:10px"></div></div>
+    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn ghost2" id="kdr-xlsx" disabled>⬇ Excel</button><button type="button" class="btn ghost2" id="kdr-ko4" disabled>🖨 KO-4</button><button type="button" class="btn gold" id="kdr-print" disabled>🖨 Kunlik hisobot</button></div>`;
+  C.openModal(); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;
+  let B = null, seq = 0;
+  const btns = on => ['#kdr-xlsx', '#kdr-ko4', '#kdr-print'].forEach(x => { const b = $(x); if (b) b.disabled = !on; });
+  const load = async () => {
+    const day = $('#kdr-day').value, my = ++seq;
+    if (!isDay(day) || day > today) { C.toast('Kunni to‘g‘ri tanlang (bugundan keyingi kun emas)', true); return; }
+    B = null; btns(false); $('#kdr-body').innerHTML = '<div class="loading">Yuklanmoqda…</div>';
+    let b; try { b = await call('kassa_day_book', { p_desk: ST.desk, p_day: day }); }
+    catch (e) { if (my === seq && $('#kdr-body')) $('#kdr-body').innerHTML = ''; C.toast(errText(e), true); return; }
+    if (my !== seq || !$('#kdr-body')) return;   // shu orada boshqa kun tanlangan yoki oyna yopilgan
+    if (!b || !b.day) { $('#kdr-body').innerHTML = `<div class="empty" id="kdr-none">${esc(dmy(day))} — kassa kuni yo‘q (bu kunda kassa hujjati yozilmagan).</div>`; return; }
+    B = b;
+    const d = b.day, closed = d.status !== 'open', docs = (b.docs || []).filter(x => x.form === 'KO1' || x.form === 'KO2');
+    const n = f => docs.filter(x => x.form === f && x.status === 'posted').length, nv = docs.filter(x => x.status === 'void').length;
+    const nm = uid => (uid && b.names && b.names[uid]) || '', zt = closed ? zText(d.z) : '';
+    const who = [d.cashierUid ? 'kassir: ' + (d.cashierName || nm(d.cashierUid)) : '', closed && d.closedBy ? 'yopdi: ' + (d.closedByName || nm(d.closedBy)) : '',
+      d.status === 'verified' && d.verifiedBy ? 'tekshirdi: ' + (d.verifiedByName || nm(d.verifiedBy)) : ''].filter(x => x && !/: $/.test(x)).join(' · ');
+    const diff = num(d.diff), hd = (d.handoverDiffs || []).filter(x => num(x));
+    $('#kdr-body').innerHTML = `<div class="small" id="kdr-sum" style="background:#eef3f1;border-radius:10px;padding:10px 12px">${dayChip(d.status)} Kun boshi <b>${esc(som(d.opening))}</b> · kirim <b>${esc(som(closed ? d.receipts : d.receiptsLive))}</b> (${n('KO1')} ta) · chiqim <b>${esc(som(closed ? d.payouts : d.payoutsLive))}</b> (${n('KO2')} ta) · kun oxiri <b>${esc(som(closed ? d.closing : d.balance))}</b>${closed ? ` · sanalgan <b>${esc(som(d.counted))}</b> · ${diff === 0 ? 'farq yo‘q' : `<b style="color:${diff < 0 ? '#B42318' : '#B54708'}">${diff < 0 ? 'KAMOMAD ' + esc(som(-diff)) : 'ORTIQCHA ' + esc(som(diff))}</b>`}` : ''}${hd.length ? ` · smena topshirishda farq <b>${esc(hd.map(sgnS).join(', '))}</b>` : ''}${nv ? ` · bekor qilingan: ${nv} ta` : ''}</div>
+      ${who || zt ? `<div class="small muted" style="margin-top:6px">${esc(who)}${who && zt ? ' · ' : ''}${zt ? 'Z-hisobot: ' + esc(zt) : ''}</div>` : ''}
+      ${closed ? '' : '<div class="small" style="margin-top:6px;color:#B54708;font-weight:600">Kun hali ochiq — hisobot oraliq («QORALAMA»); yakuniy hisobot kun yopilgach.</div>'}`;
+    btns(true);
+  };
+  const shift = k => { const v = $('#kdr-day').value; if (!isDay(v)) return; const t = new Date(v + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + k);
+    const nv = t.toISOString().slice(0, 10); if (nv > today) return; $('#kdr-day').value = nv; load(); };
+  $('#kdr-prev').onclick = () => shift(-1); $('#kdr-next').onclick = () => shift(1);
+  $('#kdr-load').onclick = load; $('#kdr-day').onchange = load;
+  const cur = () => (B && B.day ? String(B.day.day) : '');
+  $('#kdr-print').onclick = () => { const day = cur(); if (day) printReport(day, B); };
+  $('#kdr-ko4').onclick = () => { const day = cur(); if (day) printBook(day, () => openDayReport(day)); };
+  $('#kdr-xlsx').onclick = () => { const day = cur(); if (day) dayXlsx(day, B); };
+  await load();
+}
+// «📅 Oylik hisobot» (RP-23, reliz 61) — kassa_month_report: oy jamlari, kunlar, ogohlantirishlar; chop etish va Excel.
+async function openMonthReport(pMonth) {
+  const s = ST.ov.state, today = String(s.today || ''), m = me();
+  const opts = reportMonths(today, 24), m0 = opts.includes(pMonth) ? pMonth : reportMonthDefault(today);
+  $('#modal').innerHTML = `<div class="modal-h"><h3>📅 Oylik hisobot (RP-23)</h3><button class="x" id="m-x">×</button></div>
+    <div class="modal-b"><div class="small muted">Kassirning oylik hisoboti: oy boshi va oxiridagi qoldiq, kirim va chiqim (KO-3 bilan bir manba), har kun — holati, qoldiqlari, sanash farqi, orderlar soni va Z-hisobot; statiya va operatsiya bo‘yicha; ogohlantirishlar. Oy tugamagan yoki yopilmagan kun bo‘lsa — oraliq hisobot («QORALAMA»).${m.director ? '' : ' Excel — ismsiz (kassir ismlari Direktor nusxasida, FD-28).'}</div>
+      <div class="grid2">${lbl('Oy', `<select id="kmr-month" style="${FLD}">${opts.map(v => `<option value="${esc(v)}"${v === m0 ? ' selected' : ''}>${esc(MONTHS_UZ[+v.slice(5, 7) - 1] + ' ' + v.slice(0, 4))}</option>`).join('')}</select>`)}
+        <div style="display:flex;align-items:flex-end"><button type="button" class="btn ghost2" id="kmr-load">Ko‘rsatish</button></div></div>
+      <div id="kmr-body" style="margin-top:10px"></div></div>
+    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn ghost2" id="kmr-xlsx" disabled>⬇ Excel (XLSX)</button><button type="button" class="btn gold" id="kmr-print" disabled>🖨 Chop etish</button></div>`;
+  C.openModal(); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;
+  let R = null, seq = 0;
+  const btns = on => ['#kmr-xlsx', '#kmr-print'].forEach(x => { const b = $(x); if (b) b.disabled = !on; });
+  const load = async () => {
+    const month = $('#kmr-month').value, my = ++seq;
+    R = null; btns(false); $('#kmr-body').innerHTML = '<div class="loading">Yuklanmoqda…</div>';
+    let pm, rep;
+    try { [pm, rep] = await Promise.all([C.finMod('fin-print'), call('kassa_month_report', { p_desk: ST.desk, p_month: month })]); }
+    catch (e) { if (my === seq && $('#kmr-body')) $('#kmr-body').innerHTML = ''; C.toast(errText(e), true); return; }
+    if (my !== seq || !$('#kmr-body')) return;   // shu orada boshqa oy tanlangan yoki oyna yopilgan
+    R = rep;
+    const t = R.totals || {}, days = R.days || [], ws = pm.monthWarnings(R, som);
+    const sgn = v => num(v) === 0 ? '—' : `<span style="color:${num(v) < 0 ? '#B42318' : '#B54708'};font-weight:700">${esc(sgnSom(v))}</span>`;
+    const row = d => { const closed = d.status !== 'open', zt = closed ? zText(d.z) : '', hd = (d.handoverDiffs || []).filter(x => num(x));
+      return `<tr data-mrday="${esc(d.day)}"><td data-label="Kun"><b>${esc(dmy(d.day))}</b></td><td data-label="Holat">${dayChip(d.status)}${zt ? `<div class="small muted">Z: ${esc(zt)}</div>` : ''}</td>
+        <td data-label="Kirim" style="text-align:right;white-space:nowrap">${esc(som(d.in))}</td><td data-label="Chiqim" style="text-align:right;white-space:nowrap">${esc(som(d.out))}</td>
+        <td data-label="Kun oxiri" style="text-align:right;white-space:nowrap"><b>${esc(som(d.closing))}</b></td>
+        <td data-label="Farq" style="text-align:right;white-space:nowrap">${closed ? sgn(d.diff) : ''}${hd.length ? `<div class="small" style="color:#B54708">smenada ${esc(hd.map(sgnS).join(', '))}</div>` : ''}</td>
+        <td data-label="Orderlar">${num(d.nIn)} / ${num(d.nOut)}${num(d.voids) ? ` <span class="small muted">(bekor ${num(d.voids)})</span>` : ''}</td>
+        <td data-label=""><button type="button" class="btn sm" data-mrview="${esc(d.day)}" title="Shu kunning kunlik hisoboti (RP-02)">📄</button></td></tr>`; };
+    $('#kmr-body').innerHTML = `<div class="small" id="kmr-sum" style="background:#eef3f1;border-radius:10px;padding:10px 12px">Oy boshi <b>${esc(som(R.opening))}</b> · kirim <b>${esc(som(t.in))}</b> (${num(t.nIn)} ta) · chiqim <b>${esc(som(t.out))}</b> (${num(t.nOut)} ta)${restartAdjTxt(R.restartAdj)} · oy oxiri <b>${esc(som(R.closing))}</b>
+        <br>Kassa kunlari: ${num(t.days)} ta (tekshirilgan ${num(t.verifiedDays)}, yopilgan ${num(t.closedDays)}, ochiq ${num(t.openDays)})${num(t.shortage) ? ` · kamomad <b style="color:#B42318">${esc(som(t.shortage))}</b>` : ''}${num(t.surplus) ? ` · ortiqcha <b style="color:#B54708">${esc(som(t.surplus))}</b>` : ''}${R.ended && !R.hasOpen ? '' : ' · <b>oraliq hisobot</b>'}${R.balanced === false ? ' · <b style="color:#B42318">qoldiqlar mos emas — Direktorga xabar bering</b>' : ''}</div>
+      ${ws.length ? `<div id="kmr-warn" style="margin-top:8px">${ws.map(w => `<div class="small" data-mrw="${esc(w.code)}" style="margin-bottom:6px;color:${w.level === 'bad' ? '#B42318' : '#B54708'};background:${w.level === 'bad' ? '#FDECEC' : '#FEF3E2'};border-radius:10px;padding:8px 10px;font-weight:600">${esc(w.text)}</div>`).join('')}</div>`
+        : '<div class="small" id="kmr-warn" style="margin-top:8px;color:#157347;font-weight:600">Ogohlantirish yo‘q ✓</div>'}
+      ${days.length ? `<div class="tablewrap" style="max-height:340px;overflow:auto;margin-top:8px"><table id="kmr-tbl"><thead><tr><th>Kun</th><th>Holat</th><th style="text-align:right">Kirim</th><th style="text-align:right">Chiqim</th><th style="text-align:right">Kun oxiri</th><th style="text-align:right">Farq</th><th>Orderlar K / Ch</th><th></th></tr></thead><tbody>${days.map(row).join('')}</tbody></table></div>`
+        : '<div class="empty" style="margin-top:8px">Bu oyda kassa kuni yo‘q.</div>'}`;
+    $('#kmr-body').querySelectorAll('[data-mrview]').forEach(b => { b.onclick = () => openDayReport(b.dataset.mrview); });
+    btns(true);
+  };
+  $('#kmr-load').onclick = load; $('#kmr-month').onchange = load;
+  $('#kmr-print').onclick = async () => {
+    if (!R) return;
+    try { const [pm, wm] = await Promise.all([C.finMod('fin-print'), C.finMod('fin-words'), loadRefs()]); C.printHTML(pm.monthReportHtml(R, printCtx({}, R.desk && R.desk.isTest, null), wm)); }
+    catch (e) { C.toast('Chop etib bo‘lmadi: ' + errText(e), true); }
+  };
+  $('#kmr-xlsx').onclick = async () => {
+    if (!R) return;
+    const X = window.XLSX;
+    if (!X || !X.utils || !X.writeFile) { C.toast('Excel kutubxonasi hali yuklanmadi — sahifani yangilab qayta urining', true); return; }
+    try {
+      const [pm] = await Promise.all([C.finMod('fin-print'), loadRefs()]), wb = X.utils.book_new(), named = R.masked === false;
+      pm.monthReportSheets(R, printCtx({}, false, null)).forEach(sh => { const ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols; X.utils.book_append_sheet(wb, ws, sh.name); });
+      X.writeFile(wb, reportFile('oy', (R.desk && R.desk.id) || ST.desk, R.month, named));
+      C.toast(named ? 'Saqlandi: oylik hisobot (Excel)' : 'Saqlandi: ismsiz (FD-28) — ismli nusxa faqat Direktorda');
+    } catch (e) { C.toast('Excel fayl tuzilmadi: ' + errText(e), true); }
+  };
+  await load();
 }
 // ---------------------------------------------------------------- KO-3: kirim va chiqim orderlari jurnali (F1.22)
 //   Davr (oy yoki chorak) bo'yicha barcha orderlar, bekor qilinganlari bilan; chop etish (KO-3 shakli) va Excel (buxgalter dasturi uchun).

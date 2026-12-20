@@ -114,14 +114,15 @@ const dm = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
   await rec.pg.fill('#kc-bcnt', '2'); await rec.pg.fill('#kc-bnos', '0049–0050');
   pb = (await rec.printed()).length; const dl0 = rec.dialogs.length;
   await rec.pg.click('#kc-save');
+  const cdt = await E.closeDone(rec.pg, '#kcd-inv', '#kcd-ko4');   // reliz 61: «hisobotlar tayyor» oynasidan INV-16 va KO-4 (eski serverda — savollar)
   const pr2 = await rec.waitPrint(pb, 'INVENTARIZATSIYA QILISH DALOLATNOMASI');
   await rec.waitPrint(pb, 'KASSA DAFTARI VARAG‘I|KASSA KITOBI');   // KO-4 varag'i (lotin, egasi 2026-12-18)
   const act2 = (await rec.printed()).slice(pb).join(' || '), dlg2 = rec.dialogs.slice(dl0);
   ok('yopish: tasdiqda INV-16 va blankalar; INV-16 dalolatnomasi (sababi, komissiya uch kishi, blankalar 2 ta, farq yo‘q) va KO-4 chop etildi',
-    dlg2.some(m => /Kun yopilsinmi\?/.test(m) && m.includes('Komissiya inventarizatsiyasi (INV-16) · «Қ» blankalari: 2 ta, № 0049–0050')) && dlg2.some(m => /Inventarizatsiya dalolatnomasi \(INV-16\) chop etilsinmi/.test(m))
-      && dlg2.some(m => /Kassa kitobi varag‘i \(KO-4\) chop etilsinmi/.test(m)) && pr2 && act2.includes(dec ? 'yillik inventarizatsiya' : 'oylik inventarizatsiya (oyning oxirgi ish kuni)')
+    dlg2.some(m => /Kun yopilsinmi\?/.test(m) && m.includes('Komissiya inventarizatsiyasi (INV-16) · «Қ» blankalari: 2 ta, № 0049–0050')) && (cdt ? /Kun yopildi — hisobotlar tayyor/.test(cdt) && /Inventarizatsiya dalolatnomasi \(INV-16\)/.test(cdt) && /Kassa kitobi varag‘i \(KO-4\)/.test(cdt)
+        : dlg2.some(m => /Inventarizatsiya dalolatnomasi \(INV-16\) chop etilsinmi/.test(m)) && dlg2.some(m => /Kassa kitobi varag‘i \(KO-4\) chop etilsinmi/.test(m))) && pr2 && act2.includes(dec ? 'yillik inventarizatsiya' : 'oylik inventarizatsiya (oyning oxirgi ish kuni)')
       && act2.includes('Komissiya: Rais — direktor — Sinov Direktor; A’zo — bosh buxgalter — Sinov Buxgalter; A’zo — moliya menejeri — Sinov Moliyachi')
-      && act2.includes('foydalanilmagan: 2 ta (№ 0049–0050)') && act2.includes('Farq aniqlanmadi.') && !/[\u0400-\u04FF]/.test(act2), [dlg2, act2.slice(0, 900)]);
+      && act2.includes('foydalanilmagan: 2 ta (№ 0049–0050)') && act2.includes('Farq aniqlanmadi.') && !/[\u0400-\u04FF]/.test(act2), [dlg2, cdt, act2.slice(0, 900)]);
   const cnt = q(`select kind || '|' || (blanks ->> 'count') || '|' || jsonb_array_length(commission) from public.cash_counts where kind in ('close', 'monthly', 'yearly') order by at desc limit 1`);
   ok(`bazada: kun yopildi — dalolatnoma ${dec ? 'yearly' : 'monthly'}, blankalar 2, komissiya 3`, cnt === `${dec ? 'yearly' : 'monthly'}|2|3` && q(`select status from public.cash_days where day = '${d0}' and desk = 'main'`) === 'closed', cnt);
   await rec.kassaReady();

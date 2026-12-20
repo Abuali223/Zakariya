@@ -292,7 +292,7 @@ const allErrs = [];
       /Hisobdagi qoldiq: 520 000 so‘m/.test(mt) && !(await s.pg.$('#kc-ob')) && !(await s.pg.$('#kc-failed')) && !(await s.pg.$('#kc-skip')) && !(await s.pg.$('#kz-no')) && !(await s.pg.$('[data-flref]')), mt.slice(0, 400));
     await s.pg.fill('#kc-counted', '520 000');
     await s.pg.fill('[data-ct="0"]', 'Direktor o‘rinbosari'); await s.pg.fill('[data-cn="0"]', 'Sinov A.A.'); await s.pg.fill('[data-ct="1"]', 'Buxgalter'); await s.pg.fill('[data-cn="1"]', 'Sinov B.B.');
-    const n1 = await s.toastN(); await s.pg.click('#kc-save'); const gone = await s.modalGone(); await s.pg.waitForTimeout(800);
+    const n1 = await s.toastN(); await s.pg.click('#kc-save'); await E.closeDone(s.pg, '#kcd-ko4'); const gone = await s.modalGone(); await s.pg.waitForTimeout(800);   // reliz 61: «hisobotlar tayyor» oynasi — KO-4 shu yerdan (eski serverda — savol)
     const rq = s.reqs.filter(r => r.fn === 'kassa_day_close'), p = (rq[0] || {}).p || {};
     ok('(d) SINOV kuni yopildi: pendingRefs bo‘sh yuborildi (qurilma navbatida asosiy kassa yozuvi bo‘lsa ham), kunda e’lon qilingan yozuv yo‘q',
       gone && rq.length === 1 && p.desk === 'sinov' && Array.isArray(p.pendingRefs) && p.pendingRefs.length === 0
@@ -340,7 +340,7 @@ const allErrs = [];
         && JSON.stringify(p1.pendingRefs) === JSON.stringify([{ ref: FB, amount: 30000 }]) && status('main', today) === 'open', [st.err, t2, reopened, rq]);
     ok('(c) yopish rad etilganda «navbatdan o‘chirilsin» yozuvi navbatda qoladi', (await s.obIds()) === [FB, FC].sort().join(','), await s.obIds());
     await s.pick(FB, 'cash'); await s.pick(FC, 'drop'); await s.pg.fill('#kc-counted', '1 240 000').catch(() => {}); await zFill(s.pg);
-    const dl1 = s.dialogs.length; await s.pg.click('#kc-save').catch(() => {}); await s.modalGone();
+    const dl1 = s.dialogs.length; await s.pg.click('#kc-save').catch(() => {}); await E.closeDone(s.pg, '#kcd-ko4'); await s.modalGone();   // reliz 61: «hisobotlar tayyor» oynasi — KO-4 shu yerdan (eski serverda — savol)
     await s.pg.waitForFunction(([k, fc]) => !JSON.parse(localStorage.getItem(k) || '[]').some(x => x.payId === fc), [OBK, FC], { timeout: 10000 }).catch(() => {});
     const cMsg = s.dialogs.slice(dl1).find(m => /Kun yopilsinmi/.test(m)) || '';
     ok('(c) yopish tasdig‘ida: «pul kassada» yozuvi — hali o‘tkazilmagan (30 000, 1 ta); «navbatdan o‘chiriladi: 1 ta»; farq yo‘q',
@@ -372,7 +372,7 @@ const allErrs = [];
     const n1 = await s.toastN(), dl0 = s.dialogs.length; await s.pg.click('#kc-save'); const t1 = await s.toastWait(/«Қ» blankalari: soni, summasi va raqamlari birga kiritiladi/, n1);
     ok('(e) «Қ» blankalari farqda hisobga olinadi (sanalgan − hisobdagi = blankalar summasi); raqamlarisiz saqlanmaydi',
       /Farq yo‘q/.test(dq) && /«Қ» blankalari: soni, summasi va raqamlari birga kiritiladi/.test(t1) && s.dialogs.length === dl0 && s.reqs.length === 0 && status('main', day2) === 'open', [dq, t1]);
-    await s.pg.fill('#kc-qnos', 'Қ-0012, Қ-0013'); const dl1 = s.dialogs.length; await s.pg.click('#kc-save'); await s.modalGone(); await s.pg.waitForTimeout(500);
+    await s.pg.fill('#kc-qnos', 'Қ-0012, Қ-0013'); const dl1 = s.dialogs.length; await s.pg.click('#kc-save'); await E.closeDone(s.pg, '#kcd-ko4'); await s.modalGone(); await s.pg.waitForTimeout(500);   // reliz 61: «hisobotlar tayyor» oynasi — KO-4 shu yerdan (eski serverda — savol)
     const cMsg = s.dialogs.slice(dl1).find(m => /Kun yopilsinmi/.test(m)) || '';
     ok('(e) o‘tgan kun «Қ» blankalari bilan yopildi: soni, summasi, raqamlari saqlandi (hali o‘tkazilmagan), farq 0; tasdiqda — blankalar',
       /«Қ» blankalari: 50 000 so‘m \(2 ta, № Қ-0012, Қ-0013\)/.test(cMsg) && /Farq yo‘q\./.test(cMsg)

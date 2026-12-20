@@ -241,6 +241,10 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --        deployda o'giriladi — app.fin_cert_guard faqat zanjirdagi aniq prefiks almashinuviga ruxsat beradi). O'quv yili 2-sentyabr – 30-iyun
 --        (egasi, 2026-12-20): davr surati 30.06 — 'school_year_end' (fin_snapshot_take), 31.12 — 'year_end' (moliyaviy yil); o'quv
 --        yordamchilari app.acad_year_start / acad_year_key / acad_summer (attendance-sync.sql, moliya doirasidan tashqarida).
+--   61 — kassir hisobotlari (egasi, 2026-12-18: «kassir kunlik oylik hisobotlarni tayyorlay olsin, kun yopilganda o'sha kungi hisobot
+--        tayyor bo'lsin, barcha ishlarni avtomatlashtir»; SESSIYA §143): kassa_month_report (kassa-month.sql, RP-23 — kunlar, statiya va
+--        operatsiya bo'yicha, ogohlantirishlar; app.kassa_reader va server), sahifada kun yopilgach «hisobotlar tayyor» oynasi (KO-4, RP-02,
+--        INV-16, Excel), «📅 Oylik hisobot»; Telegram (auth/tg-daily.cjs) — kun yopilganda va oyning 1-kuni Direktorga.
 --   51 — F5.6: muvofiqlik taqvimi va eslatmalar (fin-compliance.sql): CL-21, CL-13, CL-15, CL-25 va §4.12 davriy ishlari, muddat va holat
 --        (bajarildi / taalluqli emas — sabab bilan), oy yopish — bosh kitob qulfidan; fin_cal_marks, fin_cal_state, fin_cal_mark.
 --   50 — F5.5: nazorat hisobotlari (fin-gl-control.sql, RP-21): butunlik (aylanma Dt = Kt, 1-shakl, 4-shakl, hisoblash matritsasi = 270,
@@ -259,5 +263,5 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 60 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 61 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

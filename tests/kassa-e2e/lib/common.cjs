@@ -1,6 +1,7 @@
 // «Kassa» brauzer ssenariylari uchun umumiy yordamchi (LOKAL stend; tests/kassa-e2e/README.md).
 //   Ssenariy boshida:  const E = require('../lib/common.cjs');  →  E.q(sql), E.session(uid, email, meta), E.ids, E.BASE, E.OUT,
-//   E.launch() (chromium; tashqi xostlar yopiq, supabase-js — lokal to'plamdan), E.PSQL / E.DB (psql ni o'zi chaqiradigan joylar uchun).
+//   E.launch() (chromium; tashqi xostlar yopiq, supabase-js — lokal to'plamdan), E.PSQL / E.DB (psql ni o'zi chaqiradigan joylar uchun),
+//   E.closeDone(pg, ...tugmalar) — kun yopilgach «hisobotlar tayyor» oynasi (reliz 61).
 //   Sozlamalar — env.sh dagi bilan bir xil standartlar; local.env (git'ga kirmaydi) va muhit o'zgaruvchilari ustun.
 'use strict';
 const fs = require('fs');
@@ -62,4 +63,24 @@ async function launch(opts) {
   return b;
 }
 
-module.exports = { REPO, DIR, LOCAL, DB, PSQL, q, session, ids, chromium, launch, BASE, OUT };
+// Kun yopilgach «✅ Kun yopildi — hisobotlar tayyor» oynasi (moliya reliz 61; fin-kassa.js openCloseDone): «Sanab yopish» bosilgandan keyin
+//   chaqiriladi — oynani kutadi, berilgan tugmalarni ('#kcd-inv', '#kcd-ko4', '#kcd-rp02') navbat bilan bosadi (har biri yangi chop etish
+//   iframe'ini kutadi) va oynani yopadi. Avvalgi oqimdagi savollar («INV-16 / KO-4 chop etilsinmi?» — ssenariylarda avtomatik «ha») o'rniga
+//   shu tugmalar bosiladi. Server 61-relizdan eski bo'lsa (oyna yo'q, savollar o'zi chop etadi) — hech narsa qilmaydi.
+//   -> oynaning matni (oyna bo'lmasa — '')
+async function closeDone(pg, ...btns) {
+  if (!(Number(q('select app.kassa_version()')) >= 61)) return '';
+  await pg.waitForSelector('#kcd-close', { timeout: 20000 });
+  const txt = await pg.$eval('#modal', e => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
+  for (const b of btns) {
+    const n0 = await pg.evaluate(() => document.querySelectorAll('iframe').length);
+    await pg.click(b);
+    await pg.waitForFunction(n => document.querySelectorAll('iframe').length > n, n0, { timeout: 15000 }).catch(() => {});
+    await pg.waitForTimeout(500);
+  }
+  await pg.click('#kcd-close');
+  await pg.waitForFunction(() => !document.querySelector('#modal-bg').classList.contains('show'), null, { timeout: 15000 });
+  return txt || ' ';
+}
+
+module.exports = { REPO, DIR, LOCAL, DB, PSQL, q, session, ids, chromium, launch, BASE, OUT, closeDone };

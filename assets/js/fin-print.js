@@ -7,6 +7,8 @@
 //   reportHtml(book, ctx, W)        — kassirning kunlik hisoboti (RP-02, «kimdan / kimga qancha»): kun yakuni, kirim va chiqim
 //                                     orderlari, tomon va statiya bo'yicha jamlar, ichki o'tkazmalar, kanallar, kutilayotganlar, limit.
 //                                     Ichki hisobot: ilova tilida (o'zbek lotin); chop etish tili rus bo'lsa — ruscha.
+//   monthReportHtml(rep, ctx, W)    — kassirning oylik hisoboti (RP-23, reliz 61; kassa_month_report): oy yakuni, kunlar, statiya va
+//                                     operatsiya bo'yicha, ogohlantirishlar — faqat o'zbek lotin (XLSX: monthReportSheets, kun — daySheets).
 //   ctx: { org, signatories, names, isTest, lang?, mark?: { mode: 'original' | 'copy' | 'reissue', replaced, draft },
 //          printedBy, printedAt }
 //   W — fin-words.js moduli (sumWords, countWords, fmtMoney, fmtDateLong).
@@ -1555,4 +1557,196 @@ export function coverHtml(cover, ctx, W) {
     <div class="crtd">${esc(t.date)}: «____» ______________ 20____</div><div class="seal">${esc(t.seal)}</div>
     ${warnHtml}${ft}</div>`;
   return page(`${c.title} — ${cover.year || ''}`, t, cv + crt);
+}
+
+// ---------------------------------------------------------------- RP-23: kassirning oylik hisoboti (moliya reliz 61)
+// Ichki hisobot (RP-02 kabi, qat'iy shakl emas) — FAQAT o'zbek lotin (egasi, 2026-12-18: «barchasi lotin harflarida chop etilishi kerak»;
+//   chop etish tili boshqa ko'rsatilgan bo'lsa ham). rep — kassa_month_report() javobi (migration/kassa-month.sql): oy jamlari (KO-3 bilan
+//   bir manba), kunlar (KO-4 jamlari, sanash, farq, orderlar soni, Z-hisobot, kassir), statiya va operatsiya bo'yicha, ogohlantirishlar.
+//   Oy tugamagan yoki ochiq kun bor — «QORALAMA» (oraliq hisobot); sinov kassasi — «SINOV».
+//   monthWarnings(rep, fmt)    — ogohlantirish qatorlari [{code, level, text}] (chop etish, XLSX va «Kassa» oynasi — bitta matn);
+//   monthReportSheets(rep, ctx) — XLSX varaqlari: oy yakuni va kunlar, statiya / operatsiya; kassir ismi — faqat ismli nusxada (FD-28:
+//                                 rep.masked = false — Direktor);
+//   daySheets(book, ctx)        — kunlik hisobot (RP-02) Excel varaqlari (kassa_day_book javobi): kun yakuni, orderlar, statiya bo'yicha;
+//                                 ismsiz nusxada (ctx.named yo'q — Direktordan boshqa) shaxs turi va o'quvchi ID bilan, asos va bekor
+//                                 qilish sababi chiqmaydi (FD-28).
+const MR = {
+  title: 'KASSIRNING OYLIK HISOBOTI', form: 'RP-23', state: { open: 'ochiq', closed: 'yopilgan', verified: 'tekshirilgan' },
+  sum: 'Oy yakuni', opening: 'Oy boshiga qoldiq', receipts: 'Kirim', payouts: 'Chiqim', closing: 'Oy oxiriga qoldiq', orders: n => `${n} ta order`,
+  adj: 'Qayta ishga tushirish farqi (texnik dalolatnoma «D-»)', days: 'Kassa kunlari',
+  daysTxt: (n, c, v, o) => `${n} ta: tekshirilgan ${v}, yopilgan (tekshirilmagan) ${c}${o ? `, ochiq ${o}` : ''}`,
+  diffs: 'Sanash farqlari (kunni yopishda va smena topshirishda)', shortage: 'Kamomad', surplus: 'Ortiqcha', none: 'yo‘q',
+  voids: 'Bekor qilingan orderlar', pcs: 'ta', nos: 'Order raqamlari',
+  nosTxt: (f1, l1, f2, l2) => `kirim ${f1 ? f1 + '–' + l1 : 'yo‘q'}, chiqim ${f2 ? f2 + '–' + l2 : 'yo‘q'}`,
+  tr: 'Ichki o‘tkazmalar (daromad ham, xarajat ham emas)', trTxt: (a, b) => `bankdan olindi ${a}, bankka topshirildi ${b}`,
+  bad: 'DIQQAT: oy boshi + kirim − chiqim oy oxiriga teng emas — Direktorga xabar bering',
+  byDay: 'Kunlar bo‘yicha', cols: ['Sana', 'Holat', 'Kun boshi', 'Kirim', 'Chiqim', 'Kun oxiri', 'Sanalgan', 'Farq', 'Orderlar K / Ch / bekor', 'Z-hisobot', 'Kassir'],
+  total: 'Jami', noDays: 'Bu oyda kassa kuni yo‘q.', hand: 'smenada',
+  byArt: 'Statiya bo‘yicha', code: 'Kod', art: 'Statiya', docs: 'Hujjat', inn: 'Kirim', out: 'Chiqim', transfer: 'ichki o‘tkazma', noArt: '(statiyasiz)',
+  byOp: 'Operatsiya bo‘yicha', op: 'Operatsiya', cnt: 'Soni',
+  warn: 'Ogohlantirishlar', warnNone: 'Ogohlantirish yo‘q.',
+  z: { ok: 'mos', none: 'kiritilmagan', miss: 'yo‘q', diff: 'farq', na: '–', open: 'kiritilgan' },
+  cashier: 'Kassir', chief: 'Tekshirdi: bosh buxgalter', draft: 'QORALAMA', test: 'SINOV', printed: 'chop etildi', id: 'Hisobot',
+  src: 'Manba — kassa kunlari (KO-4 jamlari) va o‘tkazilgan kirim / chiqim orderlari (KO-3 bilan bir manba); statiya — amaldagi (qayta tasnif dalolatnomasidan keyingi).',
+  fd28: 'Ismsiz nusxa (FD-28): kassir ismlari chiqmaydi; to‘liq nusxa — Direktorda',
+};
+const somPlain = v => { const n = Math.round(num(v)); return (n < 0 ? '−' : '') + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' so‘m'; };
+const mrDays = xs => (xs || []).map(dmy).filter(Boolean).join(', ');
+// Kun qatoridagi Z-hisobot holati (qisqa matn): kerak bo'lmagan / sinov kassasi — «–»
+function mrZ(d) {
+  const z = (d && d.z) || {};
+  if (!z.applies) return MR.z.na;
+  if (z.missing) return MR.z.miss;
+  if (!z.recorded) return d.status !== 'open' && z.needed ? MR.z.none : MR.z.na;
+  const no = z.no ? '№ ' + z.no : MR.z.open;
+  return d.status === 'open' ? no : `${no} — ${z.ok === false ? MR.z.diff : MR.z.ok}`;
+}
+// Oy bo'yicha bitta kassir (hamma kunda bir xil kassa egasi) — imzo qatoriga; bir nechta bo'lsa — bo'sh (qo'lda yoziladi)
+const mrCashier = days => { const xs = [...new Set((days || []).map(d => d && d.cashierName).filter(Boolean))]; return xs.length === 1 ? xs[0] : ''; };
+export function monthWarnings(rep, fmt) {
+  const f = typeof fmt === 'function' ? fmt : somPlain;
+  const how = k => k === 'handover' ? 'smena topshirishda' : 'kunni yopishda';
+  const items = w => (w.items || []).map(i => `${dmy(i.day)} — ${f(i.amount)} (${how(i.kind)})`).join('; ');
+  const TX = {
+    unclosed: w => `Yopilmagan kunlar: ${mrDays(w.days)} — pulni sanab, kunni yoping`,
+    shortage: w => `Kamomad: ${items(w)}; jami ${f(w.sum)}`,
+    surplus: w => `Ortiqcha: ${items(w)}; jami ${f(w.sum)}`,
+    handover: w => `Qabul qilinmagan smena topshirish: ${mrDays(w.days)}`,
+    unverified: w => `Tekshirilmagan kunlar: ${mrDays(w.days)}`,
+    z: w => `Z-hisobot kiritilmagan yoki tizim bilan mos emas: ${mrDays(w.days)}`,
+    pending: w => `Hali bog‘lanmagan yozuvlar bilan yopilgan kunlar (qurilma navbati, «Q» blankalari): ${mrDays(w.days)}`,
+    undecided: w => `Qarori kutilayotgan kamomad: ${num(w.n)} ta, ${f(w.sum)} (Direktor qarori)`,
+    unbalanced: () => 'Qoldiqlar mos emas: oy boshi + kirim − chiqim oy oxiriga teng emas — Direktorga xabar bering',
+  };
+  return ((rep && rep.warnings) || []).filter(w => w && w.code).map(w => ({ code: w.code, level: w.level === 'bad' ? 'bad' : 'warn',
+    text: (TX[w.code] || (x => `${x.code}: ${num(x.n)}`))(w) }));
+}
+const CSS_MR = CSS_RP.replace('@page{size:A4 portrait;margin:12mm 10mm 12mm 18mm}', '@page{size:A4 landscape;margin:10mm 10mm 10mm 14mm}')
+  + '.dt8 th,.dt8 td{font-size:8pt;padding:.5mm 1mm}.dt8 tr.vd td{color:#444}.src{font-size:7.5pt;margin-top:2mm}\n';
+export function monthReportHtml(rep, ctx, W) {
+  ctx = ctx || {}; rep = rep || {};
+  const t = T['uz-latn'], o = ctx.org || {}, tt = rep.totals || {}, days = rep.days || [];
+  const m = v => esc(money(W, v));
+  const sgn = v => num(v) === 0 ? '–' : `${num(v) > 0 ? '+' : '−'}${esc(money(W, Math.abs(num(v))))}`;
+  const kv = (k, v, cls) => `<tr><td>${k}</td><td class="r${cls ? ' ' + cls : ''}" style="width:62mm">${v}</td></tr>`;
+  const per = mxPerOf(rep, t) + (rep.desk && rep.desk.name ? ' · ' + rep.desk.name : '');
+  const marks = []; if (ctx.isTest || (rep.desk && rep.desk.isTest)) marks.push(MR.test); if (!rep.ended || rep.hasOpen) marks.push(MR.draft);
+  // 1) oy yakuni
+  const dTxt = [num(tt.shortage) ? `${MR.shortage.toLowerCase()} ${money(W, tt.shortage)}` : '', num(tt.surplus) ? `${MR.surplus.toLowerCase()} ${money(W, tt.surplus)}` : '']
+    .filter(Boolean).join('; ') || MR.none;
+  const sum = `<table><tbody>
+    ${kv(esc(MR.opening), m(rep.opening))}
+    ${kv(`${esc(MR.receipts)} (${esc(MR.orders(num(tt.nIn)))})`, m(tt.in))}
+    ${kv(`${esc(MR.payouts)} (${esc(MR.orders(num(tt.nOut)))})`, m(tt.out))}
+    ${num(rep.restartAdj) ? kv(esc(MR.adj), sgn(rep.restartAdj)) : ''}
+    ${kv(`<b>${esc(MR.closing)}</b>`, m(rep.closing), 'b')}
+    ${kv(esc(MR.days), esc(MR.daysTxt(num(tt.days), num(tt.closedDays), num(tt.verifiedDays), num(tt.openDays))))}
+    ${kv(esc(MR.diffs), `<b>${esc(dTxt)}</b>`)}
+    ${num(tt.voids) ? kv(esc(MR.voids), `${esc(String(num(tt.voids)))} ${esc(MR.pcs)}`) : ''}
+    ${tt.firstKo1 || tt.firstKo2 ? kv(esc(MR.nos), esc(MR.nosTxt(tt.firstKo1, tt.lastKo1, tt.firstKo2, tt.lastKo2))) : ''}
+    ${num(tt.transferIn) || num(tt.transferOut) ? kv(esc(MR.tr), esc(MR.trTxt(money(W, tt.transferIn), money(W, tt.transferOut)))) : ''}
+  </tbody></table>${rep.balanced === false ? `<p class="warn">${esc(MR.bad)}</p>` : ''}`;
+  // 2) kunlar (ochiq kun — joriy qoldiq, sanash va farqsiz)
+  const dRow = d => { const hd = (d.handoverDiffs || []).map(num).filter(x => x !== 0), open = d.status === 'open';
+    return `<tr${open ? ' class="vd"' : ''}><td class="c">${esc(dmy(d.day))}</td><td class="c">${esc(MR.state[d.status] || d.status || '')}</td>
+      <td class="r">${m(d.opening)}</td><td class="r">${m(d.in)}</td><td class="r">${m(d.out)}</td><td class="r">${m(d.closing)}</td>
+      <td class="r">${open || d.counted == null ? '' : m(d.counted)}</td>
+      <td class="r">${open ? '' : sgn(d.diff)}${hd.length ? `<br><span class="sm">${esc(MR.hand)}: ${hd.map(sgn).join(', ')}</span>` : ''}</td>
+      <td class="c">${num(d.nIn)} / ${num(d.nOut)} / ${num(d.voids)}</td><td class="c sm">${esc(mrZ(d))}</td><td class="sm">${esc(d.cashierName || '')}</td></tr>`; };
+  const W8 = ['17mm', '19mm', '25mm', '25mm', '25mm', '25mm', '25mm', '24mm', '20mm', '24mm', ''];
+  const dayTbl = days.length ? `<table class="dt8"><thead><tr>${MR.cols.map((h, i) => `<th${W8[i] ? ` style="width:${W8[i]}"` : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>
+      ${days.map(dRow).join('')}
+      <tr><td colspan="3" class="b">${esc(MR.total)}</td><td class="r b">${m(tt.in)}</td><td class="r b">${m(tt.out)}</td><td colspan="2"></td><td class="r b">${sgn(days.reduce((s, d) => s + num(d.diff) + num(d.handoverDiff), 0))}</td>
+        <td class="c b">${num(tt.nIn)} / ${num(tt.nOut)} / ${num(tt.voids)}</td><td colspan="2"></td></tr></tbody></table>` : `<p>${esc(MR.noDays)}</p>`;
+  // 3) statiya bo'yicha, 4) operatsiya bo'yicha
+  const arts = rep.byArticle || [], ops = rep.byOp || [];
+  const sumF = (xs, f) => xs.filter(x => x.form === f).reduce((s, x) => s + num(x.amount), 0);
+  const artSec = arts.length ? `<table><thead><tr><th style="width:16mm">${esc(MR.code)}</th><th>${esc(MR.art)}</th><th style="width:16mm">${esc(MR.docs)}</th><th style="width:34mm">${esc(MR.inn)}</th><th style="width:34mm">${esc(MR.out)}</th></tr></thead><tbody>
+      ${arts.map(a => `<tr><td class="c">${esc(a.articleId || '—')}</td><td>${esc(a.nameUz || a.articleId || MR.noArt)}${a.transfer ? ` <span class="sm">(${esc(MR.transfer)})</span>` : ''}</td><td class="c">${num(a.count)}</td>
+        <td class="r">${a.form === 'KO1' ? m(a.amount) : ''}</td><td class="r">${a.form === 'KO2' ? m(a.amount) : ''}</td></tr>`).join('')}
+      <tr><td colspan="3" class="b">${esc(MR.total)}</td><td class="r b">${m(sumF(arts, 'KO1'))}</td><td class="r b">${m(sumF(arts, 'KO2'))}</td></tr></tbody></table>` : '';
+  const opSec = ops.length ? `<table><thead><tr><th>${esc(MR.op)}</th><th style="width:16mm">${esc(MR.cnt)}</th><th style="width:34mm">${esc(MR.inn)}</th><th style="width:34mm">${esc(MR.out)}</th></tr></thead><tbody>
+      ${ops.map(x => `<tr><td>${esc(x.nameUz || x.op || '')}</td><td class="c">${num(x.count)}</td><td class="r">${x.form === 'KO1' ? m(x.amount) : ''}</td><td class="r">${x.form === 'KO2' ? m(x.amount) : ''}</td></tr>`).join('')}
+      <tr><td class="b">${esc(MR.total)}</td><td class="c b">${ops.reduce((s, x) => s + num(x.count), 0)}</td><td class="r b">${m(sumF(ops, 'KO1'))}</td><td class="r b">${m(sumF(ops, 'KO2'))}</td></tr></tbody></table>` : '';
+  // 5) ogohlantirishlar
+  const ws = monthWarnings(rep, v => money(W, v));
+  const warnSec = ws.length ? ws.map(w => `<p${w.level === 'bad' ? ' class="warn"' : ''}>• ${esc(w.text)}</p>`).join('') : `<p>${esc(MR.warnNone)}</p>`;
+  const secs = [[MR.sum, sum], [MR.byDay, dayTbl], [MR.byArt, artSec], [MR.byOp, opSec], [MR.warn, warnSec]].filter(x => x[1]);
+  const chief = pickSign(ctx, 2, null, t.chief);
+  const at = stamp(ctx.printedAt), ft = [`${MR.id}: ${(rep.desk && rep.desk.id) || ''} ${rep.month || ''}`];
+  if (at || ctx.printedBy) ft.push(`${MR.printed}: ${[at, ctx.printedBy].filter(Boolean).join(', ')}`);
+  const title = `${MR.title} — ${mxPerOf(rep, t)}`;
+  const body = `<div class="hd">${orgBlock(o, t, 'uz-latn')}${marksHtml(marks)}</div>
+    <h1>${esc(MR.title)} <span style="font-weight:normal;font-size:9pt">(${esc(MR.form)})</span></h1><div class="dt">${esc(per)}</div>
+    ${secs.map((x, i) => `<h2>${i + 1}. ${esc(x[0])}</h2>${x[1]}`).join('')}
+    <div class="src">${esc(MR.src)}</div>
+    <div class="sigs">${sig(MR.cashier, mrCashier(days))}${sig(MR.chief, chief.name)}</div>
+    <div class="ft">${esc(ft.join(' · '))}</div>`;
+  return `<!DOCTYPE html><html lang="uz"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS_MR}</style></head><body>${body}</body></html>`;
+}
+export function monthReportSheets(rep, ctx) {
+  ctx = ctx || {}; rep = rep || {};
+  const t = T['uz-latn'], o = ctx.org || {}, tt = rep.totals || {}, days = rep.days || [], named = rep.masked === false;
+  const per = mxPerOf(rep, t) + (rep.desk && rep.desk.name ? ' · ' + rep.desk.name : '') + (rep.desk && rep.desk.isTest ? ' · SINOV' : '');
+  const H = ['Sana', 'Holat', 'Kun boshi', 'Kirim', 'Chiqim', 'Kun oxiri', 'Sanalgan', 'Farq (kunni yopishda)', 'Farq (smena topshirishda)', 'Kirim orderlari', 'Chiqim orderlari',
+    'Bekor qilingan', 'Z-hisobot', ...(named ? ['Kassir', 'Yopdi', 'Tekshirdi'] : [])];
+  const rows = [[xlOrgName(o, false)], [`${MR.title} (${MR.form})`], [per + ((!rep.ended || rep.hasOpen) ? ' · oraliq hisobot (QORALAMA)' : '')], named ? [] : [MR.fd28], [],
+    [MR.opening, xlMoney(rep.opening)], [MR.receipts, xlMoney(tt.in), MR.orders(num(tt.nIn))], [MR.payouts, xlMoney(tt.out), MR.orders(num(tt.nOut))]];
+  if (num(rep.restartAdj)) rows.push([MR.adj, xlMoney(rep.restartAdj)]);
+  rows.push([MR.closing, xlMoney(rep.closing)], [MR.days, num(tt.days), MR.daysTxt(num(tt.days), num(tt.closedDays), num(tt.verifiedDays), num(tt.openDays))],
+    [MR.shortage, xlMoney(tt.shortage)], [MR.surplus, xlMoney(tt.surplus)], [MR.voids, num(tt.voids)]);
+  if (rep.balanced === false) rows.push([MR.bad]);
+  rows.push([], H);
+  days.forEach(d => { const open = d.status === 'open';
+    rows.push([xlDate(d.day), MR.state[d.status] || d.status || '', xlMoney(d.opening), xlMoney(d.in), xlMoney(d.out), xlMoney(d.closing),
+      open || d.counted == null ? '' : xlMoney(d.counted), open || d.diff == null ? '' : xlMoney(d.diff), num(d.handoverDiff) ? xlMoney(d.handoverDiff) : '',
+      num(d.nIn), num(d.nOut), num(d.voids), mrZ(d), ...(named ? [d.cashierName || '', d.closedByName || '', d.verifiedByName || ''] : [])]); });
+  if (!days.length) rows.push([MR.noDays]);
+  rows.push([MR.total, '', '', xlMoney(tt.in), xlMoney(tt.out), '', '', xlMoney(days.reduce((s, d) => s + num(d.diff), 0)), xlMoney(days.reduce((s, d) => s + num(d.handoverDiff), 0)),
+    num(tt.nIn), num(tt.nOut), num(tt.voids)]);
+  const ws = monthWarnings(rep, somPlain);
+  rows.push([], [MR.warn]); (ws.length ? ws.map(w => [w.text]) : [[MR.warnNone]]).forEach(r => rows.push(r));
+  rows.push([], [MR.src]);
+  const arts = rep.byArticle || [], ops = rep.byOp || [];
+  const sumF = (xs, f) => xs.filter(x => x.form === f).reduce((s, x) => s + num(x.amount), 0);
+  const fl = f => f === 'KO1' ? 'Kirim' : 'Chiqim';
+  const r2 = [[xlOrgName(o, false)], [`${MR.byArt}; ${MR.byOp.toLowerCase()} (${MR.form})`], [per], [], ['Shakl', MR.code, MR.art, 'Hujjatlar', 'Kirim', 'Chiqim', 'Ichki o‘tkazma']];
+  arts.forEach(a => r2.push([fl(a.form), a.articleId || '', a.nameUz || MR.noArt, num(a.count), a.form === 'KO1' ? xlMoney(a.amount) : '', a.form === 'KO2' ? xlMoney(a.amount) : '', a.transfer ? 'ha' : '']));
+  r2.push([MR.total, '', '', '', xlMoney(sumF(arts, 'KO1')), xlMoney(sumF(arts, 'KO2'))]);
+  r2.push([], ['Shakl', MR.op, MR.cnt, 'Kirim', 'Chiqim']);
+  ops.forEach(x => r2.push([fl(x.form), x.nameUz || x.op || '', num(x.count), x.form === 'KO1' ? xlMoney(x.amount) : '', x.form === 'KO2' ? xlMoney(x.amount) : '']));
+  r2.push([MR.total, '', ops.reduce((s, x) => s + num(x.count), 0), xlMoney(sumF(ops, 'KO1')), xlMoney(sumF(ops, 'KO2'))]);
+  return [{ name: 'RP-23 Oylik hisobot', rows, cols: [{ wch: 14 }, { wch: 14 }, ...Array.from({ length: 7 }, () => ({ wch: 16 })), { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 18 }, ...(named ? [{ wch: 24 }, { wch: 24 }, { wch: 24 }] : [])] },
+          { name: 'Statiyalar', rows: r2, cols: [{ wch: 10 }, { wch: 32 }, { wch: 40 }, { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 14 }] }];
+}
+const DAY_FD28 = 'Ismsiz nusxa (FD-28): shaxslar turi va o‘quvchi ID bilan, asos va bekor qilish sababi chiqmaydi; to‘liq nusxa — Direktorda';
+export function daySheets(book, ctx) {
+  ctx = ctx || {}; book = book || {};
+  const t = T['uz-latn'], o = ctx.org || {}, d = book.day || {}, named = !!ctx.named, closed = !!d.status && d.status !== 'open';
+  const rules = {}; (ctx.rules || []).forEach(x => { if (x && x.op) rules[x.op] = x; });
+  const opName = op => { const x = rules[op]; return x ? (x.nameUz || op) : (op || ''); };
+  const all = (book.docs || []).filter(x => x.form === 'KO1' || x.form === 'KO2');
+  const LBL = { student: 'o‘quvchi', employee: 'xodim', counterparty: 'kontragent', bank: 'bank', founder: 'ta’sischi', other: 'boshqa shaxs' };
+  const party = x => named || x.isSystem ? texts(x, t).party : [LBL[x.partyType] || '', x.partyType === 'student' ? (x.partyId || '') : ''].filter(Boolean).join(' ');
+  const receipts = closed ? num(d.receipts) : num(d.receiptsLive), payouts = closed ? num(d.payouts) : num(d.payoutsLive), closing = closed ? num(d.closing) : num(d.balance);
+  const n1 = all.filter(x => x.form === 'KO1' && x.status === 'posted').length, n2 = all.filter(x => x.form === 'KO2' && x.status === 'posted').length;
+  const H = ['№', 'Vaqt', 'Hujjat', 'Operatsiya', 'Kimdan / kimga', 'Statiya', 'Kirim, so‘m', 'Chiqim, so‘m', 'Holat', ...(named ? ['Asos'] : [])];
+  const rows = [[xlOrgName(o, false)], [`KASSIRNING KUNLIK HISOBOTI — ${dmy(d.day)} (RP-02)`],
+    [[R.uz.state[d.status] || '', ctx.isTest || book.isTest ? 'SINOV' : ''].filter(Boolean).join(' · ')], named ? [] : [DAY_FD28], [],
+    ['Kun boshiga qoldiq', xlMoney(d.opening)], ['Kirim', xlMoney(receipts), MR.orders(n1)], ['Chiqim', xlMoney(payouts), MR.orders(n2)], ['Kun oxiriga qoldiq', xlMoney(closing)]];
+  if (closed) rows.push(['Sanab chiqilgan naqd pul', xlMoney(d.counted)], ['Farq (kunni yopishda)', xlMoney(d.diff)]);
+  if (num(d.handoverDiff)) rows.push(['Farq (smena topshirishda)', xlMoney(d.handoverDiff)]);
+  rows.push([], H);
+  all.forEach((x, i) => { const v = x.status === 'void', isIn = x.form === 'KO1';
+    const arts = [...new Set((x.lines || []).filter(l => l.cash !== false).map(l => l.articleId || '').filter(Boolean))].join(', ');
+    rows.push([i + 1, (stamp(x.postedAt) || '').slice(11), docNo(x, t), opName(x.op), party(x), arts, isIn && !v ? xlMoney(x.amount) : '', !isIn && !v ? xlMoney(x.amount) : '',
+      v ? 'bekor qilingan' + (named && x.voidReason ? ': ' + x.voidReason : '') + ` (${somPlain(x.amount)})` : 'o‘tkazilgan', ...(named ? [texts(x, t).basis] : [])]); });
+  if (!all.length) rows.push(['Hujjat yo‘q']);
+  rows.push([], ['', '', '', '', '', MR.total, xlMoney(receipts), xlMoney(payouts)]);
+  const arts = book.byArticle || [];
+  const r2 = [[xlOrgName(o, false)], [`Statiya bo‘yicha — ${dmy(d.day)} (RP-02)`], [], [MR.code, MR.art, 'Hisobvaraq', 'Kirim, so‘m', 'Chiqim, so‘m', 'Ichki o‘tkazma']];
+  arts.forEach(a => r2.push([a.articleId || '', a.nameUz || MR.noArt, a.form === 'KO1' ? (a.credit || '') : (a.debit || ''), a.form === 'KO1' ? xlMoney(a.amount) : '', a.form === 'KO2' ? xlMoney(a.amount) : '', a.transfer ? 'ha' : '']));
+  r2.push([MR.total, '', '', xlMoney(arts.filter(a => a.form === 'KO1').reduce((s, a) => s + num(a.amount), 0)), xlMoney(arts.filter(a => a.form === 'KO2').reduce((s, a) => s + num(a.amount), 0))]);
+  return [{ name: 'Kun ' + dmy(d.day), rows, cols: [{ wch: 5 }, { wch: 7 }, { wch: 9 }, { wch: 26 }, { wch: 30 }, { wch: 14 }, { wch: 15 }, { wch: 15 }, { wch: 22 }, ...(named ? [{ wch: 36 }] : [])] },
+          { name: 'Statiyalar', rows: r2, cols: [{ wch: 10 }, { wch: 40 }, { wch: 12 }, { wch: 15 }, { wch: 15 }, { wch: 14 }] }];
 }

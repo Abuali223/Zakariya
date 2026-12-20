@@ -58,7 +58,7 @@ const allErrs = [];
     ok('kutilgan Z summalari oynada ko‘rsatilmaydi (kassir Z dagi raqamni yozadi)', !/300 000/.test(await kas.pg.$eval('#modal', e => e.textContent.replace(/Hisobdagi qoldiq[^]*?so‘m/, ''))));
     await kas.pg.fill('#kc-counted', '1 300 000');
     await kas.pg.fill('#kz-no', 'Z-0001'); await kas.pg.fill('#kz-cash', '290000'); await kas.pg.fill('#kz-card', '150 000');
-    await kas.pg.click('#kc-save'); await kas.modalGone(); await kas.pg.waitForTimeout(1500);
+    await kas.pg.click('#kc-save'); await E.closeDone(kas.pg); await kas.modalGone(); await kas.pg.waitForTimeout(1500);   // reliz 61: «hisobotlar tayyor» oynasi yopiladi (Z xabari tekshiruvi — o'sha zahoti)
     const t = await kas.toasts();
     ok('yopishni tasdiqlash oynasida Z-hisobot qatori', kas.dialogs.some(m => /Kun yopilsinmi\?/.test(m) && /Z-hisobot № Z-0001: naqd 290 000 so‘m, karta 150 000 so‘m/.test(m)), kas.dialogs);
     ok('yopilgach: Z farqi haqida xabar (naqd −10 000)', /Z-hisobot farq: naqd −10 000 so‘m — buxgalter kunni izoh bilan tekshiradi/.test(t), t);
@@ -138,7 +138,7 @@ const allErrs = [];
     ok('«Z-hisobot yo‘q» belgilansa sabab maydoni ochiladi', await p.pg.isVisible('#kz-why'));
     await p.pg.fill('#kz-why', 'abc'); await p.pg.click('#kc-save'); await p.pg.waitForTimeout(600);
     ok('qisqa sabab bilan yopilmaydi', /sababini yozing/.test(await p.toasts()) && q(`select status from public.cash_days where desk='main' and day='${day2}'`) === 'open', await p.toasts());
-    await p.pg.fill('#kz-why', 'Kassa apparati ishlamadi (sinov)'); await p.pg.click('#kc-save'); await p.modalGone(); await p.pg.waitForTimeout(1200);
+    await p.pg.fill('#kz-why', 'Kassa apparati ishlamadi (sinov)'); await p.pg.click('#kc-save'); await E.closeDone(p.pg, '#kcd-ko4'); await p.modalGone(); await p.pg.waitForTimeout(1200);   // reliz 61: «hisobotlar tayyor» oynasi — KO-4 shu yerdan (eski serverda — savol)
     await p.kassaReady();
     const zs = await p.pg.$eval(`[data-zst="${day2}"]`, e => e.textContent).catch(() => '');
     ok('kun yopildi, qatorda «Z: yo‘q (sabab)»', q(`select status from public.cash_days where desk='main' and day='${day2}'`) === 'closed' && /Z: yo‘q \(Kassa apparati ishlamadi \(sinov\)\)/.test(zs), zs);

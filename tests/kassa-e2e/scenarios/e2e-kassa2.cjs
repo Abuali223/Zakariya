@@ -184,7 +184,7 @@ const allErrs = [];
     // kamomad bilan yopish
     await s.kassaReady(); await s.pg.click('#ks-close'); await s.pg.waitForSelector('#kc-counted'); await s.pg.fill('#kc-counted', '1 143 000');
     ok('yopish oynasi: kamomad ko‘rsatiladi', /KAMOMAD: 7 000 so‘m/.test(await s.pg.$eval('#kc-diff', e => e.textContent)), await s.pg.$eval('#kc-diff', e => e.textContent));
-    await zFill(s.pg); await s.pg.click('#kc-save'); await s.modalGone();
+    await zFill(s.pg); await s.pg.click('#kc-save'); await E.closeDone(s.pg, '#kcd-ko4'); await s.modalGone();   // reliz 61: «hisobotlar tayyor» oynasi — KO-4 shu yerdan (eski serverda — savol)
     ok('kun yopildi: farq −7 000 shu kunning tizim hujjati (Ch-3, Dt 5910), kun oxiri = sanalgan',
       q(`select d.status || ':' || trim_scale(d.diff) || ':' || trim_scale(d.closing) || ':' || c.no || ':' || c."isSystem" || ':' || l.debit from public.cash_days d join public.cash_docs c on c.id = d."diffDocId" join public.cash_doc_lines l on l."docId" = c.id where d.desk='main'`) === 'closed:-7000:1143000:3:true:5910',
       q(`select d.status, d.diff, d.closing from public.cash_days d where d.desk='main'`));
@@ -234,7 +234,7 @@ const allErrs = [];
     // 2-kunni ortiqcha bilan yopish
     await s.kassaReady(); await s.pg.click('#ks-close'); await s.pg.waitForSelector('#kc-counted'); await s.pg.fill('#kc-counted', '1 203 000');
     ok('yopish oynasi: ortiqcha ko‘rsatiladi', /ORTIQCHA: 3 000 so‘m/.test(await s.pg.$eval('#kc-diff', e => e.textContent)));
-    await zFill(s.pg); await s.pg.click('#kc-save'); await s.modalGone();
+    await zFill(s.pg); await s.pg.click('#kc-save'); await E.closeDone(s.pg, '#kcd-ko4'); await s.modalGone();   // reliz 61: «hisobotlar tayyor» oynasi — KO-4 shu yerdan (eski serverda — savol)
     ok('2-kun yopildi: ortiqcha +3 000 — kirim hujjati (K-3, Kt 9390), sana — o‘sha kun', q(`select d.status || ':' || trim_scale(d.diff) || ':' || c.no || ':' || c.form || ':' || c."businessDay" || ':' || l.credit from public.cash_days d join public.cash_docs c on c.id = d."diffDocId" join public.cash_doc_lines l on l."docId" = c.id where d.day='${day2}'`) === `closed:3000:3:KO1:${day2}:9390`,
       q(`select status, diff from public.cash_days where day='${day2}'`));
     await s.ctx.close();
@@ -254,7 +254,7 @@ const allErrs = [];
     await zFill(s.pg); await s.pg.click('#kc-save'); await s.pg.waitForTimeout(600);
     ok('kassir o‘rniga yopish: komissiyasiz — saqlanmaydi', q(`select status from public.cash_days where day='${day2}'`) === 'open');
     await s.pg.fill('[data-ct="0"]', 'Moliya menejeri'); await s.pg.fill('[data-cn="0"]', 'Sinov M.M.'); await s.pg.fill('[data-ct="1"]', 'Hisobchi'); await s.pg.fill('[data-cn="1"]', 'Sinov H.H.');
-    await zFill(s.pg); await s.pg.click('#kc-save'); await s.modalGone();
+    await zFill(s.pg); await s.pg.click('#kc-save'); await E.closeDone(s.pg, '#kcd-ko4'); await s.modalGone();   // reliz 61: «hisobotlar tayyor» oynasi — KO-4 shu yerdan (eski serverda — savol)
     ok('moliya menejeri komissiya bilan yopdi: farq yo‘q, varaq 2', q(`select status || ':' || trim_scale(diff) || ':' || jsonb_array_length(commission) || ':' || "sheetFrom" || ':' || ("closedBy" = '${ids.R_MOL}') from public.cash_days where day='${day2}'`) === 'closed:0:2:2:true', q(`select status, diff, commission, "sheetFrom" from public.cash_days where day='${day2}'`));
     ok('yopuvchi o‘zi tekshira olmaydi — server rad etadi', await (async () => { await s.pg.click(`[data-verify="${day2}"]`); await s.pg.waitForSelector('#kv-papers'); await s.pg.check('#kv-papers'); await s.pg.click('#kv-save'); await s.pg.waitForTimeout(900);
       const st = q(`select status from public.cash_days where day='${day2}'`); await s.pg.click('#m-cancel').catch(() => {}); return st === 'closed'; })());

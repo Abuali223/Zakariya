@@ -201,7 +201,7 @@ const allErrs = [];
   {
     const s = kas; await s.kassaReady();
     await s.pg.click('#ks-close'); await s.pg.waitForSelector('#kc-counted'); await s.pg.fill('#kc-counted', '1 580 000');
-    await s.pg.click('#kc-save'); await s.modalGone(); await s.pg.waitForTimeout(1500);
+    await s.pg.click('#kc-save'); await E.closeDone(s.pg, '#kcd-ko4'); await s.modalGone(); await s.pg.waitForTimeout(1500);   // reliz 61: «hisobotlar tayyor» oynasi — KO-4 shu yerdan (eski serverda — savol)
     ok('kun yopildi (farq yo‘q), KO-4 chop etildi', q(`select status || ':' || trim_scale(closing) || ':' || trim_scale(diff) from public.cash_days where desk='main' and day='${today}'`) === 'closed:1580000:0'
       && q(`select count(*) from public.cash_prints where kind = 'book'`) === '1', q(`select status, closing, diff from public.cash_days where desk='main'`));
   }

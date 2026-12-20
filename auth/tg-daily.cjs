@@ -17,6 +17,11 @@
  *   kiritilishi, kutilayotgan tasdiqlar (navbatlar bo'yicha, muddati o'tganlari), kassa (kun jamlari, sanash, nazorat qatori —
  *   kassa moduli ishlatilayotgan bo'lsa), xizmatlar holati («Tizim holati»). Sarlavhada — «HH:MM holatiga».
  *
+ *   Kassa xabarlari (moliya reliz 61 — runKassa; shu cron, shu qabul qiluvchilar, «Kunlik hisobot» yoqilgan bo'lsa): kassa kuni yopilganda
+ *   — o'sha kun yakuni (kun boshi, kirim, chiqim, qoldiq, sanash farqi, Z-hisobot, kassir), har kun va bog'lanish uchun bir marta
+ *   (sms_log 'kassa_close__<kun id>__<bog'lanish>'); oyning 1–3 kunlari soat hourFrom'dan keyin — o'tgan oy kassa hisoboti (RP-23) jamlari,
+ *   bir marta (sms_log 'kassa_month__<YYYY-MM>__<bog'lanish>'). Sinov kassasi va ochiq kun — xabarsiz. Manba — kassa_month_report.
+ *
  *   cd ~/iqror-repo/auth && node tg-daily.cjs           # vaqti kelgan bo'lsa yuboradi
  *   node tg-daily.cjs --dry                             # matnni ko'rsatadi, hech narsa yubormaydi
  *   node tg-daily.cjs --force                           # vaqt/kun tekshiruvisiz (bugun yuborilmagan bo'lsa)
@@ -50,7 +55,8 @@ function kassaLines(k) {
     L.push(`🏦 Kassa (${st}): kun boshi ${fmtNum(kd.opening)} + kirim ${fmtNum(kd.receipts)} (${n(kd.n1)} ta) − chiqim ${fmtNum(kd.payouts)} (${n(kd.n2)} ta) = ${fmtNum(kd.closing)} so‘m`);
     const dTxt = x => x === 0 ? 'farq yo‘q' : x < 0 ? `⚠️ KAMOMAD ${fmtNum(-x)} so‘m` : `⚠️ ortiqcha ${fmtNum(x)} so‘m`;
     const hd = hds(kd.handoverDiffs), hTxt = hd.length ? ` · smena topshirishda: ${hd.map(dTxt).join(', ')}` : '';
-    if (kd.status === 'open') L.push('   ⏳ Kun hali yopilmagan — pul sanalmagan' + hTxt);
+    // reliz 61: kun yopilganda Direktorga alohida xabar keladi (runKassa — kunni yopish o'tishi)
+    if (kd.status === 'open') L.push('   ⏳ Kun hali yopilmagan — pul sanalmagan' + hTxt + ' · kun yopilganda alohida xabar keladi');
     else {
       const df = n(kd.diff);
       L.push(`   Sanaldi: ${fmtNum(kd.counted)} so‘m · ${hd.length ? 'kunni yopishda: ' : ''}${dTxt(df)}${hTxt}`);
@@ -163,6 +169,20 @@ function dailyPlan(row, nowMs) {
   return { run: true, reason: '', hour, days };
 }
 
+// Qabul qiluvchilar (kunlik hisobot va kassa xabarlari — bitta qoida): faol Direktorlarning faol xodim bog'lanishlari, botdagi
+//   /sozlamalar'da kunlik hisobot o'chirilmagan. -> { rcpt } | { error: 'links' | 'users', table, message }
+async function directorLinks(sb) {
+  const { data: links, error: le } = await sb.from('telegram_links').select('id,uid,chatId,prefs,status,kind').eq('kind', 'staff').eq('status', 'active');
+  if (le) return { error: 'links', table: 'telegram_links', message: le.message };
+  const uids = [...new Set((links || []).map(l => l.uid))];
+  let dirs = new Set();
+  if (uids.length) {
+    const { data: us, error: ue } = await sb.from('users').select('id,role,status').in('id', uids);
+    if (ue) return { error: 'users', table: 'users', message: ue.message };
+    dirs = new Set((us || []).filter(u => u.role === 'director' && String(u.status || 'active') === 'active').map(u => u.id));
+  }
+  return { rcpt: (links || []).filter(l => dirs.has(l.uid) && !(l.prefs && l.prefs.daily === false)) };
+}
 // Asosiy ish (sinovda soxta sb/tg bilan chaqiriladi). -> { sent, skipped, reason?, text? }
 async function runDaily({ sb, tg, health, dry, force, now, log }) {
   log = log || ((...a) => console.log(new Date().toISOString(), ...a));
@@ -172,17 +192,9 @@ async function runDaily({ sb, tg, health, dry, force, now, log }) {
   catch (e) { log('❌ notify_settings o‘qilmadi:', String((e && e.message) || e).slice(0, 150), '— hech narsa yuborilmadi'); return { sent: 0, skipped: 0, reason: 'settings', exit: 3 }; }
   const plan = dailyPlan(row, t);
   if (!plan.run && !force) { log('Kunlik hisobot: yo‘q —', plan.reason); return { sent: 0, skipped: 0, reason: plan.reason }; }
-  // qabul qiluvchilar: faol Direktorlar, faol bog'lanish, kunlik hisobot o'chirilmagan
-  const { data: links, error: le } = await sb.from('telegram_links').select('id,uid,chatId,prefs,status,kind').eq('kind', 'staff').eq('status', 'active');
-  if (le) { log('❌ telegram_links o‘qilmadi:', le.message); return { sent: 0, skipped: 0, reason: 'links', exit: 1 }; }
-  const uids = [...new Set((links || []).map(l => l.uid))];
-  let dirs = new Set();
-  if (uids.length) {
-    const { data: us, error: ue } = await sb.from('users').select('id,role,status').in('id', uids);
-    if (ue) { log('❌ users o‘qilmadi:', ue.message); return { sent: 0, skipped: 0, reason: 'users', exit: 1 }; }
-    dirs = new Set((us || []).filter(u => u.role === 'director' && String(u.status || 'active') === 'active').map(u => u.id));
-  }
-  const rcpt = (links || []).filter(l => dirs.has(l.uid) && !(l.prefs && l.prefs.daily === false));
+  const rr = await directorLinks(sb);
+  if (rr.error) { log(`❌ ${rr.table} o‘qilmadi:`, rr.message); return { sent: 0, skipped: 0, reason: rr.error, exit: 1 }; }
+  const rcpt = rr.rcpt;
   if (!rcpt.length) { log('Kunlik hisobot: ulangan Direktor yo‘q (admin «Xabarnomalar» → «Telegramni ulash»)'); return { sent: 0, skipped: 0, reason: 'norecipients' }; }
   const { data: d, error: de } = await sb.rpc('director_daily', { p_day: tkDay(t) });
   if (de) { log('❌ director_daily xato:', de.message); return { sent: 0, skipped: 0, reason: 'rpc', exit: 1 }; }
@@ -198,34 +210,40 @@ async function runDaily({ sb, tg, health, dry, force, now, log }) {
     const id = `daily__${tkDay(t)}__${l.id}`;
     const rec = { type: 'daily', status: 'sending', attempts: 1, message: text.slice(0, 1000), channel: 'telegram', phone: '' };
     if (asOf) rec.createdAt = asOf;
-    // bugun yuborilganmi (yoki yuborilmoqda / natijasi noaniq) — takror yo'q; oldingi urinish ANIQ yetkazilmagan bo'lsa — qayta (A6-05)
-    let att = 1;   // shu urinishning tartib raqami (qayta claim — oldingisidan bitta ko'p)
-    const ins = await sb.from('sms_log').insert(Object.assign({ id }, rec));
-    if (ins.error) {
-      att = await reclaimDaily(sb, id, rec);
-      if (!att) { skipped++; continue; }
-      retried++;
-    }
-    const r = await tg.sendMessage(l.chatId, text);
-    if (r.ok) { sent++; await sb.from('sms_log').update({ status: 'sent', providerId: 'tg' }).eq('id', id); }
-    else {
-      // Bloklangan chat — qayta yuborilmaydi (bog'lanish 'blocked'); NOANIQ natija (timeout:true — javob muddati, ulanishdan keyin uzilish,
-      //   2xx javob tanasi o'qilmagan: xabar yetgan bo'lishi mumkin) — qayta yuborilmaydi (Direktorga ikki marta ketmasin). Qolgani
-      //   (ulanishdan oldingi tarmoq xatosi, Telegram 5xx, 429 kutishdan keyin ham) — ANIQ yetkazilmagan: RETRY belgisi bilan, keyingi
-      //   run'da (cron — har 15 daqiqa) qayta yuboriladi. Avval bitta vaqtinchalik xato butun kunlik hisobotni yo'qotardi: keyingi run'lar
-      //   qatorni «bugun yuborilgan» deb o'tkazib yuborardi. Oxirgi (MAXTRIES-) urinish — belgisiz (reclaimDaily baribir olmaydi) va log'da
-      //   «oxirgi urinish» (avval «keyingi run qayta yuboradi» deyilardi, holbuki qayta urinilmasdi).
-      const again = !r.blocked && !r.timeout, last = again && att >= MAXTRIES;
-      await sb.from('sms_log').update({ status: 'failed', error: (again && !last ? RETRY : '') + String(r.error || '').slice(0, 200) }).eq('id', id);
-      if (r.blocked) { try { await sb.rpc('tg_blocked', { p_chat: l.chatId }); } catch (_) {} }
-      log('Kunlik hisobot yetkazilmadi:', String(r.error || '').slice(0, 120),
-        last ? `— bu oxirgi (${att}-) urinish edi, bugun qayta yuborilmaydi`
-          : again ? `— keyingi run qayta yuboradi (${att}/${MAXTRIES} urinish)`
-          : r.timeout ? '— natija noaniq (xabar yetgan bo‘lishi mumkin), qayta yuborilmaydi' : '');
-    }
+    const r = await deliver({ sb, tg, log, label: 'Kunlik hisobot', id, rec, chatId: l.chatId, text, when: 'bugun' });
+    if (r.skipped) { skipped++; continue; }
+    if (r.retried) retried++;
+    if (r.sent) sent++;
   }
   log(`Kunlik hisobot: ${sent} ta Direktorga yuborildi${retried ? ` (shundan qayta urinish: ${retried})` : ''}${skipped ? ` · ${skipped} tasiga bugun yuborilgan yoki yuborilmoqda (takror yo‘q)` : ''}`);
   return { sent, skipped, retried, text };
+}
+// Bitta xabarni bitta bog'lanishga bir marta yetkazish (kunlik hisobot va kassa xabarlari — bitta qoida). id — sms_log kaliti (takror kalit —
+//   allaqachon yuborilgan / yuborilmoqda / natijasi noaniq: takror yo'q; oldingi urinish ANIQ yetkazilmagan bo'lsa — qayta claim, A6-05).
+//   -> { sent, skipped, retried } (retried — qayta claim qilingan urinish, natijasidan qat'i nazar)
+async function deliver({ sb, tg, log, label, id, rec, chatId, text, when }) {
+  let att = 1;   // shu urinishning tartib raqami (qayta claim — oldingisidan bitta ko'p)
+  const ins = await sb.from('sms_log').insert(Object.assign({ id }, rec));
+  if (ins.error) {
+    att = await reclaimDaily(sb, id, rec);
+    if (!att) return { sent: false, skipped: true, retried: false };
+  }
+  const r = await tg.sendMessage(chatId, text);
+  if (r.ok) { await sb.from('sms_log').update({ status: 'sent', providerId: 'tg' }).eq('id', id); return { sent: true, skipped: false, retried: att > 1 }; }
+  // Bloklangan chat — qayta yuborilmaydi (bog'lanish 'blocked'); NOANIQ natija (timeout:true — javob muddati, ulanishdan keyin uzilish,
+  //   2xx javob tanasi o'qilmagan: xabar yetgan bo'lishi mumkin) — qayta yuborilmaydi (Direktorga ikki marta ketmasin). Qolgani
+  //   (ulanishdan oldingi tarmoq xatosi, Telegram 5xx, 429 kutishdan keyin ham) — ANIQ yetkazilmagan: RETRY belgisi bilan, keyingi
+  //   run'da (cron — har 15 daqiqa) qayta yuboriladi. Avval bitta vaqtinchalik xato butun kunlik hisobotni yo'qotardi: keyingi run'lar
+  //   qatorni «bugun yuborilgan» deb o'tkazib yuborardi. Oxirgi (MAXTRIES-) urinish — belgisiz (reclaimDaily baribir olmaydi) va log'da
+  //   «oxirgi urinish» (avval «keyingi run qayta yuboradi» deyilardi, holbuki qayta urinilmasdi).
+  const again = !r.blocked && !r.timeout, last = again && att >= MAXTRIES;
+  await sb.from('sms_log').update({ status: 'failed', error: (again && !last ? RETRY : '') + String(r.error || '').slice(0, 200) }).eq('id', id);
+  if (r.blocked) { try { await sb.rpc('tg_blocked', { p_chat: chatId }); } catch (_) {} }
+  log(`${label} yetkazilmadi:`, String(r.error || '').slice(0, 120),
+    last ? `— bu oxirgi (${att}-) urinish edi, ${when || 'endi'} qayta yuborilmaydi`
+      : again ? `— keyingi run qayta yuboradi (${att}/${MAXTRIES} urinish)`
+      : r.timeout ? '— natija noaniq (xabar yetgan bo‘lishi mumkin), qayta yuborilmaydi' : '');
+  return { sent: false, skipped: false, retried: att > 1 };
 }
 // Shu kun qatori bor (insert — takror kalit). Faqat oldingi urinish ANIQ yetkazilmagan ('failed' + RETRY) va urinishlar MAXTRIES dan
 //   kam bo'lsa — SHARTLI qayta claim (holat va urinishlar soni o'zgarmagan bo'lsa: parallel run'lardan faqat bittasi oladi; payments/
@@ -240,6 +258,142 @@ async function reclaimDaily(sb, id, rec) {
       .eq('id', id).eq('status', 'failed').eq('attempts', n).select('id');
     return (!u.error && (u.data || []).length === 1) ? n + 1 : 0;
   } catch (e) { return 0; }
+}
+
+// ---------------------------------------------------------------- Kassa xabarlari (moliya reliz 61; egasi, 2026-12-18: «kun yopilganda o'sha
+//   kungi hisobot tayyor bo'lsin; barcha ishlarni avtomatlashtir»). Shu cron (har 15 daqiqada), kunlik hisobot bilan BIR XIL qabul
+//   qiluvchilar (directorLinks) va faqat «Kunlik hisobot» sozlamasi yoqilgan bo'lsa (enabled; kunlar va soat — kunlik hisobot uchun):
+//   1) kunni yopish — oxirgi KASSA_CLOSE_H soatda yopilgan (closedAt) kassa kunlari: har kun va bog'lanish uchun BIR MARTA
+//      (sms_log 'kassa_close__<kun id>__<bog'lanish>'; kun qayta ochilib, qayta yopilsa — '<kun id>~<qayta ochilishlar soni>' bilan yangi
+//      xabar: raqamlar o'zgargan bo'lishi mumkin); sinov kassasi va ochiq kun — yo'q; KASSA_CLOSE_H dan eski kun — yo'q (cron to'xtab
+//      qolgan bo'lsa ham kechikkan kunlar yo'qolmaydi, eski kunlar esa birdaniga kelmaydi).
+//   2) oylik — oyning 1–3 kunlari, soat hourFrom'dan keyin (1-kuni yuborilmay qolsa — keyingi kunlari): o'tgan oy kassa hisoboti (RP-23)
+//      jamlari BIR MARTA (sms_log 'kassa_month__<YYYY-MM>__<bog'lanish>'; bir nechta haqiqiy kassa — bitta xabarda); kassa kuni bo'lmagan
+//      oy — xabarsiz.
+//   Manba — kassa_month_report (service_role; KO-4 jamlari, server hisoblagan farq, kassir ismi — Direktorga). Yetkazilmasa — kunlik hisobot
+//   qoidasi (deliver: RETRY, MAXTRIES; noaniq natija va blok — qayta yuborilmaydi). --dry — matnni ko'rsatadi, hech narsa yozmaydi va
+//   yubormaydi. Server 61-relizdan eski (funksiya yo'q) — jim o'tkaziladi (log'da bir qator).
+const KASSA_CLOSE_H = 72;
+const MONTHS_UZ = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+const sgnNum = v => `${v > 0 ? '+' : '−'}${fmtNum(Math.abs(v))}`;
+const prevMonth = day => { let y = +String(day).slice(0, 4), m = +String(day).slice(5, 7) - 1; if (m < 1) { m = 12; y--; } return `${y}-${String(m).padStart(2, '0')}`; };
+// Kunni yopish xabari (oddiy matn, lotin). d — kassa_month_report kun qatori, desk — { id, name }.
+function kassaCloseText(d, desk) {
+  d = d || {};
+  const n = v => Number(v) || 0;
+  const dTxt = x => x === 0 ? 'farq yo‘q' : x < 0 ? `⚠️ KAMOMAD ${fmtNum(-x)} so‘m` : `⚠️ ortiqcha ${fmtNum(x)} so‘m`;
+  const hd = (Array.isArray(d.handoverDiffs) ? d.handoverDiffs : []).map(n).filter(x => x !== 0);
+  const L = [`🏦 Kassa kuni yopildi — ${dmy(d.day)}${desk && desk.name ? ` (${desk.name})` : ''}${n(d.reopens) > 0 ? ` · qayta ochilgandan keyin yopildi (${n(d.reopens)})` : ''}`];
+  L.push(`Kun boshi ${fmtNum(d.opening)} + kirim ${fmtNum(d.in)} (${n(d.nIn)} ta) − chiqim ${fmtNum(d.out)} (${n(d.nOut)} ta) = ${fmtNum(d.closing)} so‘m`);
+  L.push(`Sanaldi: ${fmtNum(d.counted)} so‘m · ${hd.length ? 'kunni yopishda: ' : ''}${dTxt(n(d.diff))}${hd.length ? ` · smena topshirishda: ${hd.map(dTxt).join(', ')}` : ''}`);
+  const w = [];
+  if (n(d.voids) > 0) w.push(`bekor qilingan: ${n(d.voids)}`);
+  const z = d.z && typeof d.z === 'object' ? d.z : {};
+  if (z.applies === true) {
+    if (z.recorded !== true) { if (z.needed) w.push('⚠️ Z-hisobot kiritilmagan'); }
+    else if (z.missing === true) w.push('⚠️ Z-hisobot yo‘q (sababi yozilgan)');
+    else if (z.ok === false) w.push(`⚠️ Z-hisobot farqi: ${[n(z.diffCash) ? `naqd ${sgnNum(n(z.diffCash))}` : '', n(z.diffCard) ? `karta ${sgnNum(n(z.diffCard))}` : ''].filter(Boolean).join(', ')}`);
+    else w.push('Z-hisobot mos ✓');
+  }
+  const po = d.pendingOpen && typeof d.pendingOpen === 'object' ? d.pendingOpen : {};
+  if (n(po.n) > 0) w.push(`⚠️ kirim orderi kelmagan navbat yozuvlari: ${n(po.n)} (${fmtNum(po.sum)} so‘m)`);
+  if (n(po.paperCount) > 0) w.push(`⚠️ «Q» blankalari: ${n(po.paperCount)} (${fmtNum(po.paperSum)} so‘m)`);
+  if (d.invKind === 'monthly' || d.invKind === 'yearly') w.push(`INV-16: ${d.invKind === 'yearly' ? 'yillik' : 'oylik'} inventarizatsiya`);
+  if (w.length) L.push(w.join(' · '));
+  const who = [d.cashierName ? `Kassir: ${d.cashierName}` : '', d.closedByName && d.closedByName !== d.cashierName ? `yopdi: ${d.closedByName}` : '',
+    tkHm(d.closedAt) ? `yopilgan vaqt: ${tkHm(d.closedAt)}` : ''].filter(Boolean);
+  if (who.length) L.push(who.join(' · '));
+  L.push('Hisobotlar (KO-4, RP-02, Excel) — «Kassa» bo‘limida.');
+  return L.join('\n');
+}
+// Oylik xabar (oddiy matn, lotin). reps — kassa_month_report javoblari (kassa kuni bor haqiqiy kassalar), month — 'YYYY-MM'.
+function kassaMonthText(reps, month) {
+  const n = v => Number(v) || 0, mm = String(month || '');
+  const L = [`📅 Kassa — oylik hisobot (RP-23): ${/^\d{4}-\d{2}$/.test(mm) ? `${MONTHS_UZ[+mm.slice(5, 7) - 1]} ${mm.slice(0, 4)}` : mm}`];
+  const dd = w => (Array.isArray(w.days) ? w.days : []).map(dm).join(', ');
+  const W = { unclosed: w => `⚠️ yopilmagan kun: ${dd(w)}`, handover: w => `⚠️ qabul qilinmagan smena topshirish: ${dd(w)}`, unverified: w => `tekshirilmagan kun: ${n(w.n)}`,
+    z: w => `⚠️ Z-hisobot kiritilmagan / mos emas: ${n(w.n)} kun`, pending: w => `bog‘lanmagan yozuvli kun: ${n(w.n)}`,
+    undecided: w => `⚠️ qarorsiz kamomad: ${n(w.n)} (${fmtNum(w.sum)} so‘m)`, unbalanced: () => '⚠️ qoldiqlar mos emas — tekshiring' };
+  (reps || []).forEach(rep => {
+    const t = rep.totals || {}, adj = n(rep.restartAdj);
+    L.push('', `🏦 ${(rep.desk && rep.desk.name) || 'Kassa'}`);
+    L.push(`Oy boshi ${fmtNum(rep.opening)} + kirim ${fmtNum(t.in)} (${n(t.nIn)} ta) − chiqim ${fmtNum(t.out)} (${n(t.nOut)} ta)${adj ? ` ${adj > 0 ? '+' : '−'} qayta ishga tushirish farqi ${fmtNum(Math.abs(adj))}` : ''} = oy oxiri ${fmtNum(rep.closing)} so‘m`);
+    L.push(`Kassa kunlari: ${n(t.days)} (tekshirilgan ${n(t.verifiedDays)}, yopilgan ${n(t.closedDays)}${n(t.openDays) ? `, ⚠️ ochiq ${n(t.openDays)}` : ''})`);
+    const df = [n(t.shortage) ? `⚠️ kamomad ${fmtNum(t.shortage)}` : '', n(t.surplus) ? `⚠️ ortiqcha ${fmtNum(t.surplus)}` : ''].filter(Boolean);
+    L.push(`Sanash farqlari: ${df.length ? df.join(' · ') + ' so‘m' : 'yo‘q'}`);
+    if (n(t.transferIn) || n(t.transferOut)) L.push(`Bank (ichki o‘tkazma): olindi ${fmtNum(t.transferIn)} · topshirildi ${fmtNum(t.transferOut)} so‘m`);
+    // kamomad / ortiqcha — yuqoridagi qatorda; qolgan ogohlantirishlar — qisqa
+    const wl = (Array.isArray(rep.warnings) ? rep.warnings : []).map(w => (w && W[w.code]) ? W[w.code](w) : '').filter(Boolean);
+    L.push(`🔎 Nazorat: ${wl.length ? wl.join(' · ') : 'ogohlantirish yo‘q ✓'}`);
+  });
+  L.push('', 'Chop etish va Excel: «Kassa» → «📅 Oylik hisobot».');
+  return L.join('\n');
+}
+// Kassa xabarlari (sinovda soxta sb/tg bilan). -> { sent, skipped, retried, reason?, dry?, texts? }
+async function runKassa({ sb, tg, dry, now, log }) {
+  log = log || ((...a) => console.log(new Date().toISOString(), ...a));
+  const t = now ? now() : Date.now(), today = tkDay(t);
+  let row = null;
+  try { const { data, error } = await sb.from('notify_settings').select('*').eq('id', 'daily_report').limit(1); if (error) throw error; row = (data || [])[0] || null; }
+  catch (e) { log('❌ notify_settings o‘qilmadi (kassa xabarlari):', String((e && e.message) || e).slice(0, 150)); return { sent: 0, skipped: 0, reason: 'settings', exit: 3 }; }
+  if (!row || row.enabled !== true) return { sent: 0, skipped: 0, reason: 'off' };
+  const { data: ds, error: dse } = await sb.from('cash_desks').select('id,name,isTest,active');
+  if (dse) { log('Kassa xabarlari: kassalar o‘qilmadi —', String(dse.message || '').slice(0, 150)); return { sent: 0, skipped: 0, reason: 'desks' }; }
+  const desks = (ds || []).filter(k => k && k.active !== false && k.isTest !== true);   // sinov kassasi — xabarsiz
+  if (!desks.length) return { sent: 0, skipped: 0, reason: 'nodesk' };
+  const memo = new Map();
+  const report = async (desk, month) => {
+    const key = desk + '|' + month;
+    if (!memo.has(key)) memo.set(key, (async () => { const { data, error } = await sb.rpc('kassa_month_report', { p_desk: desk, p_month: month }); if (error) throw error; return data || {}; })());
+    return memo.get(key);
+  };
+  const jobs = [];
+  try {
+    // 1) kunni yopish: oxirgi KASSA_CLOSE_H soatda yopilgan kunlar (oy chegarasida — ikki oy)
+    const months = [...new Set([tkDay(t - KASSA_CLOSE_H * 3600e3).slice(0, 7), today.slice(0, 7)])];
+    for (const k of desks) for (const m of months) {
+      for (const d of ((await report(k.id, m)).days || [])) {
+        if (!d || (d.status !== 'closed' && d.status !== 'verified') || !d.id) continue;
+        const at = Date.parse(String(d.closedAt || ''));
+        if (!Number.isFinite(at) || at > t + 5 * 60e3 || t - at > KASSA_CLOSE_H * 3600e3) continue;
+        jobs.push({ type: 'kassa_close', key: `kassa_close__${d.id}${Number(d.reopens) > 0 ? '~' + Number(d.reopens) : ''}`, month: String(d.day || '').slice(0, 7), text: kassaCloseText(d, k) });
+      }
+    }
+    // 2) oylik: oyning 1–3 kunlari, soat hourFrom'dan keyin — o'tgan oy
+    const hour = Number.isInteger(Number(row.hourFrom)) && row.hourFrom != null ? Number(row.hourFrom) : 19;
+    if (Number(today.slice(8, 10)) <= 3 && tkHour(t) >= hour) {
+      const pm = prevMonth(today), reps = [];
+      for (const k of desks) { const rep = await report(k.id, pm); if ((rep.days || []).length) reps.push(rep); }
+      if (reps.length) jobs.push({ type: 'kassa_month', key: `kassa_month__${pm}`, month: pm, text: kassaMonthText(reps, pm) });
+    }
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    log('Kassa xabarlari: kassa_month_report o‘qilmadi —', msg.slice(0, 150), /could not find|does not exist|PGRST202/i.test(msg + ' ' + ((e && e.code) || '')) ? '(server 61-relizdan eski — o‘tkazildi)' : '');
+    return { sent: 0, skipped: 0, reason: 'rpc' };
+  }
+  if (!jobs.length) return { sent: 0, skipped: 0, reason: 'nothing' };
+  const rr = await directorLinks(sb);
+  if (rr.error) { log(`❌ ${rr.table} o‘qilmadi (kassa xabarlari):`, rr.message); return { sent: 0, skipped: 0, reason: rr.error, exit: 1 }; }
+  if (!rr.rcpt.length) return { sent: 0, skipped: 0, reason: 'norecipients' };
+  if (dry) { log('[DRY kassa] qabul qiluvchilar:', rr.rcpt.length, '\n' + jobs.map(j => `— ${j.key}\n${j.text}`).join('\n\n')); return { sent: 0, skipped: 0, dry: true, texts: jobs.map(j => j.text), keys: jobs.map(j => j.key) }; }
+  let sent = 0, skipped = 0, retried = 0;
+  for (const j of jobs) for (const l of rr.rcpt) {
+    const rec = { type: j.type, status: 'sending', attempts: 1, message: j.text.slice(0, 1000), channel: 'telegram', phone: '', month: j.month };
+    const r = await deliver({ sb, tg, log, label: j.type === 'kassa_month' ? 'Kassa oylik hisoboti' : 'Kassa xabari (kun yopildi)', id: `${j.key}__${l.id}`, rec, chatId: l.chatId, text: j.text });
+    if (r.skipped) { skipped++; continue; }
+    if (r.retried) retried++;
+    if (r.sent) sent++;
+  }
+  if (sent || retried) log(`Kassa xabarlari: ${sent} ta yuborildi${retried ? ` (shundan qayta urinish: ${retried})` : ''}`);
+  return { sent, skipped, retried };
+}
+// Bitta cron run: kunlik hisobot (vaqti kelgan bo'lsa) va kassa xabarlari (har run'da). Biri xato bersa — ikkinchisi baribir ishlaydi.
+async function runCron(o) {
+  const log = o.log || ((...a) => console.log(new Date().toISOString(), ...a)), opt = Object.assign({}, o, { log });
+  let daily, kassa;
+  try { daily = await runDaily(opt); } catch (e) { log('❌ kunlik hisobot:', String((e && e.message) || e).slice(0, 150)); daily = { sent: 0, skipped: 0, reason: 'error', exit: 1 }; }
+  try { kassa = await runKassa(opt); } catch (e) { log('❌ kassa xabarlari:', String((e && e.message) || e).slice(0, 150)); kassa = { sent: 0, skipped: 0, reason: 'error', exit: 1 }; }
+  return { daily, kassa, exit: daily.exit || kassa.exit || 0 };
 }
 
 if (require.main === module) {
@@ -260,8 +414,8 @@ if (require.main === module) {
       const eskiz = (SMS.enabled === false || SMS.dryRun === true) ? null : makeEskiz(SMS);
       health = makeDeepHealth({ sb, verifyUser: async () => ({ invalid: true }), eskiz, smsCfg: SMS, cfg: CFG.auth || {}, supabaseUrl: CFG.supabaseUrl, anonKey: CFG.anonKey || (CFG.auth || {}).anonKey });
     } catch (e) { console.error('health yuklanmadi:', e && e.message); }
-    const r = await runDaily({ sb, tg, health, dry, force });
+    const r = await runCron({ sb, tg, health, dry, force });   // kunlik hisobot + kassa xabarlari (reliz 61)
     if (r.exit) process.exitCode = r.exit;
   })().catch(e => { console.error('tg-daily xato:', (e && e.message) || e); process.exit(1); });
 }
-module.exports = { composeDaily, kassaLines, dailyPlan, runDaily };
+module.exports = { composeDaily, kassaLines, dailyPlan, runDaily, runKassa, runCron, kassaCloseText, kassaMonthText, KASSA_CLOSE_H };

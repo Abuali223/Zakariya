@@ -8,6 +8,8 @@
 #
 #   XAVFSIZ: «Xabarnomalar» → «Kunlik hisobot» yoqilmaguncha hech narsa yubormaydi; sozlamani o'qiy olmasa ham — hech narsa
 #   (log + chiqish kodi 3). Qaysi kunlari va soat nechadan — Direktor sozlamasidan (notify_settings 'daily_report'); bir kunda bir marta.
+#   Moliya reliz 61: shu qator kassa xabarlarini ham yuboradi (kassa kuni yopilganda — har run'da tekshiriladi; oy boshida — o'tgan oy
+#   kassa hisoboti) — alohida cron qatori kerak emas.
 #   Qayerdan ishlaydi: iqror-auth xizmatining kod papkasi (config.json — Telegram kaliti va baza ulanishi shu yerda); xizmat
 #   bo'lmasa — shu skript turgan auth/ papkasi. Kim nomidan: o'sha xizmat foydalanuvchisi. Boshqa cron qatorlari o'zgarmaydi.
 # =====================================================================
