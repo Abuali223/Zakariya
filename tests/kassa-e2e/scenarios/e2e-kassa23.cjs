@@ -1,12 +1,12 @@
 // LOCAL ONLY (lokal stend — tests/kassa-e2e/README.md; sintetik ma'lumot, «--dev» zanjiri): F2.12 — patta QR va tekshirish sahifasi, kassa
 //   kitobi yil muqovasi va guvohnomasi brauzerda. Tayyorgarlik (server funksiyalari bilan): kassa ishga tushiriladi, bankdan naqd kirim
 //   (KO-1 № 1, tekshiruv kaliti bilan).
-//   1) Kassir: kirim orderi bosmasi — pattada QR (rasm) va «Тўловни текшириш…» yozuvi; orderning o'zida rasm yo'q.
+//   1) Kassir: kirim orderi bosmasi — pattada QR (rasm) va «To‘lovni tekshirish…» yozuvi; orderning o'zida rasm yo'q.
 //   2) Mehmon (tizimga kirmagan), telefon ekrani: verify.html?k=<kalit> — «Haqiqiy to'lov hujjati», tashkilot, raqam, sana, summa, holat;
 //      to'lovchi va asos yo'q; gorizontal siljish yo'q; ruscha; noto'g'ri kod — format xabari, noma'lum kod — «topilmadi».
 //   3) Kassir orderni bekor qiladi (server) — tekshirish sahifasi «bekor qilingan» (sana bilan).
 //   4) Direktor: «Kitob» — yil muqovasi oynasi: kunlar, varaqlar, orderlar, «to'liq emas» sabablari; chop etish — muqova va guvohnoma
-//      («ҚОРАЛАМА» belgisi bilan); kun yopilgach — varaqlar soni.
+//      («QORALAMA» belgisi bilan); kun yopilgach — varaqlar soni.
 //   5) Sahifa xatolari yo'q.
 //   Yangi stend bilan (bash stand.sh reset dev):  node scenarios/e2e-kassa23.cjs
 const E = require('../lib/common.cjs'); const fs = require('fs');
@@ -55,12 +55,12 @@ const dm = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
   await kas.pg.waitForSelector(`[data-print="${r1.id}"]`, { timeout: 15000 });
   let pb = (await kas.printed()).length;
   await kas.pg.click(`[data-print="${r1.id}"]`);
-  const pr1 = await kas.waitPrint(pb, 'ПАТТА');
+  const pr1 = await kas.waitPrint(pb, 'PATTA');
   await kas.pg.waitForFunction(n => [...document.querySelectorAll('iframe')].slice(n).some(f => { try { const i = f.contentDocument.querySelector('.patta .pqr img'); return !!i && i.complete && i.naturalWidth > 0; } catch (e) { return false; } }), pb, { timeout: 10000 }).catch(() => {});
   const qi = await kas.pg.evaluate(n => { for (const f of [...document.querySelectorAll('iframe')].slice(n)) { try { const d = f.contentDocument, img = d.querySelector('.patta .pqr img');
       if (img) return { src: String(img.getAttribute('src') || '').slice(0, 22), imgs: d.querySelectorAll('img').length, hint: d.querySelector('.patta .pqr').innerText.replace(/\s+/g, ' ').trim(), w: img.naturalWidth }; } catch (e) {} } return null; }, pb);
-  ok('kirim orderi bosmasi: pattada QR rasm (data:image/gif, yuklangan) va «Тўловни текшириш: QR кодни телефонда сканерланг»; orderning o‘zida rasm yo‘q',
-    pr1 && qi && qi.src === 'data:image/gif;base64,' && qi.imgs === 1 && qi.w > 0 && qi.hint === 'Тўловни текшириш: QR кодни телефонда сканерланг', qi);
+  ok('kirim orderi bosmasi: pattada QR rasm (data:image/gif, yuklangan) va «To‘lovni tekshirish: QR kodni telefonda skanerlang»; orderning o‘zida rasm yo‘q',
+    pr1 && qi && qi.src === 'data:image/gif;base64,' && qi.imgs === 1 && qi.w > 0 && qi.hint === 'To‘lovni tekshirish: QR kodni telefonda skanerlang', qi);
 
   // ---------------- 2) mehmon (telefon): tekshirish sahifasi
   const gc = await b.newContext({ timezoneId: 'Asia/Tashkent', viewport: { width: 390, height: 844 } });
@@ -101,21 +101,21 @@ const dm = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
   const k1 = await openBook();
   ok(`«Kitob» (${y0}): kassa, kunlar (1, yopilgan 0), varaqlar yo‘q, kirim orderi № 1; to‘liq emas — yil tugamagan, kun yopilmagan, yopilgan kun yo‘q`,
     k1.year === y0 && k1.tbl.includes('Asosiy kassa') && k1.tbl.includes(`1 (yopilgan 0) · ${dm(d0)} — ${dm(d0)}`) && k1.sheets === 'yo‘q' && k1.tbl.includes('№ 1 — № 1 (1 ta)')
-      && k1.state === `Kitob hali to‘liq emas: yil hali tugamagan; yopilmagan kunlar: ${dm(d0)}; yopilgan kassa kuni yo‘q. Chop etilsa — «ҚОРАЛАМА» belgisi bilan (tikilmaydi).`, k1);
+      && k1.state === `Kitob hali to‘liq emas: yil hali tugamagan; yopilmagan kunlar: ${dm(d0)}; yopilgan kassa kuni yo‘q. Chop etilsa — «QORALAMA» belgisi bilan (tikilmaydi).`, k1);
   pb = (await dir.printed()).length;
   await dir.pg.click('#kb-print');
-  const pr2 = await dir.waitPrint(pb, 'ГУВОҲНОМА');
+  const pr2 = await dir.waitPrint(pb, 'GUVOHNOMA');
   const cv = (await dir.printed()).slice(pb).join(' || ');
-  ok('chop etish: muqova («КАССА КИТОБИ», yil, kassa) va guvohnoma («ГУВОҲНОМА», varaqlar soni so‘z bilan), «ҚОРАЛАМА» va sabablar',
-    pr2 && cv.includes('КАССА КИТОБИ') && cv.includes(`${y0} йил`) && cv.includes('Asosiy kassa') && cv.includes('Ушбу касса китобида 0 (ноль) варақ рақамланган')
-      && cv.includes('ҚОРАЛАМА') && cv.includes('КИТОБ ТЎЛИҚ ЭМАС: йил ҳали тугамаган'), cv.slice(0, 700));
+  ok('chop etish: muqova («KASSA KITOBI», yil, kassa) va guvohnoma («GUVOHNOMA», varaqlar soni so‘z bilan), «QORALAMA» va sabablar',
+    pr2 && cv.includes('KASSA KITOBI') && cv.includes(`${y0} yil`) && cv.includes('Asosiy kassa') && cv.includes('Ushbu kassa kitobida 0 (nol) varaq raqamlangan')
+      && cv.includes('QORALAMA') && cv.includes('KITOB TO‘LIQ EMAS: yil hali tugamagan') && !/[\u0400-\u04FF]/.test(cv), cv.slice(0, 700));
   await dir.pg.click('#m-cancel').catch(() => {});
   await dir.pg.waitForFunction(() => !document.querySelector('#modal-bg').classList.contains('show'), null, { timeout: 15000 }).catch(() => {});
   const cl = JSON.parse(asUser(ids.R_KAS, `select public.kassa_day_close('{"day":"${d0}","counted":1000000,"expected":1000000}'::jsonb)::text`));
   const k2 = await openBook();
   ok('kun yopildi (KO-4 varag‘i № 1) — «Kitob»: varaqlar «№ 1 — № 1 (1 ta)», yopilgan 1; hali to‘liq emas (yil tugamagan)',
     !!cl && q(`select status || ':' || "sheetFrom" || '-' || "sheetTo" from public.cash_days where desk = 'main' and day = '${d0}'`) === 'closed:1-1'
-      && k2.sheets === '№ 1 — № 1 (1 ta)' && k2.tbl.includes('1 (yopilgan 1)') && k2.state === 'Kitob hali to‘liq emas: yil hali tugamagan. Chop etilsa — «ҚОРАЛАМА» belgisi bilan (tikilmaydi).', k2);
+      && k2.sheets === '№ 1 — № 1 (1 ta)' && k2.tbl.includes('1 (yopilgan 1)') && k2.state === 'Kitob hali to‘liq emas: yil hali tugamagan. Chop etilsa — «QORALAMA» belgisi bilan (tikilmaydi).', k2);
   await dir.pg.screenshot({ path: `${OUT}/kassa-book-${UI}-1440.png`, fullPage: true });
 
   await kas.ctx.close(); await dir.ctx.close();

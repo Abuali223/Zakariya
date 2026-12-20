@@ -56,7 +56,7 @@ test('INV-16: yillik; rais lavozimi yozilmagan — «Комиссия раиси
 test('INV-16: lotin va rus tillarida', () => {
   const l = text(countHtml(inv(), book, ctx({ lang: 'uz-latn' }), W));
   for (const must of ['INV-16', 'NAQD PUL MABLAG‘LARINI INVENTARIZATSIYA QILISH DALOLATNOMASI', '— oylik inventarizatsiya (oyning oxirgi ish kuni)', 'TILXAT. Inventarizatsiya boshlanguniga qadar',
-    'Moddiy javobgar shaxs (kassir) Sinov Kassir', 'Qat’iy hisobdagi blankalar («Қ» kvitansiyalari), foydalanilmagan: 38 ta (№ 0013-0050).',
+    'Moddiy javobgar shaxs (kassir) Sinov Kassir', 'Qat’iy hisobdagi blankalar («Q» kvitansiyalari), foydalanilmagan: 38 ta (№ 0013-0050).',   // lotin shaklda kirill yo‘q (egasi, 2026-12-18)
     'Inventarizatsiya natijalari bo‘yicha rahbar qarori:', 'Komissiya a’zosi Sinov Buxgalter'])
     assert.ok(l.includes(must), 'yo‘q (lotin): ' + must + '\n' + l);
   const r = text(countHtml(inv({ commission: [{ title: '', name: 'Sinov Direktor' }, { title: '', name: 'Sinov Buxgalter' }] }), book, ctx({ lang: 'ru' }), W));

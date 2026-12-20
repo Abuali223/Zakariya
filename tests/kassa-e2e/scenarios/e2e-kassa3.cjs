@@ -65,7 +65,7 @@ const allErrs = [];
       q(`select method, paid, "cashDocId" from public.salary_payments where "teacherId"='IQT-001'`));
     await s.pg.click('#sp-ko2'); await s.pg.waitForTimeout(1500);
     const p1 = await s.printed();
-    ok('maosh orderi chop etildi: «Иш ҳақи: MM.YYYY», «Берилсин» — xodim', p1.some(t => /ЧИҚИМ КАССА ОРДЕРИ/.test(t) && t.includes('Асоси: Иш ҳақи: ' + month.slice(5, 7) + '.' + month.slice(0, 4)) && t.includes('Берилсин: ' + tname)), p1.map(t => t.slice(0, 260)));
+    ok('maosh orderi chop etildi: «Ish haqi: MM.YYYY», «Berilsin» — xodim', p1.some(t => /CHIQIM KASSA ORDERI/.test(t) && t.includes('Asosi: Ish haqi: ' + month.slice(5, 7) + '.' + month.slice(0, 4)) && t.includes('Berilsin: ' + tname) && !/[\u0400-\u04FF]/.test(t)), p1.map(t => t.slice(0, 260)));
     await s.pg.click('#sp-close').catch(() => {}); await s.pg.waitForTimeout(600);
     // karta orqali
     await s.pg.waitForSelector('#ac-paysal'); await s.pg.click('#ac-paysal'); await s.pg.waitForSelector('#sp-method', { timeout: 30000 });
@@ -150,7 +150,7 @@ const allErrs = [];
     ok('qaytarish orderida «Bekor» yo‘q; chop etish bor', !(await k.pg.$(`[data-void="${refId}"]`)) && !!(await k.pg.$(`[data-print="${refId}"]`)));
     await k.pg.click(`[data-print="${refId}"]`); await k.pg.waitForTimeout(1500);
     const p2 = await k.printed();
-    ok('qaytarish orderi chop etildi: «Қайтариш», oluvchi F.I.Sh. va o‘quvchi kodi, «Ёзма ариза», Direktor ismi', p2.some(t => /Асоси: Қайтариш: Ortiqcha to‘langan \(sinov\); ариза/.test(t) && /Берилсин: Sinov Ota Onaevich \(ўқувчи: /.test(t) && /Иловаси: Ёзма ариза/.test(t)), p2.map(t => t.slice(0, 300)));
+    ok('qaytarish orderi chop etildi: «Qaytarish», oluvchi F.I.Sh. va o‘quvchi kodi, «Yozma ariza», Direktor ismi', p2.some(t => /Asosi: Qaytarish: Ortiqcha to‘langan \(sinov\); ariza/.test(t) && /Berilsin: Sinov Ota Onaevich \(o‘quvchi: /.test(t) && /Ilovasi: Yozma ariza/.test(t) && !/[\u0400-\u04FF]/.test(t)), p2.map(t => t.slice(0, 300)));
   }
   // ---------------- 6) Direktor: «Buxgalteriya» — kassa xarajati belgisi, naqdsiz xarajat va avans shakllari
   {
@@ -203,14 +203,14 @@ const allErrs = [];
     const eduY = Number(month.slice(5, 7)) >= 9 ? Number(month.slice(0, 4)) : Number(month.slice(0, 4)) - 1;
     const salRef = doc(`op='out_salary' and status='posted'`, `"partyId"`), advRef = doc(`op='out_advance' and status='posted'`, `"partyId"`);
     const advAmt = String(doc(`op='out_advance' and status='posted'`, 'trim_scale(amount)')).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + '=00';
-    const waitSheet = n => s.pg.waitForFunction(k => [...document.querySelectorAll('iframe')].slice(k).some(f => { try { return /ТЎЛОВ ҚАЙДНОМАСИ/.test(f.contentDocument.body.innerText); } catch (e) { return false; } }), n, { timeout: 20000 }).catch(() => {});
+    const waitSheet = n => s.pg.waitForFunction(k => [...document.querySelectorAll('iframe')].slice(k).some(f => { try { return /TO‘LOV QAYDNOMASI/.test(f.contentDocument.body.innerText); } catch (e) { return false; } }), n, { timeout: 20000 }).catch(() => {});
     await s.pg.waitForSelector(`#ks-body [data-psheet="${salRef}"]`, { timeout: 15000 });
     let pb = (await s.printed()).length;
     await s.pg.click(`#ks-body [data-psheet="${salRef}"]`); await waitSheet(pb);
     const ps1 = (await s.printed()).slice(pb).join(' || ');
-    ok('F2.14: maosh orderi yonida «Qaydnoma» — o‘quv yili, xodim va tabel raqami, «Иш ҳақи Ч-1 … 1 500 000», sof to‘langan; boshqa xodimning karta orqali maoshi va avansi yo‘q',
-      /ИШ ҲАҚИ ТЎЛОВ ҚАЙДНОМАСИ/.test(ps1) && ps1.includes(`${eduY}/${eduY + 1} ўқув йили`) && ps1.includes('Ходим: ' + tname) && ps1.includes('Табел рақами: IQT-001')
-      && /Иш ҳақи Ч-1 \d\d\.\d\d\.\d{4} 1 500 000=00/.test(ps1) && ps1.includes('Соф тўланди: 1 500 000=00') && !ps1.includes('700 000') && !ps1.includes('Иш ҳақи аванси Ч-'),
+    ok('F2.14: maosh orderi yonida «Qaydnoma» — o‘quv yili, xodim va tabel raqami, «Ish haqi Ch-1 … 1 500 000», sof to‘langan; boshqa xodimning karta orqali maoshi va avansi yo‘q',
+      /ISH HAQI TO‘LOV QAYDNOMASI/.test(ps1) && ps1.includes(`${eduY}/${eduY + 1} o‘quv yili`) && ps1.includes('Xodim: ' + tname) && ps1.includes('Tabel raqami: IQT-001')
+      && /Ish haqi Ch-1 \d\d\.\d\d\.\d{4} 1 500 000=00/.test(ps1) && ps1.includes('Sof to‘landi: 1 500 000=00') && !ps1.includes('700 000') && !ps1.includes('Ish haqi avansi Ch-') && !/[\u0400-\u04FF]/.test(ps1),
       ps1.slice(0, 700));
     await s.pg.click('#ks-psheet'); await s.pg.waitForSelector('#ps-emp', { timeout: 15000 });
     const psOpts = await s.pg.$$eval('#ps-emp option', o => o.map(x => x.value)), psYear = await s.pg.$eval('#ps-year', e => e.value);
@@ -220,9 +220,9 @@ const allErrs = [];
     pb = (await s.printed()).length;
     await s.pg.click('#ps-print'); await waitSheet(pb);
     const ps2 = (await s.printed()).slice(pb).join(' || ');
-    ok('«Qaydnoma» oynasi: xodim tanlanmasa — rad; joriy o‘quv yili tanlangan; avans oluvchining qaydnomasi — «Иш ҳақи аванси» va summasi, maosh yo‘q',
+    ok('«Qaydnoma» oynasi: xodim tanlanmasa — rad; joriy o‘quv yili tanlangan; avans oluvchining qaydnomasi — «Ish haqi avansi» va summasi, maosh yo‘q',
       psOpts.includes(salRef) && psOpts.includes(advRef) && psYear === String(eduY) && psNoEmp.includes('Xodimni tanlang')
-      && new RegExp('Иш ҳақи аванси Ч-\\d+ \\d\\d\\.\\d\\d\\.\\d{4} ' + advAmt.replace(/ /g, ' ')).test(ps2) && !ps2.includes('1 500 000'), [psYear, psNoEmp, ps2.slice(0, 600)]);
+      && new RegExp('Ish haqi avansi Ch-\\d+ \\d\\d\\.\\d\\d\\.\\d{4} ' + advAmt.replace(/ /g, ' ')).test(ps2) && !ps2.includes('1 500 000'), [psYear, psNoEmp, ps2.slice(0, 600)]);
     await s.pg.click('#m-cancel').catch(() => {}); await s.modalGone().catch(() => {});
     // maosh orderini shu kunda bekor qilish — maosh to'lovi ham olib tashlanadi
     await s.kassaReady();

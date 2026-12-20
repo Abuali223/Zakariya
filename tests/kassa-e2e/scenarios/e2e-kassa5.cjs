@@ -81,11 +81,11 @@ const allErrs = [];
     ok('kassadan pul chiqmadi: kassa kuni ochilmadi, naqd hujjat yo‘q', q(`select count(*) from public.cash_days`) === '0' && q(`select count(*) from public.cash_docs where form in ('KO1','KO2')`) === '0');
     const before = (await s.printed()).length;
     await s.pg.click('#sp-ko2'); await s.pg.waitForTimeout(1500);
-    const pr = (await s.printed()).slice(before).find(t => /ДАЛОЛАТНОМА/.test(t)) || '';
-    ok('dalolatnoma chop etildi: «Ўзаро ҳисоб далолатномаси № ЎҲ-1» (o‘z seriyasi), matn, xodim, o‘quvchi, asos (oy va ariza sanasi), imzolar',
-      /ЎЗАРО ҲИСОБ ДАЛОЛАТНОМАСИ № ЎҲ-1/.test(pr) && pr.includes(`${mmyyyy} ойи учун иш ҳақидан 800 000=00 сўм`) && pr.includes('Ходим: ' + tname) && pr.includes(`Ўқувчи: ${sname} (${sid})`)
-      && pr.includes(`Асоси: Ўзаро ҳисоб: ${mmyyyy} ойи иш ҳақи ҳисобидан ўқув тўлови — ${sname} (${sid}); ариза ${today.slice(8, 10)}.${today.slice(5, 7)}.${today.slice(0, 4)}`)
-      && /Иловаси: Ёзма ариза/.test(pr) && pr.includes('Танишдим, розиман: ходим ' + tname) && /SINOV MAKTAB/.test(pr), pr.slice(0, 900));
+    const pr = (await s.printed()).slice(before).find(t => /DALOLATNOMA/.test(t)) || '';
+    ok('dalolatnoma chop etildi: «O‘zaro hisob dalolatnomasi № O‘H-1» (o‘z seriyasi), matn, xodim, o‘quvchi, asos (oy va ariza sanasi), imzolar',
+      /O‘ZARO HISOB DALOLATNOMASI № O‘H-1/.test(pr) && pr.includes(`${mmyyyy} oyi uchun ish haqidan 800 000=00 so‘m`) && pr.includes('Xodim: ' + tname) && pr.includes(`O‘quvchi: ${sname} (${sid})`)
+      && pr.includes(`Asosi: O‘zaro hisob: ${mmyyyy} oyi ish haqi hisobidan o‘quv to‘lovi — ${sname} (${sid}); ariza ${today.slice(8, 10)}.${today.slice(5, 7)}.${today.slice(0, 4)}`)
+      && /Ilovasi: Yozma ariza/.test(pr) && pr.includes('Tanishdim, roziman: xodim ' + tname) && /«SINOV MAKTAB» MCHJ/.test(pr) && !/[\u0400-\u04FF]/.test(pr), pr.slice(0, 900));
     await s.pg.click('#sp-close').catch(() => {}); await s.pg.waitForTimeout(600);
     // «To'lovlar»da usul yorlig'i
     await s.tab('payments'); await s.pg.waitForSelector('#pm-body', { timeout: 30000 }); await s.pg.waitForTimeout(1500);
@@ -134,12 +134,12 @@ const allErrs = [];
     await s.pg.waitForSelector('#ks-acts', { timeout: 15000 });
     const at = await s.pg.$eval('#ks-acts', e => e.innerText.replace(/\s+/g, ' '));
     ok('ro‘yxatda «Bekor qilingan» va sababi; «Bekor» tugmasi yo‘qoldi', /O‘H-1 .*Bekor qilingan .*Xato o‘quvchi tanlangan/.test(at) && !(await s.pg.$('[data-ofsvoid]')), at.slice(0, 500));
-    // bekor qilingan dalolatnoma chop etilsa — «БЕКОР ҚИЛИНГАН»
+    // bekor qilingan dalolatnoma chop etilsa — «BEKOR QILINGAN»
     const before = (await s.printed()).length;
     await s.pg.click(`#ks-acts [data-print="${docId}"]`); await s.pg.waitForTimeout(1200);
     if (await s.pg.$('#kp-copy')) { await s.pg.click('#kp-copy'); await s.pg.waitForTimeout(1200); }
-    const pr = (await s.printed()).slice(before).find(t => /ДАЛОЛАТНОМА/.test(t)) || '';
-    ok('bekor qilingan dalolatnoma «БЕКОР ҚИЛИНГАН» va «НУСХА» belgisi bilan chop etiladi', /БЕКОР ҚИЛИНГАН/.test(pr) && /НУСХА/.test(pr) && /сабаб: Xato o‘quvchi tanlangan/.test(pr), pr.slice(0, 500));
+    const pr = (await s.printed()).slice(before).find(t => /DALOLATNOMA/.test(t)) || '';
+    ok('bekor qilingan dalolatnoma «BEKOR QILINGAN» va «NUSXA» belgisi bilan chop etiladi', /BEKOR QILINGAN/.test(pr) && /NUSXA/.test(pr) && /sabab: Xato o‘quvchi tanlangan/.test(pr) && !/[\u0400-\u04FF]/.test(pr), pr.slice(0, 500));
     await s.pg.screenshot({ path: `${OUT}/ofs-void-${UI}-1440.png`, fullPage: true });
     await s.ctx.close();
   }

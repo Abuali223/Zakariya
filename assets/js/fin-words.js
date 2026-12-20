@@ -1,7 +1,7 @@
 // =====================================================================
 // fin-words.js — summani SO'Z BILAN yozish va hujjat ko'rinishidagi formatlar (moliya ish rejasi §4.15, F1.14).
 //   Kassa hujjatlarini (KO-1 kirim orderi, KO-2 chiqim orderi, KO-4 kassa kitobi, dalolatnomalar) chop etishda ishlatiladi.
-//   Tillar: 'uz-cyrl' (o'zbek kirill — standart), 'uz-latn' (o'zbek lotin), 'ru' (rus).
+//   Tillar: 'uz-latn' (o'zbek lotin — standart: egasi, 2026-12-18 — barcha hujjatlar lotin harflarida), 'uz-cyrl' (o'zbek kirill), 'ru' (rus).
 //   Bog'liqliksiz sof funksiyalar; brauzerda import() bilan, Node'da test uchun yuklanadi. Suzuvchi nuqta xatosi yo'q:
 //   summa matn sifatida tiyinlargacha (BigInt) aniq hisoblanadi.
 // =====================================================================
@@ -30,7 +30,7 @@ const RU = {
   sum: ['сум', 'сума', 'сумов'], zero: 'ноль', minus: 'минус', tiyin: 'тийин',
   months: ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
 };
-const langOf = lang => (lang === 'ru' || lang === 'uz-latn' || lang === 'uz-cyrl') ? lang : 'uz-cyrl';
+const langOf = lang => (lang === 'ru' || lang === 'uz-latn' || lang === 'uz-cyrl') ? lang : 'uz-latn';   // noma'lum / yo'q — o'zbek lotin
 const MAX_TIYIN = 100000000000000n;   // 10^12 so'm (shundan kichik bo'lishi shart)
 
 // Ruscha ko'plik shakli: 1 сум, 2 сума, 5 сумов; 11–14 — сумов.

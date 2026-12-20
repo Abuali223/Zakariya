@@ -180,7 +180,7 @@ select zz.chk('E4 so''rovni buxgalter bekor qiladi', coalesce(zz.js(zz.f('fin_es
 -- ---------- F) dalolatnoma ----------
 select zz.chk('F1 fevral uchun dalolatnoma berildi — ro''yxatda ko''rinadi',
   (zz.js(zz.f('fin_cert_issue', '{"kind":"employer","counterpartyId":"cpo","month":"2027-02"}')) ->> 'no') || ' ' || (zz.row() #>> '{act,no}') || ' ' || (zz.st() -> 'summary' ->> 'noAct'),
-  '^ИД-2027/0001 ИД-2027/0001 0$');
+  '^ID-2027/0001 ID-2027/0001 0$');
 
 -- ---------- G) himoya ----------
 select zz.chk('G1 to''g''ridan-to''g''ri yozuv rad etiladi (egasi ham, foydalanuvchi ham); o''chirish yo''q',

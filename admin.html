@@ -3615,7 +3615,39 @@ function studentGroups(rows){
   rows.forEach(r=>{ const g=Number(r.grade)||0, lang=r.lang||'uz', grp=r.classLetter||r.track||'—'; const key=`${String(g).padStart(2,'0')}|${lang==='ru'?'1':'0'}|${grp}`; (groups[key]=groups[key]||{g,lang,grp,list:[]}).list.push(r); });
   return Object.keys(groups).sort().map(k=>groups[k]);
 }
+/* PRINT-LATIN:BEGIN — admin.html, index.html va ishga-qabul.html: AYNAN bir xil (assets/js/print-latin.test.mjs tekshiradi) */
+// Chop etiladigan hujjat — faqat lotin harflarida (egasi, 2026-12-18: «Xujjatlar chop etilishda kirillcha yozilyabdi, barchasi lotin
+//   harflarida chop etilishi kerak»). Shakllar o'zbek lotinda tuziladi; xodim kirillda yozgan ma'lumot (tashkilot nomi «… МЧЖ», joy,
+//   imzo egasi, to'lovchi, izoh …) chop etishdan oldin shu yerda o'zbek lotin alifbosiga o'giriladi. Faqat kirill harflari o'zgaradi:
+//   HTML belgilash (teg, atribut, uslub) ASCII — unga tegilmaydi; lotin matn o'zgarmaydi (qayta o'girish — o'sha natija).
+//   Qoidalar (rasmiy o'zbek lotin; tizimdagi apostroflar: o‘ g‘ — U+2018, tutuq belgisi ’ — U+2019): е — so'z boshida, unli, ъ yoki ь dan
+//   keyin «ye», aks holda «e»; ц — so'z boshida «s», aks holda «ts»; ь — tushib qoladi. Katta harf saqlanadi: so'z butunlay katta harflarda
+//   bo'lsa (kamida 2 harf) ikki harfli tovush ham katta («ШАРТНОМА» → «SHARTNOMA», «МЧЖ» → «MCHJ»), aks holda faqat birinchisi
+//   («Шаҳноза» → «Shahnoza», bosh harf «Ч.» → «Ch.»). O'zbek / rus alifbosidan tashqari kirill harfi (juda kam) — o'z holicha qoladi.
+var LATIN_PRINT = { 'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'ғ': 'g‘', 'д': 'd', 'ё': 'yo', 'ж': 'j', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'қ': 'q', 'л': 'l',
+  'м': 'm', 'н': 'n', 'о': 'o', 'ў': 'o‘', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u', 'ф': 'f', 'х': 'x', 'ҳ': 'h', 'ч': 'ch', 'ш': 'sh', 'щ': 'sh',
+  'ъ': '’', 'ы': 'i', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya', 'і': 'i' };
+function latinPrint(s){
+  s = String(s == null ? '' : s);
+  if(!/[\u0400-\u04FF]/.test(s)) return s;
+  return s.replace(/[A-Za-z\u00C0-\u024F\u0400-\u04FF]+/g, function(w){
+    if(!/[\u0400-\u04FF]/.test(w)) return w;
+    var caps = w.length > 1 && w === w.toUpperCase(), out = '';
+    for(var i = 0; i < w.length; i++){
+      var c = w[i], lc = c.toLowerCase(), t;
+      if(lc === 'е') t = (i === 0 || /[аеёиоуўэюяыіaeiouъь]/.test(w[i - 1].toLowerCase())) ? 'ye' : 'e';
+      else if(lc === 'ц') t = i === 0 ? 's' : 'ts';
+      else if(Object.prototype.hasOwnProperty.call(LATIN_PRINT, lc)) t = LATIN_PRINT[lc];
+      else { out += c; continue; }
+      if(c !== lc && t) t = caps ? t.toUpperCase() : t.charAt(0).toUpperCase() + t.slice(1);
+      out += t;
+    }
+    return out;
+  });
+}
+/* PRINT-LATIN:END */
 function printHTML(html){
+  html=latinPrint(html);   // egasi, 2026-12-18: hujjat faqat lotin harflarida chop etiladi (kirillda yozilgan ma'lumot ham — PRINT-LATIN)
   const f=document.createElement('iframe');
   f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0';
   document.body.appendChild(f);
@@ -10735,8 +10767,10 @@ function hrOpenApp(r){
   $('#hr-tpl-copy').onclick=()=>hrCopy($('#hr-tpl-txt').value);
   $('#hr-print').onclick=()=>{
     const w=window.open('','_blank'); if(!w){ toast('Brauzer yangi oynani to‘sdi', true); return; }
-    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(r.app_no||'Anketa')}</title><style>body{font-family:system-ui,Segoe UI,Roboto,sans-serif;color:#20302B;margin:28px;line-height:1.5}.muted{color:#6b7d76}.small{font-size:13px}h1{font-family:Georgia,serif;color:#155A4E;font-size:22px;margin:0 0 4px}</style></head><body>
-      <h1>IQRO Academy · ${esc(r.app_no||'')}</h1><div class="muted" style="margin-bottom:16px">${esc(r.position_name||'')} · ${esc(r.department_name||'')} · ${esc(hrDT(r.created_at))}${pct!=null?` · ball ${esc(String(pct))}%`:''}</div>${hrAppHtml(r,true)}</body></html>`);
+    // egasi, 2026-12-18: anketa ham faqat lotin harflarida chop etiladi — nomzod kirillda (yoki ruscha anketada) yozgan ism, savol
+    //   va javoblar ham (PRINT-LATIN, printHTML bilan bir xil qoida). Ekrandagi anketa o'z holicha qoladi.
+    w.document.write(latinPrint(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(r.app_no||'Anketa')}</title><style>body{font-family:system-ui,Segoe UI,Roboto,sans-serif;color:#20302B;margin:28px;line-height:1.5}.muted{color:#6b7d76}.small{font-size:13px}h1{font-family:Georgia,serif;color:#155A4E;font-size:22px;margin:0 0 4px}</style></head><body>
+      <h1>IQRO Academy · ${esc(r.app_no||'')}</h1><div class="muted" style="margin-bottom:16px">${esc(r.position_name||'')} · ${esc(r.department_name||'')} · ${esc(hrDT(r.created_at))}${pct!=null?` · ball ${esc(String(pct))}%`:''}</div>${hrAppHtml(r,true)}</body></html>`));
     w.document.close(); w.focus(); setTimeout(()=>w.print(),300);
   };
   $('#hr-save').onclick=async()=>{
@@ -11689,7 +11723,7 @@ async function openSalaryPayout(opts){
         <div class="modal-b"><div class="small" style="background:#eef3f1;border-radius:10px;padding:12px;font-weight:700">${esc(tn)} · ${esc(mLabel(mm))} — ${how} <b>${fmtSum(pd)}</b> so‘m${co>0?`<br><span style="color:#B45309;font-weight:400">Keyingi oyga qoldiq: ${fmtSum(co)} so‘m</span>`:(co<0?`<br><span style="color:#B45309;font-weight:400">Ortiqcha berildi: ${fmtSum(-co)} so‘m (keyingi oydan ayiriladi)</span>`:'')}</div>
         ${kdoc?`<div class="small" style="margin-top:8px;background:#E8F1FD;color:#175CD3;border-radius:8px;padding:8px 10px;font-weight:600">${isOfs
             ? `O‘zaro hisob dalolatnomasi${kdoc.no?` № O‘H-${esc(String(kdoc.no))}`:''} yozildi — chop eting: rahbar, bosh buxgalter va xodim imzolaydi. Kassadan pul chiqmadi; o‘quv to‘lovi «To‘lovlar»da «O‘zaro hisob» usuli bilan ko‘rinadi.`
-            : `Kassa chiqim orderi${kdoc.no?` № ${esc(String(kdoc.no))}`:''} yozildi — chop eting, xodim «Олдим» qatoriga imzo qo‘yadi.`}</div>`
+            : `Kassa chiqim orderi${kdoc.no?` № ${esc(String(kdoc.no))}`:''} yozildi — chop eting, xodim «Oldim» qatoriga imzo qo‘yadi.`}</div>`
               :`<div class="small muted" style="margin-top:8px">Termal printerda (80/58 mm) chek chiqarishingiz mumkin.</div>`}</div>
         <div class="modal-f"><button type="button" class="btn ghost" id="sp-close">Yopish</button>${kdoc?`<button type="button" class="btn gold" id="sp-ko2">${isOfs?'🖨 Dalolatnoma':'🖨 Chiqim orderi'}</button>`:`<button type="button" class="btn gold" id="sp-print">🧾 Chek chiqarish</button>`}</div>`;
       $('#m-x2').onclick=closeModal; $('#sp-close').onclick=()=>{ closeModal(); if(typeof opts.onDone==='function') try{ opts.onDone(); }catch(e){} };
@@ -15526,7 +15560,8 @@ async function printReceipt(r){
     ${r.kind==='expense'?'<div class="c sm b" style="margin-top:4px">Fiskal chek emas — ichki hujjat</div>':''}
   </body></html>`;
   const w=window.open('','_blank','width=380,height=680'); if(!w){ toast('Pop-up bloklangan — ruxsat bering',true); return; }
-  w.document.write(html); w.document.close(); w.focus(); setTimeout(()=>{ try{ w.print(); }catch(e){} }, 350);
+  // egasi, 2026-12-18: chek ham faqat lotin harflarida (kirillda yozilgan o'quvchi ismi, usul — PRINT-LATIN)
+  w.document.write(latinPrint(html)); w.document.close(); w.focus(); setTimeout(()=>{ try{ w.print(); }catch(e){} }, 350);
 }
 
 /* ---- Modal utils ---- */

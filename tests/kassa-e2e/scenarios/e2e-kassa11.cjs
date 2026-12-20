@@ -65,8 +65,8 @@ const book = file => { const wb = XLSX.read(fs.readFileSync(file), { type: 'buff
     const before = (await m.printed()).length;
     await m.pg.click('#km-print'); await m.pg.waitForTimeout(1500);
     const pr = (await m.printed()).slice(before).join(' || ');
-    ok('chop etildi: sarlavha, bo‘limlar, ichki o‘tkazma belgisi, jamlar, imzolar', /КАССА БЎЙИЧА ОЙЛИК СТАТИЯЛАР МАТРИЦАСИ/.test(pr) && /Жами кирим/.test(pr) && /570 000=00/.test(pr)
-      && /\(ички ўтказма\)/.test(pr) && /Ички ўтказмаларсиз \(банк\): кирим 70 000=00, чиқим 75 000=00/.test(pr) && /Бош бухгалтер/.test(pr), pr.slice(0, 600));
+    ok('chop etildi: sarlavha, bo‘limlar, ichki o‘tkazma belgisi, jamlar, imzolar', /KASSA BO‘YICHA OYLIK STATIYALAR MATRITSASI/.test(pr) && /Jami kirim/.test(pr) && /570 000=00/.test(pr)
+      && /\(ichki o‘tkazma\)/.test(pr) && /Ichki o‘tkazmalarsiz \(bank\): kirim 70 000=00, chiqim 75 000=00/.test(pr) && /Bosh buxgalter/.test(pr) && !/[\u0400-\u04FF]/.test(pr), pr.slice(0, 600));
     const [dl] = await Promise.all([m.pg.waitForEvent('download', { timeout: 20000 }), m.pg.click('#km-pack')]);
     const nm = dl.suggestedFilename(), B = book(await dl.path()), flat = JSON.stringify(B.S);
     ok('oylik to‘plam yuklandi: nomi Kassa_main_<oy>-ismsiz.xlsx, 8 varaq E1–E8 (Sh-8: E5 o‘zaro hisob, E6 xodim farzandi, E7 vedomost; F2.15: E8 provodkalar — 1C)', nm === `Kassa_main_${month}-ismsiz.xlsx`

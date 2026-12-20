@@ -8,12 +8,14 @@ do $iqror_guard$ begin raise exception 'iqror: fin-cert.sql ALOHIDA ishga tushir
 -- F5.4 (reliz 49): OTA-ONA MA'LUMOTNOMASI (QR) VA ISH BERUVCHI DALOLATNOMALARI (RP-20; FD-34).
 --   Reja: «Ota-ona ma'lumotnomasi (QR), ish beruvchi dalolatnomalari»; qabul mezoni: «Raqam o'zgarmaydi; jurnal».
 --
---   Ota-ona ma'lumotnomasi (kind parent, «ОМ-2027/0001»): o'quvchi uchun davrda to'langan o'quv to'lovlari — barcha kanallar (kassa,
+--   Raqam prefiksi — lotinda: «OM-» / «ID-» (egasi, 2026-12-18 — barcha hujjatlar lotin harflarida chop etiladi; avval «ОМ-» / «ИД-»
+--   edi — mavjud raqamlar deployda o'giriladi, pastda).
+--   Ota-ona ma'lumotnomasi (kind parent, «OM-2027/0001»): o'quvchi uchun davrda to'langan o'quv to'lovlari — barcha kanallar (kassa,
 --   Click, Uzum, Payme, terminal, bank) app.fin_receipts ta'rifi bo'yicha (provayder qaytargani — minus), qaytarilgan pul — minus (o'tkazilgan
 --   out_refund va KO-2 siz qaytarishlar — refunds jurnali; audit 2026-12-15), bo'lingan to'lovning shu o'quvchidagi qismi va avans ko'chirmasi
 --   ('reattr', ishorasi bilan) — app.fin_cert_parent izohi. Tashkilot (ish beruvchi) bank orqali to'lagani ma'lumotnomaga KIRMAYDI (alohida
 --   ko'rsatiladi) — ota-onaning o'zi to'lagan summa. Oylar va to'lov usullari bo'yicha jami.
---   Ish beruvchi dalolatnomasi (kind employer, «ИД-2027/0001»; FD-34): tashkilot (kontragent turi org) bank orqali to'lagan o'quvchilar —
+--   Ish beruvchi dalolatnomasi (kind employer, «ID-2027/0001»; FD-34): tashkilot (kontragent turi org) bank orqali to'lagan o'quvchilar —
 --   har o'quvchi bo'yicha davr oylari uchun hisoblangan (faktura) va tashkilot to'lagan summa, jami va qoldiq (davr oylari fakturalari
 --   bo'yicha hali to'lanmagani, hujjat kuni holatiga — audit 2026-12-15).
 --
@@ -73,6 +75,14 @@ begin
   if tg_op = 'DELETE' then
     raise exception 'Berilgan hujjat o''chirilmaydi — bekor qiling' using errcode = '42501', hint = 'fin:cert_immutable';
   end if;
+  -- Raqam prefiksini lotinga o'girish (egasi, 2026-12-18: hujjatlar faqat lotin harflarida chop etiladi): FAQAT deploy zanjirida
+  --   (iqror.migrating — chain.sh / run-all.sql) va FAQAT «ОМ-» → «OM-», «ИД-» → «ID-» almashinuvi, raqamning qolgan qismi va boshqa
+  --   hech bir ustun o'zgarmasa. Qolgan hamma holat — avvalgidek (faqat RPC, raqam va ma'lumot o'zgarmas).
+  if tg_op = 'UPDATE' and coalesce(current_setting('iqror.migrating', true), '') = '1' and old.no ~ '^(ОМ|ИД)-'
+     and new.no = (case when old.no like 'ОМ-%' then 'OM-' else 'ID-' end) || substr(old.no, 4)
+     and (to_jsonb(new) - 'no') = (to_jsonb(old) - 'no') then
+    return new;
+  end if;
   if coalesce(current_setting('iqror.fin_cert_rpc', true), '') <> '1' then
     raise exception 'Ma''lumotnomalar jurnali faqat uning funksiyalari orqali o''zgaradi' using errcode = '42501', hint = 'fin:cert_rpc_only';
   end if;
@@ -91,6 +101,14 @@ revoke all on function app.fin_cert_guard() from public, anon, authenticated;
 drop trigger if exists trg_fin_cert_guard on public.fin_certs;
 create trigger trg_fin_cert_guard before insert or update or delete on public.fin_certs for each row execute function app.fin_cert_guard();
 select app.chlog_attach('fin_certs', 'kind,no,subject,dateFrom,dateTo,total,status,replacedBy,prints,issuedBy,revokedBy,revokeReason,!token,!data');
+-- Avval berilgan raqamlar lotinga (egasi, 2026-12-18): «ОМ-2027/0001» → «OM-2027/0001», «ИД-…» → «ID-…» — HAR DEPLOYDA (idempotent: lotin
+--   raqamga tegilmaydi). Raqam qismi, holat, almashtirish bog'lanishi, QR kaliti va iz (fp) o'zgarmaydi — QR havolasi ishlashda davom
+--   etadi, tekshiruv sahifasi va jurnal lotin raqamni ko'rsatadi; hisoblagich (seq) o'sha — yangi raqamlar eskilaridan keyin davom etadi.
+--   Qo'riqchi faqat zanjirdagi aniq prefiks almashinuviga ruxsat beradi (yuqorida); o'zgarishlar tarixiga yozilmaydi (iqror.migrating).
+--   Noyoblik: shu lotin raqam allaqachon bo'lsa (amalda bo'lmaydi — raqam tur, yil va seq dan) — qator tegilmaydi, deploy to'xtamaydi.
+update public.fin_certs c set no = case when c.no like 'ОМ-%' then 'OM-' else 'ID-' end || substr(c.no, 4)
+ where c.no ~ '^(ОМ|ИД)-'
+   and not exists (select 1 from public.fin_certs x where x.no = case when c.no like 'ОМ-%' then 'OM-' else 'ID-' end || substr(c.no, 4));
 
 -- ---------- Yordamchilar ----------
 -- Tashkilot (kontragent turi org) bank orqali to'lagan to'lov: bank qatori to'lovga bog'langan, tasdiqlangan — kontragent id, aks holda null.
@@ -362,7 +380,7 @@ begin
   perform pg_advisory_xact_lock(hashtext('iqror_cert_no:' || v_kind || ':' || v_year));
   select coalesce(max(c.seq), 0) + 1 into v_seq from public.fin_certs c where c.kind = v_kind and c.year = v_year;
   v_id := 'ct_' || replace(gen_random_uuid()::text, '-', '');
-  v_no := case when v_kind = 'parent' then 'ОМ-' else 'ИД-' end || v_year || '/' || lpad(v_seq::text, 4, '0');
+  v_no := case when v_kind = 'parent' then 'OM-' else 'ID-' end || v_year || '/' || lpad(v_seq::text, 4, '0');   -- lotin prefiks (egasi, 2026-12-18)
   -- eski hujjat (boshqa ma'lumot) — almashtirilgan, QR sahifasi yangi raqamni ko'rsatadi; o'sha kalitli ("dateTo" ham bugun) boshqa amaldagi
   --   hujjat bo'lsa — u ham (fin_certs_active_uq)
   update public.fin_certs set status = 'replaced', "replacedBy" = v_id

@@ -97,9 +97,9 @@ test('KO-1: rus va lotin', () => {
   for (const must of ['KIRIM KASSA ORDERI № 12', '2027-yil 4-yanvar', 'Olindi: Sinov Ota Onaevich (o‘quvchi: IQS-0042)', 'Asosi: O‘quv to‘lovi: 01.2027 + avans',
     'Ikki million uch yuz ellik ming so‘m 00 tiyin', 'PATTA kirim kassa orderiga № 12', 'Fiskal chek emas', 'Maqsadli yo‘nalish belgisi'])
     assert.ok(l.includes(must), 'yo‘q: ' + must + '\n' + l);
-  // til tashkilot sozlamasidan (printLang) olinadi; noma'lum til — o'zbek kirill
+  // til tashkilot sozlamasidan (printLang) olinadi; noma'lum til — o'zbek lotin (egasi, 2026-12-18; avval o'zbek kirill edi)
   assert.ok(text(docHtml(ko1, ctx({ org: Object.assign({}, org, { printLang: 'ru' }) }), W)).includes('ПРИХОДНЫЙ КАССОВЫЙ ОРДЕР'));
-  assert.ok(text(docHtml(ko1, ctx({ lang: 'xx' }), W)).includes('КИРИМ КАССА ОРДЕРИ'));
+  assert.ok(text(docHtml(ko1, ctx({ lang: 'xx' }), W)).includes('KIRIM KASSA ORDERI'));
 });
 
 test('KO-1: fiskal cheksiz (istisno), kech yozilgan, taqsimoti noma’lum to‘lov', () => {
@@ -658,16 +658,16 @@ test('Qayta ishga tushirish farqi (ui-5, ishga-tushirish §9): KO-3 va RP-08 —
   assert.ok(t.includes('Разница при повторном запуске кассы (технический акт «Д-»): -1 000=00'), t);
   assert.ok(!text(journalHtml(mkJournal({ restartAdj: 0 }), ctx(), W)).includes('Қайта ишга'), 'farq 0 — qator yo‘q');
   const sh = journalSheet(j, ctx({ rules: rulesJ }));
-  const i = sh.rows.findIndex(r => r[5] === 'Qayta ishga tushirish farqi (texnik dalolatnoma «Д-»)');
+  const i = sh.rows.findIndex(r => r[5] === 'Qayta ishga tushirish farqi (texnik dalolatnoma «D-»)');
   assert.ok(i > 0 && sh.rows[i][6].v === 35000 && sh.rows[i - 1][5] === 'Davr boshiga qoldiq' && sh.rows[i + 1][5] === 'Davr oxiriga qoldiq', JSON.stringify(sh.rows.slice(-4)));
-  assert.ok(!journalSheet(mkJournal(), ctx({ rules: rulesJ })).rows.some(r => r[5] === 'Qayta ishga tushirish farqi (texnik dalolatnoma «Д-»)'), 'farqsiz — XLSX da yo‘q');
+  assert.ok(!journalSheet(mkJournal(), ctx({ rules: rulesJ })).rows.some(r => r[5] === 'Qayta ishga tushirish farqi (texnik dalolatnoma «D-»)'), 'farqsiz — XLSX da yo‘q');
   const m = mkMatrix({ closing: 1685000, restartAdj: 35000 });
   t = text(matrixHtml(m, ctx({ lang: 'uz-latn' }), W));
-  assert.ok(t.includes('Jami chiqim: 2 450 000=00 · Qayta ishga tushirish farqi (texnik dalolatnoma «Д-»): +35 000=00 · Oy oxiriga qoldiq: 1 685 000=00'), t);
+  assert.ok(t.includes('Jami chiqim: 2 450 000=00 · Qayta ishga tushirish farqi (texnik dalolatnoma «D-»): +35 000=00 · Oy oxiriga qoldiq: 1 685 000=00'), t);
   const ms = matrixSheet(m, ctx());
-  const k = ms.rows.findIndex(r => r[1] === 'Qayta ishga tushirish farqi (texnik dalolatnoma «Д-»)');
+  const k = ms.rows.findIndex(r => r[1] === 'Qayta ishga tushirish farqi (texnik dalolatnoma «D-»)');
   assert.ok(k > 0 && ms.rows[k][2].v === 35000 && ms.rows[k - 1][1] === 'Oy boshiga qoldiq' && ms.rows[k + 1][1] === 'Oy oxiriga qoldiq', JSON.stringify(ms.rows.slice(-6)));
-  assert.ok(!matrixSheet(mkMatrix(), ctx()).rows.some(r => r[1] === 'Qayta ishga tushirish farqi (texnik dalolatnoma «Д-»)'));
+  assert.ok(!matrixSheet(mkMatrix(), ctx()).rows.some(r => r[1] === 'Qayta ishga tushirish farqi (texnik dalolatnoma «D-»)'));
 });
 
 test('Oylik kassa to‘plami: E1–E4 varaqlari; kunlar (KO-4, Z holati), hisobdorlar — ismsiz va to‘liq; bitta kitobga yoziladi', () => {
@@ -875,7 +875,7 @@ test('g7 qoldig‘i: «hali o‘tkazilmagan yozuvlar» tarkibi — qurilma navba
   const k = text(bookHtml(b, ctx(), W));
   assert.ok(k.includes('Ҳали ўтказилмаган ёзувлар: 3 та, 715 000=00 (шу жумладан: қурилма навбатидаги ёзувлар — 2 та, 15 000=00; «Қ» бланкалари — 1 та (№ Қ-0012), 700 000=00)'), k.slice(-1500));
   const r = text(reportHtml(b, ctx({ rules: [] }), W));
-  assert.ok(r.includes('Hali o‘tkazilmagan yozuvlar (3 ta) shu jumladan: qurilma navbatidagi yozuvlar — 2 ta, 15 000=00; «Қ» blankalari — 1 ta (№ Қ-0012), 700 000=00 715 000=00'), r);
+  assert.ok(r.includes('Hali o‘tkazilmagan yozuvlar (3 ta) shu jumladan: qurilma navbatidagi yozuvlar — 2 ta, 15 000=00; «Q» blankalari — 1 ta (№ Қ-0012), 700 000=00 715 000=00'), r);   // lotin shakl — «Q» (egasi, 2026-12-18); raqam — xodim yozgani (chop etishda printHTML lotinga o‘giradi)
   assert.ok(text(reportHtml(b, ctx({ rules: [], lang: 'ru' }), W)).includes('в том числе: записи в очереди устройств — 2 шт., 15 000=00; бланки «Қ» — 1 шт. (№ Қ-0012), 700 000=00'));
   // faqat qurilma navbati (eski yozuv — kalitlarsiz: soni pendingCount dan); «Қ» yo'q
   const q = Object.assign({}, cnt, { pendingSum: 15000, pendingRefs: [], pendingCount: 2, paperCount: 0, paperSum: 0, paperNos: '' });

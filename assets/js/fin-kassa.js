@@ -1509,12 +1509,14 @@ function openSettings() {
   const guardOk = Number((ST.ov && ST.ov.state && ST.ov.state.version) || 0) >= 26;    // F2.9: to'g'ridan-to'g'ri yozuv detektori va qulfi
   const v = k => esc(o[k] == null ? '' : String(o[k]));
   const nv = k => esc(num(o[k]) ? String(num(o[k])).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : '');
+  // Chop etish tili tanlanmaydi (egasi, 2026-12-18: «barchasi lotin harflarida chop etilishi kerak») — faqat ma'lumot qatori; saqlashda
+  //   'uz-latn' yuboriladi (server ham har qanday qiymatni 'uz-latn' qilib saqlaydi).
   $('#modal').innerHTML = `<div class="modal-h"><h3>Kassa sozlamalari</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b">
       ${lbl('Tashkilot nomi (hujjatlarda)', `<input id="kx-name" type="text" maxlength="300" value="${v('nameUz')}" style="${FLD}">`, ';margin-top:0')}
       ${lbl('Tashkilot nomi ruscha hujjatlarda <span class="muted" style="font-weight:500">— ixtiyoriy</span>', `<input id="kx-name-ru" type="text" maxlength="300" value="${v('nameRu')}" style="${FLD}">`)}
       <div class="grid2">${lbl('STIR', `<input id="kx-stir" type="text" inputmode="numeric" maxlength="14" value="${v('stir')}" style="${FLD}">`)}${lbl('Joy (shahar / tuman)', `<input id="kx-place" type="text" maxlength="200" value="${v('place')}" style="${FLD}">`)}</div>
-      ${lbl('Chop etish tili', `<select id="kx-lang" style="${FLD}">${[['uz-cyrl', 'O‘zbek (kirill)'], ['uz-latn', 'O‘zbek (lotin)'], ['ru', 'Rus']].map(x => `<option value="${x[0]}"${o.printLang === x[0] ? ' selected' : ''}>${x[1]}</option>`).join('')}</select>`)}
+      <div class="small" style="margin-top:12px"><b>Chop etish tili:</b> O‘zbek (lotin) — barcha hujjatlar</div>
       <div class="grid2">${lbl('T1 — shundan katta chiqimga Direktor tasdig‘i (0 — har doim)', `<input id="kx-t1" type="text" inputmode="numeric" value="${nv('t1')}" placeholder="0" style="${FLD}">`)}${lbl('L1 — asos hujjatisiz naqd xarid chegarasi (0 — mumkin emas)', `<input id="kx-l1" type="text" inputmode="numeric" value="${nv('l1')}" placeholder="0" style="${FLD}">`)}</div>
       <div class="grid2">${lbl('Kassa limiti (0 — belgilanmagan)', `<input id="kx-limit" type="text" inputmode="numeric" value="${nv('cashLimit')}" placeholder="0" style="${FLD}">`)}${lbl('Kassa ishga tushadigan kun', `<input id="kx-live" type="date" value="${v('kassaGoLive')}" style="${FLD}">`)}</div>
       ${depOk ? `<div class="small" style="font-weight:700;margin-top:12px">Bankka topshirish (inkassatsiya) kunlari</div>
@@ -1593,7 +1595,7 @@ function openSettings() {
       if (g.text && !confirm(g.text)) return;
     }
     $('#kx-save').disabled = true;
-    try { await call('fin_org_set', { p: { nameUz: $('#kx-name').value.trim(), nameRu: $('#kx-name-ru').value.trim(), stir: digits($('#kx-stir').value), place: $('#kx-place').value.trim(), printLang: $('#kx-lang').value,
+    try { await call('fin_org_set', { p: { nameUz: $('#kx-name').value.trim(), nameRu: $('#kx-name-ru').value.trim(), stir: digits($('#kx-stir').value), place: $('#kx-place').value.trim(), printLang: 'uz-latn',
         t1: nums.t1, l1: nums.l1, cashLimit: nums.cashLimit, orgCashMax: nums.orgCashMax, kassaGoLive: live,
         // Sh-8 B15: inkassatsiya jadvali (server 16-reliz va undan keyin; eski serverga yuborilmaydi — «noma'lum maydon»)
         ...(depOk
@@ -1621,7 +1623,7 @@ export function verifyLink(tok, origin) {
   const o = origin || (typeof location !== 'undefined' ? location.origin : '');
   return `${o}/verify.html?k=${encodeURIComponent(String(tok || ''))}`;
 }
-// Kassa kitobi muqovasi to'liq emasligi sabablari (kassa_book_cover javobi bo'yicha; bosmadagi «ҚОРАЛАМА» bilan bir qoida)
+// Kassa kitobi muqovasi to'liq emasligi sabablari (kassa_book_cover javobi bo'yicha; bosmadagi «QORALAMA» bilan bir qoida)
 export function bookCoverWhy(r) {
   r = r || {}; const w = [];
   if (!r.yearEnded) w.push('yil hali tugamagan');
@@ -1632,7 +1634,7 @@ export function bookCoverWhy(r) {
 }
 // ---------------------------------------------------------------- kassa kitobi: yil muqovasi va guvohnoma (F2.12)
 //   Yil oxirida kunlik KO-4 varaqlarining 1-nusxalari muqova bilan tikiladi, ip o'tkaziladi va muhrlanadi; guvohnomada varaqlar soni —
-//   rahbar va bosh buxgalter imzosi bilan (server: kassa_book_cover). To'liq bo'lmasa — sabablar ko'rsatiladi, bosmada «ҚОРАЛАМА».
+//   rahbar va bosh buxgalter imzosi bilan (server: kassa_book_cover). To'liq bo'lmasa — sabablar ko'rsatiladi, bosmada «QORALAMA».
 async function openBookCover() {
   const st = (ST.ov && ST.ov.state) || {}, today = String(st.today || '');
   const y0 = +today.slice(0, 4) || new Date().getFullYear();
@@ -1660,7 +1662,7 @@ async function openBookCover() {
         <tr><td data-label="">Varaqlar</td><td data-label=""><b id="kb-sheets">${num(r.sheets) ? `№ ${esc(String(r.sheetFrom))} — № ${esc(String(r.sheetTo))} (${esc(String(r.sheets))} ta)` : 'yo‘q'}</b></td></tr>
         <tr><td data-label="">Kirim orderlari</td><td data-label="">${esc(nos(r.ko1))}</td></tr>
         <tr><td data-label="">Chiqim orderlari</td><td data-label="">${esc(nos(r.ko2))}</td></tr></tbody></table></div>
-      <div class="small" id="kb-state" style="margin-top:8px;font-weight:600;color:${r.complete ? '#1F9982' : '#B54708'}">${r.complete ? 'Kitob to‘liq — tikishga tayyor ✓' : `Kitob hali to‘liq emas: ${esc(why.join('; '))}. Chop etilsa — «ҚОРАЛАМА» belgisi bilan (tikilmaydi).`}</div>`;
+      <div class="small" id="kb-state" style="margin-top:8px;font-weight:600;color:${r.complete ? '#1F9982' : '#B54708'}">${r.complete ? 'Kitob to‘liq — tikishga tayyor ✓' : `Kitob hali to‘liq emas: ${esc(why.join('; '))}. Chop etilsa — «QORALAMA» belgisi bilan (tikilmaydi).`}</div>`;
     $('#kb-print').disabled = false;
   };
   $('#kb-year').onchange = load; load();
@@ -1814,9 +1816,9 @@ async function openPeriodForm() {
 }
 
 // ---------------------------------------------------------------- chop etish (fin-print.js — kerak bo'lganda yuklanadi)
-// Har chop etish serverda qayd qilinadi (kassa_print_mark): birinchisi — asl nusxa, keyingilari — «НУСХА» belgisi bilan.
+// Har chop etish serverda qayd qilinadi (kassa_print_mark): birinchisi — asl nusxa, keyingilari — «NUSXA» belgisi bilan (bosma lotinda — egasi, 2026-12-18).
 //   «Avvalgisi qog'ozga chiqmadi» tanlansa — asl nusxa qayta chiqadi va buxgalterning nazorat ro'yxatida ko'rinadi.
-//   g9: asl nusxani faqat kassa operatori yoki Direktor chiqaradi — 2-ro'yxat (Moliya menejeri, buxgalter) chop etgani doim «НУСХА»
+//   g9: asl nusxani faqat kassa operatori yoki Direktor chiqaradi — 2-ro'yxat (Moliya menejeri, buxgalter) chop etgani doim «NUSXA»
 //   (tanlov oynasi yo'q); «avval chop etilgan» oynasi asl nusxa chiqarilgan bo'lsa (printsOrig; eski serverda — prints) ko'rinadi.
 const printTaker = () => { const m = me(); return !(ST.ov && ST.ov.state) || !!(m.operator || m.director); };
 const printPrior = d => num(d && d.printsOrig != null ? d.printsOrig : d && d.prints);
@@ -1827,8 +1829,8 @@ const printCtx = (names, isTest, mk) => ({ org: (ST.refs && ST.refs.org) || {}, 
 function askReprint(title, prior, go, back) {
   $('#modal').innerHTML = `<div class="modal-h"><h3>${esc(title)}</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b"><div class="small" style="background:#FEF3E2;color:#B54708;border-radius:10px;padding:10px 12px;font-weight:600">Bu hujjat avval chop etishga yuborilgan: ${esc(String(prior))} marta.</div>
-      <div class="small muted" style="margin-top:10px">Qog‘ozga chiqqan bo‘lsa — yangi nusxa «НУСХА» belgisi bilan chiqadi. Avvalgisi chiqmagan bo‘lsa (qog‘oz tiqildi, oyna yopildi) — asl nusxani qayta chiqaring; bu amal nazorat ro‘yxatiga yoziladi.</div></div>
-    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Bekor</button><button type="button" class="btn ghost2" id="kp-orig">Avvalgisi chiqmagan — asl nusxa</button><button type="button" class="btn gold" id="kp-copy">«НУСХА» chop etish</button></div>`;
+      <div class="small muted" style="margin-top:10px">Qog‘ozga chiqqan bo‘lsa — yangi nusxa «NUSXA» belgisi bilan chiqadi. Avvalgisi chiqmagan bo‘lsa (qog‘oz tiqildi, oyna yopildi) — asl nusxani qayta chiqaring; bu amal nazorat ro‘yxatiga yoziladi.</div></div>
+    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Bekor</button><button type="button" class="btn ghost2" id="kp-orig">Avvalgisi chiqmagan — asl nusxa</button><button type="button" class="btn gold" id="kp-copy">«NUSXA» chop etish</button></div>`;
   C.openModal();
   const done = () => { if (back) back(); else C.closeModal(); };
   $('#m-x').onclick = done; $('#m-cancel').onclick = done;

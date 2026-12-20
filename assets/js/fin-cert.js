@@ -164,7 +164,9 @@ const TX = {
 const MON = { 'uz-cyrl': ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'],
   'uz-latn': ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'],
   ru: ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'] };
-const langOf = l => l === 'ru' ? 'ru' : (l === 'uz-latn' || l === 'uz') ? 'uz-latn' : 'uz-cyrl';
+// til ko'rsatilmasa yoki noma'lum bo'lsa — o'zbek lotin (egasi, 2026-12-18: barcha hujjatlar lotin harflarida; server ham doim 'uz-latn'
+//   beradi); 'uz-cyrl' va 'ru' — faqat aniq ko'rsatilganda (sinovlar)
+const langOf = l => l === 'ru' ? 'ru' : l === 'uz-cyrl' ? 'uz-cyrl' : 'uz-latn';
 const hx = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CSS = `@page{size:A4;margin:15mm 15mm 15mm 20mm}body{font:11pt/1.4 "Times New Roman",serif;color:#000;margin:0}
 .hd{display:flex;justify-content:space-between;gap:8mm}.org b{font-size:12pt}h1{text-align:center;font-size:15pt;margin:8mm 0 0;letter-spacing:1px}

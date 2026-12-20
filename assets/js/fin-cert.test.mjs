@@ -7,13 +7,13 @@ import * as W from './fin-words.js';
 import { certPeriod, certPayload, certSummary, certVerifyLink, certHtml, certFileName, CERT_KIND } from './fin-cert.js';
 
 const T = '2027-03-20';
-const parent = (o = {}) => ({ id: 'ct_1', kind: 'parent', no: 'ОМ-2027/0001', status: 'active', prints: 1, issuedDay: '2027-03-20', token: 'a'.repeat(32),
+const parent = (o = {}) => ({ id: 'ct_1', kind: 'parent', no: 'OM-2027/0001', status: 'active', prints: 1, issuedDay: '2027-03-20', token: 'a'.repeat(32),
   org: { nameUz: 'Sinov maktabi', nameRu: 'Тестовая школа', stir: '000000001', place: 'Toshkent', printLang: 'uz-cyrl' },
   data: { kind: 'parent', from: '2026-01-01', to: '2026-12-31', payer: 'Karimov Anvar', total: 550000,
     student: { doc: 'd1', sid: 'st1', name: 'Karimova Aziza', short: 'Aziza K.', grade: 5, letter: 'A' },
     months: { '2026-09': 300000, '2026-10': 250000 }, rows: [{ day: '2026-09-02', channel: 'cash', amount: 300000, kind: 'pay' }, { day: '2026-10-01', channel: 'click', amount: 300000, kind: 'pay' }, { day: '2026-10-05', channel: 'cash', amount: -50000, kind: 'refund' }],
     orgPaid: { count: 1, amount: 400000 } }, ...o });
-const employer = (o = {}) => ({ id: 'ct_2', kind: 'employer', no: 'ИД-2027/0001', status: 'active', prints: 1, issuedDay: '2027-03-20', token: 'b'.repeat(32),
+const employer = (o = {}) => ({ id: 'ct_2', kind: 'employer', no: 'ID-2027/0001', status: 'active', prints: 1, issuedDay: '2027-03-20', token: 'b'.repeat(32),
   org: { nameUz: 'Sinov maktabi', printLang: 'uz-cyrl' },
   data: { kind: 'employer', from: '2027-01-01', to: '2027-02-28', party: { id: 'cpo', name: 'Sinov MChJ', stir: '000000201', contractNo: '7', contractDate: '2027-01-10' },
     students: [{ sid: 'st1', name: 'Karimova Aziza', grade: 5, letter: 'A', charged: 800000, paid: 700000 }], charged: 800000, paid: 700000, total: 700000, diff: 100000 }, ...o });
@@ -45,19 +45,19 @@ test('ko‘rish yig‘masi: yangi raqam, qayta chop (o‘sha raqam), almashtiris
   let s = certSummary({ data: p, current: null });
   assert.equal(s.canIssue, true); assert.equal(s.total, 550000); assert.match(s.action, /Yangi raqam/);
   assert.ok(s.lines.some(l => /qaytarish \/ bekor: 1 ta/.test(l))); assert.ok(s.lines.some(l => /ma’lumotnomaga kirmaydi/.test(l)));
-  s = certSummary({ data: p, current: { no: 'ОМ-2027/0001', same: true } }); assert.match(s.action, /raqam o‘zgarmaydi/);
-  s = certSummary({ data: p, current: { no: 'ОМ-2027/0001', same: false } }); assert.match(s.action, /almashtirilgan/);
+  s = certSummary({ data: p, current: { no: 'OM-2027/0001', same: true } }); assert.match(s.action, /raqam o‘zgarmaydi/);
+  s = certSummary({ data: p, current: { no: 'OM-2027/0001', same: false } }); assert.match(s.action, /almashtirilgan/);
   s = certSummary({ data: { ...p, total: 0, rows: [], orgPaid: {} }, current: null }); assert.equal(s.canIssue, false); assert.match(s.action, /berilmaydi/);
   s = certSummary({ data: employer().data, current: null }); assert.equal(s.canIssue, true); assert.ok(s.lines.some(l => /To‘lanmagan qoldiq/.test(l)));
   s = certSummary({ data: { ...employer().data, students: [], diff: -5 }, current: null }); assert.equal(s.canIssue, false);
 });
-test('QR havolasi va fayl nomi', () => {
+test('QR havolasi va fayl nomi (raqam prefiksi lotinda — egasi, 2026-12-18)', () => {
   assert.equal(certVerifyLink('ab12', 'https://x.uz'), 'https://x.uz/verify.html?c=ab12');
-  assert.equal(certFileName({ no: 'ОМ-2027/0001' }), 'ОМ-2027_0001.html');
+  assert.equal(certFileName({ no: 'OM-2027/0001' }), 'OM-2027_0001.html');
 });
 test('ota-ona ma’lumotnomasi (kirill): raqam, oylar, jami so‘z bilan, tashkilot to‘lovi izohi, QR, bo‘sh imzo qatorlari', () => {
   const h = certHtml(parent(), { qr: 'data:image/png;base64,AAA', W });
-  assert.match(h, /МАЪЛУМОТНОМА/); assert.match(h, /ОМ-2027\/0001/); assert.match(h, /Karimova Aziza \(5-A-синф ўқувчиси\)/);
+  assert.match(h, /МАЪЛУМОТНОМА/); assert.match(h, /OM-2027\/0001/); assert.match(h, /Karimova Aziza \(5-A-синф ўқувчиси\)/);
   assert.match(h, /сентябрь 2026/); assert.match(h, /550 000=00/); assert.match(h, /Беш юз эллик минг сўм 00 тийин/);
   assert.match(h, /Тўловчи: <b>Karimov Anvar<\/b>/); assert.match(h, /ушбу суммага кирмайди/); assert.match(h, /айириб ҳисобланган/);
   assert.match(h, /<img src="data:image\/png;base64,AAA"/); assert.match(h, /Директор:<span><\/span>/);
@@ -73,7 +73,7 @@ test('ma’lumotnoma: rus va lotin tili, holat belgisi, nusxa soni, HTML qochiri
 });
 test('ish beruvchi dalolatnomasi: tashkilot, shartnoma, o‘quvchilar jadvali, qoldiq, ikki tomon imzosi', () => {
   const h = certHtml(employer(), { W });
-  assert.match(h, /ДАЛОЛАТНОМА/); assert.match(h, /ИД-2027\/0001/); assert.match(h, /Sinov MChJ<\/b>, СТИР 000000201; Шартнома № 7 \(10\.01\.2027\)/);
+  assert.match(h, /ДАЛОЛАТНОМА/); assert.match(h, /ID-2027\/0001/); assert.match(h, /Sinov MChJ<\/b>, СТИР 000000201; Шартнома № 7 \(10\.01\.2027\)/);
   assert.match(h, /800 000=00/); assert.match(h, /Тўланмаган қолдиқ: 100 000=00/);
   assert.equal((h.match(/Бош бухгалтер:/g) || []).length, 2);
   assert.match(certHtml(employer({ data: { ...employer().data, diff: 0 } }), { W }), /Ҳисоб-китоблар тўлиқ/);

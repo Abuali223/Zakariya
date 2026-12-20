@@ -3,7 +3,7 @@
 //   Asosiy rol «Kassir» (ids.R_KAS) bilan boshqa ssenariylarda: «+ Kirim» (KO-1), «+ Chiqim so‘rovi» (KO-2), tasdiqlangan so‘rov
 //   bo'yicha pul berish, kunni yopish va KO-4 (kassa kitobi varag'i + kassir hisoboti), qayta chop etish — k1; ochiq kunning
 //   «🖨 Kunlik hisobot»i — k4. Bu yerda qolgani: kassir ochiq kunda «🖨 Kassa kitobi varag‘i (qoralama)», kunni yopgach kun
-//   oynasidan YAKUNIY «🖨 Kunlik hisobot» (qoralamasiz, sanalgan summa, farq) va «🖨 Kassa kitobi varag‘i» («НУСХА»);
+//   oynasidan YAKUNIY «🖨 Kunlik hisobot» (qoralamasiz, sanalgan summa, farq) va «🖨 Kassa kitobi varag‘i» («NUSXA»);
 //   Direktor: rol tanlovidagi yangi «Kassir» / «G‘aznachi» yozuvlari, «G‘aznachi» lavozimli kartaga bog'langan yangi xodimni
 //   tasdiqlashda «Kassir» oldindan tanlanadi.
 //   Yangi stend bilan (bash stand.sh reset dev):  node scenarios/e2e-kassa18.cjs
@@ -65,8 +65,8 @@ const zFill = async pg => { if (!(await pg.$('#kz-no'))) return false; const t =
     ok('kassir: ochiq kun kartasida «🖨 Kunlik hisobot» va «🖨 Kassa kitobi varag‘i (qoralama)», kunni yopish tugmasi bor',
       !!(await k.pg.$(`button[data-report="${today}"]:has-text("Kunlik hisobot")`)) && !!(await k.pg.$(DRAFT)) && !!(await k.pg.$('#ks-close')));
     const dr = await k.printOf(DRAFT);
-    ok('kassir: ochiq kun kassa kitobi varag‘i — «ҚОРАЛАМА», ikki nusxa (varaq + kassir hisoboti), chop etish jurnaliga yozilmaydi',
-      /КАССА ДАФТАРИ ВАРАҒИ/.test(dr) && /КАССИР ҲИСОБОТИ/.test(dr) && /ҚОРАЛАМА/.test(dr) && prints() === '-', [dr.slice(0, 300), prints()]);
+    ok('kassir: ochiq kun kassa kitobi varag‘i — «QORALAMA», ikki nusxa (varaq + kassir hisoboti), chop etish jurnaliga yozilmaydi',
+      /KASSA DAFTARI VARAG‘I/.test(dr) && /KASSIR HISOBOTI/.test(dr) && /QORALAMA/.test(dr) && !/[\u0400-\u04FF]/.test(dr) && prints() === '-', [dr.slice(0, 300), prints()]);
     await k.pg.click('#ks-close'); await k.pg.waitForSelector('#kc-counted');
     await k.pg.fill('#kc-counted', '1 135 000'); await zFill(k.pg);
     await k.pg.click('#kc-save'); await k.modalGone(); await k.pg.waitForTimeout(1500);
@@ -80,8 +80,8 @@ const zFill = async pg => { if (!(await pg.$('#kz-no'))) return false; const t =
       && /Kirim \(1 ta order\) 180 000=00/.test(rp) && /Chiqim \(1 ta order\) 45 000=00/.test(rp) && /Kun oxiriga qoldiq 1 135 000=00/.test(rp) && /Kassir \S/.test(rp), rp.slice(0, 700));
     await k.pg.click('#kdv-book'); await k.pg.waitForSelector('#kp-copy', { timeout: 15000 });
     const bk = await k.printOf('#kp-copy');
-    ok('kassir: kun oynasidan «🖨 Kassa kitobi varag‘i» — avval chop etilgani so‘raladi, «НУСХА» bilan, jamlar kunlik hisobot bilan bir xil',
-      /КАССА ДАФТАРИ ВАРАҒИ/.test(bk) && /НУСХА/.test(bk) && /Кун бўйича жами X 180 000=00 45 000=00/.test(bk) && /Кун охирига қолдиқ X 1 135 000=00/.test(bk) && prints() === 'original/true,copy/true',
+    ok('kassir: kun oynasidan «🖨 Kassa kitobi varag‘i» — avval chop etilgani so‘raladi, «NUSXA» bilan, jamlar kunlik hisobot bilan bir xil',
+      /KASSA DAFTARI VARAG‘I/.test(bk) && /NUSXA/.test(bk) && /Kun bo‘yicha jami X 180 000=00 45 000=00/.test(bk) && /Kun oxiriga qoldiq X 1 135 000=00/.test(bk) && !/[\u0400-\u04FF]/.test(bk) && prints() === 'original/true,copy/true',
       [bk.slice(0, 500), prints()]);
     await k.ctx.close();
   }

@@ -205,14 +205,14 @@ const allErrs = [];
     const r = rec; await r.kassaReady(); await r.pg.waitForSelector('[data-hoacc]', { timeout: 15000 }).catch(() => {});
     const card = (await r.txt('#ks-ho')) || '';
     await r.pg.click('[data-hoacc]').catch(() => {}); await r.pg.waitForFunction(() => !document.querySelector('[data-hoacc]'), null, { timeout: 15000 }).catch(() => {});
-    await r.waitPrinted(/сменани топшириш-қабул қилишда/);   // qabuldan keyin dalolatnoma chop etishga taklif qilinadi (tasdiq — avtomatik)
+    await r.waitPrinted(/smenani topshirish-qabul qilishda/);   // qabuldan keyin dalolatnoma chop etishga taklif qilinadi (tasdiq — avtomatik)
     ok('(a) «Qabul qildim»: kassa egasi — qabul qiluvchi; sanash dalolatnomasida «pul kassada» navbat yozuvi (hali o‘tkazilmagan), farq yo‘q',
       /hali o‘tkazilmagan 30 000 so‘m — 1 ta navbat yozuvi/.test(card)
         && q(`select h.status || ':' || (d."cashierUid" = '${ids.R_REC}') || ':' || (n."pendingRefs" = '[{"ref":"${FB}","amount":30000}]'::jsonb) || ':' || trim_scale(n.diff) || ':' || (n."fromUid" = '${ids.R_KAS}') from public.cash_handovers h join public.cash_days d on d.id = h."dayId" join public.cash_counts n on n.id = h."countId" where h.id = '${h2}'`) === 'accepted:true:true:0:true',
       [card.slice(0, 300), q(`select status, "countId" from public.cash_handovers where id = '${h2}'`)]);
     const pa = await r.printed();
-    ok('(a) topshirish-qabul dalolatnomasi chop etildi: «Топширди» — kassir, «Қабул қилди» — qabul qiluvchi', pa.some(t => /НАҚД ПУЛНИ САНАШ ДАЛОЛАТНОМАСИ/.test(t) && /сменани топшириш-қабул қилишда/.test(t)
-      && new RegExp('Топширди\\s*' + rx(nKas)).test(t) && new RegExp('Қабул қилди\\s*' + rx(nRec)).test(t)), pa.map(t => t.slice(0, 300)));
+    ok('(a) topshirish-qabul dalolatnomasi chop etildi: «Topshirdi» — kassir, «Qabul qildi» — qabul qiluvchi', pa.some(t => /NAQD PULNI SANASH DALOLATNOMASI/.test(t) && /smenani topshirish-qabul qilishda/.test(t) && !/[\u0400-\u04FF]/.test(t)
+      && new RegExp('Topshirdi\\s*' + rx(nKas)).test(t) && new RegExp('Qabul qildi\\s*' + rx(nRec)).test(t)), pa.map(t => t.slice(0, 300)));
     await r.ctx.close();
   }
 
@@ -243,13 +243,13 @@ const allErrs = [];
   }
   {
     const s = kas; await s.kassaReady(); await s.pg.waitForSelector('[data-hoacc]', { timeout: 15000 }).catch(() => {}); await s.pg.click('[data-hoacc]').catch(() => {});
-    await s.pg.waitForFunction(() => !document.querySelector('[data-hoacc]'), null, { timeout: 15000 }).catch(() => {}); await s.waitPrinted(/Санади/);
+    await s.pg.waitForFunction(() => !document.querySelector('[data-hoacc]'), null, { timeout: 15000 }).catch(() => {}); await s.waitPrinted(/Sanadi/);
     ok('(a) kassir qabul qildi: kamomad hujjati (smena topshirishda; kassa egasi — topshiruvchi, sanagan — Direktor), kassa egasi — kassir',
       q(`select c.op || ':' || trim_scale(c.amount) || ':' || (c."sourceSnapshot" ->> 'kind') || ':' || (c."sourceSnapshot" ->> 'cashierUid' = '${ids.R_REC}') || ':' || (c."sourceSnapshot" ->> 'countedBy' = '${ids.R_DIR}') || ':' || (d."cashierUid" = '${ids.R_KAS}') from public.cash_handovers h join public.cash_docs c on c.id = h."diffDocId" join public.cash_days d on d.id = h."dayId" where h.id = '${h3}'`) === 'out_shortage:5000:handover:true:true:true',
       q(`select status, "diffDocId" from public.cash_handovers where id = '${h3}'`));
     const pa = await s.printed();
-    ok('(a) dalolatnoma: komissiya, «Топширди» — kassa egasi, «Қабул қилди» — kassir, «Санади» — Direktor', pa.some(t => /Комиссия:/.test(t) && /Sinov A\.A\./.test(t) && new RegExp('Топширди\\s*' + rx(nRec)).test(t)
-      && new RegExp('Қабул қилди\\s*' + rx(nKas)).test(t) && new RegExp('Санади\\s*' + rx(nDir)).test(t)), pa.map(t => t.slice(0, 400)));
+    ok('(a) dalolatnoma: komissiya, «Topshirdi» — kassa egasi, «Qabul qildi» — kassir, «Sanadi» — Direktor', pa.some(t => /Komissiya:/.test(t) && /Sinov A\.A\./.test(t) && new RegExp('Topshirdi\\s*' + rx(nRec)).test(t)
+      && new RegExp('Qabul qildi\\s*' + rx(nKas)).test(t) && new RegExp('Sanadi\\s*' + rx(nDir)).test(t) && !/[\u0400-\u04FF]/.test(t)), pa.map(t => t.slice(0, 400)));
   }
   {
     // (f) Direktor: kamomad «xodim zimmasiga» — standart javobgar yo'q (kassir o'rniga sanalgan), karta tanlanadi

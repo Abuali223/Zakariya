@@ -56,7 +56,7 @@ const allErrs = [];
     const before = (await m.printed()).length;
     await m.pg.click('#kj-print'); await m.pg.waitForTimeout(1500);
     const pr = (await m.printed()).slice(before).join(' || ');
-    ok('KO-3 chop etildi: sarlavha, davr, jamlar, bekor qilingan', /КИРИМ ВА ЧИҚИМ КАССА ҲУЖЖАТЛАРИНИ РЎЙХАТГА ОЛИШ ЖУРНАЛИ/.test(pr) && pr.includes(dm) && /Жами \(бекор қилинганларсиз\) 70 000=00/.test(pr) && /45 000=00/.test(pr) && /бекор қилинган: Xato kiritildi/.test(pr), pr.slice(0, 500));
+    ok('KO-3 chop etildi: sarlavha, davr, jamlar, bekor qilingan', /KIRIM VA CHIQIM KASSA HUJJATLARINI RO‘YXATGA OLISH JURNALI/.test(pr) && pr.includes(dm) && /Jami \(bekor qilinganlarsiz\) 70 000=00/.test(pr) && /45 000=00/.test(pr) && /bekor qilingan: Xato kiritildi/.test(pr) && !/[\u0400-\u04FF]/.test(pr), pr.slice(0, 500));
     const [dl] = await Promise.all([m.pg.waitForEvent('download', { timeout: 15000 }), m.pg.click('#kj-xlsx')]);
     const file = await dl.path(), nm = dl.suggestedFilename();
     const wb = XLSX.read(fs.readFileSync(file), { type: 'buffer' }), sh = wb.Sheets[wb.SheetNames[0]], data = XLSX.utils.sheet_to_json(sh, { header: 1, raw: true, defval: '' });

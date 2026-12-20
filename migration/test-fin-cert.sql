@@ -105,29 +105,29 @@ select zz.chk('B1 oldindan ko''rish: jami 550 000 (600 000 + 80 000 − 80 000 q
           || ' ' || (v #>> '{data,student,short}') || ' ' || (v #>> '{org,nameUz}')
      from (select zz.pv('{"kind":"parent","sid":"st1","year":"2027","payer":"Karimov Anvar"}') v) s),
   '^550000 \{"2027-01": 680000, "2027-02": -80000, "2027-03": -50000\} org=1/400000 rows=4 2027-03-20 cur=null Aziza K\. Sinov maktabi$');
-select zz.chk('B2 berish: ОМ-2027/0001, QR kaliti, nusxa 1', (select (v ->> 'no') || ' ' || (v ->> 'reprint') || ' ' || (v ->> 'prints') || ' ' || ((v ->> 'token') ~ '^[0-9a-f]{32}$')
-     from (select zz.is('{"kind":"parent","sid":"st1","year":"2027","payer":"Karimov Anvar"}') v) s), '^ОМ-2027/0001 false 1 true$');
+select zz.chk('B2 berish: OM-2027/0001, QR kaliti, nusxa 1', (select (v ->> 'no') || ' ' || (v ->> 'reprint') || ' ' || (v ->> 'prints') || ' ' || ((v ->> 'token') ~ '^[0-9a-f]{32}$')
+     from (select zz.is('{"kind":"parent","sid":"st1","year":"2027","payer":"Karimov Anvar"}') v) s), '^OM-2027/0001 false 1 true$');
 select zz.chk('B3 qayta chop etish — raqam va QR o''zgarmaydi, nusxa 2 (ID orqali ham)',
-  (select (v ->> 'no') || ' ' || (v ->> 'reprint') || ' ' || (v ->> 'prints') || ' ' || ((v ->> 'token') = (select token from public.fin_certs where no = 'ОМ-2027/0001'))
+  (select (v ->> 'no') || ' ' || (v ->> 'reprint') || ' ' || (v ->> 'prints') || ' ' || ((v ->> 'token') = (select token from public.fin_certs where no = 'OM-2027/0001'))
      from (select zz.is('{"kind":"parent","sid":"d1","year":"2027","payer":"Karimov Anvar"}', 'U_DIR') v) s)
   || ' | ' || (zz.pv('{"kind":"parent","sid":"st1","year":"2027","payer":"Karimov Anvar"}') #>> '{current,same}'),
-  '^ОМ-2027/0001 true 2 true \| true$');
+  '^OM-2027/0001 true 2 true \| true$');
 -- yangi to'lov — ma'lumot o'zgardi
 set local session_replication_role = replica;
 update public.payments set status = 'applied', "receivedAt" = '2027-03-10 09:00+05' where id = 'p7';
 set local session_replication_role = origin;
 -- (bir so'rovda yozilgan qator shu so'rovning o'zida ko'rinmaydi — natija avval vaqtinchalik jadvalga)
 create temp table t_b4 as select zz.is('{"kind":"parent","sid":"st1","year":"2027","payer":"Karimov Anvar"}') v;
-select zz.chk('B4 ma''lumot o''zgardi — yangi raqam ОМ-2027/0002, eskisi almashtirilgan', (select (v ->> 'no') || ' ' || (v ->> 'total') || ' ' || (v ->> 'replacedNo')
+select zz.chk('B4 ma''lumot o''zgardi — yangi raqam OM-2027/0002, eskisi almashtirilgan', (select (v ->> 'no') || ' ' || (v ->> 'total') || ' ' || (v ->> 'replacedNo')
      from t_b4)
-  || ' | ' || (select status || '>' || (select r.no from public.fin_certs r where r.id = c."replacedBy") from public.fin_certs c where no = 'ОМ-2027/0001'),
-  '^ОМ-2027/0002 620000 ОМ-2027/0001 \| replaced>ОМ-2027/0002$');
+  || ' | ' || (select status || '>' || (select r.no from public.fin_certs r where r.id = c."replacedBy") from public.fin_certs c where no = 'OM-2027/0001'),
+  '^OM-2027/0002 620000 OM-2027/0001 \| replaced>OM-2027/0002$');
 select zz.chk('B5 QR: eskisi «almashtirilgan → yangi raqam»; yangisi amalda, qisqa ism, to''lovchi va ro''yxat yo''q',
-  (select (v ->> 'status') || '>' || (v ->> 'replacedByNo') from (select zz.vf((select token from public.fin_certs where no = 'ОМ-2027/0001')) v) s) || ' | '
+  (select (v ->> 'status') || '>' || (v ->> 'replacedByNo') from (select zz.vf((select token from public.fin_certs where no = 'OM-2027/0001')) v) s) || ' | '
   || (select (v ->> 'valid') || ' ' || (v ->> 'status') || ' ' || (v ->> 'student') || ' ' || (v ->> 'grade') || ' ' || (v ->> 'total') || ' ' || (v ->> 'org') || ' '
              || (v ? 'payer') || (v ? 'rows') || (v ? 'data') || ' ' || (v::text ~ 'Karimova|Anvar|st1')
-        from (select zz.vf((select token from public.fin_certs where no = 'ОМ-2027/0002')) v) s),
-  '^replaced>ОМ-2027/0002 \| true active Aziza K\. 5 620000 Sinov maktabi falsefalsefalse false$');
+        from (select zz.vf((select token from public.fin_certs where no = 'OM-2027/0002')) v) s),
+  '^replaced>OM-2027/0002 \| true active Aziza K\. 5 620000 Sinov maktabi falsefalsefalse false$');
 select zz.chk('B6 faqat tashkilot to''lagan o''quvchiga ota-ona ma''lumotnomasi berilmaydi',
   zz.f('fin_cert_issue', '{"kind":"parent","sid":"st2","year":"2027"}'), '^ERR 22023 \[fin:cert_empty\]');
 
@@ -138,11 +138,11 @@ select zz.chk('C1 tashkilot, fevral: 2 o''quvchi, hisoblangan 800 000 (bekor fak
      from (select zz.pv('{"kind":"employer","counterpartyId":"cpo","month":"2027-02"}', 'U_FM') v) s),
   '^Sinov Zavod MChJ 2 800000/700000 100000 st1:500000/400000,st2:300000/300000$');
 create temp table t_c2 as select zz.is('{"kind":"employer","counterpartyId":"cpo","month":"2027-02"}') v;
-select zz.chk('C2 berish: ИД-2027/0001 (o''z hisoblagichi); QR — tashkilot nomi, o''quvchilar soni',
+select zz.chk('C2 berish: ID-2027/0001 (o''z hisoblagichi); QR — tashkilot nomi, o''quvchilar soni',
   (select (v ->> 'no') from t_c2) || ' | '
   || (select (v ->> 'kind') || ' ' || (v ->> 'party') || ' ' || (v ->> 'students') || ' ' || (v ->> 'total') || ' ' || coalesce(v ->> 'student', '-')
-        from (select zz.vf((select token from public.fin_certs where no = 'ИД-2027/0001')) v) s),
-  '^ИД-2027/0001 \| employer Sinov Zavod MChJ 2 700000 -$');
+        from (select zz.vf((select token from public.fin_certs where no = 'ID-2027/0001')) v) s),
+  '^ID-2027/0001 \| employer Sinov Zavod MChJ 2 700000 -$');
 select zz.chk('C3 ta''minotchi uchun dalolatnoma yo''q; to''lovsiz oy — berilmaydi',
   zz.f('fin_cert_preview', '{"kind":"employer","counterpartyId":"cps","month":"2027-02"}') || ' | '
   || zz.f('fin_cert_issue', '{"kind":"employer","counterpartyId":"cpo","month":"2026-11"}'),
@@ -155,19 +155,19 @@ select zz.chk('D1 jurnal: 2 ota-ona + 1 dalolatnoma; qidiruv ism va ID bo''yicha
      from (select zz.js(zz.f('fin_cert_list', '{"year":"2027"}')) v) s) || ' | '
   || jsonb_array_length(zz.js(zz.f('fin_cert_list', '{"year":"2027","q":"aziza"}')) -> 'rows') || jsonb_array_length(zz.js(zz.f('fin_cert_list', '{"q":"st1"}')) -> 'rows')
   || jsonb_array_length(zz.js(zz.f('fin_cert_list', '{"kind":"employer"}')) -> 'rows'),
-  '^2/1 3 ИД-2027/0001=active:1,ОМ-2027/0002=active:1,ОМ-2027/0001=replaced:2 \| 221$');
+  '^2/1 3 ID-2027/0001=active:1,OM-2027/0002=active:1,OM-2027/0001=replaced:2 \| 221$');
 select zz.chk('D2 bekor qilish: sababsiz rad; sabab bilan — bekor, QR «bekor qilingan» va sanasi; chop etilmaydi; qayta bekor qilinmaydi',
-  zz.f('fin_cert_revoke', jsonb_build_object('id', (select id from public.fin_certs where no = 'ОМ-2027/0002'), 'reason', 'x')) || ' | '
-  || (zz.js(zz.f('fin_cert_revoke', jsonb_build_object('id', (select id from public.fin_certs where no = 'ОМ-2027/0002'), 'reason', 'Sinov: noto''g''ri to''lovchi'))) ->> 'status') || ' | '
-  || (select (v ->> 'status') || ' ' || (v ->> 'revokedDay') from (select zz.vf((select token from public.fin_certs where no = 'ОМ-2027/0002')) v) s) || ' | '
-  || zz.f('fin_cert_get', jsonb_build_object('id', (select id from public.fin_certs where no = 'ОМ-2027/0002'), 'print', true)) || ' | '
-  || zz.f('fin_cert_revoke', jsonb_build_object('id', (select id from public.fin_certs where no = 'ОМ-2027/0002'), 'reason', 'Sinov: yana bir bor')),
+  zz.f('fin_cert_revoke', jsonb_build_object('id', (select id from public.fin_certs where no = 'OM-2027/0002'), 'reason', 'x')) || ' | '
+  || (zz.js(zz.f('fin_cert_revoke', jsonb_build_object('id', (select id from public.fin_certs where no = 'OM-2027/0002'), 'reason', 'Sinov: noto''g''ri to''lovchi'))) ->> 'status') || ' | '
+  || (select (v ->> 'status') || ' ' || (v ->> 'revokedDay') from (select zz.vf((select token from public.fin_certs where no = 'OM-2027/0002')) v) s) || ' | '
+  || zz.f('fin_cert_get', jsonb_build_object('id', (select id from public.fin_certs where no = 'OM-2027/0002'), 'print', true)) || ' | '
+  || zz.f('fin_cert_revoke', jsonb_build_object('id', (select id from public.fin_certs where no = 'OM-2027/0002'), 'reason', 'Sinov: yana bir bor')),
   '^ERR 22023 \[fin:bad_input\].* \| revoked \| revoked 2027-03-20 \| ERR 22023 \[fin:cert_inactive\].* \| ERR 22023 \[fin:cert_inactive\]');
 create temp table t_d3 as select zz.is('{"kind":"parent","sid":"st1","year":"2027","payer":"Karimov Anvar"}') v;
-select zz.chk('D3 bekor qilingandan keyin — keyingi raqam ОМ-2027/0003; get print — nusxa oshadi',
+select zz.chk('D3 bekor qilingandan keyin — keyingi raqam OM-2027/0003; get print — nusxa oshadi',
   ((select v from t_d3) ->> 'no') || ' '
-  || (zz.js(zz.f('fin_cert_get', jsonb_build_object('id', (select id from public.fin_certs where no = 'ОМ-2027/0003'), 'print', true))) ->> 'prints'),
-  '^ОМ-2027/0003 2$');
+  || (zz.js(zz.f('fin_cert_get', jsonb_build_object('id', (select id from public.fin_certs where no = 'OM-2027/0003'), 'print', true))) ->> 'prints'),
+  '^OM-2027/0003 2$');
 
 -- ---------- E) jadval himoyasi ----------
 select zz.chk('E1 mijoz to''g''ridan-to''g''ri yoza olmaydi; buxgalter o''qiydi, kassir ko''rmaydi',
@@ -176,8 +176,8 @@ select zz.chk('E1 mijoz to''g''ridan-to''g''ri yoza olmaydi; buxgalter o''qiydi,
   || zz.as('U_ACC', 'select count(*)::text from public.fin_certs') || ' ' || zz.as('U_KAS', 'select count(*)::text from public.fin_certs'),
   '^ERR 42501 .* \| 4 0$');
 select zz.chk('E2 egasi ham: o''zgartirish — faqat RPC orqali; o''chirish — rad',
-  zz.q($q$update public.fin_certs set total = 1 where no = 'ОМ-2027/0003' returning no$q$) || ' | '
-  || zz.q($q$delete from public.fin_certs where no = 'ОМ-2027/0003' returning no$q$),
+  zz.q($q$update public.fin_certs set total = 1 where no = 'OM-2027/0003' returning no$q$) || ' | '
+  || zz.q($q$delete from public.fin_certs where no = 'OM-2027/0003' returning no$q$),
   '^ERR 42501 \[fin:cert_rpc_only\].* \| ERR 42501 \[fin:cert_immutable\]');
 select zz.chk('E3 raqamlar tur va yil bo''yicha uzluksiz; bitta amaldagi hujjat',
   (select string_agg(kind || ':' || seq, ',' order by kind, seq) from public.fin_certs) || ' '
@@ -248,7 +248,7 @@ select zz.chk('F1 KO-2 siz qaytarishlar ham ayiriladi (faktura 1 500 000, avans 
           || (select string_agg((x ->> 'kind') || ':' || (x ->> 'channel') || ':' || (x ->> 'amount'), ',') from jsonb_array_elements(v #> '{data,rows}') x)
      from (select zz.pv('{"kind":"parent","sid":"st5"}') v) s) || ' | '
   || (select coalesce((zz.js(r) ->> 'no') || ' ' || (zz.js(r) ->> 'total') || ' ' || (zz.vf(zz.js(r) ->> 'token') ->> 'total'), r) from t_f1),
-  '^1200000 \{"2026-10": 3000000, "2026-11": -1500000, "2026-12": -300000\} pay:click:3000000,refund:boshqa:-1500000,refund:bank:-200000,refund:cash:-100000 \| ОМ-2027/0004 1200000 1200000$');
+  '^1200000 \{"2026-10": 3000000, "2026-11": -1500000, "2026-12": -300000\} pay:click:3000000,refund:boshqa:-1500000,refund:bank:-200000,refund:cash:-100000 \| OM-2027/0004 1200000 1200000$');
 create temp table t_f2 as select zz.f('fin_cert_issue', '{"kind":"parent","sid":"st4"}') r;
 select zz.chk('F2 bo''lingan to''lov: har farzandga o''z qismi, ota qator tushgan kuni (bo''lish keyingi yili bo''lsa ham), ota qator sanalmaydi, provayder qaytargani — minus; yagona to''lov — ma''lumotnoma beriladi',
   (select (v #>> '{data,total}') || ' ' || (v #>> '{data,months}') || ' ' || (v #>> '{data,byChannel}') || ' '
@@ -256,7 +256,7 @@ select zz.chk('F2 bo''lingan to''lov: har farzandga o''z qismi, ota qator tushga
      from (select zz.pv('{"kind":"parent","sid":"st3","year":"2026"}') v) s) || ' | '
   || (zz.pv('{"kind":"parent","sid":"st3","year":"2027"}') #>> '{data,total}') || ' | '
   || (select coalesce((zz.js(r) ->> 'no') || ' ' || (zz.js(r) ->> 'total'), r) from t_f2),
-  '^3600000 \{"2026-11": 600000, "2026-12": 3000000\} \{"click": 3600000\} pay:2026-11-20:600000,pay:2026-12-05:500000,reversal:2026-12-20:-500000,pay:2026-12-28:3000000 \| 0 \| ОМ-2027/0005 3400000$');
+  '^3600000 \{"2026-11": 600000, "2026-12": 3000000\} \{"click": 3600000\} pay:2026-11-20:600000,pay:2026-12-05:500000,reversal:2026-12-20:-500000,pay:2026-12-28:3000000 \| 0 \| OM-2027/0005 3400000$');
 select zz.chk('F3 avans ko''chirmasi (reattr): manbada −400 000, qabul qiluvchida +400 000 (ko''chirilgan kuni)',
   (select (v #>> '{data,total}') || ' ' || (v #>> '{data,months}') || ' '
           || (select string_agg((x ->> 'kind') || ':' || (x ->> 'amount'), ',') from jsonb_array_elements(v #> '{data,rows}') x)
@@ -270,7 +270,7 @@ select zz.chk('F4a davom etayotgan yil: ertasi kuni ma''lumot o''zgarmagan — o
   (select (v ->> 'no') || ' ' || (v ->> 'reprint') || ' ' || (v ->> 'to') from t_f4) || ' | '
   || (select count(*) from public.fin_certs where kind = 'parent' and subject = 'd1' and status = 'active')
   || ' ' || (zz.pv('{"kind":"parent","sid":"st1","year":"2027","payer":"Karimov Anvar"}') #>> '{current,same}'),
-  '^ОМ-2027/0003 true 2027-03-20 \| 1 true$');
+  '^OM-2027/0003 true 2027-03-20 \| 1 true$');
 set local session_replication_role = replica;
 insert into public.payments (id, "studentId", "invoiceId", provider, amount, status, "payerName", "receivedAt", "reversedAt", "createdAt") values
   ('p8', 'st1', null, 'click', 30000, 'applied', '', '2027-03-21 09:00+05', null, '2027-03-21 09:00+05');
@@ -278,9 +278,9 @@ set local session_replication_role = origin;
 create temp table t_f4b as select zz.is('{"kind":"parent","sid":"st1","year":"2027","payer":"Karimov Anvar"}') v;
 select zz.chk('F4b yangi to''lov — yangi raqam (sana — bugun), eskisi almashtirilgan; amaldagisi bitta',
   (select (v ->> 'no') || ' ' || (v ->> 'reprint') || ' ' || (v ->> 'to') || ' ' || (v ->> 'replacedNo') from t_f4b) || ' | '
-  || (select status from public.fin_certs where no = 'ОМ-2027/0003') || ' '
+  || (select status from public.fin_certs where no = 'OM-2027/0003') || ' '
   || (select count(*) from public.fin_certs where kind = 'parent' and subject = 'd1' and status = 'active'),
-  '^ОМ-2027/0006 false 2027-03-21 ОМ-2027/0003 \| replaced 1$');
+  '^OM-2027/0006 false 2027-03-21 OM-2027/0003 \| replaced 1$');
 -- F4c: ertasi kuni — ixtiyoriy kunlar (bugun tugaydi) alohida hujjat; keyin yangi to'lov bilan «2027 yil» — o'sha yilning hujjati ham, bugun
 --   tugaydigan (kaliti bir xil) hujjat ham almashtiriladi, xato yo'q; amaldagisi bitta
 select zz.clock('2027-03-22 10:00+05');
@@ -296,7 +296,7 @@ select zz.chk('F4c bugun tugaydigan alohida hujjat va davom etayotgan yil — bi
   || (select string_agg(no || '=' || status || coalesce('>' || (select r.no from public.fin_certs r where r.id = c."replacedBy"), ''), ',' order by seq)
         from public.fin_certs c where kind = 'parent' and subject = 'd1' and seq >= 6) || ' '
   || (select count(*) from public.fin_certs where kind = 'parent' and subject = 'd1' and status = 'active'),
-  '^ОМ-2027/0007 false \| ОМ-2027/0008 ОМ-2027/0006 670000 \| ОМ-2027/0006=replaced>ОМ-2027/0008,ОМ-2027/0007=replaced>ОМ-2027/0008,ОМ-2027/0008=active 1$');
+  '^OM-2027/0007 false \| OM-2027/0008 OM-2027/0006 670000 \| OM-2027/0006=replaced>OM-2027/0008,OM-2027/0007=replaced>OM-2027/0008,OM-2027/0008=active 1$');
 select zz.chk('F5 dalolatnoma qoldig''i — davr oylari fakturalari bo''yicha (oldindan to''lov va ota-ona to''lovi hisobga olinadi): fevral 400 000, yanvar 0',
   (select (v #>> '{data,charged}') || '/' || (v #>> '{data,paid}') || ' debt=' || (v #>> '{data,debt}') || ' '
           || (select string_agg((x ->> 'sid') || ':' || (x ->> 'charged') || '/' || (x ->> 'paid') || '/' || (x ->> 'debt'), ',' order by x ->> 'sid') from jsonb_array_elements(v #> '{data,students}') x)

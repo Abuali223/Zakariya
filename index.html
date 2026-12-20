@@ -1612,8 +1612,42 @@ async function renderKabProfile(studentId){
   box.innerHTML = `<div class="kab-att-card"><div class="subs-l">📋 ${esc(t.kab_pf_title)}</div>${blocks}
     <p class="small muted" style="margin:14px 0 0;border-top:1px dashed var(--border);padding-top:10px">${esc(t.kab_pf_note)}</p></div>`;
 }
+/* PRINT-LATIN:BEGIN — admin.html, index.html va ishga-qabul.html: AYNAN bir xil (assets/js/print-latin.test.mjs tekshiradi) */
+// Chop etiladigan hujjat — faqat lotin harflarida (egasi, 2026-12-18: «Xujjatlar chop etilishda kirillcha yozilyabdi, barchasi lotin
+//   harflarida chop etilishi kerak»). Shakllar o'zbek lotinda tuziladi; xodim kirillda yozgan ma'lumot (tashkilot nomi «… МЧЖ», joy,
+//   imzo egasi, to'lovchi, izoh …) chop etishdan oldin shu yerda o'zbek lotin alifbosiga o'giriladi. Faqat kirill harflari o'zgaradi:
+//   HTML belgilash (teg, atribut, uslub) ASCII — unga tegilmaydi; lotin matn o'zgarmaydi (qayta o'girish — o'sha natija).
+//   Qoidalar (rasmiy o'zbek lotin; tizimdagi apostroflar: o‘ g‘ — U+2018, tutuq belgisi ’ — U+2019): е — so'z boshida, unli, ъ yoki ь dan
+//   keyin «ye», aks holda «e»; ц — so'z boshida «s», aks holda «ts»; ь — tushib qoladi. Katta harf saqlanadi: so'z butunlay katta harflarda
+//   bo'lsa (kamida 2 harf) ikki harfli tovush ham katta («ШАРТНОМА» → «SHARTNOMA», «МЧЖ» → «MCHJ»), aks holda faqat birinchisi
+//   («Шаҳноза» → «Shahnoza», bosh harf «Ч.» → «Ch.»). O'zbek / rus alifbosidan tashqari kirill harfi (juda kam) — o'z holicha qoladi.
+var LATIN_PRINT = { 'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'ғ': 'g‘', 'д': 'd', 'ё': 'yo', 'ж': 'j', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'қ': 'q', 'л': 'l',
+  'м': 'm', 'н': 'n', 'о': 'o', 'ў': 'o‘', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u', 'ф': 'f', 'х': 'x', 'ҳ': 'h', 'ч': 'ch', 'ш': 'sh', 'щ': 'sh',
+  'ъ': '’', 'ы': 'i', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya', 'і': 'i' };
+function latinPrint(s){
+  s = String(s == null ? '' : s);
+  if(!/[\u0400-\u04FF]/.test(s)) return s;
+  return s.replace(/[A-Za-z\u00C0-\u024F\u0400-\u04FF]+/g, function(w){
+    if(!/[\u0400-\u04FF]/.test(w)) return w;
+    var caps = w.length > 1 && w === w.toUpperCase(), out = '';
+    for(var i = 0; i < w.length; i++){
+      var c = w[i], lc = c.toLowerCase(), t;
+      if(lc === 'е') t = (i === 0 || /[аеёиоуўэюяыіaeiouъь]/.test(w[i - 1].toLowerCase())) ? 'ye' : 'e';
+      else if(lc === 'ц') t = i === 0 ? 's' : 'ts';
+      else if(Object.prototype.hasOwnProperty.call(LATIN_PRINT, lc)) t = LATIN_PRINT[lc];
+      else { out += c; continue; }
+      if(c !== lc && t) t = caps ? t.toUpperCase() : t.charAt(0).toUpperCase() + t.slice(1);
+      out += t;
+    }
+    return out;
+  });
+}
+/* PRINT-LATIN:END */
 // Hujjatni bosib chiqarish/PDF (yangi oyna, aks holda iframe)
 function printDoc(html){
+  // Chop etish — lotin harflarida (egasi, 2026-12-18): kabinet o'zbekcha bo'lsa kirill harflari lotinga o'giriladi (latinPrint — yuqoridagi
+  //   PRINT-LATIN bloki, admin.html latinPrint bilan bir xil); ruscha kabinet hujjati — ruscha qoladi.
+  if(lang!=='ru') html=latinPrint(html);
   try{ const w=window.open('','_blank'); if(w){ w.document.open(); w.document.write(html); w.document.close(); w.focus(); setTimeout(()=>{ try{w.print();}catch(e){} },500); return; } }catch(e){}
   const f=document.createElement('iframe'); f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   f.onload=()=>{ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){} setTimeout(()=>f.remove(),1500); };

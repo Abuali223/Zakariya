@@ -11,7 +11,7 @@ do $iqror_guard$ begin raise exception 'iqror: fin-esf.sql ALOHIDA ishga tushiri
 --
 --   Oy bo'yicha ro'yxat: shu oyda bank orqali o'quvchi uchun to'lagan tashkilotlar (kontragent turi org; F5.4 dalolatnomasi ta'rifi —
 --   app.fin_cert_employer) va shu oy uchun ESF yozuvi bor tashkilotlar. Har biri: o'quvchilar soni, hisoblangan / to'langan, shu oyni
---   qamragan amaldagi dalolatnoma (ИД-…, F5.4 da beriladi) va ESF holati.
+--   qamragan amaldagi dalolatnoma (ID-…, F5.4 da beriladi) va ESF holati.
 --   ESF maydonlari (operator kabinetiga kiritish uchun; tizim tashqariga hech narsa yubormaydi): sotuvchi (maktab: nom, STIR, manzil,
 --   hisob raqami va MFO), xaridor (tashkilot kartasidan: nom, STIR, hisob, MFO, bank, shartnoma), qatorlar — har o'quvchi uchun shu oy
 --   hisoblangan summa: xizmat nomi, IKPU (MXIK) kodi, o'lchov birligi kodi, miqdor 1, narx, QQS — «QQSsiz». Yetishmayotgan maydonlar

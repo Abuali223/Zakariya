@@ -97,7 +97,7 @@ create table if not exists public.fin_org (
   "nameRu"      text not null default '',
   stir          text not null default '',
   place         text not null default '',
-  "printLang"   text not null default 'uz-cyrl' check ("printLang" in ('uz-cyrl', 'uz-latn', 'ru')),
+  "printLang"   text not null default 'uz-latn' check ("printLang" in ('uz-cyrl', 'uz-latn', 'ru')),   -- doim 'uz-latn' (pastda, egasi 2026-12-18)
   t1            numeric not null default 0 check (t1 >= 0 and t1 < 1e12),            -- KO-2: shundan katta summa — Direktor ham (0 — har doim)
   l1            numeric not null default 0 check (l1 >= 0 and l1 < 1e12),            -- asos hujjatisiz naqd xarid chegarasi
   "cashLimit"   numeric not null default 0 check ("cashLimit" >= 0 and "cashLimit" < 1e12),   -- kassa limiti (0 — kelishilmagan)
@@ -108,6 +108,14 @@ create table if not exists public.fin_org (
 );
 alter table public.fin_org add column if not exists "lockedThrough" date;   -- shu sanagacha (shu kun ham) davr yopilgan: fin-period.sql
 insert into public.fin_org (id) values ('main') on conflict (id) do nothing;
+-- Chop etish tili — FAQAT o'zbek lotin (egasi, 2026-12-18: «Xujjatlar chop etilishda kirillcha yozilyabdi, barchasi lotin harflarida chop
+--   etilishi kerak»). Avval standart 'uz-cyrl' edi — shu sabab barcha hujjatlar kirillda chiqardi. Ustun va uning cheklovi (uz-cyrl /
+--   uz-latn / ru) o'zgarmaydi: shakllardagi (fin-print.js, fin-cert.js) uch til yo'li saqlanadi, lekin saqlangan qiymat doim 'uz-latn' —
+--   ustun standarti va HAR DEPLOYDA mavjud qatorlar (eski standart 'uz-cyrl' yoki sozlamada tanlangan 'ru') lotinga o'tkaziladi.
+--   Idempotent (lotin qatorga tegilmaydi); fin_org da faqat o'zgarishlar tarixi triggeri bor — zanjirda u yozmaydi (iqror.migrating).
+--   fin_org_set ham har qanday qiymatni 'uz-latn' qilib saqlaydi (pastda).
+alter table public.fin_org alter column "printLang" set default 'uz-latn';
+update public.fin_org set "printLang" = 'uz-latn' where "printLang" is distinct from 'uz-latn';
 create table if not exists public.fin_signatories (
   id          text primary key,
   list        int not null check (list in (1, 2)),   -- 1 — rahbariyat, 2 — buxgalteriya / moliya
@@ -221,7 +229,9 @@ begin
     if k in ('nameUz', 'nameRu', 'stir', 'place') then
       if length(coalesce(p ->> k, '')) > 300 then raise exception 'fin_org_set: % juda uzun', k using errcode = '22023'; end if;
     elsif k = 'printLang' then
-      if coalesce(p ->> k, '') not in ('uz-cyrl', 'uz-latn', 'ru') then raise exception 'fin_org_set: printLang noto''g''ri' using errcode = '22023'; end if;
+      -- Chop etish tili tanlanmaydi (egasi, 2026-12-18 — barcha hujjatlar lotinda): qiymat tekshirilmaydi va saqlanmaydi — pastda doim
+      --   'uz-latn'. Xato BERILMAYDI: keshda qolgan eski sahifa ('uz-cyrl' / 'ru' tanlovi bilan) boshqa sozlamalarni saqlay olsin.
+      null;
     elsif k in ('t1', 'l1', 'cashLimit', 'orgCashMax', 'depositKeep') then
       begin v_num := (p ->> k)::numeric; exception when others then raise exception 'fin_org_set: % son emas', k using errcode = '22023'; end;
       if v_num is null or v_num = 'NaN'::numeric or v_num < 0 or v_num >= 1e12 then raise exception 'fin_org_set: % noto''g''ri', k using errcode = '22023'; end if;
@@ -271,7 +281,7 @@ begin
     "nameRu"      = case when p ? 'nameRu' then coalesce(p ->> 'nameRu', '') else "nameRu" end,
     stir          = case when p ? 'stir' then coalesce(p ->> 'stir', '') else stir end,
     place         = case when p ? 'place' then coalesce(p ->> 'place', '') else place end,
-    "printLang"   = case when p ? 'printLang' then p ->> 'printLang' else "printLang" end,
+    "printLang"   = 'uz-latn',   -- egasi, 2026-12-18: doim o'zbek lotin (yuborilgan qiymatdan qat'i nazar)
     t1            = case when p ? 't1' then (p ->> 't1')::numeric else t1 end,
     l1            = case when p ? 'l1' then (p ->> 'l1')::numeric else l1 end,
     "cashLimit"   = case when p ? 'cashLimit' then (p ->> 'cashLimit')::numeric else "cashLimit" end,

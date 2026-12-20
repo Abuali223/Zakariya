@@ -81,9 +81,10 @@ for (const [lang, rows] of [['uz-cyrl', CYRL], ['uz-latn', LATN], ['ru', RUS]]) 
   });
 }
 
-test('sumWords: noma’lum til — o‘zbek kirill; noto‘g‘ri kirish — bo‘sh satr', () => {
-  assert.equal(sumWords(5, 'en'), 'Беш сўм 00 тийин');
-  assert.equal(sumWords(5), 'Беш сўм 00 тийин');
+test('sumWords: noma’lum til — o‘zbek lotin (egasi, 2026-12-18; avval kirill edi); noto‘g‘ri kirish — bo‘sh satr', () => {
+  assert.equal(sumWords(5, 'en'), 'Besh so‘m 00 tiyin');
+  assert.equal(sumWords(5), 'Besh so‘m 00 tiyin');
+  assert.equal(countWords(12), 'o‘n ikki');
   for (const bad of [NaN, Infinity, -Infinity, null, undefined, '', 'abc', '12abc', '1.2.3', {}, [], true, 1e12, '1000000000000', 1e21, '9'.repeat(60)]) {
     assert.equal(sumWords(bad, 'ru'), '', String(bad));
   }
@@ -128,7 +129,7 @@ test('fmtDateLong', () => {
   assert.equal(fmtDateLong('2027-01-04', 'uz-cyrl'), '2027 йил 4 январь');
   assert.equal(fmtDateLong('2027-01-04', 'uz-latn'), '2027-yil 4-yanvar');
   assert.equal(fmtDateLong('2027-01-04', 'ru'), '4 января 2027 г.');
-  assert.equal(fmtDateLong('2027-01-04'), '2027 йил 4 январь');
+  assert.equal(fmtDateLong('2027-01-04'), '2027-yil 4-yanvar');   // til ko‘rsatilmasa — o‘zbek lotin (egasi, 2026-12-18)
   assert.equal(fmtDateLong('2026-12-31', 'ru'), '31 декабря 2026 г.');
   assert.equal(fmtDateLong('2026-12-31', 'uz-latn'), '2026-yil 31-dekabr');
   assert.equal(fmtDateLong('2028-02-29', 'uz-cyrl'), '2028 йил 29 февраль');   // kabisa yili

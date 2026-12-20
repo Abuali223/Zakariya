@@ -3,7 +3,7 @@
 //   ertangi kunga suriladi. Buxgalter: KO-3 jurnalida orderda «QT» tugmasi → tuzatish oynasi (o'zgarishsiz va sababsiz — yuborilmaydi) →
 //   1-qator statiyasi (asosiy vosita), oluvchi va asos bilan so'rov → oynada «Direktor qarorini kutmoqda», yangi so'rov yo'q. Direktor:
 //   ogohlantirish va «QT (1)» tugmasi, «Tasdiqlash» bo'limida QT jadvali, ro'yxatdan tasdiqlaydi → «Buxgalteriya» qatori va statiya
-//   matritsasi tuzatilgan holatda, asl order o'zgarmagan; dalolatnoma bosmasi (ҚТ-1, tuzatish yozuvi, imzolar); KO-3 da «QT-1» belgisi.
+//   matritsasi tuzatilgan holatda, asl order o'zgarmagan; dalolatnoma bosmasi (QT-1, tuzatish yozuvi, imzolar); KO-3 da «QT-1» belgisi.
 //   Ikkinchi so'rov — Direktor sabab bilan rad etadi (hujjat oynasidan). Kassir — «QT» tugmasi yo'q. Telefon ekrani (390 px).
 //   Yangi stend bilan (bash stand.sh reset dev):  node scenarios/e2e-kassa21.cjs
 const E = require('../lib/common.cjs'); const fs = require('fs');
@@ -129,9 +129,9 @@ const allErrs = [];
   await d.pg.click(`[data-fxprint="${F1}"]`); await d.pg.waitForTimeout(1500);
   {
     const pr = (await d.printed()).join(' || ');
-    ok('dalolatnoma bosmasi: «ҚАЙТА ТАСНИФ ДАЛОЛАТНОМАСИ № ҚТ-1», tuzatish yozuvi Дт 0820 — Кт 9420, oluvchi, sabab, imzolar',
-      /ҚАЙТА ТАСНИФ ДАЛОЛАТНОМАСИ № ҚТ-1/.test(pr) && new RegExp(`чиқим касса ордери № Ч-${p1.no}`).test(pr) && /Дт 0820 — Кт 9420: 200 000=00/.test(pr)
-        && /Sinov Ofis MChJ Sinov Ijara MChJ/.test(pr) && /Printer — asosiy vosita/.test(pr) && /Тузди Sinov Buxgalter/.test(pr) && /Тасдиқлади: Директор/.test(pr), pr.slice(0, 900));
+    ok('dalolatnoma bosmasi: «QAYTA TASNIF DALOLATNOMASI № QT-1», tuzatish yozuvi Dt 0820 — Kt 9420, oluvchi, sabab, imzolar',
+      /QAYTA TASNIF DALOLATNOMASI № QT-1/.test(pr) && new RegExp(`chiqim kassa orderi № Ch-${p1.no}`).test(pr) && /Dt 0820 — Kt 9420: 200 000=00/.test(pr)
+        && /Sinov Ofis MChJ Sinov Ijara MChJ/.test(pr) && /Printer — asosiy vosita/.test(pr) && /Tuzdi Sinov Buxgalter/.test(pr) && /Tasdiqladi: Direktor/.test(pr) && !/[\u0400-\u04FF]/.test(pr), pr.slice(0, 900));
   }
   await d.pg.click('#m-cancel').catch(() => {});
   await d.journal();

@@ -1,9 +1,9 @@
 // =====================================================================
 // fin-print.js — kassa hujjatlarining chop etish shakllari (moliya ish rejasi §4.15, F1.14).
-//   docHtml(doc, ctx, W)            — KO-1 kirim orderi + «ПАТТА» yoki KO-2 chiqim orderi (ACT — qisqa dalolatnoma);
+//   docHtml(doc, ctx, W)            — KO-1 kirim orderi + «PATTA» yoki KO-2 chiqim orderi (ACT — qisqa dalolatnoma);
 //   bookHtml(book, ctx, W)          — KO-4: kassa kitobi varag'i va «Kassir hisoboti» (2 nusxa; varaqda qatorlar soni qat'iy);
 //   countHtml(count, book, ctx, W)  — kassadagi naqd pulni sanash / smena topshirish-qabul dalolatnomasi;
-//   fixActHtml(fix, ctx, W)         — qayta tasnif dalolatnomasi («ҚТ-», F2.13): kassa hujjati o'zgarmaydi, hisobdagi tasnif tuzatiladi;
+//   fixActHtml(fix, ctx, W)         — qayta tasnif dalolatnomasi («QT-», F2.13): kassa hujjati o'zgarmaydi, hisobdagi tasnif tuzatiladi;
 //   reportHtml(book, ctx, W)        — kassirning kunlik hisoboti (RP-02, «kimdan / kimga qancha»): kun yakuni, kirim va chiqim
 //                                     orderlari, tomon va statiya bo'yicha jamlar, ichki o'tkazmalar, kanallar, kutilayotganlar, limit.
 //                                     Ichki hisobot: ilova tilida (o'zbek lotin); chop etish tili rus bo'lsa — ruscha.
@@ -11,7 +11,10 @@
 //          printedBy, printedAt }
 //   W — fin-words.js moduli (sumWords, countWords, fmtMoney, fmtDateLong).
 //   Sof funksiyalar: to'liq HTML hujjat (o'z @page va uslublari bilan) qaytaradi — admin.html uni printHTML() ga beradi;
-//   Node'da ham sinaladi (fin-print.test.mjs). Til: org.printLang ('uz-cyrl' — standart, 'ru', 'uz-latn').
+//   Node'da ham sinaladi (fin-print.test.mjs). Til: org.printLang — doim 'uz-latn' (egasi, 2026-12-18: «barchasi lotin harflarida chop
+//   etilishi kerak»; server shuni saqlaydi, til ko'rsatilmasa yoki noma'lum bo'lsa ham — 'uz-latn'). 'uz-cyrl' va 'ru' yo'llari saqlangan
+//   (sinovlar, eski nusxalar); 'uz-latn' shakllarida kirill harfi yo'q (print-latin.test.mjs), xodim kirillda yozgan ma'lumotni esa
+//   admin.html printHTML() chop etishdan oldin lotinga o'giradi (latinPrint).
 //   Foydalanuvchi kiritgan matnlar (tomon, asos, ilova) o'z holicha chiqadi; tizim tuzgan matnlar (o'quv to'lovi asosi,
 //   sanash farqi) chop etish tilida qayta tuziladi. Pul: «1 234 567=89», nol «–», tegishli emas «X».
 // =====================================================================
@@ -114,7 +117,7 @@ const T = {
     inv: { title: 'NAQD PUL MABLAG‘LARINI INVENTARIZATSIYA QILISH DALOLATNOMASI', form: 'INV-16',
       why: { monthly: 'oylik inventarizatsiya (oyning oxirgi ish kuni)', yearly: 'yillik inventarizatsiya', mol: 'moddiy javobgar shaxs almashganda' },
       receipt: 'TILXAT. Inventarizatsiya boshlanguniga qadar barcha kirim va chiqim hujjatlari kassa kitobiga kiritilgan, javobgarligimdagi barcha pul mablag‘lari kirim qilingan, chiqimlari hisobdan chiqarilgan.',
-      mol: 'Moddiy javobgar shaxs (kassir)', blanks: 'Qat’iy hisobdagi blankalar («Қ» kvitansiyalari), foydalanilmagan', pcs: 'ta',
+      mol: 'Moddiy javobgar shaxs (kassir)', blanks: 'Qat’iy hisobdagi blankalar («Q» kvitansiyalari), foydalanilmagan', pcs: 'ta',
       chair: 'Komissiya raisi', member: 'Komissiya a’zosi', decision: 'Inventarizatsiya natijalari bo‘yicha rahbar qarori' },
     cntKind: { close: 'kunni yopishda', handover: 'smenani topshirish-qabul qilishda', opening: 'boshlang‘ich qoldiqni aniqlashda', monthly: 'oylik sanash', yearly: 'yillik sanash', surprise: 'to‘satdan sanash' },
     commission: 'Komissiya', lastNos: 'Sanash paytidagi oxirgi hujjat raqamlari', lastIn: 'kirim orderi', lastOut: 'chiqim orderi', none: 'yo‘q',
@@ -126,9 +129,9 @@ const T = {
     employee: 'Xodim', pupil: 'O‘quvchi', liable: 'Javobgar shaxs', acquainted: 'Tanishdim, roziman: xodim',
     decEmp: 'Xodim zimmasiga', decOff: 'Zararga (hisobdan chiqarildi)', acqLiable: 'Tanishdim, roziman: javobgar shaxs',
     actRestart: 'Qayta ishga tushirish: sanash dalolatnomasi', dayFor: d => `${d} kun uchun`, cntAt: 'Sanash vaqti', hoCounted: 'Sanaldi', hoAccepted: 'Qabul qilindi',
-    pendIncl: 'shu jumladan', pendQueue: n => `qurilma navbatidagi yozuvlar — ${n} ta`, pendPaper: (n, nos) => `«Қ» blankalari — ${n} ta${nos ? ` (№ ${nos})` : ''}`,
+    pendIncl: 'shu jumladan', pendQueue: n => `qurilma navbatidagi yozuvlar — ${n} ta`, pendPaper: (n, nos) => `«Q» blankalari — ${n} ta${nos ? ` (№ ${nos})` : ''}`,
     ko3: 'KIRIM VA CHIQIM KASSA HUJJATLARINI RO‘YXATGA OLISH JURNALI', ko3Form: 'KO-3 shakli', ko3In: 'Kirim kassa hujjatlari', ko3Out: 'Chiqim kassa hujjatlari',
-    ko3Cols: ['Sana', 'Raqami', 'Summa', 'Izoh'], ko3Per: (a, b) => `${a} – ${b}`, ko3Tot: 'Jami (bekor qilinganlarsiz)', ko3Open: 'Davr boshiga qoldiq', ko3Close: 'Davr oxiriga qoldiq', ko3Adj: 'Qayta ishga tushirish farqi (texnik dalolatnoma «Д-»)',
+    ko3Cols: ['Sana', 'Raqami', 'Summa', 'Izoh'], ko3Per: (a, b) => `${a} – ${b}`, ko3Tot: 'Jami (bekor qilinganlarsiz)', ko3Open: 'Davr boshiga qoldiq', ko3Close: 'Davr oxiriga qoldiq', ko3Adj: 'Qayta ishga tushirish farqi (texnik dalolatnoma «D-»)',
     ko3Nos: (f1, l1, f2, l2) => `Raqamlar: kirim ${f1 ? f1 + '–' + l1 : 'yo‘q'}, chiqim ${f2 ? f2 + '–' + l2 : 'yo‘q'}`, ko3Bad: 'DIQQAT: davr boshi + kirim − chiqim davr oxiriga teng emas', ko3Docs: (a, b, v) => `Kirim: ${a} ta, chiqim: ${b} ta, bekor qilingan: ${v} ta`,
     mx: 'KASSA BO‘YICHA OYLIK STATIYALAR MATRITSASI', mxPer: (y, mi) => `${y}-yil ${['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'][mi]}`,
     mxCode: 'Kod', mxArt: 'Statiya', mxDays: 'Oy kunlari', mxIn: 'KIRIM', mxOut: 'CHIQIM', mxInTot: 'Jami kirim', mxOutTot: 'Jami chiqim', mxTr: 'ichki o‘tkazma',
@@ -202,7 +205,8 @@ const T = {
 };
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const langOf = ctx => { const l = (ctx && (ctx.lang || (ctx.org && ctx.org.printLang))) || ''; return T[l] ? l : 'uz-cyrl'; };
+// til ko'rsatilmasa yoki noma'lum bo'lsa — o'zbek lotin (egasi, 2026-12-18; avval o'zbek kirill edi)
+const langOf = ctx => { const l = (ctx && (ctx.lang || (ctx.org && ctx.org.printLang))) || ''; return T[l] ? l : 'uz-latn'; };
 const num = v => Number(v) || 0;
 const iso = d => String(d == null ? '' : d).slice(0, 10);
 const dmy = d => { const s = iso(d); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4) : ''; };
@@ -967,7 +971,7 @@ export function countHtml(count, book, ctx, W) {
   //   topshirishda): sarlavha va shakl kodi, sababi, moddiy javobgar shaxsning tilxati (sanashdan oldin), qat'iy hisobdagi blankalar,
   //   komissiya imzolari (birinchisi — rais), natija bo'yicha rahbar qarori qatori
   const isInv = count.kind === 'monthly' || count.kind === 'yearly' || (count.kind === 'handover' && !!count.molChange);
-  const iv = t.inv || T['uz-cyrl'].inv, title = isInv ? iv.title : t.cntTitle;
+  const iv = t.inv || T['uz-latn'].inv, title = isInv ? iv.title : t.cntTitle;
   const bl = isInv && count.blanks && typeof count.blanks === 'object' ? count.blanks : null;
   return page(title, t, `<div class="pg act">
     <div class="hd">${orgBlock(o, t, lang)}${marksHtml(marks)}</div>
@@ -1352,10 +1356,10 @@ export function fixDiff(f) {
   if ((b.basis || '') !== (a.basis || '')) out.push({ kind: 'basis', from: b.basis || '', to: a.basis || '' });
   return out;
 }
-export function fixNo(f, ctx) { const x = FX[langOf(ctx)] || FX['uz-cyrl']; return f && f.no ? `${x.pre}-${f.no}` : '—'; }
+export function fixNo(f, ctx) { const x = FX[langOf(ctx)] || FX['uz-latn']; return f && f.no ? `${x.pre}-${f.no}` : '—'; }
 export function fixActHtml(f, ctx, W) {
   ctx = ctx || {}; f = f || {};
-  const lang = langOf(ctx), t = T[lang], x = FX[lang] || FX['uz-cyrl'], o = ctx.org || {}, d = f.doc || {}, m = v => esc(money(W, v));
+  const lang = langOf(ctx), t = T[lang], x = FX[lang] || FX['uz-latn'], o = ctx.org || {}, d = f.doc || {}, m = v => esc(money(W, v));
   const arts = ctx.articles || [], ru = lang === 'ru', dt = lang === 'uz-latn' ? 'Dt' : 'Дт';
   const artTxt = s => { const a = arts.find(z => z.id === s.articleId); const nm = a ? ((ru && a.nameRu) || a.nameUz || '') : '';
     return `${s.articleId || x.none}${nm ? ' ' + nm : ''}${s.debit ? ` (${dt} ${s.debit})` : ''}`; };
@@ -1412,7 +1416,7 @@ const AC = {
 };
 export function accCardHtml(card, ctx, W) {
   ctx = ctx || {}; card = card || {};
-  const lang = langOf(ctx), t = T[lang], x = AC[lang] || AC['uz-cyrl'], o = ctx.org || {}, p = card.party || {}, ag = card.aging || [], pe = card.pending;
+  const lang = langOf(ctx), t = T[lang], x = AC[lang] || AC['uz-latn'], o = ctx.org || {}, p = card.party || {}, ag = card.aging || [], pe = card.pending;
   const sg = v => num(v) === 0 ? '' : `${num(v) > 0 ? '+' : '−'}${money(W, Math.abs(num(v)))}`;
   let a = 0, e = 0;
   const rows = (card.items || []).map(it => {
@@ -1478,7 +1482,7 @@ export function eduYearOf(v) {
 export function eduMonths(y) { return Array.from({ length: 12 }, (_, i) => { const mo = (8 + i) % 12 + 1, yy = mo >= 9 ? y : y + 1; return `${yy}-${String(mo).padStart(2, '0')}`; }); }
 export function paySheetHtml(sh, ctx, W) {
   ctx = ctx || {}; sh = sh || {};
-  const lang = langOf(ctx), t = T[lang], x = PS[lang] || PS['uz-cyrl'], o = ctx.org || {}, p = sh.party || {}, tot = sh.totals || {};
+  const lang = langOf(ctx), t = T[lang], x = PS[lang] || PS['uz-latn'], o = ctx.org || {}, p = sh.party || {}, tot = sh.totals || {};
   const y = Number(sh.year) || eduYearOf(new Date().toISOString()) || 0, rows = sh.rows || [];
   const mName = m => `${x.months[Number(m.slice(5, 7)) - 1] || m} ${m.slice(0, 4)}`;
   const neg = k => k === 'salaryReturn' || k === 'advanceReturn';

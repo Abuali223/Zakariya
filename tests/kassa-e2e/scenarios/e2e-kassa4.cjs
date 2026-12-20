@@ -88,25 +88,25 @@ const allErrs = [];
       && /E’tibor talab qiladi: 1 ta/.test(await s.pg.$eval('#ks-ctl-card', e => e.innerText)),
       [Object.keys(c).length, notOk, c.unlinked, c.preLive, c.deposit, [preN, preS]]);
     ok('nazorat: moslik — «hammasi mos», limit — oshmagan', /hammasi mos/.test(c.reconcile.text) && /limit 2 000 000 so‘m — oshmagan/.test(c.limit.text), [c.reconcile, c.limit]);
-    // chop etilgan dalolatnoma (boshlang'ich qoldiq, «Д-» seriya): birinchisi — asl nusxa; qayta chop etish — «avval chop etilgan» oynasi va «НУСХА»
+    // chop etilgan dalolatnoma (boshlang'ich qoldiq, «D-» seriya): birinchisi — asl nusxa; qayta chop etish — «avval chop etilgan» oynasi va «NUSXA»
     const actId = q(`select id from public.cash_docs where op = 'nc_opening' and status = 'posted'`);
     const prModes = id => q(`select coalesce(string_agg(mode, ',' order by at, id), '') from public.cash_prints where "docId" = '${id}'`);
     await s.pg.waitForSelector(`#ks-acts [data-print="${actId}"]`, { timeout: 15000 });
     // chop etish shart bilan kutiladi: yangi varaq (dalolatnoma matni bilan) va jurnal yozuvi (keyingi bosish «avval chop etilgan» oynasini ko'rsin)
-    const waitAct = n => s.pg.waitForFunction(k => [...document.querySelectorAll('iframe')].slice(k).some(f => { try { return /ДАЛОЛАТНОМА/.test(f.contentDocument.body.innerText); } catch (e) { return false; } }), n, { timeout: 20000 }).catch(() => {});
+    const waitAct = n => s.pg.waitForFunction(k => [...document.querySelectorAll('iframe')].slice(k).some(f => { try { return /DALOLATNOMA/.test(f.contentDocument.body.innerText); } catch (e) { return false; } }), n, { timeout: 20000 }).catch(() => {});
     const waitMode = async m => { for (let i = 0; i < 60 && prModes(actId) !== m; i++) await s.pg.waitForTimeout(250); };
     let pb = (await s.printed()).length;
     await s.pg.click(`#ks-acts [data-print="${actId}"]`); await waitAct(pb); await waitMode('original');
     const act1 = (await s.printed()).slice(pb).join(' || ');
-    ok('dalolatnoma (boshlang‘ich qoldiq) birinchi chop etilishi — asl nusxa: «НУСХА» belgisi yo‘q, jurnalda «original»',
-      /ДАЛОЛАТНОМА/.test(act1) && /Кассанинг бошланғич қолдиғи/.test(act1) && /1 000 000/.test(act1) && /Sinov A\.A\./.test(act1) && /Sinov B\.B\./.test(act1) && !/НУСХА/.test(act1) && !(await s.pg.$('#kp-copy')) && prModes(actId) === 'original', [prModes(actId), act1.slice(0, 300)]);
+    ok('dalolatnoma (boshlang‘ich qoldiq) birinchi chop etilishi — asl nusxa: «NUSXA» belgisi yo‘q, jurnalda «original»',
+      /DALOLATNOMA/.test(act1) && /Kassaning boshlang‘ich qoldig‘i/.test(act1) && /1 000 000/.test(act1) && /Sinov A\.A\./.test(act1) && /Sinov B\.B\./.test(act1) && !/NUSXA/.test(act1) && !/[\u0400-\u04FF]/.test(act1) && !(await s.pg.$('#kp-copy')) && prModes(actId) === 'original', [prModes(actId), act1.slice(0, 300)]);
     pb = (await s.printed()).length;
     await s.pg.click(`#ks-acts [data-print="${actId}"]`); await s.pg.waitForSelector('#kp-copy', { timeout: 10000 });
     const ask = await s.pg.$eval('#modal', e => e.innerText.replace(/\s+/g, ' '));
     await s.pg.click('#kp-copy'); await waitAct(pb); await waitMode('original,copy');
     const act2 = (await s.printed()).slice(pb).join(' || ');
-    ok('dalolatnomani qayta chop etish: «avval chop etishga yuborilgan: 1 marta» oynasi → «НУСХА» belgili nusxa; jurnalda «original,copy»',
-      /Bu hujjat avval chop etishga yuborilgan: 1 marta/.test(ask) && /ДАЛОЛАТНОМА/.test(act2) && /НУСХА/.test(act2) && prModes(actId) === 'original,copy', [ask.slice(0, 200), prModes(actId), act2.slice(0, 200)]);
+    ok('dalolatnomani qayta chop etish: «avval chop etishga yuborilgan: 1 marta» oynasi → «NUSXA» belgili nusxa; jurnalda «original,copy»',
+      /Bu hujjat avval chop etishga yuborilgan: 1 marta/.test(ask) && /DALOLATNOMA/.test(act2) && /NUSXA/.test(act2) && prModes(actId) === 'original,copy', [ask.slice(0, 200), prModes(actId), act2.slice(0, 200)]);
     await s.ctx.close();
   }
 
@@ -218,9 +218,9 @@ const allErrs = [];
     const b3 = (await s.printed()).length;
     await s.pg.click('#kdv-book'); await s.pg.waitForTimeout(1200);
     if (await s.pg.$('#kp-copy')) { await s.pg.click('#kp-copy'); await s.pg.waitForTimeout(1200); }
-    const k4 = (await s.printed()).slice(b3).find(t => /КАССА ДАФТАРИ ВАРАҒИ/.test(t)) || '';
+    const k4 = (await s.printed()).slice(b3).find(t => /KASSA DAFTARI VARAG‘I/.test(t)) || '';
     ok('RP-02 = KO-4: kirim 700 000, chiqim 120 000, kun oxiri 1 580 000 — ikkala hujjatda bir xil',
-      /Кун бўйича жами X 700 000=00 120 000=00/.test(k4) && /Кун охирига қолдиқ X 1 580 000=00/.test(k4) && /Kirim \(3 ta order\) 700 000=00/.test(rp) && /Chiqim \(1 ta order\) 120 000=00/.test(rp) && /Kun oxiriga qoldiq 1 580 000=00/.test(rp), k4.slice(0, 500));
+      /Kun bo‘yicha jami X 700 000=00 120 000=00/.test(k4) && /Kun oxiriga qoldiq X 1 580 000=00/.test(k4) && !/[\u0400-\u04FF]/.test(k4) && /Kirim \(3 ta order\) 700 000=00/.test(rp) && /Chiqim \(1 ta order\) 120 000=00/.test(rp) && /Kun oxiriga qoldiq 1 580 000=00/.test(rp), k4.slice(0, 500));
     await s.ctx.close();
   }
 
@@ -290,9 +290,9 @@ const allErrs = [];
       ok('qabul qilindi: kun kassasi endi qabul qiluvchida, smena sanashi yozildi; tasdiqlash oynalari (qabul, chop etish) so‘raldi',
         q(`select h.status || ':' || (d."cashierUid" = '${ids.R_REC}') || ':' || (select count(*) from public.cash_counts c where c.kind = 'handover' and c."handoverId" = h.id) from public.cash_handovers h join public.cash_days d on d.id = h."dayId" order by h."createdAt" desc limit 1`) === 'accepted:true:1'
         && r.dialogs.some(m => /Smenani qabul qilasizmi\?/.test(m) && m.includes(hFrom)) && r.dialogs.some(m => /dalolatnomasi chop etilsinmi/.test(m)), [r.dialogs, q(`select status from public.cash_handovers`)]);
-      ok('topshirish-qabul dalolatnomasi: sarlavha, «сменани топшириш-қабул қилишда», sanalgan va qabul qilingan payt, «Топширди» — topshiruvchi, «Қабул қилди» — qabul qiluvchi',
-        /КАССАДАГИ НАҚД ПУЛНИ САНАШ ДАЛОЛАТНОМАСИ/.test(pa) && /сменани топшириш-қабул қилишда/.test(pa) && /Саналди: \d\d\.\d\d\.\d{4}.* · Қабул қилинди: \d\d\.\d\d\.\d{4}/.test(pa)
-        && new RegExp('Топширди\\s*' + re(hFrom)).test(pa) && new RegExp('Қабул қилди\\s*' + re(hTo)).test(pa) && new RegExp(fmt(bal2) + '=00').test(pa), pa.slice(0, 1200));
+      ok('topshirish-qabul dalolatnomasi: sarlavha, «smenani topshirish-qabul qilishda», sanalgan va qabul qilingan payt, «Topshirdi» — topshiruvchi, «Qabul qildi» — qabul qiluvchi',
+        /KASSADAGI NAQD PULNI SANASH DALOLATNOMASI/.test(pa) && /smenani topshirish-qabul qilishda/.test(pa) && /Sanaldi: \d\d\.\d\d\.\d{4}.* · Qabul qilindi: \d\d\.\d\d\.\d{4}/.test(pa)
+        && new RegExp('Topshirdi\\s*' + re(hFrom)).test(pa) && new RegExp('Qabul qildi\\s*' + re(hTo)).test(pa) && !/[\u0400-\u04FF]/.test(pa) && new RegExp(fmt(bal2) + '=00').test(pa), pa.slice(0, 1200));
       await r.ctx.close();
     }
     {

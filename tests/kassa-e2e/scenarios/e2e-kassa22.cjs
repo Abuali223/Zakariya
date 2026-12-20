@@ -90,13 +90,13 @@ const dm = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
   await rec.pg.waitForSelector('[data-hoacc]', { timeout: 15000 });
   let pb = (await rec.printed()).length;
   await rec.pg.click('[data-hoacc]');
-  const pr1 = await rec.waitPrint(pb, 'ИНВЕНТАРИЗАЦИЯ ҚИЛИШ ДАЛОЛАТНОМАСИ');
+  const pr1 = await rec.waitPrint(pb, 'INVENTARIZATSIYA QILISH DALOLATNOMASI');
   const act1 = (await rec.printed()).slice(pb).join(' || ');
-  ok('qabul: tasdiqda INV-16 aytiladi; INV-16 dalolatnomasi — sarlavha, shakl kodi, «моддий жавобгар шахс алмашганда», tilxat, blankalar, rahbar qarori qatori, topshirdi / qabul qildi',
+  ok('qabul: tasdiqda INV-16 aytiladi; INV-16 dalolatnomasi — sarlavha, shakl kodi, «moddiy javobgar shaxs almashganda», tilxat, blankalar, rahbar qarori qatori, topshirdi / qabul qildi',
     rec.dialogs.some(m => /Smenani qabul qilasizmi\? \(moddiy javobgar almashganda — komissiya inventarizatsiyasi, INV-16\)/.test(m)) && rec.dialogs.some(m => /Inventarizatsiya dalolatnomasi \(INV-16\) chop etilsinmi/.test(m))
-      && pr1 && act1.includes('НАҚД ПУЛ МАБЛАҒЛАРИНИ ИНВЕНТАРИЗАЦИЯ ҚИЛИШ ДАЛОЛАТНОМАСИ') && act1.includes('ИНВ-16') && act1.includes('моддий жавобгар шахс алмашганда')
-      && act1.includes('ТИЛХАТ.') && act1.includes('фойдаланилмаган: 3 та (№ 0048–0050)') && act1.includes('Инвентаризация натижалари бўйича раҳбар қарори:')
-      && act1.includes('Rais — direktor Sinov Direktor') && /Топширди .*Қабул қилди/.test(act1),
+      && pr1 && act1.includes('NAQD PUL MABLAG‘LARINI INVENTARIZATSIYA QILISH DALOLATNOMASI') && act1.includes('INV-16') && act1.includes('moddiy javobgar shaxs almashganda')
+      && act1.includes('TILXAT.') && act1.includes('foydalanilmagan: 3 ta (№ 0048–0050)') && act1.includes('Inventarizatsiya natijalari bo‘yicha rahbar qarori:')
+      && act1.includes('Rais — direktor Sinov Direktor') && /Topshirdi .*Qabul qildi/.test(act1) && !/[\u0400-\u04FF]/.test(act1),
     [rec.dialogs, act1.slice(0, 900)]);
   ok('bazada: qabul qilingan topshirish dalolatnomasi — handover, belgi, blankalar', q(`select kind || '|' || "molChange" || '|' || (blanks ->> 'count') from public.cash_counts where kind = 'handover' order by at desc limit 1`) === 'handover|true|3');
 
@@ -114,14 +114,14 @@ const dm = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
   await rec.pg.fill('#kc-bcnt', '2'); await rec.pg.fill('#kc-bnos', '0049–0050');
   pb = (await rec.printed()).length; const dl0 = rec.dialogs.length;
   await rec.pg.click('#kc-save');
-  const pr2 = await rec.waitPrint(pb, 'ИНВЕНТАРИЗАЦИЯ ҚИЛИШ ДАЛОЛАТНОМАСИ');
-  await rec.waitPrint(pb, 'КАССА КИТОБИ|KASSA KITOBI|ВКЛАДНОЙ');
+  const pr2 = await rec.waitPrint(pb, 'INVENTARIZATSIYA QILISH DALOLATNOMASI');
+  await rec.waitPrint(pb, 'KASSA DAFTARI VARAG‘I|KASSA KITOBI');   // KO-4 varag'i (lotin, egasi 2026-12-18)
   const act2 = (await rec.printed()).slice(pb).join(' || '), dlg2 = rec.dialogs.slice(dl0);
   ok('yopish: tasdiqda INV-16 va blankalar; INV-16 dalolatnomasi (sababi, komissiya uch kishi, blankalar 2 ta, farq yo‘q) va KO-4 chop etildi',
     dlg2.some(m => /Kun yopilsinmi\?/.test(m) && m.includes('Komissiya inventarizatsiyasi (INV-16) · «Қ» blankalari: 2 ta, № 0049–0050')) && dlg2.some(m => /Inventarizatsiya dalolatnomasi \(INV-16\) chop etilsinmi/.test(m))
-      && dlg2.some(m => /Kassa kitobi varag‘i \(KO-4\) chop etilsinmi/.test(m)) && pr2 && act2.includes(dec ? 'йиллик инвентаризация' : 'ойлик инвентаризация (ойнинг охирги иш куни)')
-      && act2.includes('Комиссия: Rais — direktor — Sinov Direktor; A’zo — bosh buxgalter — Sinov Buxgalter; A’zo — moliya menejeri — Sinov Moliyachi')
-      && act2.includes('фойдаланилмаган: 2 та (№ 0049–0050)') && act2.includes('Фарқ аниқланмади.'), [dlg2, act2.slice(0, 900)]);
+      && dlg2.some(m => /Kassa kitobi varag‘i \(KO-4\) chop etilsinmi/.test(m)) && pr2 && act2.includes(dec ? 'yillik inventarizatsiya' : 'oylik inventarizatsiya (oyning oxirgi ish kuni)')
+      && act2.includes('Komissiya: Rais — direktor — Sinov Direktor; A’zo — bosh buxgalter — Sinov Buxgalter; A’zo — moliya menejeri — Sinov Moliyachi')
+      && act2.includes('foydalanilmagan: 2 ta (№ 0049–0050)') && act2.includes('Farq aniqlanmadi.') && !/[\u0400-\u04FF]/.test(act2), [dlg2, act2.slice(0, 900)]);
   const cnt = q(`select kind || '|' || (blanks ->> 'count') || '|' || jsonb_array_length(commission) from public.cash_counts where kind in ('close', 'monthly', 'yearly') order by at desc limit 1`);
   ok(`bazada: kun yopildi — dalolatnoma ${dec ? 'yearly' : 'monthly'}, blankalar 2, komissiya 3`, cnt === `${dec ? 'yearly' : 'monthly'}|2|3` && q(`select status from public.cash_days where day = '${d0}' and desk = 'main'`) === 'closed', cnt);
   await rec.kassaReady();

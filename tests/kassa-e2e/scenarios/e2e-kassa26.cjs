@@ -5,7 +5,7 @@
 //   2) Buxgalter: «Avans hisoboti» — hisobdor tanlanganda yopilmagan avans va maqsadi ko'rinadi, birinchi qator statiyasi shundan taklif qilinadi;
 //      qoldiqdan katta summa — ortiqcha sarf ogohlantirishi; saqlash — tasdiq kutadi (qatorlar 4230 / 6970 bo'lingan), kirituvchida «Tasdiqlash»
 //      tugmasi yo'q; RP-07 ro'yxatida — «hisoboti tasdiq kutmoqda».
-//   3) Direktor: «Tasdiqlash» bo'limida avans hisoboti (ortiqcha sarf bilan) — tasdiqlaydi: o'tkaziladi, qarzimiz 30 000; АО-1 chop etishda ortiqcha
+//   3) Direktor: «Tasdiqlash» bo'limida avans hisoboti (ortiqcha sarf bilan) — tasdiqlaydi: o'tkaziladi, qarzimiz 30 000; AO-1 chop etishda ortiqcha
 //      sarf qatori; nazorat ro'yxatida «Hisobdorlarga qarzimiz».
 //   4) Kassir: «Ortiqcha sarfni qoplash» — qarz ko'rinadi va summa to'ldiriladi, qarzdan katta summa — rad (oyna ochiq qoladi); so'rov → tasdiq →
 //      pulni berish: qarz 0.
@@ -98,10 +98,10 @@ const nb = s => String(s || '').replace(/[\u00a0\u202f]/g, ' ');
   if (kb) { await kb.click(); await d.pg.waitForFunction(id => !document.querySelector(`[data-kappr="${id}"]`), r1, { timeout: 20000 }).catch(() => {}); }
   await d.pg.waitForFunction(() => [...document.querySelectorAll('iframe')].some(f => { try { return /6970/.test(f.contentDocument.body.innerText); } catch (e) { return false; } }), null, { timeout: 15000 }).catch(() => {});
   const pr = await d.printed();
-  ok('tasdiqlandi — o‘tkazildi («А-» raqami), qarzimiz 30 000, hisobdor qoldig‘i 0; tasdiq oynasida ortiqcha sarf izohi',
+  ok('tasdiqlandi — o‘tkazildi («A-» raqami), qarzimiz 30 000, hisobdor qoldig‘i 0; tasdiq oynasida ortiqcha sarf izohi',
     q(`select status || ':' || (no is not null) || ':' || trim_scale(app.kassa_acc_due('${T1}')) || ':' || trim_scale(app.kassa_acc_open('${T1}')) from public.cash_docs where id = '${r1}'`) === 'posted:true:30000:0'
       && d.dialogs.some(x => /Avans hisoboti tasdiqlansinmi/.test(x) && /Ortiqcha sarf 30 000 so‘m — hisobdorga qarzimiz/.test(nb(x))), d.dialogs);
-  ok('АО-1 chop etish: ortiqcha sarf qatori (6970) va eslatmasi, kiritgan / tasdiqlagan', /Ортиқча сарф \(ҳисобдорга қарзимиз, 6970\): 30 000=00 сўм/.test(pr) && /Киритди: .+; тасдиқлади: .+\./.test(pr), pr.slice(0, 900));
+  ok('AO-1 chop etish: ortiqcha sarf qatori (6970) va eslatmasi, kiritgan / tasdiqlagan', /Ortiqcha sarf \(hisobdorga qarzimiz, 6970\): 30 000=00 so‘m/.test(pr) && /Kiritdi: .+; tasdiqladi: .+\./.test(pr) && !/[\u0400-\u04FF]/.test(pr), pr.slice(0, 900));
   await d.kassaReady();
   await d.pg.waitForSelector('tr[data-ctl="accDue"]', { timeout: 15000 }).catch(() => {});
   const due = await d.pg.$eval('tr[data-ctl="accDue"]', e => e.dataset.level + '|' + e.innerText).catch(() => '');
@@ -148,8 +148,8 @@ const nb = s => String(s || '').replace(/[\u00a0\u202f]/g, ' ');
   ok('kartochka: qoldiq 20 000, qarz 0; yopilmagan avans maqsadi bilan; hujjatlar — avanslar, avans hisoboti (−100 000 / +30 000), qoplash (−30 000)',
     !!cb && /Hisobot qilinmagan avans \(4230\) 20 000 so‘m/i.test(card) && /EX-16 · /.test(card) && /\+30 000 so‘m/.test(card) && /−30 000 so‘m/.test(card) && /−100 000 so‘m/.test(card), card.slice(0, 900));
   await m2.pg.click('#acc-print');
-  await m2.pg.waitForFunction(() => [...document.querySelectorAll('iframe')].some(f => { try { return /КАРТОЧКА|KARTOCHKA/.test(f.contentDocument.body.innerText); } catch (e) { return false; } }), null, { timeout: 15000 }).catch(() => {});
-  ok('kartochka chop etiladi (RP-07)', /ҲИСОБДОР ШАХС КАРТОЧКАСИ|HISOBDOR SHAXS KARTOCHKASI/.test(await m2.printed()), (await m2.printed()).slice(0, 300));
+  await m2.pg.waitForFunction(() => [...document.querySelectorAll('iframe')].some(f => { try { return /KARTOCHKA/.test(f.contentDocument.body.innerText); } catch (e) { return false; } }), null, { timeout: 15000 }).catch(() => {});
+  ok('kartochka chop etiladi (RP-07)', /HISOBDOR SHAXS KARTOCHKASI/.test(await m2.printed()) && !/[\u0400-\u04FF]/.test(await m2.printed()), (await m2.printed()).slice(0, 300));
   await m2.ctx.close();
 
   // ---- 6) telefon
