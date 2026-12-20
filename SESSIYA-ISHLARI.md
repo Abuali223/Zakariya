@@ -5007,6 +5007,41 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   payments / auth `npm test` — paketlar o'rnatilmagan, ishga tushirilmadi.
 - **Keyingi qadam (egasi «ha» deganda, server):** §3.3 buyrug'i va ko'rik ro'yxati.
 
+## 142) Hujjatlar faqat o'zbek lotinida chop etiladi; o'quv yili 2-sentyabr – 30-iyun — maktab yil yakuni o'quv yiliga bog'liq (reliz 60) — 2026-12-20
+- **Egasi:** «Xujjatlar çop etilişda krilça yozilyabdi, barçasi lotin hariflarida çop etilişi kerak» (2026-12-18); «Maktab yil yakuni
+  öquv yiliga boğliq bölişi kerak. Sentyabr 2-sanasidan iyyun 30-sanasiga qadar öquv yili hisoblanadi» (2026-12-20). Prognoz kartasini
+  02b88fb (boshqa sessiya) qilgan edi — qolgan joylar shu yerda.
+- **Commitlar:** dbcc2e0 lotin chop etish; 43edbf9 o'quv yili; 2eed620 reliz 60 (barmoq izlari, docs/moliya); ae72ad7 e2e k25 tasdig'i; shu bo'lim.
+- **Lotin chop etish:** sabab — fin_org."printLang" standarti 'uz-cyrl' edi. Endi doim 'uz-latn' (ustun standarti, mavjud qator har
+  deployda; fin_org_set qiymatni saqlamaydi — eski sahifa xato bermaydi), sozlamada tanlov o'rniga «Chop etish tili: O'zbek (lotin)»;
+  fin-print / fin-cert / fin-words zaxira tili lotin; lotin shakllarida qolgan kirill («Қ» blankalari, «Д-») olib tashlandi; ma'lumotnoma
+  raqami «OM-» / «ID-» — eski «ОМ-» / «ИД-» deployda o'giriladi (QR kaliti, holat, iz o'zgarmaydi; app.fin_cert_guard faqat zanjirdagi
+  aniq prefiks almashinuviga ruxsat beradi, change_log ga yozilmaydi). Xavfsizlik to'ri latinPrint (admin printHTML, chek oynasi,
+  HR anketasi, ota-ona kabineti printDoc — o'zbekcha, ishga-qabul.html; uchala nusxa bir xil, print-latin.test.mjs har chop etish
+  yo'lini sanaydi): xodim kirillda yozgan ma'lumot (tashkilot nomi «… МЧЖ», imzo egasi, izoh) ham lotinda chiqadi. Ekran yorliqlari
+  «Oldim», «NUSXA», «QORALAMA».
+- **O'quv yili:** yagona ta'rif — admin.html ACAD-YEAR bloki va bazada app.acad_year_start / acad_year_key / acad_summer
+  (attendance-sync.sql): yangi yil 2-sentyabrdan (avval 1-sentyabr), 1-iyul – 1-sentyabr — yozgi ta'til, tugagan yilga tegishli.
+  class_rec_open (o'quv yili davri 2-sentyabrdan; oylik davr oy bo'yicha), sinf o'zgarishida yozuvlar ko'chishi, bir martalik tuzatish,
+  baho / xarakteristika ro'yxatlari shu yordamchilardan. Bitiruv oynasi — standart sana 30-iyun. Davr surati: 30.06 — «O'quv yili yakuni»
+  (school_year_end), 31.12 — «Moliyaviy yil yakuni». RP-09 o'quv yili rejimi — «O'quv yili jami (sentyabr – iyun)» va «Yozgi ta'til jami»
+  ustunlari (davr 12 oy — yozdagi maosh, ta'mir ham kiradi); ish haqi qaydnomasi yorlig'i; marketing — yillik to'lov 10 o'quv oyi (avval 9).
+  Buxgalteriya yili (bosh kitob, yilni yopish, 31.12 qoldig'i, soliq hisobotlari, yillik inventarizatsiya) — qonun bo'yicha kalendar,
+  o'zgarmadi (FD-51).
+- **Sinov (lokal PG16):** to'liq regressiya — 80 SQL to'plam dev va jonli zanjirda, qayta zanjirdan keyin ham, hammasi yashil (test-acad-year
+  12/12, test-print-latin 15/15, test-fin-cert 26/26, test-fin-period 46/46, test-kassa-checks 55/55 …); parity 615/615, dash-totals 8/8,
+  test-auth-rls 24/24 + kutilgan 7 rad (4 marta); poyga: kassa 78/78, moliya 9/9, c2 7/7, c4 2/2; assets/js 51 fayl — 613/613; tests/ (sw,
+  deploy-restore 13/13, server-1215 37/37, dash-fin, oquv-seans) va xizmat sinovlari — 0 xato. Brauzer e2e — 40 o'tish, 953 tekshiruv
+  (k25 sarlavha tasdig'i katta harf tufayli bir marta yiqildi, tuzatilib k25 15/15, k6 31/31 qayta o'tdi). Prod yangilash mashqi (superuser
+  emas): reliz 58 (fbad5b1) + stend urug'i → joriy zanjir ikki marta — 15/15 (printLang = uz-latn, kirill prefiksli raqam yo'q, o'quv yili
+  yordamchilari, kassa tekshiruvi «muammo topilmadi (modul relizi 60)»); reliz 59 (978162d) dan urug'siz — urug'dan boshqa hammasi o'tdi.
+  Eski kodda yangi sinovlar yiqiladi (lotin: print-latin.test.mjs 1/13, test-print-latin.sql 5/15; o'quv yili: ACAD-YEAR bloki yo'q, 1-sentyabrda chiqqan o'quvchi joriy yil yozuviga ochiq, 30.06 surati «month_end»).
+- **Maktab uchun:** hamma chop etiladigan hujjat lotinda (kirillda yozilgan nom ham); sozlamada til tanlovi yo'q. Bitiruvda sana
+  avtomatik 30-iyun (kerak bo'lsa o'zgartiriladi). 30-iyun holati surati «O'quv yili yakuni» deb ko'rinadi.
+- **Buxgalter uchun:** FD-07 o'zgardi (egasi qarori — lotin); ma'lumotnoma raqamlari «OM-» / «ID-» (eski raqamlar avtomatik o'giriladi,
+  QR havolalar ishlaydi); moliyaviy yil yakuni — 31.12 (o'zgarmadi).
+- **Deploy:** odatdagi full-deploy.sh (reliz 60); server, Node, nginx o'zgarmadi.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
