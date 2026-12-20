@@ -119,7 +119,7 @@ const rowMoney = r => MONEY.reduce((s, k) => s + sumArr(r.m[k]), 0);
   // o'quv yili rejimi (egasi, 2026-12-20: o'quv yili 2-sentyabr – 30-iyun): 10 oy + «O‘quv yili jami» + iyul, avgust + «Yozgi ta’til jami» + «Jami»
   ok('jadval: «Jami kirim» / «Jami chiqim» oxirgi ustuni server jamiga teng; IN-01 va EX-32 qatorlari; 10 oy + o‘quv yili jami + 2 yozgi oy + yozgi ta’til jami + jami',
     totIn && totOut && totIn.at(-1) === fmt(jin) && totOut.at(-1) === fmt(jout) && !!in01 && !!ex32 && t1r[0].length === 16
-      && t1r[0][11] === 'O‘quv yili jami (sentyabr – iyun)' && t1r[0][14] === 'Yozgi ta’til jami (iyul – avgust)'
+      && /^o‘quv yili jami \(sentyabr – iyun\)$/i.test(t1r[0][11]) && /^yozgi ta’til jami \(iyul – avgust\)$/i.test(t1r[0][14])   // sarlavha CSS bilan katta harfda
       && ex32.at(-1) === fmt(rowMoney(jrow('out', 'EX-32'))), [totIn, totOut, ex32 && ex32.at(-1), t1r[0]]);
   await d.pg.selectOption('#mx-view', 'accrual'); await d.pg.waitForTimeout(300);
   const t2 = await d.tbl('mx-tbl');
