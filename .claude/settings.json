@@ -2,7 +2,13 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "allow": [
-      "Workflow"
+      "Workflow",
+      "mcp__Elevenlabs_MCP__creative_generate_speech",
+      "mcp__Elevenlabs_MCP__creative_get_flow_run_status",
+      "mcp__Elevenlabs_MCP__creative_list_voices",
+      "mcp__Elevenlabs_MCP__creative_get_model_guide",
+      "mcp__Elevenlabs_MCP__creative_create_flow",
+      "mcp__Elevenlabs_MCP__creative_get_generations"
     ]
   }
 }
