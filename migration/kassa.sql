@@ -112,10 +112,10 @@ alter table public.cash_days add column if not exists "verifiedByName" text;
 --   kunda o'zgaradi (kassa_day_guard); kun izi (hash) unga bog'liq emas.
 alter table public.cash_days add column if not exists "othersUids" text[] not null default '{}';
 -- Hali o'tkazilmagan yozuvlar tarkibi (state-2, crit-3). "pendingCount" / "pendingSum" — JAMI (sanashdan ayirilgani): qurilma navbatidagi
---   yozuvlar + «Қ» blankalari. "pendingRefs" — kunni yopishda mijoz e'lon qilgan qurilma navbati yozuvlari [{ref: to'lov kaliti (payId),
+--   yozuvlar + «Q» blankalari. "pendingRefs" — kunni yopishda mijoz e'lon qilgan qurilma navbati yozuvlari [{ref: to'lov kaliti (payId),
 --   amount}], faqat o'sha paytda serverda hali YO'Q bo'lganlari (o'tganlari hisobga olinmaydi): keyin kelgan kech kirim orderi shu kalit
 --   bilan bog'lanadi (kassa-day.sql: app.kassa_day_pending — hali kelmaganlari nazorat ro'yxatida, kunni tekshirishda izoh bilan).
---   "paperCount" / "paperSum" / "paperNos" — server ishlamagan paytda to'ldirilgan, hali kiritilmagan «Қ» blankalari (soni, summasi,
+--   "paperCount" / "paperSum" / "paperNos" — server ishlamagan paytda to'ldirilgan, hali kiritilmagan «Q» blankalari (soni, summasi,
 --   raqamlari): avtomatik bog'lanmaydi — kun faqat izoh bilan tekshiriladi. Qayta ochilganda bo'shatiladi.
 alter table public.cash_days add column if not exists "pendingRefs" jsonb not null default '[]'::jsonb;
 alter table public.cash_days add column if not exists "paperCount" int not null default 0 check ("paperCount" >= 0);
@@ -280,7 +280,7 @@ alter table public.cash_counts add column if not exists "handoverId" text;
 alter table public.cash_counts add column if not exists names jsonb;
 create index if not exists cash_counts_dayid_idx on public.cash_counts ("dayId");
 -- Hali o'tkazilmagan yozuvlar tarkibi (state-2, crit-3; cash_days dagi kabi): "pendingSum" — jami; "pendingRefs" — qurilma navbati yozuvlari
---   (sanash paytida serverda hali yo'q bo'lganlari), "paperCount" / "paperSum" / "paperNos" — «Қ» blankalari (faqat kunni yopishda).
+--   (sanash paytida serverda hali yo'q bo'lganlari), "paperCount" / "paperSum" / "paperNos" — «Q» blankalari (faqat kunni yopishda).
 alter table public.cash_counts add column if not exists "pendingRefs" jsonb not null default '[]'::jsonb;
 alter table public.cash_counts add column if not exists "paperCount" int not null default 0 check ("paperCount" >= 0);
 alter table public.cash_counts add column if not exists "paperSum" numeric not null default 0 check ("paperSum" >= 0);
@@ -326,7 +326,7 @@ alter table public.cash_handovers add column if not exists "lastKo2" int;
 alter table public.cash_handovers add column if not exists "pendingRefs" jsonb not null default '[]'::jsonb;
 -- Komissiya inventarizatsiyasi (F2.8, INV-16; BHMS 19; 2-buyruq): oylik / yillik sanash — kunni yopishda (cash_counts.kind 'monthly' /
 --   'yearly'), moddiy javobgar shaxs almashganda — smena topshirishda ("molChange": yangi kassir, uzoq ta'til, ishdan ketish; komissiya
---   majburiy). blanks — sanash paytida kassadagi foydalanilmagan qat'iy hisobdagi blankalar («Қ» kvitansiyalari): {count, nos} (faqat
+--   majburiy). blanks — sanash paytida kassadagi foydalanilmagan qat'iy hisobdagi blankalar («Q» kvitansiyalari): {count, nos} (faqat
 --   komissiya inventarizatsiyasida; blanka yo'q — count 0). Yozilgach o'zgarmaydi (cash_counts — faqat qo'shiladi; cash_handovers —
 --   qo'riqchi triggeri).
 alter table public.cash_counts add column if not exists "molChange" boolean not null default false;

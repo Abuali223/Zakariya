@@ -47,7 +47,7 @@ begin
 
   -- kunlar: yopilgan kun — yopishda muzlatilgan jamlar (KO-4 bilan bir xil), ochiq kun — hujjatlardan; hujjatlar soni — o'tkazilgan kirim /
   --   chiqim orderlari va bekor qilinganlari; Z-hisobot — kun javobidagidek (kim kiritgani va vaqti chiqmaydi); handoverPending — qabul
-  --   qilinmagan smena topshirish; pendingOpen — hali bog'lanmagan yozuvlar (qurilma navbati, «Қ» blankalari; ro'yxatsiz)
+  --   qilinmagan smena topshirish; pendingOpen — hali bog'lanmagan yozuvlar (qurilma navbati, «Q» blankalari; ro'yxatsiz)
   with d as (select x.*, app.kassa_day_json(x.id) as j from public.cash_days x where x.desk = v_desk and x.day between v_from and v_to),
        n as (select c."dayId" as did,
                     count(*) filter (where c.form = 'KO1' and c.status = 'posted') as n1,
@@ -171,7 +171,7 @@ begin
   if jsonb_array_length(v_list) > 0 then
     v_w := v_w || jsonb_build_array(jsonb_build_object('code', 'z', 'level', 'warn', 'n', jsonb_array_length(v_list), 'days', v_list));
   end if;
-  --   pending — hali bog'lanmagan yozuvlar bilan yopilgan kunlar (qurilma navbati yozuvining kech kirim orderi kelmagan, «Қ» blankalari)
+  --   pending — hali bog'lanmagan yozuvlar bilan yopilgan kunlar (qurilma navbati yozuvining kech kirim orderi kelmagan, «Q» blankalari)
   select coalesce(jsonb_agg(x -> 'day' order by x ->> 'day'), '[]'::jsonb) into v_list
     from jsonb_array_elements(v_days) x
    where x ->> 'status' <> 'open' and (coalesce((x -> 'pendingOpen' ->> 'n')::int, 0) > 0 or coalesce((x -> 'pendingOpen' ->> 'paperCount')::int, 0) > 0);

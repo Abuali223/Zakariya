@@ -12,7 +12,7 @@ Ism, lavozim, rekvizit va summalar bu yerda yozilmaydi (repozitoriy ommaviy) —
 |---|---|---|
 | Ishga tushirish tartibi (shu fayl): taqvim, shartlar, texnik tartib, yil yakuni (30-dekabr kechqurun, 4-yanvar ertalab), birinchi kunlar, orqaga qaytish | direktor, moliya menejeri, buxgalter, administrator | `docs/moliya/ishga-tushirish.md` |
 | Rol bo‘yicha bir varaqli yo‘riqnomalar | kassir, moliya menejeri, buxgalter, direktor, HR, hisobdorlar, qabulxona (ota-ona kodi) | `docs/moliya/yoriqnomalar.md` |
-| Shakllar ro‘yxati va qog‘oz shablonlari (avans hisoboti, «Қ» blankasi, sanash va daftarlarni yopish dalolatnomalari, qabul sinovi varag‘i, buxgalter tasdiq varag‘i Sh-8) | kassir, buxgalter, komissiya | `docs/moliya/shakllar.md` |
+| Shakllar ro‘yxati va qog‘oz shablonlari (avans hisoboti, «Q» blankasi, sanash va daftarlarni yopish dalolatnomalari, qabul sinovi varag‘i, buxgalter tasdiq varag‘i Sh-8) | kassir, buxgalter, komissiya | `docs/moliya/shakllar.md` |
 | Buyruq namunalari (imzo ro‘yxatlari, komissiya, kassir, shakllar, hujjatlar aylanishi) | direktor, buxgalter | `docs/moliya/buyruq-namunalari.md` |
 | Oraliq qoidalar (ishga tushguncha) | hamma | `docs/moliya/oraliq-qoidalar.md` |
 | Ish reja (asoslar va qarorlar) | — | `docs/moliya/buxgalteriya-ish-reja.md` |
@@ -52,9 +52,9 @@ o‘zgartiradi. Hammasi sinov stendida, dushanba–juma; kassirlar — kassa yop
 |---|---|---|---|
 | 14-dekabr (du) | kassir (g‘aznachi) va o‘rinbosar | 90 daqiqa | kirim (fiskal chek bilan), chiqim so‘rovi va pul berish, kunni sanab yopish, chop etish |
 | 15-dekabr (se) | moliya menejeri va buxgalter | 60 daqiqa | tasdiq, kunni tekshirish, nazorat ro‘yxati, avans hisoboti, KO-3, oylik to‘plam |
-| 16-dekabr (ch) | kassir (g‘aznachi) va o‘rinbosar | 90 daqiqa | smena topshirish, qurilma navbati, «Қ» blankalari, xato hujjat, favqulodda holatlar (8-bo‘lim) |
+| 16-dekabr (ch) | kassir (g‘aznachi) va o‘rinbosar | 90 daqiqa | smena topshirish, qurilma navbati, «Q» blankalari, xato hujjat, favqulodda holatlar (8-bo‘lim) |
 | 16-dekabr (ch) | Direktor; HR | 30 daqiqa (har biri) | Direktor: sozlamalar, boshlang‘ich qoldiq, tasdiq, kamomad qarori, davr; HR: vedomost tasdig‘i |
-| 17-dekabr (pa) | hisobdorlar (zavxoz, oshpaz va b.) | 20 daqiqa | «Hisobdorga avans», «Олдим», cheklar, avans hisoboti (Sh-1), qaytim |
+| 17-dekabr (pa) | hisobdorlar (zavxoz, oshpaz va b.) | 20 daqiqa | «Hisobdorga avans», «Oldim», cheklar, avans hisoboti (Sh-1), qaytim |
 | 17–18-dekabr (pa–ju) | har rol | — | 1-qabul sinovi (Sh-5 qatorlari) |
 | 21–25-dekabr (du–ju) | hamma rollar | — | 2-qabul sinovi (yashirin o‘rnatishdan keyingi tuzatishlar bilan); maosh kuni mashqi |
 | 26-dekabrgacha | har rol | — | Sh-5 varaqlari imzolanadi |
@@ -102,7 +102,7 @@ o‘zgartiradi. Hammasi sinov stendida, dushanba–juma; kassirlar — kassa yop
 - [ ] **Hisobdorlar qoldig‘i:** zavxoz, oshpaz va boshqa hisobdorlar qo‘lidagi eski pul **30-dekabrgacha** (kassa naqd ishlaydigan oxirgi
   kun) cheklar bilan hisobot yoki qoldiqni qaytarish orqali to‘liq yopilgan; buxgalter har biridan 31-dekabr holatiga nol qoldiq
   ma’lumotnomasini (`shakllar.md`, Sh-7) olgan. Tizim eski pulni ko‘rmaydi — yanvarda u bo‘yicha na avans hisoboti, na qaytim qabul qilinadi.
-- [ ] **Qog‘oz zaxira:** «Қ» blankalari va jurnali chop etilgan, buxgalter raqamlagan (`shakllar.md`, Sh-2); rollar bo‘yicha yo‘riqnomalar
+- [ ] **Qog‘oz zaxira:** «Q» blankalari va jurnali chop etilgan, buxgalter raqamlagan (`shakllar.md`, Sh-2); rollar bo‘yicha yo‘riqnomalar
   va qog‘oz shakllar — 14-dekabrgacha.
 - [ ] **Eski «biriktirilmagan» naqd to‘lovlar** yo‘qligi 30-dekabrgacha buxgalter bilan tekshirilgan (8-bo‘lim oxiri, cheklov (2)).
 - [ ] **Taqvim va xabarnoma:** yanvar bayram va ta’til kunlari «Bayram / ta’til kunlari» ro‘yxatiga oldindan kiritilgan (avans hisoboti
@@ -214,7 +214,7 @@ Keyin, hali hech narsa kiritmasdan:
   orderi yonidagi «Qaydnoma» — xodimning o‘quv yili davomidagi naqd to‘lovlari, har biri imzo uchun alohida qatorda; varaq kassada
   xodim bo‘yicha saqlanadi (boshqa xodimlar summalari yo‘q).
 - Sinash kerak bo‘lsa — faqat **sinov kassasida** («Kassa» sahifasidagi kassa tanlovi → «Sinov kassasi»): boshlang‘ich qoldiq,
-  «+ Kirim» → «Boshqa kirim», «+ Chiqim so‘rovi» → «Xarajat» → tasdiq → «Pulni berish», chop etish («СИНОВ» belgisi bilan), kunni yopish.
+  «+ Kirim» → «Boshqa kirim», «+ Chiqim so‘rovi» → «Xarajat» → tasdiq → «Pulni berish», chop etish («SINOV» belgisi bilan), kunni yopish.
   «Boshqa kirim»da kimdan — kontragent yoki xodim tanlanadi (fiskal chek so‘ralmaydi); o‘quvchi yoki «Boshqa» shaxs tanlansa
   «Fiskal chek №» majburiy (Direktor — istisno belgisi bilan).
   Sinov kassasi hujjatlari hisobotlarga, «Buxgalteriya»ga va Telegram hisobotiga kirmaydi. O‘quv to‘lovi bilan sinov o‘tkazilmaydi
@@ -356,7 +356,7 @@ sharti bajarilgach parallel yuritishni tugatish qarorini Direktor imzolaydi (Sh-
 1. Oyning oxirgi ish kuni — komissiya inventarizatsiyasi (INV-16; 2-buyruq): kunni Direktor yoki moliya menejeri (yoki kassir)
    komissiya ishtirokida yopadi — «Kunni yopish» oynasida «Oylik komissiya inventarizatsiyasi (INV-16)» belgilanadi (dekabrda —
    «Yillik»; belgi oldindan qo‘yilmaydi — oyning oxirgi ish kunida oynada eslatma bor), komissiya a’zolari (rais va kamida 1 a’zo;
-   lavozimlar taklif qilinadi) va kassadagi foydalanilmagan «Қ» blankalari (soni va raqamlari; yo‘q bo‘lsa — 0) kiritiladi. Yopilgach
+   lavozimlar taklif qilinadi) va kassadagi foydalanilmagan «Q» blankalari (soni va raqamlari; yo‘q bo‘lsa — 0) kiritiladi. Yopilgach
    INV-16 dalolatnomasi (kassirning tilxati, oxirgi order raqamlari, nominallar, blankalar, natija, rahbar qarori qatori) chop etilib
    komissiya va kassir imzolaydi. Moddiy javobgar shaxs almashganda (yangi kassir, uzoq ta’til, ishdan ketish) — «Smena topshirish»
    oynasida «Moddiy javobgar shaxs almashadi» belgisi bilan (komissiya majburiy, dalolatnoma — INV-16 shaklida); kassir ↔ o‘rinbosar
@@ -375,7 +375,7 @@ sharti bajarilgach parallel yuritishni tugatish qarorini Direktor imzolaydi (Sh-
    vedomost va to‘lanmagan ish haqi, oy oxiri surati va davr qulfi. To‘siq bo‘lmasa Direktor «Oy oxiri surati va davrni … gacha yopish»
    tugmasi bilan surat oladi va davrni yopadi (ogohlantirishlar tasdiq oynasida sanaladi — tuzatiladi yoki izoh bilan qabul qilinadi).
    Oyning oxirgi kassa kuni yopilmagan bo‘lsa tizim davrni yopmaydi; oy kunlaridan biri hali bog‘lanmagan «hali o‘tkazilmagan»
-   yozuvlar — kech kirim orderi kelmagan qurilma navbati yozuvi yoki «Қ» blankalari — bilan yopilgan va tekshirilmagan bo‘lsa ham:
+   yozuvlar — kech kirim orderi kelmagan qurilma navbati yozuvi yoki «Q» blankalari — bilan yopilgan va tekshirilmagan bo‘lsa ham:
    avval navbat yuboriladi, qolganini 2-ro‘yxat kunni izoh bilan tekshirib tasdiqlaydi.
    **Oy vedomosti davr yopilishidan oldin tasdiqlanadi** (ro‘yxatda tasdiqlanmagan vedomost — ogohlantirish). Davr yopilgach (reliz 19)
    shu sanagacha: to‘lov, xarajat, maosh, xodim avansi, qaytarish va o‘quvchi avansi yozuvlari kiritilmaydi va o‘zgartirilmaydi (avans
@@ -389,13 +389,13 @@ sharti bajarilgach parallel yuritishni tugatish qarorini Direktor imzolaydi (Sh-
 | Holat | Nima qilinadi |
 |---|---|
 | Internet uzildi | Fiskal chek uriladi (kassa apparati oflayn rejimda). «💵 To‘lov» qurilmada navbatga yoziladi; to‘lovchiga tizimdan varaqa berilmaydi — dalil fiskal chek. Internet qaytgach yozuv o‘zi o‘tadi va kirim orderi chiqadi. **Kunni yopish** avval qurilma navbatini yuboradi; yuborilmay qolgan yozuvlar oynada ko‘rinadi va har biri o‘z kaliti bilan «hali o‘tkazilmagan yozuv» sifatida o‘zi hisobga olinadi (bu pul kassada bor, hisobda hali yo‘q; qo‘lda kiritilmaydi, yopish to‘xtatilmaydi) — shu payt o‘tib ketganini tizim ayirmaydi (natija xabarida aytiladi). Navbat **boshqa** qurilmada bo‘lsa — avval o‘sha qurilma internetga ulanadi va navbati o‘tadi (aks holda farq chiqadi). Oyna ochilgandan keyin kassa qoldig‘i o‘zgarsa (masalan, navbat shu orada o‘tdi) tizim yopmaydi: oyna yangi qoldiq bilan qayta ochiladi, pul qayta sanaladi (smena topshirishda ham). Smena topshirishda e’lon qilingan, hali kelmagan yozuvlarni tizim qabul qiluvchining kunni yopishi va keyingi smena topshirishida o‘zi hisobga oladi (oynada alohida qator) — navbat topshiruvchi qurilmasida qolgan bo‘lsa ham farq chiqmaydi; ular kichigidan boshlab sanalgan pulga sig‘guncha ayiriladi, sig‘magani ayirilmaydi — u bog‘lanmagan bo‘lib qoladi (kunni tekshirishda izoh; keyin kelsa, o‘sha yopishdagi ortiqcha va kelgan kungi kamomad birgalikda haqiqiy farqni beradi), yopish to‘xtamaydi. O‘sha to‘lov yangi kalit bilan qayta kiritilgan bo‘lsa (eski navbat yozuvi endi kelmaydi; qurilmada qolgan bo‘lsa — o‘chiriladi) va sanalgan pul yetsa, yopishda shu summaga kamomad, keyingi sanashda esa xuddi shuncha ortiqcha chiqadi: kamomad haqiqiy emas — Direktor uni xodim hisobiga emas, «Hisobdan chiqarish» bilan yopadi (ortiqcha uni qoplaydi), ikkala kun izohida sababi yoziladi. Server kassaga tegishli emas deb rad etgan navbat yozuvi (kassa ishga tushishidan oldingi yoki to‘xtatilgan davr puli, yopilgan oy sanasi) yopishda e’lon qilinmaydi — oynada soni ko‘rsatiladi. Boshqa sabab bilan rad etilgan («Yuborilmadi») yozuvlar oynada alohida, server xatosi bilan ko‘rsatiladi va har biri uchun tanlov so‘raladi (tanlanmaguncha oyna saqlamaydi): pul kassada (qayta kiritilmagan) — «hali o‘tkazilmagan yozuv» bo‘lib e’lon qilinadi; to‘g‘ri ma’lumot bilan qayta kiritilgan yoki pul qaytarilgan — e’lon qilinmaydi va kun yopilgach (smena topshirilgach) navbatdan o‘chiriladi. Avval hammasi e’lon qilinardi: «💵 To‘lov» oynasida rad etilgan to‘lov (masalan, fiskal chek raqami takror) tuzatilib qayta kiritilgach ham pul ikki marta ayirilib, soxta kamomad chiqardi. Shu oynadan o‘sha o‘quvchi uchun tuzatilib qayta kiritilganda rad etilgan yozuv navbatdan o‘zi almashtiriladi (boshqa o‘quvchi tanlansa — qoladi). Kun yopilgandan keyin navbatdagi yozuv kutib turadi («Navbatda · Bugungi kassa kuni yopilgan …» — o‘chirilmaydi) va keyingi ochiq kassa kuniga «kech» belgisi bilan tushadi (pul olingan payt saqlanadi) — yopishdagi yozuv bilan bog‘lanadi; u faqat sahifa ishlatilayotganda (oxirgi 30 daqiqada bosilgan yoki yozilgan) yuboriladi — kechasi yoki dam olish kuni ochiq qolgan brauzer kassa kunini o‘zi ochmaydi (ertalab sahifani bir bosish yetarli). Onlayn kassa Z-hisoboti bilan u chek tushgan NKM smenasi kuniga solishtiriladi — pul olingandan keyin yopilgan birinchi kassa kuni (odatda pul olingan kun; kun yopilgandan keyin olingan bo‘lsa — keyingi yopilgan kun; bunday kun bo‘lmasa, masalan yakshanba olingan pul, — order kuni): yozuv kelguncha o‘sha kunda Z farqi ko‘rinishi mumkin. 2 kun (48 soat) ichida kelmagan yozuv nazorat ro‘yxatida sariq («Hali kelmagan «hali o‘tkazilmagan» yozuvlar»); bunday kunni tekshirishda izoh majburiy. 48 soatdan eski yozuvni faqat Direktor kiritadi. Navbat bo‘shamaguncha kassa to‘xtatilmaydi (9-bo‘lim). |
-| Tizim (server) ishlamayapti | Ichki «Қ» blankasi to‘ldiriladi (to‘lovchiga berilmaydi), jurnalga yoziladi; fiskal chek uriladi. Tizim **o‘sha kuni, kun yopilishidan oldin** tiklansa — yozuvlar shu kunga kiritiladi (izohda — «Қ» raqami), kun odatdagidek yopiladi. **Server ishlamagan kun yopilmay qolgan bo‘lsa** (masalan, ertasi ertalab tiklandi): (1) avval o‘sha kun yopiladi — «Kunni yopish» oynasidagi **«Server ishlamagan paytdagi «Қ» blankalari»** maydonlariga hali kiritilmagan blankalar soni, summasi va raqamlari yoziladi (bu pul kassada bor, hisobda hali yo‘q — sanashdan ayiriladi, farq chiqmaydi; yozilmasa — o‘sha kun ortiqcha, keyingi kun kamomad chiqadi); (2) keyin har bir «Қ» yozuvi joriy kassa kuniga kiritiladi (izohda — «Қ» raqami va pul olingan sana), jurnalda order raqami belgilanadi. O‘sha kunni tekshirishda izoh majburiy (2-ro‘yxat blankalarni kiritilgan orderlar bilan solishtiradi); kun tekshirilguncha oy davri yopilmaydi. **Z-hisobot:** fiskal cheklar server ishlamagan kunda urilgan (o‘sha kun Z ida bor), «Қ» yozuvlari esa kiritilgan kunga tushadi («kech» emas) — server ishlamagan kunda Z farqi «+», «Қ» yozuvlari kiritilgan kunda xuddi shuncha «−». Ikkala kunni tekshirishda izoh majburiy: tekshiruvchi «Қ» blankalarini kiritilgan orderlar bilan solishtiradi va ikkala kun izohiga «Қ» raqamlarini yozadi. |
+| Tizim (server) ishlamayapti | Ichki «Q» blankasi to‘ldiriladi (to‘lovchiga berilmaydi), jurnalga yoziladi; fiskal chek uriladi. Tizim **o‘sha kuni, kun yopilishidan oldin** tiklansa — yozuvlar shu kunga kiritiladi (izohda — «Q» raqami), kun odatdagidek yopiladi. **Server ishlamagan kun yopilmay qolgan bo‘lsa** (masalan, ertasi ertalab tiklandi): (1) avval o‘sha kun yopiladi — «Kunni yopish» oynasidagi **«Server ishlamagan paytdagi «Q» blankalari»** maydonlariga hali kiritilmagan blankalar soni, summasi va raqamlari yoziladi (bu pul kassada bor, hisobda hali yo‘q — sanashdan ayiriladi, farq chiqmaydi; yozilmasa — o‘sha kun ortiqcha, keyingi kun kamomad chiqadi); (2) keyin har bir «Q» yozuvi joriy kassa kuniga kiritiladi (izohda — «Q» raqami va pul olingan sana), jurnalda order raqami belgilanadi. O‘sha kunni tekshirishda izoh majburiy (2-ro‘yxat blankalarni kiritilgan orderlar bilan solishtiradi); kun tekshirilguncha oy davri yopilmaydi. **Z-hisobot:** fiskal cheklar server ishlamagan kunda urilgan (o‘sha kun Z ida bor), «Q» yozuvlari esa kiritilgan kunga tushadi («kech» emas) — server ishlamagan kunda Z farqi «+», «Q» yozuvlari kiritilgan kunda xuddi shuncha «−». Ikkala kunni tekshirishda izoh majburiy: tekshiruvchi «Q» blankalarini kiritilgan orderlar bilan solishtiradi va ikkala kun izohiga «Q» raqamlarini yozadi. |
 | Fiskal kassa (NKM) ishlamayapti | Faqat soliq organida ro‘yxatdan o‘tgan maxsus kvitansiya daftari (maktabda bor, kassada saqlanadi); naqd to‘lovni tizimga kiritishda Direktor «Fiskal cheksiz (istisno)» belgisini qo‘yadi — jurnalda qoladi. Internet uzilganda NKM oflayn chek rejimida ishlaydi — kvitansiya daftari faqat apparat buzilganda. |
 | Order xato yozildi | **Shu kuni:** hujjat qatorida «Bekor» (sababi bilan) — raqam saqlanadi, to‘g‘risi yangi raqam bilan yoziladi. **Kun yopilgan, tekshirilmagan:** Direktor «Qayta ochish» (faqat oxirgi kun). **Tekshirilgan kun:** o‘zgarmaydi — buxgalter tuzatish hujjati bilan. |
 | Sanashda farq | Tizim shu kun sanasi bilan kamomad (chiqim) yoki ortiqcha (kirim) hujjatini o‘zi yozadi; dalolatnoma chop etiladi; kamomad bo‘yicha Direktor qarori («Qaror»): xodim hisobiga yoki zararga. Xodim hisobiga bo‘lsa — u pulni kassaga «+ Kirim» → «Kamomadni qoplash (xodim)» bilan qaytaradi (qarordagi summadan oshmaydi); qolgani nazorat ro‘yxatida («Xodimlar zimmasidagi kamomad») ko‘rinadi. |
 | Xodim avans yoki maoshni kassaga qaytardi | «+ Kirim» → «Xodim qaytargan pul»: xodim, **qaysi oy**, statiya (avans — OP-08, maosh — OP-09). Avans qaytimi shu oy avansidan ayiriladi — oy vedomosti tasdiqlangan bo‘lsa qabul qilinmaydi (OP-09 bilan yoki Direktor oyni qayta ochadi); maosh qaytimi shu oy berilgan maoshni kamaytiradi (qayta berilishi mumkin). |
 | O‘quvchi ketdi, oldindan to‘lagan puli (avansi) qaytariladi | Direktor: o‘quvchining «📋» → «↩ Avansni qaytarish» → usul. **Naqd** — summa joriy avansgacha, ariza sanasi, oluvchi F.I.Sh.; kassir «So‘rovlar» → «Pulni berish», avans pul berilganda kamayadi. **Bank o‘tkazmasi** yoki **karta** (reliz 20) — summa, sabab, oluvchi F.I.Sh.; avans darhol kamayadi, kassa hujjati yo‘q: pulni bank orqali ota-onaning hisob raqamiga (yoki terminalda to‘lov qilingan kartaga) qaytaring, bank ko‘chirmasi buxgalterga (Dt 6310 Kt 5110). Har ikki holda xarajat sifatida yozilmaydi. |
-| Kecha yopilmagan | Bugun hujjat yozilmaydi — avval kechagi kun sanab yopiladi (kechasi server ishlamagan bo‘lsa — «Қ» blankalari bilan, yuqoriga qarang). |
+| Kecha yopilmagan | Bugun hujjat yozilmaydi — avval kechagi kun sanab yopiladi (kechasi server ishlamagan bo‘lsa — «Q» blankalari bilan, yuqoriga qarang). |
 | Sahifada «sahifani yangilang» ogohlantirishi | Tizim yangilangan: Ctrl+Shift+R (telefonda — sahifani yopib qayta ochish). |
 
 **Ma’lum va qabul qilingan cheklovlar (mustaqil ko‘rik, relizlar 11–12).** (1) Naqd pul naqdsiz yorliq bilan («bank», «terminal») yozilsa,
@@ -404,7 +404,7 @@ tushgach eski «biriktirilmagan» naqd to‘lov yozuvi biriktirilmaydi va bo‘l
 Direktor buxgalter bilan hal qiladi). (3) HR kartasidagi oylik maydonlari va stavka paneli yozayotganda raqam bo‘lmagan belgini o‘zi
 olib tashlaydi (maydonda ko‘rinadi; naqd pul emas). (4) «↩ Fakturadan» va qaytarish so‘rovlarida faqat raqamlar o‘qiladi — summa
 oyna va server chegarasidan oshmaydi. (5) Reliz 11 dan oldin buxgalter yoki moliya menejeri chop etgan «asl nusxa» asl nusxa bo‘lib
-qoladi (endi ular doim «НУСХА» chop etadi). (6) Naqdsiz qaytarish to‘liq bajarilgach (yoki yangi summa qolgan to‘langan summadan
+qoladi (endi ular doim «NUSXA» chop etadi). (6) Naqdsiz qaytarish to‘liq bajarilgach (yoki yangi summa qolgan to‘langan summadan
 oshsa) o‘sha oynadan qayta yuborish «Qaytarib bo‘lmaydi: hozir … to‘langan» deb rad etiladi — «takror» yoki «boshqa ma’lumot bilan
 yozilgan» xabari o‘rniga; ikkinchi qaytarish baribir yozilmaydi. (7) Vedomost tasdig‘iga o‘tish oyidan oldingi oy uchun Direktorning
 o‘z maoshini naqd hech kim bermaydi (kassir — vedomostsiz oyda, Direktor — o‘ziga, FD-48): u karta orqali yoziladi. (8) Kunni yopishda
@@ -424,9 +424,9 @@ deydi — bir oz kutib qayta saqlanadi (kun ochilgan bo‘lsa — avval u sanab 
 orderi hali kelmagan bo‘lsa ham tizim to‘xtatmaydi: bu pul kassada bor, hisobda hali yo‘q — to‘xtatilgandan keyin u to‘g‘ri
 yozilmaydi (qayta ishga tushgach kirim orderi uni komissiya sanashiga qo‘shimcha, ikkinchi marta hisoblardi). Direktor kunni qayta
 ochadi, navbat o‘tgach (yozuvlar o‘sha kunga tushadi) kun qayta sanab yopiladi, keyin kassa to‘xtatiladi; kun tekshirilgan bo‘lsa —
-navbat keyingi kassa kuniga «kech» tushadi, o‘sha kun yopilgach to‘xtatiladi. Oxirgi kun hali kiritilmagan **«Қ» blankalari**
-(server ishlamagan kun, 8-bo‘lim) bilan yopilgan bo‘lsa — avval «Қ» yozuvlari kiritiladi (ular yangi kassa kuniga tushadi), o‘sha kun
-yopiladi, keyin kassa to‘xtatiladi. (2) Kassa «Қ» blankalari va jurnali bilan
+navbat keyingi kassa kuniga «kech» tushadi, o‘sha kun yopilgach to‘xtatiladi. Oxirgi kun hali kiritilmagan **«Q» blankalari**
+(server ishlamagan kun, 8-bo‘lim) bilan yopilgan bo‘lsa — avval «Q» yozuvlari kiritiladi (ular yangi kassa kuniga tushadi), o‘sha kun
+yopiladi, keyin kassa to‘xtatiladi. (2) Kassa «Q» blankalari va jurnali bilan
 ishlaydi; blankalar **o‘z raqamlari** bilan (alohida daftar) — tizim raqamlari qayta ishga tushganda tizimdagi oxirgi raqamdan
 uzluksiz davom etadi, qog‘oz raqamlari bilan aralashmaydi. (3) Excel kunlik varag‘i tizimdagi oxirgi kun oxiri qoldig‘idan qayta
 boshlanadi. (4) Tizimda yozilgan hujjatlar haqiqiy bo‘lib qoladi — o‘chirilmaydi. (5) Oyni buxgalter birlashtiradi (tizim + qog‘oz).
@@ -458,8 +458,8 @@ navbati avval tizimga kiritilgan bo‘lsin — 4-bo‘lim, 1-qadam):
 1. Komissiya kassadagi pulni sanaydi va dalolatnoma tuzadi (`shakllar.md`, Sh-3).
 2. «Kassa» → **«Qayta ishga tushirish»**: sanalgan summa, qayta ishga tushadigan kun (bugun yoki keyingi kun, oxirgi kassa
    kunidan keyin), komissiya a’zolari. Tizim summani tizimdagi oxirgi kun oxiri qoldig‘i bilan solishtiradi: farq —
-   to‘xtatilgan davrdagi naqd harakat (qog‘oz «Қ» bo‘yicha). U kassirga kamomad yoki ortiqcha sifatida yozilmaydi — tizim texnik
-   dalolatnoma yozadi («Д-», asos «Qayta ishga tushirish: sanash dalolatnomasi»; ko‘p bo‘lsa Dt 5010 Kt 0000, kam bo‘lsa
+   to‘xtatilgan davrdagi naqd harakat (qog‘oz «Q» bo‘yicha). U kassirga kamomad yoki ortiqcha sifatida yozilmaydi — tizim texnik
+   dalolatnoma yozadi («D-», asos «Qayta ishga tushirish: sanash dalolatnomasi»; ko‘p bo‘lsa Dt 5010 Kt 0000, kam bo‘lsa
    Dt 0000 Kt 5010; farq bo‘lmasa dalolatnoma yozilmaydi). Dalolatnoma «Qayta ishga tushirish» sarlavhasi bilan, komissiya a’zolari
    imzo qatorlari bilan chop etiladi. Kun ochilguncha qayta kiritish mumkin (avvalgi dalolatnoma bekor bo‘ladi).
    **Qayta ishga tushadigan kun — to‘xtatilgan davrdagi oxirgi kassa hujjatisiz naqd yozuvdan keyingi kun:** shu kun yoki keyingi
@@ -484,10 +484,10 @@ navbati avval tizimga kiritilgan bo‘lsin — 4-bo‘lim, 1-qadam):
    o‘tib ketsa — eski tartib davom etadi, lekin o‘sha kun va keyingi sana bilan kassa hujjatisiz naqd yozuv bo‘lsa, tizim kassani
    o‘sha kundan ishga tushirmaydi: komissiya qayta sanaydi va qoldiq ulardan keyingi kun bilan kiritiladi.
 4. Buxgalter: nazorat ro‘yxatida **«Kassani to‘xtatish va qayta ishga tushirish»** qatori — har qayta ishga tushirish bo‘yicha
-   farq va to‘xtatilgan davrda (sanasi oxirgi kassa kunidan keyin) kassa hujjatisiz yozilgan naqd kirim va chiqim; ularni «Қ» jurnali
-   va «Д-» dalolatnoma bilan solishtiradi. To‘xtatilgan davrda orqa sana bilan (oxirgi kassa kuni yoki undan oldingi sana) kiritilgan
+   farq va to‘xtatilgan davrda (sanasi oxirgi kassa kunidan keyin) kassa hujjatisiz yozilgan naqd kirim va chiqim; ularni «Q» jurnali
+   va «D-» dalolatnoma bilan solishtiradi. To‘xtatilgan davrda orqa sana bilan (oxirgi kassa kuni yoki undan oldingi sana) kiritilgan
    yozuvlar alohida ko‘rsatiladi (endi tizim bunday yozuvni qabul qilmaydi — qator himoya uchun qoladi);
-   farq shu harakatlar bilan tushuntirilmasa — «izohlanmagan farq» (sariq): bu kamomad yoki ortiqcha, «Қ» jurnali bilan tekshiriladi.
+   farq shu harakatlar bilan tushuntirilmasa — «izohlanmagan farq» (sariq): bu kamomad yoki ortiqcha, «Q» jurnali bilan tekshiriladi.
    «Moslik» qatori kassa ishlagan **barcha** davrlarni tekshiradi (birinchi ishga tushgan kundan, to‘xtatilgan davrlarsiz; kassa
    to‘xtatilgan bo‘lsa — oxirgi kassa kunigacha): oldingi davrdagi orderisiz naqd yozuv to‘xtatish va qayta ishga tushirishdan keyin
    ham ko‘rinib turadi. «Kassa ishga tushishidan oldingi naqd yozuvlar» qatori — sanasi kassa birinchi ishga tushgan kundan oldin.
@@ -498,7 +498,7 @@ navbati avval tizimga kiritilgan bo‘lsin — 4-bo‘lim, 1-qadam):
 ## 10. Qo‘llab-quvvatlash (birinchi 2 hafta)
 Texnik navbatchi (kassa ish soatlarida) — server huquqi bor shaxs: egasi yoki u tayinlagan administrator (egasi qarori, 2026-11-16).
 Har kuni kassa yopilgach 15 daqiqalik qo‘ng‘iroq (kassir, moliya menejeri, navbatchi). Muhimlik: ishni
-to‘xtatadigan xato — o‘sha kuni (tuzalmasa — «Қ» blankalari); noqulaylik — 2 ish kuni; istak — keyingi yangilanish. Har hafta (dushanba) —
+to‘xtatadigan xato — o‘sha kuni (tuzalmasa — «Q» blankalari); noqulaylik — 2 ish kuni; istak — keyingi yangilanish. Har hafta (dushanba) —
 nazorat ro‘yxati, «Kassa» → «KPI» (haftalik ko‘rsatkichlar; dushanba kungi Telegram hisobotida ham), `kassa-checks.sql` va
 `verify-db.sh` natijasi ko‘rib chiqiladi (ikkalasi faqat o‘qiydi).
 To‘g‘ridan-to‘g‘ri yozuvlar qulfi (F2.9): detektor modul o‘rnatilgan kundan ishlaydi; nazorat ro‘yxatidagi «To‘g‘ridan-to‘g‘ri

@@ -1,5 +1,7 @@
 -- =====================================================================
 -- test-print-latin.sql — egasi, 2026-12-18: «Xujjatlar chop etilishda kirillcha yozilyabdi, barchasi lotin harflarida chop etilishi kerak».
+--   (D) reliz 62 (egasi, 2026-12-21): zaxira blankalar belgisi «Q» — moliya funksiyalari xabarlarida kirillcha belgi yo'q; hisobvaraqlar
+--       rejasi 006 izohi deployda (fin-seed.sql) «Q» ga o'tadi, foydalanuvchi izohi saqlanadi.
 --   (A) chop etish tili: fin_org."printLang" standarti 'uz-latn'; fin_org_set har qanday printLang ('uz-cyrl', 'ru', noto'g'ri, null)
 --       ni 'uz-latn' qilib saqlaydi va boshqa sozlamalarni saqlashga xalaqit bermaydi (eski keshlangan sahifa); deploy (fin-core.sql
 --       qayta ishlaganda) — mavjud 'uz-cyrl' / 'ru' qatorlar va ustun standarti 'uz-latn' ga o'tadi, o'zgarishlar tarixiga yozilmaydi.
@@ -178,6 +180,30 @@ select zz.chk('C2 deploy: barcha qatorlar va ustun standarti — uz-latn (ikki m
   || ((select count(*) from public.change_log where tbl = 'fin_org') - (select n from t_log1)),
   '^''uz-latn''::text main=uz-latn,zz_eski=uz-latn Sinov maktabi MChJ/000000998 \| 0$');
 select zz.chk('C3 yangi qator — standart uz-latn', zz.q($q$insert into public.fin_org (id) values ('zz_yangi') returning "printLang"$q$), '^uz-latn$');
+
+-- ---------- D) reliz 62 (egasi, 2026-12-21): ekranda ham kirill qolmasin — zaxira blankalar belgisi «Q» (avval «Қ») ----------
+select zz.chk('D1 moliya funksiyalari matnida (xabarlar, izohlar) kirillcha «Қ» blanka belgisi yo''q',
+  (select count(*)::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('app', 'public') and (p.prosrc like '%«Қ»%' or p.prosrc ~ 'Қ-[0-9]')), '^0$');
+select zz.chk('D2 xabarlar — «Q» blankalari: kunni yopish, kunni tekshirish, kassani to''xtatish, davrni qulflash',
+  (select string_agg(n.nspname || '.' || p.proname, ',' order by n.nspname, p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where (n.nspname, p.proname) in (('public', 'kassa_day_close'), ('public', 'kassa_day_verify'), ('app', 'kassa_golive_guard'), ('app', 'fin_lock_ready'))
+      and p.prosrc like '%«Q» blankalari%'), '^app.fin_lock_ready,app.kassa_golive_guard,public.kassa_day_close,public.kassa_day_verify$');
+select zz.chk('D3 hisobvaraqlar rejasi 006 — toza zanjirda «Q»', (select note from public.gl_accounts where code = '006'), '^«Q» va kvitansiya daftarlari$');
+--   Eski baza: seed izohi «Қ» bilan (61-reliz va undan oldingi). fin-seed.sql qayta ishlaganda (deploy) — «Q»; foydalanuvchi o'zgartirgan
+--   izohi — tegilmaydi; ikki marta — idempotent.
+update public.gl_accounts set note = '«Қ» va kvitansiya daftarlari' where code = '006';
+set local iqror.migrating = '1';
+\ir fin-seed.sql
+\ir fin-seed.sql
+set local iqror.migrating = '';
+select zz.chk('D4 deploy: eski seed izohi «Q» ga o''tdi (ikki marta — idempotent); hisobvaraqlar soni o''zgarmadi',
+  (select note from public.gl_accounts where code = '006') || ' | ' || (select count(*) from public.gl_accounts), '^«Q» va kvitansiya daftarlari \| 92$');
+update public.gl_accounts set note = 'Sinov izohi (foydalanuvchi)' where code = '006';
+set local iqror.migrating = '1';
+\ir fin-seed.sql
+set local iqror.migrating = '';
+select zz.chk('D5 deploy: foydalanuvchi yozgan izoh saqlanadi', (select note from public.gl_accounts where code = '006'), '^Sinov izohi \(foydalanuvchi\)$');
 
 -- ---------- natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else E'\n     got: ' || coalesce(got, '<null>') || E'\n     pat: ' || pat end

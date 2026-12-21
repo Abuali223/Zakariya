@@ -72,7 +72,7 @@ export function anText(an, names) {
 }
 const keyText = (by, key, names) => !by ? '' : by === 'article' ? (key || '(statiyasiz)') : key === '' ? '(tahlilsiz)'
   : key + (names && names[by] && names[by][key] ? ' — ' + names[by][key] : '');
-const head = (title, R, org) => [[org || 'Iqro Academy'], [title], [`Davr: ${dmy(R.from)} — ${dmy(R.to)}`],
+const head = (title, R, org) => [[org || 'Iqror Academy'], [title], [`Davr: ${dmy(R.from)} — ${dmy(R.to)}`],
   [R.masked ? 'Ismsiz nusxa (FD-28): o‘quvchi, xodim va kontragent — ID bilan' : 'To‘liq nusxa (Direktor)'], []];
 // audit 2026-12-15 (A8-F5): to'liq OSV da balansdan tashqari (BT) hisobvaraqlar jamiga kirmaydi (server totals ularsiz) — jamidan keyin alohida
 const osvOff = (R, x) => !(R && R.account) && !!x && x.kind === 'BT';
@@ -194,7 +194,7 @@ export function taxPayload(f) {
   return { p };
 }
 export function payrollSheet(R, o = {}) {
-  const rows = [[o.org || 'Iqro Academy'], [`Ish haqi — bosh kitob: ${R.month || ''} (oy oxiri ${dmy(R.day)})`], [`Vedomost: ${runLabel(R.run && R.run.status)}`],
+  const rows = [[o.org || 'Iqror Academy'], [`Ish haqi — bosh kitob: ${R.month || ''} (oy oxiri ${dmy(R.day)})`], [`Vedomost: ${runLabel(R.run && R.run.status)}`],
     [R.masked ? 'Ismsiz nusxa (FD-28): xodim — ID bilan' : 'To‘liq nusxa (Direktor)'], [],
     ['Xodim', 'Statiya', 'Hisobvaraq', 'Hisoblangan', 'JShDS', 'shu jumladan INPS', 'Ijtimoiy soliq', 'Belgi']];
   for (const x of R.people || []) rows.push([payWho(x, R.names), x.art || '', x.account || '', r2(x.amount), r2(x.pit), r2(x.inps), r2(x.social),
@@ -224,7 +224,7 @@ export function reconSummary(R) {
   return { text: `${R.month} — ${num(R.bad)} ta farq, jami ${som(R.sum)}`, tone: 'bad' };
 }
 export function reconSheet(R, o = {}) {
-  const rows = [[o.org || 'Iqro Academy'], [`Hisob solishtiruvlari: ${R.month || ''} (oy oxiri ${dmy(R.to)}; o‘quvchi kartochkasi — ${dmy(R.today)} holati)`],
+  const rows = [[o.org || 'Iqror Academy'], [`Hisob solishtiruvlari: ${R.month || ''} (oy oxiri ${dmy(R.to)}; o‘quvchi kartochkasi — ${dmy(R.today)} holati)`],
     [R.ok ? 'Natija: hamma solishtiruv mos' : `Natija: ${num(R.bad)} ta farq, jami ${r2(R.sum)}`],
     [R.masked ? 'Ismsiz nusxa (FD-28): xodim va o‘quvchi — ID bilan' : 'To‘liq nusxa (Direktor)'], [],
     ['Bo‘lim', 'Kalit', 'Bosh kitob', 'Hisob registri', 'Farq', 'Belgi']];
@@ -262,7 +262,7 @@ export function targetSummary(S) {
 }
 export function targetSheet(S, o = {}) {
   const k = S.check || {};
-  const rows = [[o.org || 'Iqro Academy'], [`Maqsadli foydalanish reyestri (8840, SK 483-modda): ${S.month || ''}`],
+  const rows = [[o.org || 'Iqror Academy'], [`Maqsadli foydalanish reyestri (8840, SK 483-modda): ${S.month || ''}`],
     [`Holat ${dmy(k.to)}: ${targetCheckText(k)}`],
     ['Hisoblangan (8840 krediti)', r2(k.accrued)], ['Ishlatilgan (reyestr)', r2(k.used)], ['Ishlatilgan (bosh kitob)', r2(k.usedGl)], ['8840 qoldig‘i', r2(k.balance)], [],
     ['Sana', 'Yozuv №', 'Maqsad', 'Asos hujjat', 'Summa', 'Holat', 'Kiritgan']];
@@ -295,7 +295,7 @@ export function formsSummary(S) {
 }
 const formsNote = 'Qoralama: hisobvaraq → satr xaritasi buxgalter tasdig‘idan keyin topshiriladi. 3-shakl — FD-45 qaroridan keyin; 4-shakl (pul oqimi) — «Pul oqimi» varag‘ida.';
 export function formsSheets(S, o = {}) {
-  const st = formsSummary(S).text, org = o.org || 'Iqro Academy';
+  const st = formsSummary(S).text, org = o.org || 'Iqror Academy';
   const r1 = [[org], ['1-shakl. Buxgalteriya balansi (qoralama)'], [`Hisobot sanasi: ${dmy(S.to)} · davr boshi: ${dmy(S.yearStart)}`], [st], [],
     ['Ko‘rsatkich', 'Satr kodi', 'Hisobot davri boshiga', 'Hisobot davri oxiriga']];
   for (const x of S.form1 || []) r1.push(x.kind === 'head' ? [x.name, '', '', ''] : [x.name, x.code, x.start == null ? '' : r2(x.start), x.end == null ? '' : r2(x.end)]);
@@ -328,7 +328,7 @@ export function cfSummary(S) {
 }
 const cfNote = 'Qoralama: satrlar statiyalar katalogidagi pul oqimi belgisidan (O·010 … Tax·200) olinadi; buxgalter hisob siyosatida tasdiqlaydi. Kirim +, chiqim −.';
 export function cfSheets(S, o = {}) {
-  const st = cfSummary(S).text, org = o.org || 'Iqro Academy';
+  const st = cfSummary(S).text, org = o.org || 'Iqror Academy';
   const r = [[org], ['4-shakl. Pul oqimlari to‘g‘risida hisobot (qoralama)'], [`Davr: ${dmy(S.from)} — ${dmy(S.to)}${S.prevFrom ? ` · o‘tgan yil: ${dmy(S.prevFrom)} — ${dmy(S.prevTo)}` : ''}`], [st], [],
     ['Ko‘rsatkich', 'Satr kodi', 'O‘tgan yilning shu davri', 'Hisobot davri']];
   for (const x of S.form4 || []) r.push(x.kind === 'head' ? [x.name, '', '', ''] : [x.name, x.code, x.prev == null ? '' : r2(x.prev), x.value == null ? '' : r2(x.value)]);
@@ -359,7 +359,7 @@ export function accrualSummary(S) {
   return { text: `${S.period} — natija = 2-shakl 270 (${som(c.f270)})`, tone: 'ok' };
 }
 export function accrualSheet(S, o = {}) {
-  const org = o.org || 'Iqro Academy', ms = S.months || [], T = S.totals || {};
+  const org = o.org || 'Iqror Academy', ms = S.months || [], T = S.totals || {};
   const mv = (x, m) => r2((x && x.months && x.months[m]) || 0);
   const rows = [[org], ['Hisoblash asosidagi statiya matritsasi'], [`Davr: ${dmy(S.from)} — ${dmy(S.to)} · bosh kitob (9xxx), oy yopishning natija yozuvlarisiz`], [accrualSummary(S).text], [],
     ['Bo‘lim', 'Statiya', 'Nomi', '2-shakl satri', ...ms.map(monLabel), 'Jami']];
@@ -411,7 +411,7 @@ export function controlSummary(S) {
   return { text: `${S.period} — xato va ogohlantirish yo‘q`, tone: 'ok' };
 }
 export function controlSheet(S, o = {}) {
-  const org = o.org || 'Iqro Academy', names = S.names || {};
+  const org = o.org || 'Iqror Academy', names = S.names || {};
   const rows = [[org], ['Nazorat hisobotlari (RP-21)'], [`Davr: ${dmy(S.from)} — ${dmy(S.to)}`], [controlSummary(S).text], [], ['Guruh', 'Tekshiruv', 'Daraja', 'Soni', 'Izoh']];
   for (const i of S.items || []) rows.push([CTL_GRP[i.group] || i.group || '', ctlTitle(i.code), CTL_LVL[i.level] || i.level || '', num(i.n), ctlDetail(i, names)]);
   const det = (title, items, head, f) => { if (!(items || []).length) return; rows.push([], [title], head); for (const r of items) rows.push(f(r)); };
@@ -631,7 +631,7 @@ export function packAnalysisSheet(X, o = {}) {
 export function packCover(X, o = {}) {
   const c = X.check || {}, own = packCheck(X);
   const per = X.period === 'locked' ? 'qulflangan' : 'ochiq — oy qulflanmaguncha raqamlar o‘zgarishi mumkin';
-  const rows = [[o.org || 'Iqro Academy'], [`Bosh kitob — oylik to‘plam (RP-16): ${X.month || ''}`], [`Davr: ${dmy(X.from)} — ${dmy(X.to)} · oy ${per}`],
+  const rows = [[o.org || 'Iqror Academy'], [`Bosh kitob — oylik to‘plam (RP-16): ${X.month || ''}`], [`Davr: ${dmy(X.from)} — ${dmy(X.to)} · oy ${per}`],
     [X.masked ? 'Ismsiz nusxa (FD-28): o‘quvchi, xodim va kontragent — ID bilan' : 'To‘liq nusxa (Direktor)'], [],
     ['Varaqlar'], ['E5 Jurnal', 'Provodkalar jurnali (Dt — Kt juftlari)'], ['E6 OSV', 'Aylanma-saldo vedomosti'], ['E7 Kartochkalar', 'Har hisobvaraq: davr boshi, provodkalar, qoldiq'],
     ['E8 Tahlillar', 'Har hisobvaraq: muxbir hisobvaraqlar bo‘yicha aylanma'], ['1C Provodkalar', '1C ga yuklash shabloni (FD-03)'],

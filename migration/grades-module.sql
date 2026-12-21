@@ -5,12 +5,12 @@ do $iqror_guard$ begin raise exception 'iqror: grades-module.sql ALOHIDA ishga t
 \quit
 \endif
 -- =====================================================================
--- BAHOLAR JURNALI — IXTIYORIY MODUL (2026-12-18). Iqro Academy'da baho qo'yilmaydi (egasi qarori 2026-11-30, homework-marks.sql),
+-- BAHOLAR JURNALI — IXTIYORIY MODUL (2026-12-18). Iqror Academy'da baho qo'yilmaydi (egasi qarori 2026-11-30, homework-marks.sql),
 --   lekin tizimni boshqa maktablarga sotishda choraklik baholar jurnali (5 ballik, fan × chorak) talab qilinadi. Jadval (grades), uning
 --   RLS'i (rls.sql, audit-4.sql) va qo'riqchisi (audit-11-talim.sql: app.grades_guard — kalit, sinf, o'quv yili, fan o'qituvchisi faqat
 --   o'z faniga) bazada saqlangan. Bu fayl ikki narsa qo'shadi:
 --   config/academic."gradesEnabled" — true bo'lsa admin panelda «Baholar» bo'limi (Direktor, O'IBDO', o'qituvchi) va ota-ona
---   kabinetida choraklik baholar ko'rinadi. Standart — yo'q (o'chiq): Iqro'da hech narsa o'zgarmaydi.
+--   kabinetida choraklik baholar ko'rinadi. Standart — yo'q (o'chiq): maktabda hech narsa o'zgarmaydi.
 --   Yozadi — Direktor (config_ins / config_upd: app.is_admin()); o'qiydi — hamma (config_sel: 'academic' cheklangan ro'yxatda emas).
 --   Bayroq faqat ko'rinishni boshqaradi: baho yozish huquqi avvalgidek RLS + app.grades_guard bilan (o'chiq modulda ham sinf
 --   almashtirishdagi grades."classKey" ko'chirish — attendance-sync.sql — ishlashi shart, shuning uchun bazada bayroq tekshirilmaydi).

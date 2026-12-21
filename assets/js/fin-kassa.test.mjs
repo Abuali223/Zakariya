@@ -165,7 +165,7 @@ test('nazorat ro‘yxati: kassa ishga tushishidan oldingi naqd yozuvlar (crit-1)
                   rows: { n: 3, in: 100000, out: 20000 }, backdated: { n: 1, in: 0, out: 33000 }, unexplained: 33000 }];
   r = by(controlRows(c));
   assert.equal(r.restart.level, 'warn');
-  assert.match(r.restart.value, /kirim 100 000 so‘m, chiqim 20 000 so‘m \(3 ta\); shu davrda orqa sana bilan kiritilgan: kirim 0 so‘m, chiqim 33 000 so‘m \(1 ta\); izohlanmagan farq \+33 000 so‘m — «Қ» jurnali bilan tekshiring$/);
+  assert.match(r.restart.value, /kirim 100 000 so‘m, chiqim 20 000 so‘m \(3 ta\); shu davrda orqa sana bilan kiritilgan: kirim 0 so‘m, chiqim 33 000 so‘m \(1 ta\); izohlanmagan farq \+33 000 so‘m — «Q» jurnali bilan tekshiring$/);
   c.restarts[0].unexplained = 0; c.restarts[0].backdated = { n: 0, in: 0, out: 0 };
   r = by(controlRows(c));
   assert.equal(r.restart.level, 'info'); assert.doesNotMatch(r.restart.value, /orqa sana|izohlanmagan/);
@@ -194,7 +194,7 @@ test('ishga tushadigan kun o‘zgarishi (ui-5): to‘xtatish, qayta ishga tushir
   // ishlagan kassa: sanani bo'shatish yoki surish — to'xtatish (oqibatlari yozilgan, ishga tushirish tasdig'idan boshqa matn)
   let g = goLiveConfirm('2027-01-04', null, '2027-01-10', live);
   assert.equal(g.kind, 'stop');
-  assert.match(g.text, /KASSANI TO‘XTATISH/); assert.match(g.text, /kirim orderisiz va fiskal chek raqamisiz/); assert.match(g.text, /«Қ» blankalari/);
+  assert.match(g.text, /KASSANI TO‘XTATISH/); assert.match(g.text, /kirim orderisiz va fiskal chek raqamisiz/); assert.match(g.text, /«Q» blankalari/);
   assert.match(g.text, /komissiya sanashi/); assert.match(g.text, /ishga-tushirish §9/); assert.doesNotMatch(g.text, /ishga tushsinmi/);
   g = goLiveConfirm('2027-01-04', '2027-02-01', '2027-01-10', live);
   assert.equal(g.kind, 'stop'); assert.match(g.text, /keyinga surish/); assert.match(g.text, /01\.02\.2027 — faqat rejalashtirilgan kun/);
@@ -408,12 +408,12 @@ test('kunni yopish / smena (state-2): qurilma navbati yozuvlari kaliti va summas
   assert.deepEqual(outboxRefs(null), { refs: [], count: 0, sum: 0, old: false });
 });
 
-test('«Қ» blankalari (crit-3): soni, summasi va raqamlari birga; hammasi bo‘sh — yo‘q', () => {
+test('«Q» blankalari (crit-3): soni, summasi va raqamlari birga; hammasi bo‘sh — yo‘q', () => {
   assert.deepEqual(paperRead('', '', ''), {});
   assert.deepEqual(paperRead(null, undefined, '  '), {});
-  assert.deepEqual(paperRead('1', '700 000', 'Қ-0012'), { paper: { count: 1, sum: 700000, nos: 'Қ-0012' } });
-  for (const [c, s, n] of [['1', '700 000', ''], ['', '700000', 'Қ-0012'], ['2', '', 'Қ-1, Қ-2'], ['0', '5000', 'Қ-3']]) {
-    assert.deepEqual(paperRead(c, s, n), { err: '«Қ» blankalari: soni, summasi va raqamlari birga kiritiladi' }, `${c}/${s}/${n}`);
+  assert.deepEqual(paperRead('1', '700 000', 'Q-0012'), { paper: { count: 1, sum: 700000, nos: 'Q-0012' } });
+  for (const [c, s, n] of [['1', '700 000', ''], ['', '700000', 'Q-0012'], ['2', '', 'Q-1, Q-2'], ['0', '5000', 'Q-3']]) {
+    assert.deepEqual(paperRead(c, s, n), { err: '«Q» blankalari: soni, summasi va raqamlari birga kiritiladi' }, `${c}/${s}/${n}`);
   }
 });
 
@@ -427,9 +427,9 @@ test('yopish / smena natijasi (state-2): server hisoblagan farq va ayirilmagan (
 
 test('hali bog‘lanmagan yozuvlar (state-2, crit-3): kun javobidagi pendingOpen matni', () => {
   assert.equal(pendingText({ n: 1, sum: 30000, paperCount: 0, paperSum: 0, paperNos: '' }), 'qurilma navbatidagi 1 ta yozuvning (30 000 so‘m) kirim orderi hali kelmagan');
-  assert.equal(pendingText({ n: 0, sum: 0, paperCount: 1, paperSum: 700000, paperNos: 'Қ-0012' }), '«Қ» blankalari — 1 ta, 700 000 so‘m (№: Қ-0012)');
+  assert.equal(pendingText({ n: 0, sum: 0, paperCount: 1, paperSum: 700000, paperNos: 'Q-0012' }), '«Q» blankalari — 1 ta, 700 000 so‘m (№: Q-0012)');
   assert.equal(pendingText({ n: 2, sum: 5000, paperCount: 1, paperSum: 100, paperNos: '' }),
-    'qurilma navbatidagi 2 ta yozuvning (5 000 so‘m) kirim orderi hali kelmagan; «Қ» blankalari — 1 ta, 100 so‘m');
+    'qurilma navbatidagi 2 ta yozuvning (5 000 so‘m) kirim orderi hali kelmagan; «Q» blankalari — 1 ta, 100 so‘m');
   assert.equal(pendingText({ n: 0, sum: 0, paperCount: 0 }), '');
   assert.equal(pendingText(null), '');
 });
@@ -437,25 +437,25 @@ test('hali bog‘lanmagan yozuvlar (state-2, crit-3): kun javobidagi pendingOpen
 test('nazorat ro‘yxati (state-2, crit-3): hali kelmagan yozuvlar — «diqqat», kun bo‘yicha (tekshirilgan kun belgisi bilan)', () => {
   const c = clean();
   c.pendingOpen = [{ day: '2027-03-03', status: 'verified', n: 1, sum: 30000, refs: [{ ref: 'man_x_1', amount: 30000 }], paperCount: 0, paperSum: 0, paperNos: '' },
-    { day: '2027-04-05', status: 'closed', n: 0, sum: 0, refs: [], paperCount: 1, paperSum: 700000, paperNos: 'Қ-0012' }];
+    { day: '2027-04-05', status: 'closed', n: 0, sum: 0, refs: [], paperCount: 1, paperSum: 700000, paperNos: 'Q-0012' }];
   const r = by(controlRows(c));
   assert.equal(r.pending.level, 'warn');
-  assert.equal(r.pending.value, '03.03.2027 (tekshirilgan): qurilma navbatidagi 1 ta yozuvning (30 000 so‘m) kirim orderi hali kelmagan; 05.04.2027: «Қ» blankalari — 1 ta, 700 000 so‘m (№: Қ-0012)');
+  assert.equal(r.pending.value, '03.03.2027 (tekshirilgan): qurilma navbatidagi 1 ta yozuvning (30 000 so‘m) kirim orderi hali kelmagan; 05.04.2027: «Q» blankalari — 1 ta, 700 000 so‘m (№: Q-0012)');
   assert.match(r.pending.hint, /48 soat/);
   assert.deepEqual([by(controlRows(clean())).pending.level, by(controlRows(clean())).pending.value], ['ok', 'yo‘q']);
 });
 
-test('kassani to‘xtatish (state-2, crit-3): oxirgi kun kech kirim orderi hali kelmagan navbat yozuvlari yoki «Қ» blankalari bilan — to‘siq; kelganidan keyin — to‘xtatish', () => {
+test('kassani to‘xtatish (state-2, crit-3): oxirgi kun kech kirim orderi hali kelmagan navbat yozuvlari yoki «Q» blankalari bilan — to‘siq; kelganidan keyin — to‘xtatish', () => {
   const live = { started: true };
   const day = po => ({ day: '2027-01-09', status: 'closed', pendingCount: 2, pendingSum: 9000, pendingOpen: po });
   let g = goLiveConfirm('2027-01-04', null, '2027-01-10', live, day({ n: 1, sum: 5000, paperCount: 0, paperSum: 0 }));
   assert.equal(g.kind, 'block');
   assert.match(g.text, /^Kassani to‘xtatib bo‘lmaydi: oxirgi kassa kuni \(09\.01\.2027\) qurilma navbatidagi hali o‘tkazilmagan 1 ta yozuv \(5 000 so‘m\) bilan yopilgan — /);
   g = goLiveConfirm('2027-01-04', null, '2027-01-10', live, day({ n: 1, sum: 5000, paperCount: 1, paperSum: 4000 }));
-  assert.match(g.text, /1 ta yozuv \(5 000 so‘m\) va hali kiritilmagan «Қ» blankalari \(1 ta, 4 000 so‘m\) bilan yopilgan/);
+  assert.match(g.text, /1 ta yozuv \(5 000 so‘m\) va hali kiritilmagan «Q» blankalari \(1 ta, 4 000 so‘m\) bilan yopilgan/);
   g = goLiveConfirm('2027-01-04', null, '2027-01-10', live, day({ n: 0, sum: 0, paperCount: 2, paperSum: 9000 }));
   assert.equal(g.kind, 'block');
-  assert.match(g.text, /server ishlamagan paytdagi hali kiritilmagan «Қ» blankalari \(2 ta, 9 000 so‘m\).*Avval «Қ» yozuvlarini kiriting/);
+  assert.match(g.text, /server ishlamagan paytdagi hali kiritilmagan «Q» blankalari \(2 ta, 9 000 so‘m\).*Avval «Q» yozuvlarini kiriting/);
   // navbat yozuvlari kelgan (bog'langan) — pendingCount saqlansa ham to'xtatish mumkin
   assert.equal(goLiveConfirm('2027-01-04', null, '2027-01-10', live, day({ n: 0, sum: 0, paperCount: 0, paperSum: 0 })).kind, 'stop');
 });
@@ -572,11 +572,11 @@ test('kunni yopish / smena (g7b-v1): smena yozuvlari sanalgan pulga sig‘ganich
   // eski kalit (to'lov yangi kalit bilan qayta kiritilgan, pul bankka topshirilgan): kassada 140 000 = hisobdagi 100 000 + hali kelmagan 40 000
   const h = handoverRefs({ refs: [{ ref: 'man_1_g', amount: 2000000, kind: 'handover' }, { ref: 'man_1_r', amount: 40000, kind: 'handover' }] }, [], 140000);
   assert.deepEqual(h, { refs: [R('man_1_r', 40000)], count: 1, sum: 40000, left: 1, leftSum: 2000000 });
-  assert.equal(140000 - 100000 - 0 - h.sum - 0, 0, 'oyna farqi (sanalgan − hisobdagi − navbat − smena yozuvlari − «Қ») = 0, server kabi');
+  assert.equal(140000 - 100000 - 0 - h.sum - 0, 0, 'oyna farqi (sanalgan − hisobdagi − navbat − smena yozuvlari − «Q») = 0, server kabi');
   const po = { refs: [{ ref: 'man_1_g', amount: 2000000, kind: 'handover' }, { ref: 'man_1_s', amount: 40000, kind: 'handover' }, { ref: 'man_1_r', amount: 40000, kind: 'handover' }] };
   assert.deepEqual(handoverRefs(po, [], 80000), { refs: [R('man_1_r', 40000), R('man_1_s', 40000)], count: 2, sum: 80000, left: 1, leftSum: 2000000 }, 'teng summa — sig‘adi');
   assert.deepEqual(handoverRefs(po, [], 79999), { refs: [R('man_1_r', 40000)], count: 1, sum: 40000, left: 2, leftSum: 2040000 }, 'teng summalar — kaliti bo‘yicha');
-  assert.deepEqual([handoverRefs(po, [], 0).count, handoverRefs(po, [], -5).count, handoverRefs(po, [], -5).leftSum], [0, 0, 2080000], 'joy yo‘q (navbat va «Қ» sanalgandan ko‘p)');
+  assert.deepEqual([handoverRefs(po, [], 0).count, handoverRefs(po, [], -5).count, handoverRefs(po, [], -5).leftSum], [0, 0, 2080000], 'joy yo‘q (navbat va «Q» sanalgandan ko‘p)');
   assert.deepEqual(handoverRefs(po, [], 2080000).count, 3);
   assert.deepEqual(handoverRefs(po, [R('man_1_r', 40000)], 50000).refs, [R('man_1_s', 40000)], 'shu qurilma navbatidagisi — chiqarib tashlanadi');
   assert.deepEqual(handoverRefs(po, [], null).refs.map(r => r.ref), ['man_1_g', 'man_1_s', 'man_1_r'], 'joy berilmagan (oyna ochilganda) — hammasi, asl tartibda');
@@ -625,11 +625,11 @@ test('g9 (ui-6): pul maydoni — bo‘sh joy mingliklar, butun so‘m (oxiridagi
   assert.equal(amtShow('1 000 000.50'), '1 000 000.50'); assert.equal(amtShow('1.000.000'), '1.000.000'); assert.equal(amtShow('12a'), '12a'); assert.equal(amtShow(''), '');
   // avvalgi xato: «1 000 000,00» ajratkichi o'chirilib 100 000 000 bo'lardi
   assert.notEqual(amtRead(amtShow('1 000 000,00')).v, 100000000);
-  // «Қ» blankalari summasi ham shu qoida bilan; soni — butun son
-  assert.deepEqual(paperRead('2', '1 500 000,00', 'Қ-1, Қ-2'), { paper: { count: 2, sum: 1500000, nos: 'Қ-1, Қ-2' } });
-  assert.deepEqual(paperRead('2', '1 500,50', 'Қ-1, Қ-2'), { err: '«Қ» blankalari summasi: ' + AMT_TIYIN });
-  assert.deepEqual(paperRead('2', '1.500.000', 'Қ-1'), { err: '«Қ» blankalari summasi: ' + AMT_ERR });
-  assert.deepEqual(paperRead('1,5', '5000', 'Қ-1'), { err: '«Қ» blankalari soni — butun son (dona)' });
+  // «Q» blankalari summasi ham shu qoida bilan; soni — butun son
+  assert.deepEqual(paperRead('2', '1 500 000,00', 'Q-1, Q-2'), { paper: { count: 2, sum: 1500000, nos: 'Q-1, Q-2' } });
+  assert.deepEqual(paperRead('2', '1 500,50', 'Q-1, Q-2'), { err: '«Q» blankalari summasi: ' + AMT_TIYIN });
+  assert.deepEqual(paperRead('2', '1.500.000', 'Q-1'), { err: '«Q» blankalari summasi: ' + AMT_ERR });
+  assert.deepEqual(paperRead('1,5', '5000', 'Q-1'), { err: '«Q» blankalari soni — butun son (dona)' });
 });
 
 // admin.html UI-MSG bloki (g9): rad etish xabari va «To'lov qabul qilish» summasi — sof funksiyalar faylning o'zidan olinadi

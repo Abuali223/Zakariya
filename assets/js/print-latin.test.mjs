@@ -139,7 +139,7 @@ test('admin.html HR anketasi («Chop etish / PDF»): oynaga lotin harflarida yoz
   assert.equal(out.length, 1);
   const t = text(out[0]);
   assert.ok(!CYR.test(out[0]), cyrAt(out[0]));
-  for (const s of ['IQRO Academy · HR-2026-0007', 'Sinov Nomzod', 'Toshkent sh.', '1. Sinov universiteti', 'Bakalavr, Iqtisod, 2012 (tugatgan)', 'Rus tili A’lo', 'Rabotali li vi v 1S?', 'Da, tri goda', 'Anketa tili Rus'])
+  for (const s of ['Iqror Academy · HR-2026-0007', 'Sinov Nomzod', 'Toshkent sh.', '1. Sinov universiteti', 'Bakalavr, Iqtisod, 2012 (tugatgan)', 'Rus tili A’lo', 'Rabotali li vi v 1S?', 'Da, tri goda', 'Anketa tili Rus'])
     assert.ok(t.includes(s), s + '\n' + t);
 });
 test('ishga-qabul.html: yuborilgan anketa nusxasi chop etilganda (o‘zbekcha) — lotin, keyin ekran asl holiga qaytadi; ruscha — o‘z holicha', () => {

@@ -6,7 +6,7 @@
 //   (c) g11 js-1: «Yuborilmadi» navbat yozuvlari (#kc-failed) — har biriga tanlov (pul kassada / navbatdan o'chirilsin), tanlovsiz
 //       saqlanmaydi, farq tanlovga ergashadi; «o'chirilsin» — faqat muvaffaqiyatli yopish / topshirishdan keyin; «pul kassada» — pendingRefs da;
 //   (d) g11 js-3: SINOV kassasini yopishda qurilma navbati ko'rsatilmaydi, pendingRefs bo'sh, navbat yozuvlari o'chirilmaydi / o'zgartirilmaydi;
-//   (e) o'tgan (server ishlamagan) kunni yopishda «Қ» blankalari; #kc-ho, #kc-skip qatorlari; «… sig'madi — ayirilmaydi» izohi;
+//   (e) o'tgan (server ishlamagan) kunni yopishda «Q» blankalari; #kc-ho, #kc-skip qatorlari; «… sig'madi — ayirilmaydi» izohi;
 //   (f) kamomad qarori: «xodim zimmasiga» — Direktor javobgar xodim kartasini tanlaydi (#kd-party).
 //   Yangi stend bilan (bash stand.sh reset dev):  node scenarios/e2e-kassa14.cjs
 const E = require('../lib/common.cjs'); const cp = require('child_process'); const fs = require('fs');
@@ -351,7 +351,7 @@ const allErrs = [];
     ok('(c) muvaffaqiyatli yopishdan keyin «navbatdan o‘chirilsin» yozuvi navbatdan olindi, «pul kassada» yozuvi qoldi', (await s.obIds()) === FB, await s.obIds());
   }
 
-  // ---------------- 6) (e) o'tgan (server ishlamagan) kunni yopish: «Қ» blankalari; ishga tushishdan oldingi navbat yozuvi — #kc-skip
+  // ---------------- 6) (e) o'tgan (server ishlamagan) kunni yopish: «Q» blankalari; ishga tushishdan oldingi navbat yozuvi — #kc-skip
   q(`insert into app.fin_clock (id, t) values (1, now() + interval '1 day') on conflict (id) do update set t = excluded.t`);
   const day2 = q('select app.fin_today()');
   bankIn(ids.R_KAS, 20000);   // 2-kun ochildi (kun boshi = 1-kun oxiri 1 210 000)
@@ -363,23 +363,23 @@ const allErrs = [];
     s.reqs.length = 0;
     await s.pg.click('#ks-close'); await s.pg.waitForSelector('#kc-counted');
     const mt = await s.modalTxt();
-    ok('(e) o‘tgan kunni yopish: «Қ» blankalari maydonlari (soni, summasi, raqamlari) va «o‘tgan kun» ogohlantirishi; #kc-skip — ishga tushishdan oldingi yozuv; «Yuborilmadi» yo‘q',
+    ok('(e) o‘tgan kunni yopish: «Q» blankalari maydonlari (soni, summasi, raqamlari) va «o‘tgan kun» ogohlantirishi; #kc-skip — ishga tushishdan oldingi yozuv; «Yuborilmadi» yo‘q',
       /Oldingi kun yopilmagan/.test(body) && new RegExp(`Kunni yopish — ${rx(dmy(day2))}`).test(mt) && /Hisobdagi qoldiq: 1 230 000 so‘m/.test(mt) && /O‘tgan kun yopilmoqda: shu kuni server ishlamagan bo‘lsa/.test(mt)
         && !!(await s.pg.$('#kc-qcnt')) && !!(await s.pg.$('#kc-qsum')) && !!(await s.pg.$('#kc-qnos'))
         && /1 ta navbat yozuvi hisobga olinmadi — kassa ishga tushishidan oldingi pul/.test((await s.txt('#kc-skip')) || '') && !(await s.pg.$('#kc-failed')), [body.slice(0, 200), mt.slice(0, 500)]);
     await s.pg.fill('#kc-counted', '1 280 000'); await s.pg.fill('#kc-qcnt', '2'); await s.pg.fill('#kc-qsum', '50 000');
     const dq = (await s.txt('#kc-diff')) || '';
-    const n1 = await s.toastN(), dl0 = s.dialogs.length; await s.pg.click('#kc-save'); const t1 = await s.toastWait(/«Қ» blankalari: soni, summasi va raqamlari birga kiritiladi/, n1);
-    ok('(e) «Қ» blankalari farqda hisobga olinadi (sanalgan − hisobdagi = blankalar summasi); raqamlarisiz saqlanmaydi',
-      /Farq yo‘q/.test(dq) && /«Қ» blankalari: soni, summasi va raqamlari birga kiritiladi/.test(t1) && s.dialogs.length === dl0 && s.reqs.length === 0 && status('main', day2) === 'open', [dq, t1]);
-    await s.pg.fill('#kc-qnos', 'Қ-0012, Қ-0013'); const dl1 = s.dialogs.length; await s.pg.click('#kc-save'); await E.closeDone(s.pg, '#kcd-ko4'); await s.modalGone(); await s.pg.waitForTimeout(500);   // reliz 61: «hisobotlar tayyor» oynasi — KO-4 shu yerdan (eski serverda — savol)
+    const n1 = await s.toastN(), dl0 = s.dialogs.length; await s.pg.click('#kc-save'); const t1 = await s.toastWait(/«Q» blankalari: soni, summasi va raqamlari birga kiritiladi/, n1);
+    ok('(e) «Q» blankalari farqda hisobga olinadi (sanalgan − hisobdagi = blankalar summasi); raqamlarisiz saqlanmaydi',
+      /Farq yo‘q/.test(dq) && /«Q» blankalari: soni, summasi va raqamlari birga kiritiladi/.test(t1) && s.dialogs.length === dl0 && s.reqs.length === 0 && status('main', day2) === 'open', [dq, t1]);
+    await s.pg.fill('#kc-qnos', 'Q-0012, Q-0013'); const dl1 = s.dialogs.length; await s.pg.click('#kc-save'); await E.closeDone(s.pg, '#kcd-ko4'); await s.modalGone(); await s.pg.waitForTimeout(500);   // reliz 61: «hisobotlar tayyor» oynasi — KO-4 shu yerdan (eski serverda — savol)
     const cMsg = s.dialogs.slice(dl1).find(m => /Kun yopilsinmi/.test(m)) || '';
-    ok('(e) o‘tgan kun «Қ» blankalari bilan yopildi: soni, summasi, raqamlari saqlandi (hali o‘tkazilmagan), farq 0; tasdiqda — blankalar',
-      /«Қ» blankalari: 50 000 so‘m \(2 ta, № Қ-0012, Қ-0013\)/.test(cMsg) && /Farq yo‘q\./.test(cMsg)
-        && q(`select status || ':' || "paperCount" || ':' || trim_scale("paperSum") || ':' || "paperNos" || ':' || trim_scale("pendingSum") || ':' || "pendingCount" || ':' || trim_scale(diff) || ':' || "pendingRefs"::text from public.cash_days where desk = 'main' and day = '${day2}'`) === 'closed:2:50000:Қ-0012, Қ-0013:50000:2:0:[]',
+    ok('(e) o‘tgan kun «Q» blankalari bilan yopildi: soni, summasi, raqamlari saqlandi (hali o‘tkazilmagan), farq 0; tasdiqda — blankalar',
+      /«Q» blankalari: 50 000 so‘m \(2 ta, № Q-0012, Q-0013\)/.test(cMsg) && /Farq yo‘q\./.test(cMsg)
+        && q(`select status || ':' || "paperCount" || ':' || trim_scale("paperSum") || ':' || "paperNos" || ':' || trim_scale("pendingSum") || ':' || "pendingCount" || ':' || trim_scale(diff) || ':' || "pendingRefs"::text from public.cash_days where desk = 'main' and day = '${day2}'`) === 'closed:2:50000:Q-0012, Q-0013:50000:2:0:[]',
       [cMsg, q(`select status, "paperCount", "paperSum", "paperNos", "pendingSum", diff from public.cash_days where desk = 'main' and day = '${day2}'`)]);
     const pz = ((s.reqs.filter(r => r.fn === 'kassa_day_close').pop() || {}).p) || {};
-    ok('(e) ishga tushishdan oldingi navbat yozuvi e’lon qilinmadi (pendingRefs bo‘sh) va navbatda qoldi', JSON.stringify(pz.pendingRefs) === '[]' && JSON.stringify(pz.paper) === JSON.stringify({ count: 2, sum: 50000, nos: 'Қ-0012, Қ-0013' }) && JSON.stringify(await s.obGet()) === ks,
+    ok('(e) ishga tushishdan oldingi navbat yozuvi e’lon qilinmadi (pendingRefs bo‘sh) va navbatda qoldi', JSON.stringify(pz.pendingRefs) === '[]' && JSON.stringify(pz.paper) === JSON.stringify({ count: 2, sum: 50000, nos: 'Q-0012, Q-0013' }) && JSON.stringify(await s.obGet()) === ks,
       [pz, await s.obIds()]);
     await s.pg.screenshot({ path: `${OUT}/kas14-${UI}-1440.png`, fullPage: true });
   }

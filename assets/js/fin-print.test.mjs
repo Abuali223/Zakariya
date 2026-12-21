@@ -865,19 +865,19 @@ test('ui-8: sanash dalolatnomasi — kassa kuni va haqiqiy sanash payti alohida 
   assert.ok(text(countHtml(ho, b, ctx(), W)).includes('Санаш вақти: 04.01.2027 12:40'));
 });
 
-test('g7 qoldig‘i: «hali o‘tkazilmagan yozuvlar» tarkibi — qurilma navbati (soni, summasi) va «Қ» blankalari (soni, summasi, raqamlari) alohida: dalolatnoma, KO-4, RP-02', () => {
+test('g7 qoldig‘i: «hali o‘tkazilmagan yozuvlar» tarkibi — qurilma navbati (soni, summasi) va «Q» blankalari (soni, summasi, raqamlari) alohida: dalolatnoma, KO-4, RP-02', () => {
   const b = mkBook();
   const refs = [{ ref: 'man_a1_x', amount: 10000 }, { ref: 'man_a2_x', amount: 5000 }];
-  Object.assign(b.day, { pendingCount: 3, pendingSum: 715000, pendingRefs: refs, paperCount: 1, paperSum: 700000, paperNos: 'Қ-0012' });
-  const cnt = Object.assign({}, b.counts[0], { pendingSum: 715000, pendingRefs: refs, paperCount: 1, paperSum: 700000, paperNos: 'Қ-0012' });
+  Object.assign(b.day, { pendingCount: 3, pendingSum: 715000, pendingRefs: refs, paperCount: 1, paperSum: 700000, paperNos: 'Q-0012' });
+  const cnt = Object.assign({}, b.counts[0], { pendingSum: 715000, pendingRefs: refs, paperCount: 1, paperSum: 700000, paperNos: 'Q-0012' });
   const c = text(countHtml(cnt, b, ctx(), W));
-  assert.ok(c.includes('Ҳали ўтказилмаган ёзувлар суммаси шу жумладан: қурилма навбатидаги ёзувлар — 2 та, 15 000=00; «Қ» бланкалари — 1 та (№ Қ-0012), 700 000=00 715 000=00'), c);
+  assert.ok(c.includes('Ҳали ўтказилмаган ёзувлар суммаси шу жумладан: қурилма навбатидаги ёзувлар — 2 та, 15 000=00; «Q» бланкалари — 1 та (№ Q-0012), 700 000=00 715 000=00'), c);
   const k = text(bookHtml(b, ctx(), W));
-  assert.ok(k.includes('Ҳали ўтказилмаган ёзувлар: 3 та, 715 000=00 (шу жумладан: қурилма навбатидаги ёзувлар — 2 та, 15 000=00; «Қ» бланкалари — 1 та (№ Қ-0012), 700 000=00)'), k.slice(-1500));
+  assert.ok(k.includes('Ҳали ўтказилмаган ёзувлар: 3 та, 715 000=00 (шу жумладан: қурилма навбатидаги ёзувлар — 2 та, 15 000=00; «Q» бланкалари — 1 та (№ Q-0012), 700 000=00)'), k.slice(-1500));
   const r = text(reportHtml(b, ctx({ rules: [] }), W));
-  assert.ok(r.includes('Hali o‘tkazilmagan yozuvlar (3 ta) shu jumladan: qurilma navbatidagi yozuvlar — 2 ta, 15 000=00; «Q» blankalari — 1 ta (№ Қ-0012), 700 000=00 715 000=00'), r);   // lotin shakl — «Q» (egasi, 2026-12-18); raqam — xodim yozgani (chop etishda printHTML lotinga o‘giradi)
-  assert.ok(text(reportHtml(b, ctx({ rules: [], lang: 'ru' }), W)).includes('в том числе: записи в очереди устройств — 2 шт., 15 000=00; бланки «Қ» — 1 шт. (№ Қ-0012), 700 000=00'));
-  // faqat qurilma navbati (eski yozuv — kalitlarsiz: soni pendingCount dan); «Қ» yo'q
+  assert.ok(r.includes('Hali o‘tkazilmagan yozuvlar (3 ta) shu jumladan: qurilma navbatidagi yozuvlar — 2 ta, 15 000=00; «Q» blankalari — 1 ta (№ Q-0012), 700 000=00 715 000=00'), r);   // lotin shakl — «Q» (egasi, 2026-12-18); raqam — xodim yozgani (chop etishda printHTML lotinga o‘giradi)
+  assert.ok(text(reportHtml(b, ctx({ rules: [], lang: 'ru' }), W)).includes('в том числе: записи в очереди устройств — 2 шт., 15 000=00; бланки «Q» — 1 шт. (№ Q-0012), 700 000=00'));
+  // faqat qurilma navbati (eski yozuv — kalitlarsiz: soni pendingCount dan); «Q» yo'q
   const q = Object.assign({}, cnt, { pendingSum: 15000, pendingRefs: [], pendingCount: 2, paperCount: 0, paperSum: 0, paperNos: '' });
   assert.ok(text(countHtml(q, b, ctx(), W)).includes('шу жумладан: қурилма навбатидаги ёзувлар — 2 та, 15 000=00 15 000=00'));
   // hali o'tkazilmagan yo'q — tarkib qatori yo'q

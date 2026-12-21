@@ -11,28 +11,28 @@ chop etilishi mumkin — mazmuni o‘zgarmasin.
 | **Kirim orderi (KO-1) + patta** | har naqd kirimda («💵 To‘lov», «+ Kirim») | 1 (order va uzib olinadigan patta) | bosh buxgalter (2-ro‘yxat), kassir | order — kassa hujjatlari jildida; patta — pul topshirgan shaxsda |
 | **Chiqim orderi (KO-2)** | pul berilganda («Pulni berish», naqd maosh) | 1 | rahbar, bosh buxgalter, kassir; oluvchi — «Oldim», summa so‘z bilan, sana, imzo, shaxsni tasdiqlovchi hujjat | kassa hujjatlari jildida, ilovalari bilan |
 | **Kassa kitobi varag‘i (KO-4)** | kun yopilganda | 2 (kassa kitobi varag‘i va «Kassir hisoboti») | kassir; tekshirgan buxgalter / moliya menejeri | 1-nusxa — kassa kitobi (yil oxirida tikiladi); 2-nusxa — orderlar bilan buxgalterga |
-| **Kassani sanash dalolatnomasi** | har sanashda chop etish mumkin («Sanashlar» → «🖨 Dalolatnoma»): kun yopilishi (farq bo‘lsa — albatta), smena topshirish-qabul (qabul qiluvchi o‘z hisobidan «Qabul qildim» degandan keyin — tizim darhol chop etishni taklif qiladi; qabul qilinmagan yoki bekor qilingan topshirishda dalolatnoma yo‘q), komissiya sanashi | 2 | kassir (kassa egasi), komissiya a’zolari; smenada — topshirgan va qabul qilgan (ismlar tizimda sanash paytidagidek); pulni kassa egasi o‘rniga boshqa xodim sanagan bo‘lsa — u ham («Санади» qatori). Sanash vaqti, qaysi kassa kuni uchun ekani va smenada «qabul qilindi» vaqti yoziladi | kassa hujjatlari jildida |
-| **Naqdsiz dalolatnoma** (boshlang‘ich qoldiq; qayta ishga tushirish; kamomad bo‘yicha qaror; o‘zaro hisob) | Direktor amali bilan | 2 | rahbar, bosh buxgalter; kamomad xodim zimmasiga qo‘yilganda (4730) — javobgar shaxs («Танишдим, розиман» qatori), qaror so‘z bilan; boshlang‘ich qoldiq / qayta ishga tushirishda — sanagan komissiya a’zolari (tizimga kiritilgan tarkib bo‘yicha); o‘zaro hisobda — xodim | buxgalteriyada |
+| **Kassani sanash dalolatnomasi** | har sanashda chop etish mumkin («Sanashlar» → «🖨 Dalolatnoma»): kun yopilishi (farq bo‘lsa — albatta), smena topshirish-qabul (qabul qiluvchi o‘z hisobidan «Qabul qildim» degandan keyin — tizim darhol chop etishni taklif qiladi; qabul qilinmagan yoki bekor qilingan topshirishda dalolatnoma yo‘q), komissiya sanashi | 2 | kassir (kassa egasi), komissiya a’zolari; smenada — topshirgan va qabul qilgan (ismlar tizimda sanash paytidagidek); pulni kassa egasi o‘rniga boshqa xodim sanagan bo‘lsa — u ham («Sanadi» qatori). Sanash vaqti, qaysi kassa kuni uchun ekani va smenada «qabul qilindi» vaqti yoziladi | kassa hujjatlari jildida |
+| **Naqdsiz dalolatnoma** (boshlang‘ich qoldiq; qayta ishga tushirish; kamomad bo‘yicha qaror; o‘zaro hisob) | Direktor amali bilan | 2 | rahbar, bosh buxgalter; kamomad xodim zimmasiga qo‘yilganda (4730) — javobgar shaxs («Tanishdim, roziman» qatori), qaror so‘z bilan; boshlang‘ich qoldiq / qayta ishga tushirishda — sanagan komissiya a’zolari (tizimga kiritilgan tarkib bo‘yicha); o‘zaro hisobda — xodim | buxgalteriyada |
 | **Kunlik hisobot** (RP-02) | kun yopilgach (ichki hisobot): reliz 61 dan — kun yopilishi bilan «✅ Kun yopildi — hisobotlar tayyor» oynasidan (KO-4, INV-16 va kun Excel’i bilan birga); istalgan o‘tgan kun — «📄 Kunlik hisobot» | 1 | — | moliya menejerida |
 | **Kassirning oylik hisoboti** (RP-23, reliz 61) | oy oxirida (oyning 1–5 kunlari «📅 Oylik hisobot» o‘tgan oyni ochadi); oy davomida — oraliq nusxa «QORALAMA» belgisi bilan. Oy boshi va oxiridagi qoldiq, kirim / chiqim (KO-3 bilan bir manba), har kun (holat, qoldiqlar, sanash farqi, orderlar soni, Z-hisobot, kassir), statiya va operatsiya bo‘yicha, ogohlantirishlar; Excel — Direktorda ismli, boshqalarda ismsiz (FD-28) | 1 | kassir; tekshirdi — bosh buxgalter | moliya menejerida (oylik kassa hujjatlari bilan) |
 
-Belgilar: raqamli hujjat (order, KO-4 varag‘i, «Д-», «ЎҲ-», «А-» dalolatnomalari) qayta chop etilganda — «НУСХА» (kassani sanash
-dalolatnomasi raqamli hujjat emas — chop etish jurnaliga yozilmaydi, qayta chop etilgani belgisiz; imzolangani jildda); kun qayta ochilib yopilgan bo‘lsa — «АЛМАШТИРИЛДИ» (avvalgi varaq bekor qilinib
-saqlanadi); bekor qilingan hujjatda — «БЕКОР ҚИЛИНГАН»; yopilmagan kun varag‘ida — «ҚОРАЛАМА»; sinov kassasida — «СИНОВ».
+Belgilar: raqamli hujjat (order, KO-4 varag‘i, «D-», «O‘H-», «A-» dalolatnomalari) qayta chop etilganda — «NUSXA» (kassani sanash
+dalolatnomasi raqamli hujjat emas — chop etish jurnaliga yozilmaydi, qayta chop etilgani belgisiz; imzolangani jildda); kun qayta ochilib yopilgan bo‘lsa — «ALMASHTIRILDI» (avvalgi varaq bekor qilinib
+saqlanadi); bekor qilingan hujjatda — «BEKOR QILINGAN»; yopilmagan kun varag‘ida — «QORALAMA»; sinov kassasida — «SINOV».
 Bekor qilingan order yirtib tashlanmaydi — jildda o‘z raqami o‘rnida saqlanadi.
 Asl nusxani (order, KO-4 varag‘i) faqat kassir yoki Direktor chop etadi; boshqa rollar (buxgalter, moliya menejeri) chop etganda doim
-«НУСХА» chiqadi va asl nusxa hali chop etilmagan hisoblanadi. «Chop etdi» qatorida — xodim kartasidagi ism (login / e-mail emas).
+«NUSXA» chiqadi va asl nusxa hali chop etilmagan hisoblanadi. «Chop etdi» qatorida — xodim kartasidagi ism (login / e-mail emas).
 Rahbar va bosh buxgalter imzo qatori: «⚙ Sozlamalar»dagi ro‘yxatda shu lavozimda bitta faol shaxs bo‘lsa — uning F.I.Sh.; bir nechta
 bo‘lsa — hujjatni tasdiqlagan foydalanuvchi, agar hisobi ulardan biriga bog‘langan bo‘lsa; aks holda bo‘sh (qo‘lda yoziladi).
 Qayta ishga tushirish dalolatnomasi o‘z sarlavhasi bilan chiqadi (boshlang‘ich qoldiq dalolatnomasidan farqli).
 «Hali o‘tkazilmagan yozuvlar» (kunni yopish dalolatnomasi, KO-4 «Kassir hisoboti», kunlik hisobot) ikki qismga ajratib yoziladi:
-qurilma navbatidagi yozuvlar va server ishlamagan paytdagi «Қ» blankalari (soni, summasi, raqamlari).
+qurilma navbatidagi yozuvlar va server ishlamagan paytdagi «Q» blankalari (soni, summasi, raqamlari).
 
 ## B. Qog‘oz shakllar (shablonlar quyida)
 | № | Shakl | Qachon | Kim to‘ldiradi |
 |---|---|---|---|
 | Sh-1 | Avans hisoboti | hisobdor pul sarflaganda (3 ish kuni ichida) | hisobdor shaxs; tekshiradi — buxgalter; tasdiqlaydi — rahbar |
-| Sh-2 | «Қ» blankasi va jurnali | tizim (server) ishlamay qolganda; kassa to‘xtatilganda (`ishga-tushirish.md`, 9-bo‘lim) | kassir |
+| Sh-2 | «Q» blankasi va jurnali | tizim (server) ishlamay qolganda; kassa to‘xtatilganda (`ishga-tushirish.md`, 9-bo‘lim) | kassir |
 | Sh-3 | Kassani sanash dalolatnomasi (boshlang‘ich qoldiq) | 30-dekabr kechqurun (tizim ishga tushmasidan oldin; 31-dekabrda istisno naqd harakat bo‘lsa — 4-yanvar ertalab qayta sanashda yana); to‘xtatilgan kassani qayta ishga tushirishda | inventarizatsiya komissiyasi |
 | Sh-4 | Qog‘oz order daftarlarini yopish dalolatnomasi | 30-dekabr kechqurun (31-dekabrda istisno amal bo‘lsa — o‘sha amaldan keyin qayta tuziladi) | kassir, buxgalter |
 | Sh-5 | Qabul sinovi varag‘i | sinov stendida, ishga tushirishdan oldin (26-dekabrgacha imzolanadi) | har rol |
@@ -85,11 +85,11 @@ kiritadi — xarajatlar «Buxgalteriya»ga o‘zi ko‘chadi (usul «hisobdor or
 (bank / karta yoki boshqa usul bilan) **kiritilmaydi** — xarajat ikki marta yozilib, hisobdor qoldig‘i kamaymay qolardi; yanvar
 hisobotlari — yanvar yopilishidan oldin.
 
-## Sh-2. «Қ» blankasi (ichki vaqtinchalik kvitansiya) va jurnali
+## Sh-2. «Q» blankasi (ichki vaqtinchalik kvitansiya) va jurnali
 Faqat tizim (server) ishlamay qolganda. **To‘lovchiga berilmaydi** — to‘lovchi fiskal chek oladi. Blankalarni buxgalter oldindan
-chop etib raqamlaydi (Қ-0001 …; 30-dekabrdagi sanashgacha), ular kassada saqlanadi; buzilgani bekor qilinib saqlanadi. Tizim tiklangach har blanka tizimga kiritiladi (izohda — «Қ» raqami) va jurnalda
+chop etib raqamlaydi (Q-0001 …; 30-dekabrdagi sanashgacha), ular kassada saqlanadi; buzilgani bekor qilinib saqlanadi. Tizim tiklangach har blanka tizimga kiritiladi (izohda — «Q» raqami) va jurnalda
 order raqami yoziladi. Server ishlamagan kun hali yopilmagan bo‘lsa — avval o‘sha kun yopiladi: kiritilmagan blankalar soni, summasi
-va raqamlari «Kunni yopish» oynasidagi «Server ishlamagan paytdagi «Қ» blankalari»ga yoziladi, keyin blankalar kiritiladi
+va raqamlari «Kunni yopish» oynasidagi «Server ishlamagan paytdagi «Q» blankalari»ga yoziladi, keyin blankalar kiritiladi
 (`ishga-tushirish.md`, 8-bo‘lim).
 Kassa **to‘xtatilganda** ham (orqaga qaytish, `ishga-tushirish.md`, 9-bo‘lim) shu blankalar ishlatiladi: raqamlari o‘z daftari bo‘yicha —
 tizimning kirim / chiqim order raqamlari bilan aralashmaydi (qayta ishga tushganda tizim o‘z oxirgi raqamidan davom etadi); bu davrda
@@ -97,14 +97,14 @@ tizimga kiritilgan yozuvlar kassa orderisiz bo‘ladi — «Order №» ustuni b
 kun (oxirgi kassa kuni va undan oldingi sana bilan tizim qabul qilmaydi).
 
 **Blanka:**
-«Қ» № [___] · sana [___], vaqt [___]
+«Q» № [___] · sana [___], vaqt [___]
 ☐ Kirim ☐ Chiqim · Kimdan / kimga: [F.I.Sh.] · O‘quvchi (o‘quv to‘lovi bo‘lsa): [F.I.Sh., sinfi yoki ID]
 Summa: [raqam bilan] so‘m ([so‘z bilan]) · Asos: [___] · Fiskal chek №: [___]
 Kassir: [___] (imzo) · Chiqimda — oluvchi: [___] (imzo)
 Tizimga kiritildi: sana [___], order № [___], kiritgan: [___]
 
 **Jurnal:**
-| «Қ» № | Sana, vaqt | Kirim / chiqim | Kimdan / kimga | Summa | Fiskal chek № | Tizimga kiritilgan sana | Order № | Imzo |
+| «Q» № | Sana, vaqt | Kirim / chiqim | Kimdan / kimga | Summa | Fiskal chek № | Tizimga kiritilgan sana | Order № | Imzo |
 |---|---|---|---|---|---|---|---|---|
 | | | | | | | | | |
 
@@ -145,8 +145,8 @@ Komissiya raisi: [___] · A’zolar: [___], [___] · Kassir: [___] (imzolar)
 31-dekabrda istisno naqd harakat bo‘lsa — 4-yanvar ertalab, birinchi kassa kuni ochilishidan oldin yangi dalolatnoma bilan qayta
 sanalib, qayta kiritiladi). Tizim ishga tushgach
 sanash dalolatnomalarini (kun yopilishi, smena, oy oxiri) tizimning o‘zi chop etadi. **Qayta ishga tushirishda** (`ishga-tushirish.md`,
-9-bo‘lim) ham shu shakl: «hisob ma’lumoti» — tizimdagi oxirgi kun oxiri qoldig‘i va to‘xtatilgan davrdagi «Қ» jurnali jamlari;
-«haqiqatda mavjud» summa «Kassa» → «Qayta ishga tushirish»ga kiritiladi, tizimdagi qoldiq bilan farqi texnik «Д-» dalolatnoma
+9-bo‘lim) ham shu shakl: «hisob ma’lumoti» — tizimdagi oxirgi kun oxiri qoldig‘i va to‘xtatilgan davrdagi «Q» jurnali jamlari;
+«haqiqatda mavjud» summa «Kassa» → «Qayta ishga tushirish»ga kiritiladi, tizimdagi qoldiq bilan farqi texnik «D-» dalolatnoma
 bilan yoziladi (kamomad / ortiqcha emas).
 
 ## Sh-4. Qog‘oz order daftarlarini yopish dalolatnomasi
@@ -186,7 +186,7 @@ moliya menejeri / buxgalter / direktor / HR] · F.I.Sh.: [___] · Sana: [___] ·
 | 13 | Davr surati va davrni yopish; yopilgan sanaga yozuv rad etildi | ☐ | |
 | 14 | Internet uzilganda to‘lov navbatga tushdi, keyin o‘zi o‘tdi | ☐ | |
 | 14a | Navbatda to‘lov turganida kun yopildi: u oynada «hali o‘tkazilmagan» bo‘lib hisobga olindi (farq yo‘q); keyingi kuni «kech» bo‘lib o‘tdi | ☐ | |
-| 14b | Server ishlamagan kun ertasi kuni «Қ» blankalari bilan yopildi (farq yo‘q); «Қ» yozuvlari kiritildi; kun izoh bilan tekshirildi | ☐ | |
+| 14b | Server ishlamagan kun ertasi kuni «Q» blankalari bilan yopildi (farq yo‘q); «Q» yozuvlari kiritildi; kun izoh bilan tekshirildi | ☐ | |
 | 14c | Smena navbatdagi yozuv bilan topshirildi; qabul qiluvchi kunni boshqa qurilmadan yopdi — oynada «Smena topshirishda e’lon qilingan, hali kelmagan» qatori, farq yo‘q; yozuv keyingi kuni «kech» kelib bog‘landi | ☐ | |
 | 14d | «💵 To‘lov» rad etildi (fiskal chek № takror), o‘sha oynada tuzatilib qayta kiritildi — navbatda rad etilgan yozuv qolmadi; boshqa «Yuborilmadi» yozuvi yopish oynasida alohida, tanlov bilan («Pul kassada» / «Qayta kiritilgan …»), farq tanlovga mos; sinov kassasi yopilganda navbat ko‘rinmadi | ☐ | |
 | 15 | Buxgalter: «To‘lovlar» va «Buxgalteriya» — oy ma’lumoti ko‘rinadi, yozish tugmalari yo‘q, telefon va to‘lovchi matni ko‘rinmaydi | ☐ | |
@@ -202,7 +202,7 @@ Sana: [___] · To‘ldirdi (moliya menejeri): [___]
 |---|---|---|---|
 | 1 | Kassada sanalgan pul = tizimdagi kun oxiri qoldig‘i | | |
 | 2 | Har kirim va chiqim orderining qog‘oz manbasi bor (chek, ariza, hisob-faktura, vedomost) | | |
-| 3 | Oflayn navbat bo‘sh; «Қ» jurnalidagi har yozuv tizimga kiritilgan | | |
+| 3 | Oflayn navbat bo‘sh; «Q» jurnalidagi har yozuv tizimga kiritilgan | | |
 | 4 | Click / Uzum kabinetidagi kunlik summa = kunlik hisobotdagi «kanallar» bloki | | |
 | 5 | Bankka topshirilgan / bankdan olingan pul = bank hujjati | | |
 | 6 | Order raqamlari uzluksiz; bekor qilinganlarning sababi yozilgan | | |

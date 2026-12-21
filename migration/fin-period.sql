@@ -354,7 +354,7 @@ end $$;
 -- Davrni yopishdan oldin: shu sanagacha bo'lgan kassa kunlari YOPILGAN bo'lishi kerak. Ochiq kun — hali sanalmagan pul: uni
 --   yopishda farq hujjati yozilishi mumkin, bu esa yopilgan davrga yozuv bo'lardi. Sinov kassasi hisobga olinmaydi.
 --   state-3: hali bog'lanmagan yozuvlar bilan yopilgan, tekshirilmagan kun ham (qurilma navbatidagi yozuvning kech kirim orderi hali
---   kelmagan yoki «Қ» blankalari — kassa-day.sql: app.kassa_day_pending): navbat yozuvi kelsa — bog'lanadi; qolganini va «Қ» blankalarini
+--   kelmagan yoki «Q» blankalari — kassa-day.sql: app.kassa_day_pending): navbat yozuvi kelsa — bog'lanadi; qolganini va «Q» blankalarini
 --   (ular avtomatik bog'lanmaydi) 2-ro'yxat kunni izoh bilan tekshirib tasdiqlaydi (kassa_day_verify — izoh majburiy). Kech yozuvning o'zi
 --   yopilgan oyga tushmaydi — u ochiq kunga yoziladi (fin-prereq.sql: record_manual_payment).
 create or replace function app.fin_lock_ready(p_through date) returns void
@@ -376,10 +376,10 @@ begin
    where (x.p ->> 'n')::int > 0 or (x.p ->> 'paperCount')::int > 0
    order by x.day limit 1;
   if v_day is not null then
-    raise exception 'Davrni yopib bo''lmaydi: % kassa kuni hali o''tkazilmagan yozuvlar bilan yopilgan (%) va tekshirilmagan — avval qurilma navbati yuborilsin; qolganini (va «Қ» blankalarini — yozuvlari kiritilgach) 2-ro''yxat kunni izoh bilan tekshirib tasdiqlaydi',
+    raise exception 'Davrni yopib bo''lmaydi: % kassa kuni hali o''tkazilmagan yozuvlar bilan yopilgan (%) va tekshirilmagan — avval qurilma navbati yuborilsin; qolganini (va «Q» blankalarini — yozuvlari kiritilgach) 2-ro''yxat kunni izoh bilan tekshirib tasdiqlaydi',
       to_char(v_day, 'DD.MM.YYYY'),
       concat_ws('; ', case when (v_p ->> 'n')::int > 0 then format('qurilma navbatidagi %s ta yozuvning kirim orderi hali kelmagan', v_p ->> 'n') end,
-                      case when (v_p ->> 'paperCount')::int > 0 then format('«Қ» blankalari — %s ta', v_p ->> 'paperCount') end)
+                      case when (v_p ->> 'paperCount')::int > 0 then format('«Q» blankalari — %s ta', v_p ->> 'paperCount') end)
       using errcode = 'P0001', hint = 'fin:pending';
   end if;
 end $$;

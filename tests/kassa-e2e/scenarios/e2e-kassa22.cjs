@@ -2,7 +2,7 @@
 //   oy oxiri ro'yxati brauzerda. Tayyorgarlik (server funksiyalari bilan): kassa ishga tushiriladi, bankdan naqd kirim (kun ochiladi),
 //   ikkinchi kassir (qabulxona xodimiga qo'shimcha «Kassir» lavozimi).
 //   1) Kassir: «Smena topshirish» → «Moddiy javobgar shaxs almashadi» belgisi — komissiya bloki va lavozimlar taklifi; komissiyasiz — rad;
-//      komissiya va «Қ» blankalari bilan yoziladi (bazada belgi va blankalar).
+//      komissiya va «Q» blankalari bilan yoziladi (bazada belgi va blankalar).
 //   2) Ikkinchi kassir: «Qabul qildim» — tasdiqda INV-16 aytiladi; INV-16 dalolatnomasi bosmasi (sarlavha, sabab, tilxat, blankalar,
 //      rahbar qarori qatori).
 //   3) Ikkinchi kassir (endi kassa egasi): «Kunni yopish» — belgi oldindan qo'yilmagan, komissiya bloki yashirin; belgilanadi → komissiya
@@ -81,8 +81,8 @@ const dm = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
   const t2 = await kas.toasts();
   await kas.pg.fill('#kh-bnos', '0048–0050'); await kas.clr(); await kas.pg.click('#kh-save'); await kas.modalGone(); await kas.pg.waitForTimeout(800);
   const ho = q(`select status || '|' || "molChange" || '|' || (blanks ->> 'count') || '|' || (blanks ->> 'nos') || '|' || jsonb_array_length(commission) from public.cash_handovers order by "createdAt" desc limit 1`);
-  ok('komissiyasiz — rad; blanka raqamisiz — rad; to‘liq — yozildi (bazada: belgi, «Қ» blankalari 3 ta, komissiya 2 kishi)',
-    /Inventarizatsiya komissiyasini kiriting: kamida 2 kishi/.test(t1) && /«Қ» blankalari raqamlarini yozing/.test(t2) && ho === 'pending|true|3|0048–0050|2', [t1, t2, ho]);
+  ok('komissiyasiz — rad; blanka raqamisiz — rad; to‘liq — yozildi (bazada: belgi, «Q» blankalari 3 ta, komissiya 2 kishi)',
+    /Inventarizatsiya komissiyasini kiriting: kamida 2 kishi/.test(t1) && /«Q» blankalari raqamlarini yozing/.test(t2) && ho === 'pending|true|3|0048–0050|2', [t1, t2, ho]);
 
   // ---------------- 2) ikkinchi kassir: qabul — INV-16 dalolatnomasi
   const rec = await login(ids.R_REC, null, 'kassir');
@@ -119,7 +119,7 @@ const dm = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
   await rec.waitPrint(pb, 'KASSA DAFTARI VARAG‘I|KASSA KITOBI');   // KO-4 varag'i (lotin, egasi 2026-12-18)
   const act2 = (await rec.printed()).slice(pb).join(' || '), dlg2 = rec.dialogs.slice(dl0);
   ok('yopish: tasdiqda INV-16 va blankalar; INV-16 dalolatnomasi (sababi, komissiya uch kishi, blankalar 2 ta, farq yo‘q) va KO-4 chop etildi',
-    dlg2.some(m => /Kun yopilsinmi\?/.test(m) && m.includes('Komissiya inventarizatsiyasi (INV-16) · «Қ» blankalari: 2 ta, № 0049–0050')) && (cdt ? /Kun yopildi — hisobotlar tayyor/.test(cdt) && /Inventarizatsiya dalolatnomasi \(INV-16\)/.test(cdt) && /Kassa kitobi varag‘i \(KO-4\)/.test(cdt)
+    dlg2.some(m => /Kun yopilsinmi\?/.test(m) && m.includes('Komissiya inventarizatsiyasi (INV-16) · «Q» blankalari: 2 ta, № 0049–0050')) && (cdt ? /Kun yopildi — hisobotlar tayyor/.test(cdt) && /Inventarizatsiya dalolatnomasi \(INV-16\)/.test(cdt) && /Kassa kitobi varag‘i \(KO-4\)/.test(cdt)
         : dlg2.some(m => /Inventarizatsiya dalolatnomasi \(INV-16\) chop etilsinmi/.test(m)) && dlg2.some(m => /Kassa kitobi varag‘i \(KO-4\) chop etilsinmi/.test(m))) && pr2 && act2.includes(dec ? 'yillik inventarizatsiya' : 'oylik inventarizatsiya (oyning oxirgi ish kuni)')
       && act2.includes('Komissiya: Rais — direktor — Sinov Direktor; A’zo — bosh buxgalter — Sinov Buxgalter; A’zo — moliya menejeri — Sinov Moliyachi')
       && act2.includes('foydalanilmagan: 2 ta (№ 0049–0050)') && act2.includes('Farq aniqlanmadi.') && !/[\u0400-\u04FF]/.test(act2), [dlg2, cdt, act2.slice(0, 900)]);

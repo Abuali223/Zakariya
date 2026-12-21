@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>IQRO Academy: ishga qabul anketasi</title>
+<title>Iqror Academy: ishga qabul anketasi</title>
 <style>
   :root{--teal:#155A4E;--teal-2:#1C7A69;--cream:#F4F1EA;--ink:#20302B;--muted:#6b7d76;--border:#e3ddd0;--white:#fff;--gold:#C79A3A;--red:#b3261e;--serif:Georgia,'Times New Roman',serif;--sans:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
   *{box-sizing:border-box}
@@ -77,7 +77,7 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <span class="logo"><span class="mark"></span>IQRO ACADEMY</span>
+    <span class="logo"><span class="mark"></span>IQROR ACADEMY</span>
     <h1 id="h-title">Ishga qabul anketasi</h1>
     <p class="sub" id="h-sub"></p>
   </header>
@@ -130,7 +130,7 @@
       s_expect:"Ish sharoitlari", salary:"Kutilayotgan oylik maosh (ixtiyoriy)", salaryPh:"Masalan: 8 000 000 so'm", startDate:"Ishni boshlash mumkin bo'lgan eng yaqin sana",
       starts:["Darhol / Ertadan","1 hafta ichida","2 hafta ichida","1 oy ichida"], otherDate:"Aniq sana", empStatus:"Hozirgi bandlik holati", emps:["Ishlayapman","Ishsizman","Talabaman","Boshqa"],
       s_review:"Arizani yakuniy tekshirish", reviewSub:"Barcha ma'lumotlaringiz to'g'riligini tekshiring.", edit:"Tahrirlash",
-      consent:"Men ushbu arizada keltirilgan barcha ma'lumotlar to'g'ri ekanligini va IQRO Academy tomonidan ishga qabul qilish maqsadida qayta ishlanishiga roziman.",
+      consent:"Men ushbu arizada keltirilgan barcha ma'lumotlar to'g'ri ekanligini va Iqror Academy tomonidan ishga qabul qilish maqsadida qayta ishlanishiga roziman.",
       remember:"Ma'lumotlarimni keyingi ariza uchun shu qurilmada eslab qolish (umumiy kompyuterda belgilamang)",
       submit:"Tasdiqlash va yuborish", submitting:"Yuborilmoqda…",
       done:"Arizangiz qabul qilindi!", appNo:"Ariza raqami", doneNote:"HR bo'limi arizangizni ko'rib chiqib, siz bilan telefon orqali bog'lanadi. Ariza raqamini saqlab qo'ying.",
@@ -173,7 +173,7 @@
       s_expect:"Условия работы", salary:"Ожидаемая зарплата (необязательно)", salaryPh:"Например: 8 000 000 сум", startDate:"Ближайшая дата выхода на работу",
       starts:["Сразу / С завтрашнего дня","В течение 1 недели","В течение 2 недель","В течение 1 месяца"], otherDate:"Конкретная дата", empStatus:"Текущий статус занятости", emps:["Работаю","Не работаю","Студент(ка)","Другое"],
       s_review:"Проверка заявки", reviewSub:"Проверьте правильность всех данных.", edit:"Изменить",
-      consent:"Я подтверждаю достоверность всех указанных сведений и даю согласие IQRO Academy на обработку моих персональных данных в целях подбора персонала.",
+      consent:"Я подтверждаю достоверность всех указанных сведений и даю согласие Iqror Academy на обработку моих персональных данных в целях подбора персонала.",
       remember:"Запомнить мои данные на этом устройстве для следующей заявки (не отмечайте на общем компьютере)",
       submit:"Подтвердить и отправить", submitting:"Отправка…",
       done:"Ваша заявка принята!", appNo:"Номер заявки", doneNote:"HR-отдел рассмотрит заявку и свяжется с вами по телефону. Сохраните номер заявки.",
@@ -383,7 +383,7 @@
     const sub=S.submitted||{};
     return `<div class="card"><div class="ok"><div style="font-size:18px;font-weight:700">${esc(t('done'))}</div>
       <div>${esc(t('appNo'))}:</div><div class="appno">${esc(sub.app_no||'')}</div><div class="small">${esc(t('doneNote'))}</div></div>
-      ${sub.snapshot?`<div class="print-only"><h2>IQRO Academy · ${esc(t('appNo'))}: ${esc(sub.app_no)}</h2></div><div style="margin-top:14px">${sub.snapshot}</div>`:''}
+      ${sub.snapshot?`<div class="print-only"><h2>Iqror Academy · ${esc(t('appNo'))}: ${esc(sub.app_no)}</h2></div><div style="margin-top:14px">${sub.snapshot}</div>`:''}
       <div class="nav noprint"><button class="btn ghost" data-act="newapp">${esc(t('newApp'))}</button>${sub.snapshot?`<button class="btn teal" data-act="print">${esc(t('print'))}</button>`:''}</div></div>`;
   }
 

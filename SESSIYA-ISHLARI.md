@@ -5071,6 +5071,40 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
 - **Deploy:** odatdagi full-deploy.sh (reliz 61) — deploy.sh baza zanjiri, sayt va xizmatlar kodini (auth/tg-daily.cjs ham) birga yangilaydi;
   cron qatori o'sha (har 15 daqiqa), qayta o'rnatish shart emas.
 
+## 144) Maktab nomi hamma joyda «Iqror Academy»; kassa ekranida kirill qolmadi — zaxira blankalar «Q» (reliz 62) — 2026-12-21
+- **Egasi (2026-12-21):** hujjatlarda maktab nomi — «Iqror Academy». Kassir video yo'riqnomasini tayyorlashda topildi: kassa ekranida
+  (kunni yopish, smena, inventarizatsiya oynalari) server ishlamagan paytdagi qo'lda to'ldiriladigan zaxira blankalar belgisi kirillcha
+  «Қ» edi (reliz 60 dan bosmada lotin, ekranda — yo'q) — lotin «Q» ga o'tkazildi.
+- **Commitlar:** shu commit (reliz 62); shu bo'lim.
+- **Nom:** admin.html — HR xabarlari (taklif, qabul, rad — o'zbek va rus), manzil, HR anketasi bosmasi sarlavhasi; ishga-qabul.html —
+  sarlavha, logotip («IQROR ACADEMY»), rozilik matni (2 til), bosma sarlavhasi; fin-gl.js — Excel eksportida tashkilot nomi bo'sh bo'lsa
+  «Iqror Academy». Domen iqroacademy.uz o'zgarmaydi; to'lovchi izohidagi «Iqro akademiyasi» (sb/name-match.js shovqin so'zlari) — tanib
+  olish uchun qoladi.
+- **«Q» blankalari:** fin-kassa.js (kunni yopish, smena, inventarizatsiya, kassani to'xtatish, kun tekshiruvi matnlari, misol
+  «Q-0012, Q-0013»); server xabarlari — kassa-day.sql (kassa_day_close, kassa_day_verify, app.kassa_golive_guard), fin-period.sql
+  (app.fin_lock_ready) va izohlar; bosma lug'atlari — belgi har tilda «Q» (Z-hisobot kabi); hisobvaraqlar rejasi 006 izohi — fin-seed.sql
+  (mavjud bazada seed izohi o'zgartirilmagan bo'lsa yangilanadi, foydalanuvchi yozgani — tegilmaydi). Kassir yozgan blanka raqamlari (erkin
+  matn) o'zgartirilmaydi; prod'da kassa hali ishga tushmagan. Qayta tasnif dalolatnomasi seriyasi o'zgarmadi (lotin bosmada «QT-»).
+- **Hujjatlar (docs/moliya):** shakllar (Sh-2 «Q» blankasi), yo'riqnomalar, ishga tushirish, reja — «Q»; bosma belgilari lotin («NUSXA»,
+  «ALMASHTIRILDI», «BEKOR QILINGAN», «QORALAMA», «SINOV»), dalolatnoma prefikslari «D-», «O‘H-», «A-» (reliz 60 dan bosma shunday).
+- **Reliz 62:** fin-version.sql, SERVER_VER, want_ver; barmoq izlari qayta yozildi (1049 obyekt). Javob tuzilishi o'zgarmadi.
+- **Sinov (lokal PG16):** yangi brand-latin.test.mjs (7) va test-print-latin.sql D-bo'limi (+5: funksiyalarda «Қ» yo'q, xabarlar «Q»,
+  006 izohi toza zanjirda va deployda, foydalanuvchi izohi saqlanadi). Eski kodda (7624c09) yangi sinovlar yiqiladi: node 0/7, SQL D1–D4.
+  To'liq regressiya (boshqa sessiyaning 01b8e02 «Telegram bot» o'zgarishi bilan birga) — 82 SQL to'plam dev va jonli zanjirda,
+  qayta zanjirdan keyin ham, hammasi yashil (test-print-latin 20/20, test-kassa-checks 55/55, test-kassa 339/339, test-kassa-pay 196/196 …);
+  bitta istisno — yangi test-tg-bot-config lokal klasterda 9/14: undagi service_role rolida BYPASSRLS yo'q (Supabase'da bor); rolga
+  BYPASSRLS berilganda 14/14 (o'zgarishsiz 01b8e02 da ham xuddi shunday — muhit farqi, kod xatosi emas). parity 615/615, dash-totals 8/8,
+  test-auth-rls 24/24 + kutilgan 7 rad (4 marta); poyga 78/9/7/2; assets/js 53 fayl — 639/639; xizmat sinovlari (tg-bot-admin ham) — 0 xato.
+  Brauzer e2e — 41 o'tish, 972 tekshiruv — hammasi o'tdi (k14 41/41 va k22 15/15 — «Q» blankalari bilan). Prod yangilash mashqi (superuser emas): reliz 58 (fbad5b1) + stend urug'i → joriy zanjir ikki marta — 15/15
+  («Kassa tekshiruvi: muammo topilmadi (modul relizi 62)»; 006 izohi «Q» ga o'tdi; funksiyalarda «Қ» yo'q).
+- **To'lovlar bo'yicha savol (javob, kod o'zgarmadi):** Click / Uzum / bank / terminal — naqdsiz, kassa kitobiga (KO-4) va orderlarga
+  kirmaydi; kassa kuni — pul tushgan kun (app.pay_rday: "receivedAt"), biriktirilgan kun emas; biriktirilmagan to'lov ham tushum
+  (app.counts_as_receipt: 'unmatched'); qo'lda to'lov — «Sana» (31 kungacha orqaga). Ko'rinadi: «To'lovlar» (usul filtri), «To'lovlar →
+  Hisobot», RP-02 «Tushumlar kanallar bo'yicha» (ma'lumot uchun), o'quvchi kartasi va kabinet, «🚚 Yo'ldagi pul (5710)».
+- **Videolar** (repo'ga kirmaydi): HR va kassir video yo'riqnomalari sarlavhasi «IQROR ACADEMY»; nomzod va HR sahnalari tuzatilgan nom
+  bilan qayta yozildi.
+- **Deploy:** odatdagi full-deploy.sh (reliz 62) — baza zanjiri, sayt va xizmatlar birga.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

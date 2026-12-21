@@ -685,7 +685,7 @@ begin
   select b.o_id, b.o_dup into v_id, v_dup from app.kassa_doc_build(p, 'KO1', v_uid, false) b;
   select * into v_doc from public.cash_docs c where c.id = v_id;
   -- Direktor ruxsati kerak bo'lmagan kirim darhol o'tkaziladi; kerak bo'lsa — so'rov bo'lib qoladi (keyin kassa_doc_pay).
-  --   48 soatdan eski (qog'oz «Қ» bo'yicha) kirimni faqat Direktor o'zi kiritadi.
+  --   48 soatdan eski (qog'oz «Q» bo'yicha) kirimni faqat Direktor o'zi kiritadi.
   if v_doc.status = 'draft' and not v_doc."needsList2" and not v_doc."needsDirector" then
     perform app.kassa_link_prelock(v_id);   -- xodim qoldig'i / maosh navbati — kassa qulfidan (L4) oldin
     v_doc := app.kassa_doc_post(v_id, v_uid, false, v_doc."capturedAt", app.is_admin());

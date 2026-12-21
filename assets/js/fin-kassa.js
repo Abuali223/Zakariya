@@ -13,7 +13,7 @@
 // =====================================================================
 let C = null;                                   // admin.html bergan yordamchilar (ctx)
 const ST = { desk: 'main', ov: null, refs: null, people: null, students: null, checks: null };
-const SERVER_VER = 61;                           // shu sahifa kutadigan server relizi (migration/fin-version.sql: app.kassa_version) — birga oshiriladi
+const SERVER_VER = 62;                           // shu sahifa kutadigan server relizi (migration/fin-version.sql: app.kassa_version) — birga oshiriladi
 const NOMINALS = [200000, 100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
 const PARTY_LBL = { student: 'O‘quvchi (to‘lovchi)', employee: 'Xodim', counterparty: 'Kontragent', bank: 'Bank', founder: 'Ta’sischi', other: 'Boshqa (yoziladi)' };
 const CP_KIND = { supplier: 'Yetkazib beruvchi', org: 'Tashkilot', person: 'Jismoniy shaxs', bank: 'Bank', founder: 'Ta’sischi', other: 'Boshqa' };
@@ -167,7 +167,7 @@ export const deskOutbox = (desk, ob) => desk === 'main' ? (ob || { count: 0, sum
 // g7v-3: shu kungi qabul qilingan smena topshirishlarida e'lon qilingan, hali kelmagan navbat yozuvlari (kun javobidagi pendingOpen.refs,
 //   kind 'handover'; ochiq kunda boshqasi yo'q) — shu qurilma navbatidagilaridan (own — outboxRefs().refs) tashqari. Server kunni yopish va
 //   smena topshirishda ularni o'zi qo'shadi (app.kassa_pending_merge): oyna ko'rsatadi va farqqa qo'shadi — oldindan ko'rilgan farq server
-//   natijasiga teng. room (berilsa) — qolgan joy: sanalgan − shu qurilma navbati − «Қ» blankalari; server kabi kichigidan boshlab sig'guncha
+//   natijasiga teng. room (berilsa) — qolgan joy: sanalgan − shu qurilma navbati − «Q» blankalari; server kabi kichigidan boshlab sig'guncha
 //   olinadi, sig'maganlari ayirilmaydi (left / leftSum — soni va summasi; g7b-v1). Sof funksiya (fin-kassa.test.mjs).
 export function handoverRefs(po, own, room) {
   const skip = new Set((own || []).map(r => String((r && r.ref) || ''))), seen = new Set(), all = [];
@@ -187,16 +187,16 @@ export function handoverRefs(po, own, room) {
   const tot = a => Math.round(a.reduce((t, r) => t + r.amount, 0) * 100) / 100, sum = tot(refs);
   return { refs, count: refs.length, sum, left: all.length - refs.length, leftSum: Math.round((tot(all) - sum) * 100) / 100 };
 }
-// Server ishlamagan paytdagi «Қ» blankalari (crit-3; server — kassa_day_close paper): soni, summasi va raqamlari birga; hammasi bo'sh — yo'q.
+// Server ishlamagan paytdagi «Q» blankalari (crit-3; server — kassa_day_close paper): soni, summasi va raqamlari birga; hammasi bo'sh — yo'q.
 //   Natija: {paper: {count, sum, nos}} | {err} | {}. Sof funksiya (fin-kassa.test.mjs).
 //   ui-6: summa — amtRead qoidasi bilan (butun so'm, ajratkich jim tashlanmaydi), soni — butun son.
 export function paperRead(cnt, sum, nos) {
   const c = String(cnt == null ? '' : cnt).replace(AMT_SP, ''), s = String(sum == null ? '' : sum).trim(), n = String(nos == null ? '' : nos).trim();
   if (!c && !s && !n) return {};
   const sv = amtRead(s);
-  if (sv.err) return { err: '«Қ» blankalari summasi: ' + sv.err };
-  if (c && !/^\d+$/.test(c)) return { err: '«Қ» blankalari soni — butun son (dona)' };
-  if (!(num(c) > 0) || !(num(sv.v) > 0) || !n) return { err: '«Қ» blankalari: soni, summasi va raqamlari birga kiritiladi' };
+  if (sv.err) return { err: '«Q» blankalari summasi: ' + sv.err };
+  if (c && !/^\d+$/.test(c)) return { err: '«Q» blankalari soni — butun son (dona)' };
+  if (!(num(c) > 0) || !(num(sv.v) > 0) || !n) return { err: '«Q» blankalari: soni, summasi va raqamlari birga kiritiladi' };
   return { paper: { count: num(c), sum: sv.v, nos: n.slice(0, 300) } };
 }
 // Yopish / smena topshirish natijasi — SERVER hisoblagan farq (oynadagi taxmin emas; takror javobda — kun farqi) va hisobga olinmagan
@@ -208,12 +208,12 @@ export function countResultText(r) {
     + (ign ? ` · navbatdagi ${ign} ta yozuv allaqachon o‘tgan edi — ayirilmadi` : '');
 }
 // Kunning hali bog'lanmagan yozuvlari (kun javobidagi pendingOpen; nazorat ro'yxatidagi pendingOpen qatori; server — app.kassa_day_pending):
-//   qurilma navbati yozuvining kech kirim orderi hali kelmagan va «Қ» blankalari — matn ('' — yo'q). Sof funksiya (fin-kassa.test.mjs).
+//   qurilma navbati yozuvining kech kirim orderi hali kelmagan va «Q» blankalari — matn ('' — yo'q). Sof funksiya (fin-kassa.test.mjs).
 export function pendingText(p) {
   if (!p) return '';
   const a = [];
   if (num(p.n) > 0) a.push(`qurilma navbatidagi ${num(p.n)} ta yozuvning (${som(p.sum)}) kirim orderi hali kelmagan`);
-  if (num(p.paperCount) > 0) a.push(`«Қ» blankalari — ${num(p.paperCount)} ta, ${som(p.paperSum)}${p.paperNos ? ` (№: ${p.paperNos})` : ''}`);
+  if (num(p.paperCount) > 0) a.push(`«Q» blankalari — ${num(p.paperCount)} ta, ${som(p.paperSum)}${p.paperNos ? ` (№: ${p.paperNos})` : ''}`);
   return a.join('; ');
 }
 // Pul maydoni (ui-6): bo'sh joy (mingliklar orasida) qabul qilinadi; summa — butun so'm: oxiridagi «,00» / «.00» (odat bo'yicha)
@@ -293,7 +293,7 @@ const restartAdjTxt = v => num(v) ? ` · qayta ishga tushirish farqi (dalolatnom
 //   'relaunch' — to'xtatilgan kassani qayta ishga tushirish; 'launch' — ishga tushirish / hali kelmagan sanani o'zgartirish;
 //   'block' — avval komissiya sanashi kerak yoki sana qayta ishga tushirish kuniga teng emas (saqlanmaydi); 'none' — tasdiq kerak emas.
 //   last — oxirgi YOPILGAN kassa kuni (kassa_state('main').lastDay; ochiq kun bo'lsa — berilmaydi): u qurilma navbatidagi hali
-//   o'tkazilmagan (kech kirim orderi hali kelmagan — pendingOpen, state-2) yozuvlar yoki hali kiritilmagan «Қ» blankalari (crit-3) bilan
+//   o'tkazilmagan (kech kirim orderi hali kelmagan — pendingOpen, state-2) yozuvlar yoki hali kiritilmagan «Q» blankalari (crit-3) bilan
 //   yopilgan bo'lsa kassa to'xtatilmaydi (g4b-v1; server ham rad etadi — kassa:rollback_pending).
 export function goLiveConfirm(oldDay, newDay, today, desk, last) {
   oldDay = oldDay || null; newDay = newDay || null; desk = desk || {};
@@ -313,15 +313,15 @@ export function goLiveConfirm(oldDay, newDay, today, desk, last) {
   }
   const reached = !!oldDay && !!today && String(oldDay) <= String(today);
   if (reached && (!newDay || newDay > oldDay) && desk.started) {
-    // state-2, crit-3: kech kirim orderi hali kelmagan navbat yozuvlari va hali kiritilmagan «Қ» blankalari (kun javobidagi pendingOpen;
+    // state-2, crit-3: kech kirim orderi hali kelmagan navbat yozuvlari va hali kiritilmagan «Q» blankalari (kun javobidagi pendingOpen;
     //   eski server — pendingCount / pendingSum)
     const po = last && last.pendingOpen, pn = last ? num(po ? po.n : last.pendingCount) : 0, ps = last ? num(po ? po.sum : last.pendingSum) : 0;
     const qn = po ? num(po.paperCount) : 0, qs = po ? num(po.paperSum) : 0;
-    if (pn > 0) return { kind: 'block', text: `Kassani to‘xtatib bo‘lmaydi: oxirgi kassa kuni (${dmy(last.day)}) qurilma navbatidagi hali o‘tkazilmagan ${pn} ta yozuv (${som(ps)})${qn ? ` va hali kiritilmagan «Қ» blankalari (${qn} ta, ${som(qs)})` : ''} bilan yopilgan — bu pul kassada bor, hisobda hali yo‘q. Avval navbat yuborilsin: kunni qayta oching, qurilmalar navbati o‘tgach kunni qayta sanab yoping (kun tekshirilgan bo‘lsa — navbat keyingi kassa kuniga «kech» tushadi, o‘sha kunni yoping), keyin kassani to‘xtating (ishga-tushirish §9).` };
-    if (qn > 0) return { kind: 'block', text: `Kassani to‘xtatib bo‘lmaydi: oxirgi kassa kuni (${dmy(last.day)}) server ishlamagan paytdagi hali kiritilmagan «Қ» blankalari (${qn} ta, ${som(qs)}) bilan yopilgan — bu pul kassada bor, hisobda hali yo‘q. Avval «Қ» yozuvlarini kiriting (ular yangi kassa kuniga tushadi), o‘sha kunni sanab yoping, keyin kassani to‘xtating (ishga-tushirish §8, §9).` };
+    if (pn > 0) return { kind: 'block', text: `Kassani to‘xtatib bo‘lmaydi: oxirgi kassa kuni (${dmy(last.day)}) qurilma navbatidagi hali o‘tkazilmagan ${pn} ta yozuv (${som(ps)})${qn ? ` va hali kiritilmagan «Q» blankalari (${qn} ta, ${som(qs)})` : ''} bilan yopilgan — bu pul kassada bor, hisobda hali yo‘q. Avval navbat yuborilsin: kunni qayta oching, qurilmalar navbati o‘tgach kunni qayta sanab yoping (kun tekshirilgan bo‘lsa — navbat keyingi kassa kuniga «kech» tushadi, o‘sha kunni yoping), keyin kassani to‘xtating (ishga-tushirish §9).` };
+    if (qn > 0) return { kind: 'block', text: `Kassani to‘xtatib bo‘lmaydi: oxirgi kassa kuni (${dmy(last.day)}) server ishlamagan paytdagi hali kiritilmagan «Q» blankalari (${qn} ta, ${som(qs)}) bilan yopilgan — bu pul kassada bor, hisobda hali yo‘q. Avval «Q» yozuvlarini kiriting (ular yangi kassa kuniga tushadi), o‘sha kunni sanab yoping, keyin kassani to‘xtating (ishga-tushirish §8, §9).` };
     return { kind: 'stop', text: `DIQQAT — KASSANI TO‘XTATISH (ishga-tushirish §9).\n\nKassa ${dmy(oldDay)} dan ishlayapti. Sanani ${newDay ? 'keyinga surish' : 'bo‘shatish'} kassani to‘xtatadi:\n`
       + '• naqd o‘quv to‘lovlari kirim orderisiz va fiskal chek raqamisiz yoziladi; naqd maosh, avans, xarajat va qaytarish — avvalgi (ordersiz) tartibda;\n'
-      + '• «Kassa»da yangi hujjat yozilmaydi — kassa nazorati o‘chadi, kassa «Қ» blankalari va jurnali bilan ishlaydi (blankalar o‘z raqamlari bilan; tizim raqamlari qayta ishga tushganda davom etadi);\n'
+      + '• «Kassa»da yangi hujjat yozilmaydi — kassa nazorati o‘chadi, kassa «Q» blankalari va jurnali bilan ishlaydi (blankalar o‘z raqamlari bilan; tizim raqamlari qayta ishga tushganda davom etadi);\n'
       + '• qayta ishga tushirish — faqat yangi komissiya sanashi bilan: «Qayta ishga tushirish» (sanalgan summa va kun), keyin shu yerda o‘sha kun.\n'
       + (newDay ? `Kiritilgan ${dmy(newDay)} — faqat rejalashtirilgan kun sifatida yoziladi, sana maydoni bo‘sh qoladi.\n` : '')
       + 'Ochiq kassa kuni, qurilma navbatida qolgan («hali o‘tkazilmagan») yozuvlar bilan yopilgan oxirgi kun yoki pul berilmagan so‘rovlar bo‘lsa — tizim to‘xtatmaydi (avval qurilmalar navbati yuborilsin va kun yopilsin, so‘rovlarni bekor qiling yoki pulini bering).\n\nKassa to‘xtatilsinmi?' };
@@ -1135,8 +1135,8 @@ async function openDocForm(form) {
 
 // ---------------------------------------------------------------- sanash: kunni yopish / smena topshirish
 // state-2: qurilma navbatidagi hali yuborilmagan naqd to'lovlar — oyna ochilganda o'qiladi va kaliti bilan yuboriladi (qo'lda kiritilmaydi:
-//   server o'tib ketganlarini o'zi hisobga olmaydi); crit-3: «Қ» blankalari — alohida qo'lda (faqat kunni yopishda).
-//   opts: paper — «Қ» blankalari maydonlari; late — o'tgan kun yopilmoqda (server ishlamagan kun bo'lishi mumkin — ajratib ko'rsatiladi);
+//   server o'tib ketganlarini o'zi hisobga olmaydi); crit-3: «Q» blankalari — alohida qo'lda (faqat kunni yopishda).
+//   opts: paper — «Q» blankalari maydonlari; late — o'tgan kun yopilmoqda (server ishlamagan kun bo'lishi mumkin — ajratib ko'rsatiladi);
 //   po — kun javobidagi pendingOpen (g7v-3: smena topshirishda e'lon qilingan, hali kelmagan yozuvlar — server o'zi hisobga oladi,
 //   sanalgan pulga sig'ganicha: oyna farqi ham shunday — countBind).
 //   g7v-2: pul kassaga tegishli emas deb server rad etgan navbat yozuvlari e'lon qilinmaydi — soni bitta qatorda (ob.skipped).
@@ -1163,14 +1163,14 @@ function countFields(expected, ob, opts) {
     <div id="kc-diff" class="small" style="margin-top:8px;font-weight:700"></div>
     ${lbl('Izoh', `<input id="kc-note" type="text" maxlength="300" style="${FLD}">`)}`;
 }
-// crit-3: server ishlamagan paytdagi «Қ» blankalari (kassada pul bor, hisobda hali yo'q); o'tgan kun yopilayotganda — ajratib ko'rsatiladi.
+// crit-3: server ishlamagan paytdagi «Q» blankalari (kassada pul bor, hisobda hali yo'q); o'tgan kun yopilayotganda — ajratib ko'rsatiladi.
 function paperFields(late) {
   return `<div id="kc-paper" style="margin-top:10px;border-radius:10px;padding:${late ? '8px 10px;background:#FEF3E2' : '0'}">
-    <div class="small" style="font-weight:700">Server ishlamagan paytdagi «Қ» blankalari <span class="muted" style="font-weight:500">— bo‘lmasa, bo‘sh qoldiring</span></div>
-    <div class="small muted">Tizim (server) ishlamagan paytda to‘ldirilgan, hali kiritilmagan «Қ» blankalari: pul kassada bor, hisobda hali yo‘q. Kun yopilgach har birini «Қ» raqami bilan (izohda) kiriting — ishga-tushirish §8.</div>
-    ${late ? `<div class="small" style="color:#B54708;font-weight:700;margin-top:4px">O‘tgan kun yopilmoqda: shu kuni server ishlamagan bo‘lsa — to‘ldirilgan «Қ» blankalarini shu yerda ko‘rsating (aks holda ular bugun ortiqcha, keyin kamomad bo‘lib chiqadi).</div>` : ''}
+    <div class="small" style="font-weight:700">Server ishlamagan paytdagi «Q» blankalari <span class="muted" style="font-weight:500">— bo‘lmasa, bo‘sh qoldiring</span></div>
+    <div class="small muted">Tizim (server) ishlamagan paytda to‘ldirilgan, hali kiritilmagan «Q» blankalari: pul kassada bor, hisobda hali yo‘q. Kun yopilgach har birini «Q» raqami bilan (izohda) kiriting — ishga-tushirish §8.</div>
+    ${late ? `<div class="small" style="color:#B54708;font-weight:700;margin-top:4px">O‘tgan kun yopilmoqda: shu kuni server ishlamagan bo‘lsa — to‘ldirilgan «Q» blankalarini shu yerda ko‘rsating (aks holda ular bugun ortiqcha, keyin kamomad bo‘lib chiqadi).</div>` : ''}
     <div class="grid2" style="margin-top:4px">${lbl('Soni', `<input id="kc-qcnt" type="text" inputmode="numeric" placeholder="0" style="${FLD}">`)}${lbl('Summasi (so‘m)', `<input id="kc-qsum" type="text" inputmode="numeric" placeholder="0" style="${FLD}">`)}</div>
-    ${lbl('Blanka raqamlari', `<input id="kc-qnos" type="text" maxlength="300" placeholder="masalan: Қ-0012, Қ-0013" style="${FLD}">`)}</div>`;
+    ${lbl('Blanka raqamlari', `<input id="kc-qnos" type="text" maxlength="300" placeholder="masalan: Q-0012, Q-0013" style="${FLD}">`)}</div>`;
 }
 function countBind(expected, ob, po) {
   const counted = $('#kc-counted'); fmtInput(counted); fmtInput($('#kc-qsum'));
@@ -1178,12 +1178,12 @@ function countBind(expected, ob, po) {
   // js-1: e'lon qilinadigan yozuvlar — navbatdagilar + «Yuborilmadi»dan «pul kassada» deb belgilanganlari (tanlov o'zgarsa farq ham)
   const choice = () => { const c = {}; $('#modal').querySelectorAll('[data-flref]').forEach(el => { if (el.checked) c[el.dataset.flref] = el.value; }); return c; };
   let o = outboxDeclare(ob, choice());
-  // g7b-v1: smena topshirishda e'lon qilingan yozuvlar — server kabi sanalgan pulga sig'ganicha (qolgan joy: sanalgan − navbat − «Қ»)
+  // g7b-v1: smena topshirishda e'lon qilingan yozuvlar — server kabi sanalgan pulga sig'ganicha (qolgan joy: sanalgan − navbat − «Q»)
   const hand = c => handoverRefs(po, o.refs, c - o.sum - qsum());
   // nominallar soni — butun son (dona); boshqa belgi jim o'chirilmaydi (ui-6) — «bad»
   const noms = () => { const o2 = {}; let sum = 0, any = false, bad = false; $('#modal').querySelectorAll('[data-nom]').forEach(el => { const t = String(el.value || '').replace(/\s/g, ''); if (!t) return;
     if (!/^\d+$/.test(t)) { bad = true; return; } const c = Number(t); if (c > 0) { o2[el.dataset.nom] = c; sum += c * Number(el.dataset.nom); any = true; } }); return { o: o2, sum, any, bad }; };
-  // farq — server bilan bir xil: sanalgan − hisobdagi − qurilma navbati − smena topshirishda e'lon qilingan, hali kelmagan (g7v-3) − «Қ» blankalari
+  // farq — server bilan bir xil: sanalgan − hisobdagi − qurilma navbati − smena topshirishda e'lon qilingan, hali kelmagan (g7v-3) − «Q» blankalari
   const upd = () => { const a = amtRead(counted.value), c = num(a.v), h = hand(c), d = c - expected - o.sum - h.sum - qsum(); const el = $('#kc-diff');
     if (noms().bad) { el.style.color = '#B42318'; el.textContent = 'Nominallar soni — butun son (dona)'; return; }
     if (a.err) { el.style.color = '#B42318'; el.textContent = a.err; return; }
@@ -1271,20 +1271,20 @@ export function lastWorkday(day) {
   do { d.setUTCDate(d.getUTCDate() + 1); } while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
   return d.getUTCMonth() !== mo;
 }
-// Foydalanilmagan qat'iy hisobdagi blankalar («Қ» kvitansiyalari): soni va raqamlari birga; ikkalasi bo'sh — yozilmaydi (server: app.kassa_blanks)
+// Foydalanilmagan qat'iy hisobdagi blankalar («Q» kvitansiyalari): soni va raqamlari birga; ikkalasi bo'sh — yozilmaydi (server: app.kassa_blanks)
 export function blanksRead(cnt, nos) {
   const c = String(cnt == null ? '' : cnt).trim(), n = String(nos == null ? '' : nos).trim();
   if (!c && !n) return {};
-  if (!/^\d{1,5}$/.test(c)) return { err: '«Қ» blankalari soni — butun son (blanka yo‘q bo‘lsa — 0)' };
+  if (!/^\d{1,5}$/.test(c)) return { err: '«Q» blankalari soni — butun son (blanka yo‘q bo‘lsa — 0)' };
   const k = Number(c);
-  if (k > 0 && !n) return { err: '«Қ» blankalari raqamlarini yozing (masalan 0013–0050)' };
-  if (k === 0 && n) return { err: '«Қ» blankalari 0 ta bo‘lsa, raqam yozilmaydi' };
+  if (k > 0 && !n) return { err: '«Q» blankalari raqamlarini yozing (masalan 0013–0050)' };
+  if (k === 0 && n) return { err: '«Q» blankalari 0 ta bo‘lsa, raqam yozilmaydi' };
   return { blanks: { count: k, nos: n.slice(0, 300) } };
 }
 const invBlock = (pre, on, label, hint) => `<div style="margin-top:12px;border:1px solid var(--border-2);border-radius:10px;padding:10px 12px">
     <label class="small" style="display:flex;gap:8px;align-items:flex-start;font-weight:700"><input type="checkbox" id="${pre}-inv" style="${CHK}"${on ? ' checked' : ''}> ${esc(label)}</label>
     <div class="small muted" style="margin-top:4px">${esc(hint)}</div>
-    <div id="${pre}-inv-box"${on ? '' : ' style="display:none"'}><div class="grid2">${lbl('«Қ» blankalari (foydalanilmagan), soni', `<input id="${pre}-bcnt" type="text" inputmode="numeric" maxlength="5" placeholder="0" style="${FLD}">`)}${lbl('Raqamlari', `<input id="${pre}-bnos" type="text" maxlength="300" placeholder="masalan 0013–0050" style="${FLD}">`)}</div></div></div>`;
+    <div id="${pre}-inv-box"${on ? '' : ' style="display:none"'}><div class="grid2">${lbl('«Q» blankalari (foydalanilmagan), soni', `<input id="${pre}-bcnt" type="text" inputmode="numeric" maxlength="5" placeholder="0" style="${FLD}">`)}${lbl('Raqamlari', `<input id="${pre}-bnos" type="text" maxlength="300" placeholder="masalan 0013–0050" style="${FLD}">`)}</div></div></div>`;
 // Belgi o'zgarganda: blankalar maydoni, komissiya bloki (kassir o'rniga yoki inventarizatsiya) va lavozimlar taklifi. O'qish: {on, blanks?, err?}
 function invBind(pre, needC) {
   const cb = $(`#${pre}-inv`), box = $(`#${pre}-inv-box`), cm = $('#kc-comm'), h = $('#kcm-h');
@@ -1298,7 +1298,7 @@ function invBind(pre, needC) {
   return () => { if (!(cb && cb.checked)) return { on: false };
     return Object.assign({ on: true }, blanksRead(($(`#${pre}-bcnt`) || {}).value, ($(`#${pre}-bnos`) || {}).value)); };
 }
-const invLine = iv => iv.on ? `\nKomissiya inventarizatsiyasi (INV-16)${iv.blanks ? ` · «Қ» blankalari: ${iv.blanks.count} ta${iv.blanks.nos ? ', № ' + iv.blanks.nos : ''}` : ''}` : '';
+const invLine = iv => iv.on ? `\nKomissiya inventarizatsiyasi (INV-16)${iv.blanks ? ` · «Q» blankalari: ${iv.blanks.count} ta${iv.blanks.nos ? ', № ' + iv.blanks.nos : ''}` : ''}` : '';
 // Inventarizatsiya dalolatnomasi (INV-16) — kunning oxirgi oylik / yillik sanashi (kunni yopgandan keyin)
 async function printInvAct(day) {
   try { const book = await call('kassa_day_book', { p_desk: ST.desk, p_day: day });
@@ -1308,7 +1308,7 @@ async function printInvAct(day) {
 }
 // Kunni yopish (state-2, CT-15): avval qurilma navbati yuboriladi (internet bo'lsa), keyin oyna yangi qoldiq bilan ochiladi — qolgan (yuborilmagan)
 //   navbat yozuvlari kaliti bilan «hali o'tkazilmagan» bo'lib yuboriladi (yopish bloklanmaydi); server qoldiq oyna ochilgandan keyin o'zgargan
-//   bo'lsa rad etadi (kassa:stale) — oyna qayta ochiladi. Natija xabarida — server hisoblagan farq. crit-3: «Қ» blankalari — alohida.
+//   bo'lsa rad etadi (kassa:stale) — oyna qayta ochiladi. Natija xabarida — server hisoblagan farq. crit-3: «Q» blankalari — alohida.
 //   js-1: «Yuborilmadi» yozuvlarining har biriga tanlov majburiy; «navbatdan o'chirilsin» deganlari — kun yopilgach olinadi (dropOutbox).
 //   js-3: navbat — faqat asosiy kassada (deskOutbox): sinov kassasida ko'rsatilmaydi va yuborilmaydi.
 const dropOutbox = refs => { if (C.outboxRemove) (refs || []).forEach(id => C.outboxRemove(id)); };
@@ -1348,7 +1348,7 @@ async function openCloseForm() {
     if (zr.z) p.z = zr.z;
     else if (!isTest && oz.needed && !confirm('Onlayn kassa Z-hisoboti kiritilmadi.\n\nKun yopiladi, lekin nazorat ro‘yxatida ko‘rinadi va kunni tekshirishda izoh talab qilinadi. Z-hisobotni keyin «Z» tugmasi bilan kiritish mumkin.\n\nDavom etilsinmi?')) return;
     const qs = v.paper ? v.paper.sum : 0, d = v.counted - num(od.balance) - v.pending - v.handSum - qs;   // g7v-3: server ham shunday hisoblaydi
-    if (!confirm(`Kun yopilsinmi? ${dmy(od.day)}\n\nSanalgan: ${som(v.counted)}\nHisobda: ${som(od.balance)}${v.pending ? `\nQurilma navbatida (hali o‘tkazilmagan): ${som(v.pending)} (${v.pendingCount} ta)` : ''}${v.handSum ? `\nSmena topshirishda e’lon qilingan, hali kelmagan: ${som(v.handSum)} (${v.handCount} ta)` : ''}${v.handLeft ? `\nSanalgan pulga sig‘magan smena yozuvlari (ayirilmaydi): ${som(v.handLeftSum)} (${v.handLeft} ta)` : ''}${qs ? `\n«Қ» blankalari: ${som(qs)} (${v.paper.count} ta, № ${v.paper.nos})` : ''}${v.drop.length ? `\nNavbatdan o‘chiriladi (qayta kiritilgan / pul qaytarilgan): ${v.drop.length} ta` : ''}\n${d === 0 ? 'Farq yo‘q.' : (d < 0 ? 'KAMOMAD: ' + som(-d) : 'ORTIQCHA: ' + som(d))}${p.z ? '\n' + zSummary(p.z) : ''}${invLine(iv)}`)) return;
+    if (!confirm(`Kun yopilsinmi? ${dmy(od.day)}\n\nSanalgan: ${som(v.counted)}\nHisobda: ${som(od.balance)}${v.pending ? `\nQurilma navbatida (hali o‘tkazilmagan): ${som(v.pending)} (${v.pendingCount} ta)` : ''}${v.handSum ? `\nSmena topshirishda e’lon qilingan, hali kelmagan: ${som(v.handSum)} (${v.handCount} ta)` : ''}${v.handLeft ? `\nSanalgan pulga sig‘magan smena yozuvlari (ayirilmaydi): ${som(v.handLeftSum)} (${v.handLeft} ta)` : ''}${qs ? `\n«Q» blankalari: ${som(qs)} (${v.paper.count} ta, № ${v.paper.nos})` : ''}${v.drop.length ? `\nNavbatdan o‘chiriladi (qayta kiritilgan / pul qaytarilgan): ${v.drop.length} ta` : ''}\n${d === 0 ? 'Farq yo‘q.' : (d < 0 ? 'KAMOMAD: ' + som(-d) : 'ORTIQCHA: ' + som(d))}${p.z ? '\n' + zSummary(p.z) : ''}${invLine(iv)}`)) return;
     $('#kc-save').disabled = true;
     await act('kassa_day_close', { p }, r => 'Kun yopildi: ' + countResultText(r), async r => { dropOutbox(v.drop); zToast(r && r.day && r.day.z);
       if (reportsOn(ST.ov && ST.ov.state)) { openCloseDone(od.day, r, iv.on); return; }   // reliz 61: «hisobotlar tayyor» oynasi (KO-4, RP-02, INV-16, Excel)
@@ -1403,11 +1403,11 @@ function acceptHandover(id) {
 }
 function openVerifyForm(day) {
   const dd = (ST.ov.days || []).find(x => String(x.day) === String(day)) || {}, zz = dd.z || {}, zNeed = !!(zz.applies && zz.ok === false);
-  // state-2, crit-3: kun hali bog'lanmagan yozuvlar bilan yopilgan (navbat yozuvining kech kirim orderi hali kelmagan; «Қ» blankalari) — izoh majburiy
+  // state-2, crit-3: kun hali bog'lanmagan yozuvlar bilan yopilgan (navbat yozuvining kech kirim orderi hali kelmagan; «Q» blankalari) — izoh majburiy
   const pTxt = pendingText(dd.pendingOpen);
   $('#modal').innerHTML = `<div class="modal-h"><h3>Kunni tekshirish — ${esc(dmy(day))}</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b"><div class="small muted">Kassa kitobi varag‘i va unga ilova qilingan kirim / chiqim orderlari qog‘ozda qabul qilinadi va tizimdagi yozuvlar bilan solishtiriladi. Tekshirilgan kun endi o‘zgarmaydi.</div>
-      ${pTxt ? `<div class="small" id="kv-pend" style="margin-top:10px;background:#FDECEC;color:#B42318;border-radius:10px;padding:10px 12px"><b>Kun hali o‘tkazilmagan yozuvlar bilan yopilgan:</b> ${esc(pTxt)}. Kassir bilan aniqlang (navbat yuborilmaganmi, «Қ» yozuvlari kiritilganmi — izohida «Қ» raqami); sababini izohda yozing (majburiy).</div>` : ''}
+      ${pTxt ? `<div class="small" id="kv-pend" style="margin-top:10px;background:#FDECEC;color:#B42318;border-radius:10px;padding:10px 12px"><b>Kun hali o‘tkazilmagan yozuvlar bilan yopilgan:</b> ${esc(pTxt)}. Kassir bilan aniqlang (navbat yuborilmaganmi, «Q» yozuvlari kiritilganmi — izohida «Q» raqami); sababini izohda yozing (majburiy).</div>` : ''}
       ${zNeed ? `<div class="small" id="kv-z" style="margin-top:10px;background:#FDECEC;color:#B42318;border-radius:10px;padding:10px 12px"><b>Onlayn kassa Z-hisoboti: ${esc(zText(zz))}.</b>${zz.recorded && !zz.missing ? ` Tizimda: naqd ${esc(som(zz.expCash))} (${esc(String(num(zz.nCash)))} chek), karta ${esc(som(zz.expCard))} (${esc(String(num(zz.nCard)))} ta).` : ''} Qog‘ozdagi Z-hisobot bilan solishtiring; sababini izohda yozing (majburiy).</div>` : ''}
       <label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-weight:700"><input type="checkbox" id="kv-papers" style="${CHK}"> Qog‘oz hujjatlar va ilovalarni oldim, yozuvlarni tekshirdim</label>
       ${lbl('Izoh', `<input id="kv-note" type="text" maxlength="300" style="${FLD}">`)}</div>
@@ -1695,7 +1695,7 @@ const MC_LBL = { days_open: 'Yopilmagan kassa kunlari', days_pending: 'Hali bog�
   inv: 'Oylik komissiya inventarizatsiyasi (INV-16)', shortages: 'Qarori kutilayotgan kamomad', fixes: 'Qaror kutayotgan qayta tasnif (QT)', z: 'Onlayn kassa Z-hisoboti',
   advances: 'Muddati o‘tgan avans hisobotlari', advPending: 'Tasdiq kutayotgan avans hisobotlari', limit: 'Kassa limitidan oshgan kunlar', unmatched: 'Biriktirilmagan tushumlar', refunds: 'Berilmagan qaytarishlar',
   payroll: 'Vedomost va to‘lanmagan ish haqi', snapshot: 'Oy oxiri surati', lock: 'Davr qulfi' };
-const MC_HINT = { days_open: 'Kunni sanab yoping — ochiq kun bilan davr yopilmaydi', days_pending: 'Qurilma navbati yuborilsin; «Қ» blankalari yozuvlari kiritilib, kun izoh bilan tekshirilsin',
+const MC_HINT = { days_open: 'Kunni sanab yoping — ochiq kun bilan davr yopilmaydi', days_pending: 'Qurilma navbati yuborilsin; «Q» blankalari yozuvlari kiritilib, kun izoh bilan tekshirilsin',
   unverified: 'Buxgalter qog‘oz varaq va orderlarni olib, kunni tekshiradi',
   inv: 'Har oyning oxirgi ish kuni kun komissiya ishtirokida sanab yopiladi. O‘tkazilmagan bo‘lsa — Direktor oxirgi kunni qayta ochadi (tekshirilmagan bo‘lsa) va kun komissiya bilan qayta yopiladi',
   shortages: 'Direktor qarori: xodim zimmasiga yoki hisobdan chiqarish', fixes: 'Direktor «QT» ro‘yxatida qaror qiladi', z: 'Z-hisobot kiritiladi yoki farq izoh bilan tekshiriladi',
@@ -2276,11 +2276,11 @@ export function controlRows(c) {
   const lateTxt = [num(c.late30) ? `kech yozilgan hujjat: ${cnt(c.late30)}` : '', num(c.pendingDays30) ? `oflayn yozuv bilan yopilgan kun: ${cnt(c.pendingDays30)}` : ''].filter(Boolean).join('; ');
   add('late', 'Oflayn va kech kiritilgan yozuvlar', lateTxt ? 'info' : 'ok', lateTxt || 'yo‘q', 'Pul olingan kun yopilgani uchun keyingi kunga yozilgan');
   // state-2, crit-3: kunni yopishda e'lon qilingan, hali bog'lanmagan yozuvlar — qurilma navbati yozuvi 2 kundan (48 soat) beri kelmagan;
-  //   «Қ» blankalari — kun tekshirilguncha
+  //   «Q» blankalari — kun tekshirilguncha
   const po = c.pendingOpen || [];
   add('pending', 'Hali kelmagan «hali o‘tkazilmagan» yozuvlar', po.length ? 'warn' : 'ok',
     po.length ? po.slice(0, 6).map(x => `${dmy(x.day)}${x.status === 'verified' ? ' (tekshirilgan)' : ''}: ${pendingText(x)}`).join('; ') + (po.length > 6 ? ' …' : '') : 'yo‘q',
-    'Kunni yopishda e’lon qilingan qurilma navbati yozuvining kech kirim orderi 2 kun (48 soat) ichida kelmagan — navbat yo‘qolgan, o‘chirilgan yoki yozuv o‘ylab topilgan bo‘lishi mumkin (kassir bilan aniqlang); «Қ» blankalari — yozuvlar «Қ» raqami bilan kiritilib, kun izoh bilan tekshirilguncha');
+    'Kunni yopishda e’lon qilingan qurilma navbati yozuvining kech kirim orderi 2 kun (48 soat) ichida kelmagan — navbat yo‘qolgan, o‘chirilgan yoki yozuv o‘ylab topilgan bo‘lishi mumkin (kassir bilan aniqlang); «Q» blankalari — yozuvlar «Q» raqami bilan kiritilib, kun izoh bilan tekshirilguncha');
   add('reissues', 'Asl nusxani qayta chop etish', num(c.reissues30) ? 'warn' : 'ok', num(c.reissues30) ? cnt(c.reissues30, 'marta') : 'yo‘q', '«Avvalgisi qog‘ozga chiqmadi» deb qayta chiqarilgan');
   // Sh-8 B15: bankka topshirish kunlari (server 16-reliz va undan keyin) — o'tkazib yuborilgan kunlar (kun oxirida qoldiriladigandan ko'p pul,
   //   «Bankka topshirish» orderi yo'q)
@@ -2362,7 +2362,7 @@ export function controlRows(c) {
         .concat(rsl.map(r => `${dmy(r.startDay)} dan qayta ishga tushirildi${r.started ? '' : ' (hali boshlanmagan)'}: tizimda ${som(r.prevClosing)}, sanaldi ${som(r.counted)}, farq ${sgnSom(r.delta)}${r.docNo ? ' (D-' + r.docNo + ')' : ''}`
           + `; ${rowTxt(r.rows, 'to‘xtatilgan davrdagi kassa hujjatisiz naqd')}`
           + (num((r.backdated || {}).n) ? `; ${rowTxt(r.backdated, 'shu davrda orqa sana bilan kiritilgan')}` : '')
-          + (num(r.unexplained) ? `; izohlanmagan farq ${sgnSom(r.unexplained)} — «Қ» jurnali bilan tekshiring` : '')))
+          + (num(r.unexplained) ? `; izohlanmagan farq ${sgnSom(r.unexplained)} — «Q» jurnali bilan tekshiring` : '')))
         .filter(Boolean).join('; ') || 'yo‘q',
       'To‘xtatilgan davrda naqd pul kassa hujjatisiz yoziladi; qayta ishga tushirishda sanalgan summa bilan oxirgi qoldiq farqi texnik dalolatnoma (0000) — buxgalter uni shu davrdagi kirim − chiqim bilan solishtiradi (izohlanmagan farq qolmasligi kerak: aks holda u kamomad yoki ortiqcha)');
   }

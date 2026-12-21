@@ -13,7 +13,7 @@ do $iqror_guard$ begin raise exception 'iqror: kassa-day.sql ALOHIDA ishga tushi
 --                                 farq (sanalgan − hisobdagi − hali o'tkazilmagan) shu kun sanasi bilan tizim
 --                                 hujjatiga aylanadi (kamomad KO-2 Dt 5910, ortiqcha KO-1 Kt 9390), varaqlar va xesh muzlaydi; hali
 --                                 o'tkazilmagan yozuvlar — qurilma navbati ro'yxati (kalit bilan; keyin kech kirim orderiga bog'lanadi)
---                                 va «Қ» blankalari (state-2, crit-3); oyna ko'rsatgan qoldiq o'zgargan bo'lsa — rad (kassa:stale);
+--                                 va «Q» blankalari (state-2, crit-3); oyna ko'rsatgan qoldiq o'zgargan bo'lsa — rad (kassa:stale);
 --   kassa_handover(p)           — smena topshirish-qabul, IKKI BOSQICHLI (state-6): topshiruvchi sanab KUTILAYOTGAN topshirish yozadi
 --                                 (kassa egasi bo'lmasa — kassir o'rniga, komissiya bilan; sec-2), kassada hujjat to'xtaydi;
 --   kassa_handover_accept(id)   — qabul qiluvchi o'z hisobidan qabul qiladi: sanash dalolatnomasi, farq hujjati (kassa egasi —
@@ -128,7 +128,7 @@ language sql immutable set search_path = public, app, pg_temp as $$
 $$;
 revoke all on function app.kassa_commission(jsonb) from public, anon, authenticated;
 
--- Komissiya inventarizatsiyasi (F2.8, INV-16): kassadagi foydalanilmagan qat'iy hisobdagi blankalar («Қ» kvitansiyalari) — {count, nos}:
+-- Komissiya inventarizatsiyasi (F2.8, INV-16): kassadagi foydalanilmagan qat'iy hisobdagi blankalar («Q» kvitansiyalari) — {count, nos}:
 --   soni (butun son; blanka yo'q — 0) va raqamlari (soni > 0 bo'lsa majburiy, masalan «0012–0050»). Berilmagan — NULL (dalolatnomada qator yo'q).
 create or replace function app.kassa_blanks(p jsonb) returns jsonb
 language plpgsql immutable set search_path = public, app, pg_temp as $$
@@ -192,7 +192,7 @@ $$;
 revoke all on function app.kassa_pending_open(jsonb) from public, anon, authenticated;
 
 -- Kunning hali bog'lanmagan e'lon qilingan yozuvlari: kunni yopishda (cash_days."pendingRefs") va shu kungi qabul qilingan smena
---   topshirishlarda (cash_counts) e'lon qilingan qurilma navbati yozuvlaridan kirim orderi hali kelmaganlari (takrorsiz) va «Қ» blankalari
+--   topshirishlarda (cash_counts) e'lon qilingan qurilma navbati yozuvlaridan kirim orderi hali kelmaganlari (takrorsiz) va «Q» blankalari
 --   (avtomatik bog'lanmaydi). {refs: [{ref, amount, kind}], n, sum, paperCount, paperSum, paperNos}. Kunni tekshirish (izoh majburiy),
 --   davr qulfi, kassani to'xtatish, nazorat ro'yxati va «Kassa» sahifasi — shu bitta qoida.
 create or replace function app.kassa_day_pending(p_day_id text) returns jsonb
@@ -220,7 +220,7 @@ revoke all on function app.kassa_day_pending(text) from public, anon, authentica
 --   ularni ayirgan — pul kassada, hisobda hali yo'q. Avval qabul qiluvchi kunni navbatida bu yozuv bo'lmagan qurilmadan yopsa — soxta
 --   ortiqcha, yozuv kelgan kuni esa xuddi shuncha soxta kamomad chiqardi. Ochiq kunda kunni yopish yozuvlari yo'q. Qo'shilganlari ham
 --   sanashdan ayiriladi, yopish / yangi topshirish bilan saqlanadi va keyin kelgan kech kirim orderiga odatdagidek bog'lanadi.
---   Qo'shilganlari sanalgan puldan oshmaydi: p_room — sanalgan pul − mijozning hali kelmagan yozuvlari − «Қ» blankalari; kichigidan
+--   Qo'shilganlari sanalgan puldan oshmaydi: p_room — sanalgan pul − mijozning hali kelmagan yozuvlari − «Q» blankalari; kichigidan
 --   boshlab sig'guncha qo'shiladi. Sig'magani — puli kassada emas (masalan, to'lov yangi kalit bilan qayta kiritilib, pul bankka topshirilgan
 --   yoki kamomad hisobdagi qoldiqdan katta): ayirilmaydi va saqlanmaydi — smena topshirish yozuvi bo'lib bog'lanmagan qoladi
 --   (app.kassa_day_pending: kunni tekshirishda izoh, nazorat ro'yxati), keyin kelsa — odatdagidek bog'lanadi (o'sha yopishdagi ortiqcha va
@@ -256,7 +256,7 @@ revoke all on function app.kassa_pending_merge(text, jsonb, numeric) from public
 --   egasisiz) hujjat suratiga ko'chadi ("others", ismlari — names da); smenada bu — topshiruvchining davri.
 --   p_uid — amalni bajarayotgan seans (hujjatni yaratgan): kunni yopgan yoki smenani qabul qilgan xodim.
 --   state-2, crit-3: p_pending — hali o'tkazilmagan yozuvlar jami; tarkibi sanash dalolatnomasida saqlanadi — p_refs (qurilma navbati
---   yozuvlari, sanash paytida serverda hali yo'q bo'lganlari: [{ref, amount}]) va p_paper («Қ» blankalari: {count, sum, nos}; faqat kunni
+--   yozuvlari, sanash paytida serverda hali yo'q bo'lganlari: [{ref, amount}]) va p_paper («Q» blankalari: {count, sum, nos}; faqat kunni
 --   yopishda); farq hujjati suratida ham ("pendingRefs", "paper").
 --   F2.8 (INV-16): komissiya inventarizatsiyasi — p_kind 'monthly' / 'yearly' (oylik / yillik sanash, kunni yopishda) yoki p_mol (moddiy
 --   javobgar shaxs almashganda, smena topshirishda): dalolatnoma va farq hujjati asosi — «inventarizatsiya qilish dalolatnomasi (INV-16)»;
@@ -508,7 +508,7 @@ language sql stable security definer set search_path = public, app, pg_temp as $
            --   (shu raqamgacha orderni kassir bekor qilmaydi — kassa-docs.sql: kassa_doc_void; sahifa «Bekor» tugmasini ko'rsatmaydi)
            'countedKo1', (select max(h."lastKo1") from public.cash_handovers h where h."dayId" = d.id and h.status = 'accepted'),
            'countedKo2', (select max(h."lastKo2") from public.cash_handovers h where h."dayId" = d.id and h.status = 'accepted'),
-           -- state-2, crit-3: e'lon qilingan, hali bog'lanmagan yozuvlar (qurilma navbati — kech kirim orderi hali kelmagan; «Қ» blankalari) —
+           -- state-2, crit-3: e'lon qilingan, hali bog'lanmagan yozuvlar (qurilma navbati — kech kirim orderi hali kelmagan; «Q» blankalari) —
            --   kunni tekshirishda izoh majburiy, kassani to'xtatish oynasi ham shundan
            'pendingOpen', app.kassa_day_pending(d.id),
            'prints', (select count(*) from public.cash_prints x where x."dayId" = d.id and x.kind = 'book' and x.version = d."reopenCount"),
@@ -745,7 +745,7 @@ grant execute on function public.kassa_opening_set(jsonb) to authenticated;
 --   fin_org_set (fin-core.sql) sana o'zgarganda DINAMIK chaqiradi — sozlama qatori FOR UPDATE bilan ushlangan holda. Natija — saqlanadigan sana.
 --   * TO'XTATISH — kelgan sana bo'shatilsa yoki keyinga surilsa, kassada kunlar bo'lsa: kassa qulfi (L4) bo'sh bo'lishi (shu payt hujjat
 --     yozilmayotgan), qabul qilinmagan smena topshirish (state-6, kassa:rollback_handover), ochiq kassa kuni, qurilma navbatidagi hali
---     o'tkazilmagan (kech kirim orderi hali kelmagan — state-2) yozuvlar yoki hali kiritilmagan «Қ» blankalari (crit-3) bilan yopilgan
+--     o'tkazilmagan (kech kirim orderi hali kelmagan — state-2) yozuvlar yoki hali kiritilmagan «Q» blankalari (crit-3) bilan yopilgan
 --     oxirgi kun (g4b-v1: ishga-tushirish §9 (1)
 --     — navbat avval yuborilsin) va pul berilmagan so'rovlar (tasdiq kutayotgan / tasdiqlangan) bo'lmasligi shart — aks holda rad,
 --     alohida hint bilan. Kassa to'xtatiladi ("pausedAt"): yangi kassa kuni ochilmaydi, naqd pul kassa hujjatisiz yoziladi. Saqlanadigan sana —
@@ -826,18 +826,18 @@ begin
       --   (sanalgan), hisobda hali yo'q. To'xtatilgandan keyin u to'g'ri yozilmaydi: to'xtatilgan kassa oxirgi kassa kuni sanasi bilan naqd
       --   to'lovni qabul qilmaydi, qayta ishga tushgach esa kech kirim orderi uni komissiya sanashiga qo'shimcha — ikkinchi marta — hisoblardi
       --   (birinchi yopishda kassirga kamomad). Navbat avval yuboriladi: kun qayta ochiladi, yozuvlar o'sha kunga tushadi, kun qayta yopiladi.
-      --   state-2: e'lon qilingan yozuvlardan kech kirim orderi hali KELMAGANLARI bo'yicha (app.kassa_day_pending); «Қ» blankalari (crit-3) —
+      --   state-2: e'lon qilingan yozuvlardan kech kirim orderi hali KELMAGANLARI bo'yicha (app.kassa_day_pending); «Q» blankalari (crit-3) —
       --   xuddi shunday (avtomatik bog'lanmaydi: yozuvlar kiritilib, ular tushgan yangi kun yopilgach — oxirgi kun o'sha bo'ladi).
       select (p ->> 'n')::int, (p ->> 'sum')::numeric, (p ->> 'paperCount')::int, (p ->> 'paperSum')::numeric into v_pcnt, v_psum, v_qcnt, v_qsum
         from (select app.kassa_day_pending(d.id) as p from public.cash_days d where d.desk = v_k.id and d.day = v_last) x;
       if coalesce(v_pcnt, 0) > 0 then
         raise exception 'Kassani to''xtatib bo''lmaydi: oxirgi kassa kuni (%) qurilma navbatidagi hali o''tkazilmagan % ta yozuv (% so''m)% bilan yopilgan — bu pul kassada bor, hisobda hali yo''q (to''xtatilgandan keyin u to''g''ri yozilmaydi). Avval navbat yuborilsin: Direktor kunni qayta ochadi, qurilmalar navbati o''tgach kun qayta sanab yopiladi (kun tekshirilgan bo''lsa — navbat keyingi kassa kuniga «kech» tushadi, o''sha kun yopiladi), keyin kassa to''xtatiladi (ishga-tushirish §9)',
           to_char(v_last, 'DD.MM.YYYY'), v_pcnt, trim_scale(v_psum),
-          case when coalesce(v_qcnt, 0) > 0 then format(' va hali kiritilmagan «Қ» blankalari (%s ta, %s so''m)', v_qcnt, trim_scale(v_qsum)) else '' end
+          case when coalesce(v_qcnt, 0) > 0 then format(' va hali kiritilmagan «Q» blankalari (%s ta, %s so''m)', v_qcnt, trim_scale(v_qsum)) else '' end
           using errcode = 'P0001', hint = 'kassa:rollback_pending';
       end if;
       if coalesce(v_qcnt, 0) > 0 then
-        raise exception 'Kassani to''xtatib bo''lmaydi: oxirgi kassa kuni (%) server ishlamagan paytdagi hali kiritilmagan «Қ» blankalari (% ta, % so''m) bilan yopilgan — bu pul kassada bor, hisobda hali yo''q. Avval «Қ» yozuvlari kiritilsin (ular yangi kassa kuniga tushadi), o''sha kun sanab yopilsin, keyin kassa to''xtatiladi (ishga-tushirish §8, §9)',
+        raise exception 'Kassani to''xtatib bo''lmaydi: oxirgi kassa kuni (%) server ishlamagan paytdagi hali kiritilmagan «Q» blankalari (% ta, % so''m) bilan yopilgan — bu pul kassada bor, hisobda hali yo''q. Avval «Q» yozuvlari kiritilsin (ular yangi kassa kuniga tushadi), o''sha kun sanab yopilsin, keyin kassa to''xtatiladi (ishga-tushirish §8, §9)',
           to_char(v_last, 'DD.MM.YYYY'), v_qcnt, trim_scale(v_qsum) using errcode = 'P0001', hint = 'kassa:rollback_pending';
       end if;
       select string_agg(x.t, '; ' order by x.rn) filter (where x.rn <= 10)
@@ -879,7 +879,7 @@ revoke all on function app.kassa_golive_guard(date, date) from public, anon, aut
 --        keyin kelgan kech kirim orderi shu kalit bilan bog'lanadi (app.kassa_day_pending); shu kungi qabul qilingan smena topshirishlarida
 --        e'lon qilingan, hali kelmagan yozuvlarni server o'zi qo'shadi — sanalgan pulga sig'ganicha (g7v-3, app.kassa_pending_merge);
 --        navbat yozuvlari (o'quv to'lovi) faqat asosiy kassaga tushadi — sinov kassasida ro'yxat bo'sh bo'lmasa rad (js-3, kassa:pending_test);
---      paper — server ishlamagan paytdagi, hali kiritilmagan «Қ» blankalari {count, sum, nos} (crit-3; soni, summasi va raqamlari birga);
+--      paper — server ishlamagan paytdagi, hali kiritilmagan «Q» blankalari {count, sum, nos} (crit-3; soni, summasi va raqamlari birga);
 --      note, commission [{title, name}],
 --      z — onlayn kassa Z-hisoboti {no, cash, card} yoki {missing: true, reason} (ixtiyoriy; sinov kassasida e'tiborga olinmaydi),
 --      inv — true: oylik komissiya inventarizatsiyasi (F2.8, INV-16; 2-buyruq: har oyning oxirgi ish kuni) — kamida 2 kishilik komissiya
@@ -913,7 +913,7 @@ begin
   v_seen := app.kassa_amount0(p -> 'expected', 'Oynadagi hisobdagi qoldiq');
   -- state-2: ro'yxatsiz soni / summa (avvalgi oyna) — server tekshira olmaydi, qabul qilinmaydi
   if coalesce(app.kassa_amount0(p -> 'pendingSum', 'Hali o''tkazilmagan yozuvlar'), 0) > 0 or coalesce(p ->> 'pendingCount', '') !~ '^0*$' then
-    raise exception 'Hali o''tkazilmagan yozuvlar endi ro''yxat bilan yuboriladi (qurilma navbatidagi har yozuv kaliti va summasi; «Қ» blankalari — alohida): sahifani yangilang (Ctrl+Shift+R)'
+    raise exception 'Hali o''tkazilmagan yozuvlar endi ro''yxat bilan yuboriladi (qurilma navbatidagi har yozuv kaliti va summasi; «Q» blankalari — alohida): sahifani yangilang (Ctrl+Shift+R)'
       using errcode = '22023', hint = 'kassa:pending_refs';
   end if;
   v_all := app.kassa_pending_parse(p -> 'pendingRefs');
@@ -923,16 +923,16 @@ begin
     raise exception 'Sinov kassasida navbat to''lovlari e''lon qilinmaydi — ular asosiy kassaga tushadi; sahifani yangilang'
       using errcode = '22023', hint = 'kassa:pending_test';
   end if;
-  -- crit-3: «Қ» blankalari — soni, summasi va raqamlari birga
+  -- crit-3: «Q» blankalari — soni, summasi va raqamlari birga
   if jsonb_typeof(p -> 'paper') = 'object' then
     begin v_qcnt := coalesce(nullif(btrim(coalesce(p -> 'paper' ->> 'count', '')), '')::int, 0); exception when others then v_qcnt := -1; end;
-    v_qsum := coalesce(app.kassa_amount0(p -> 'paper' -> 'sum', '«Қ» blankalari summasi'), 0);
+    v_qsum := coalesce(app.kassa_amount0(p -> 'paper' -> 'sum', '«Q» blankalari summasi'), 0);
     v_qnos := left(btrim(coalesce(p -> 'paper' ->> 'nos', '')), 300);
     if v_qcnt < 0 or v_qcnt > 500 or (v_qcnt > 0) <> (v_qsum > 0) or (v_qcnt > 0 and v_qnos = '') or (v_qcnt = 0 and v_qnos <> '') then
-      raise exception '«Қ» blankalari: soni, summasi va raqamlari birga kiritiladi' using errcode = '22023', hint = 'kassa:paper';
+      raise exception '«Q» blankalari: soni, summasi va raqamlari birga kiritiladi' using errcode = '22023', hint = 'kassa:paper';
     end if;
   elsif p ? 'paper' and jsonb_typeof(p -> 'paper') <> 'null' then
-    raise exception '«Қ» blankalari ma''lumoti noto''g''ri' using errcode = '22023', hint = 'kassa:paper';
+    raise exception '«Q» blankalari ma''lumoti noto''g''ri' using errcode = '22023', hint = 'kassa:paper';
   end if;
   v_paper := case when v_qcnt > 0 then jsonb_build_object('count', v_qcnt, 'sum', v_qsum, 'nos', v_qnos) end;
   v_denoms := app.kassa_denoms_check(p -> 'denoms', v_counted);
@@ -983,7 +983,7 @@ begin
   end if;
   -- state-2: navbat yozuvlaridan kassa qulfi ostida allaqachon o'tganlari (qoldiqda bor) tushib qoladi; qolganlari — sanashdan ayiriladi.
   --   g7v-3: shu kungi qabul qilingan smena topshirishlarida e'lon qilingan, hali kelmaganlari ham (boshqa qurilma navbatida bo'lsa ham) —
-  --   sanalgan pulga sig'ganicha (app.kassa_pending_merge: qolgan joy = sanalgan − mijoz yozuvlari − «Қ» blankalari)
+  --   sanalgan pulga sig'ganicha (app.kassa_pending_merge: qolgan joy = sanalgan − mijoz yozuvlari − «Q» blankalari)
   v_refs := app.kassa_pending_open(v_all);
   select coalesce(sum((r ->> 'amount')::numeric), 0) into v_rsum from jsonb_array_elements(v_refs) r;
   v_refs := app.kassa_pending_merge(v_d.id, v_refs, v_counted - v_rsum - v_qsum);
@@ -1253,7 +1253,7 @@ grant execute on function public.kassa_handover_cancel(text, text) to authentica
 --   kiritgan yoki tuzatgan (kassa_day_z; yopilgandan keyin ham, oldin ham), kunni qayta ochgan xodim, shu kungi smena topshirish-qabulida
 --   qatnashgan xodim (state-6). Har holat o'z matni bilan (hint 'kassa:self_verify'); kunni boshqa 2-ro'yxat xodimi yoki Direktor tekshiradi.
 --   Tekshirgan xodim ismi tekshirish paytidagi holatda muzlatiladi (sec-4). Kun hali bog'lanmagan yozuvlar bilan yopilgan bo'lsa (qurilma
---   navbati yozuvining kech kirim orderi hali kelmagan — state-2; «Қ» blankalari — crit-3) — izoh majburiy (kassa:pending_note).
+--   navbati yozuvining kech kirim orderi hali kelmagan — state-2; «Q» blankalari — crit-3) — izoh majburiy (kassa:pending_note).
 create or replace function public.kassa_day_verify(p_desk text, p_day date, p_papers boolean, p_note text default '') returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
@@ -1301,7 +1301,7 @@ begin
     raise exception 'Qog''oz hujjatlar va ilovalar olinganini tasdiqlang' using errcode = '22023', hint = 'kassa:papers';
   end if;
   -- state-2, crit-3 (Z dan oldin — Z farqi ko'pincha shundan): kun hali bog'lanmagan yozuvlar bilan yopilgan — e'lon qilingan qurilma
-  --   navbati yozuvining kech kirim orderi hali kelmagan (yoki yozuv o'ylab topilgan) yoki «Қ» blankalari (avtomatik bog'lanmaydi):
+  --   navbati yozuvining kech kirim orderi hali kelmagan (yoki yozuv o'ylab topilgan) yoki «Q» blankalari (avtomatik bog'lanmaydi):
   --   tekshiruvchi sababini yozadi
   v_pend := app.kassa_day_pending(v_d.id);
   if ((v_pend ->> 'n')::int > 0 or (v_pend ->> 'paperCount')::int > 0) and length(btrim(coalesce(p_note, ''))) < 5 then
@@ -1309,7 +1309,7 @@ begin
       concat_ws('; ', case when (v_pend ->> 'n')::int > 0
                            then format('qurilma navbatidagi %s ta yozuvning (%s so''m) kirim orderi hali kelmagan', v_pend ->> 'n', trim_scale((v_pend ->> 'sum')::numeric)) end,
                       case when (v_pend ->> 'paperCount')::int > 0
-                           then format('«Қ» blankalari — %s ta, %s so''m (№: %s)', v_pend ->> 'paperCount', trim_scale((v_pend ->> 'paperSum')::numeric), v_pend ->> 'paperNos') end)
+                           then format('«Q» blankalari — %s ta, %s so''m (№: %s)', v_pend ->> 'paperCount', trim_scale((v_pend ->> 'paperSum')::numeric), v_pend ->> 'paperNos') end)
       using errcode = '22023', hint = 'kassa:pending_note';
   end if;
   -- Onlayn kassa Z-hisoboti (F1.26): kiritilmagan, «yo'q» deb belgilangan yoki tizim bilan mos emas — tekshiruvchi sababini yozadi
@@ -2215,7 +2215,7 @@ grant execute on function public.kassa_pay_sheet(text, int) to authenticated;
 --   (berilmasa — o'tgan oy). Bandlar — {code, level, n, …}; level: 'block' — davr yopilmaydi (fin_lock_ready sharti), 'warn' — tuzatish
 --   yoki izoh kerak, 'ok', 'info' — ma'lumot:
 --     days_open    — oy oxirigacha (shu sana ham) yopilmagan kassa kunlari (oy tugamagan bo'lsa bugungi ochiq kun — info);
---     days_pending — hali bog'lanmagan yozuvlar bilan yopilgan, tekshirilmagan kunlar (qurilma navbati, «Қ» blankalari);
+--     days_pending — hali bog'lanmagan yozuvlar bilan yopilgan, tekshirilmagan kunlar (qurilma navbati, «Q» blankalari);
 --     unverified   — oyning yopilgan, tekshirilmagan kunlari;
 --     inv          — oylik komissiya inventarizatsiyasi (INV-16, 2-buyruq): oyning oxirgi yopilgan kassa kuni oylik / yillik sanash bilan
 --                    yopilganmi (oxirgi yopish sanashi bo'yicha); invDays — oyning INV-16 bilan yopilgan kunlari;
@@ -2504,7 +2504,7 @@ revoke all on function app.kassa_handover_stale(text) from public, anon, authent
 --   yopilgandan keyin o'zgartirilgani — crit-4), kontragent turi o'zgarishlari va tasdiqlanmagan turlar (sec-3),
 --   kassa ishga tushishidan oldingi sanali, keyin kiritilgan naqd yozuvlar (crit-1), kassani to'xtatish va qayta ishga tushirish (§9),
 --   xodim kartasiga bog'lanmagan kassa hisoblari (sec-4); sanash farqlari smena topshirishdagilari bilan (acc-6); e'lon qilingan, hali
---   bog'lanmagan yozuvlar — qurilma navbati (48 soatdan oshgan) va «Қ» blankalari (state-2, crit-3).
+--   bog'lanmagan yozuvlar — qurilma navbati (48 soatdan oshgan) va «Q» blankalari (state-2, crit-3).
 create or replace function public.kassa_checks(p_desk text default 'main') returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
 declare
@@ -2653,7 +2653,7 @@ begin
     -- yopish paytida «hali o'tkazilmagan» (oflayn navbatdagi) yozuv bilan yopilgan kunlar
     'pendingDays30', (select count(*) from public.cash_days d where d.desk = v_desk and d.status <> 'open' and coalesce(d."pendingCount", 0) > 0 and d.day >= v_today - 30),
     -- state-2, crit-3: e'lon qilingan, hali bog'lanmagan yozuvlar (app.kassa_day_pending) — qurilma navbati yozuvi kuni 2 kundan (48 soatdan)
-    --   oshgan, kech kirim orderi hali kelmagan (navbat yo'qolgan, o'chirilgan yoki yozuv o'ylab topilgan bo'lishi mumkin); «Қ» blankalari —
+    --   oshgan, kech kirim orderi hali kelmagan (navbat yo'qolgan, o'chirilgan yoki yozuv o'ylab topilgan bo'lishi mumkin); «Q» blankalari —
     --   kun tekshirilguncha (kiritilib, tekshiruvchi izoh bilan tasdiqlaydi). Tekshirilmagan kunlar va oxirgi 30 kun
     'pendingOpen', coalesce((select jsonb_agg(jsonb_build_object('day', x.day, 'status', x.status, 'n', (x.p ->> 'n')::int, 'sum', (x.p ->> 'sum')::numeric,
                                                                  'refs', x.p -> 'refs', 'paperCount', (x.p ->> 'paperCount')::int, 'paperSum', (x.p ->> 'paperSum')::numeric,
@@ -2733,7 +2733,7 @@ begin
     -- kassani to'xtatish va qayta ishga tushirish (ishga-tushirish §9): to'xtatilgan bo'lsa — qachondan; oxirgi 400 kundagi qayta ishga
     --   tushirishlar (har to'xtatish uchun oxirgi sanash — qayta sanalganlari o'rniga) — oxirgi kun oxiri, komissiya sanagan summa, farq
     --   dalolatnomasi va to'xtatilgan davrdagi kassa hujjatisiz naqd harakat; izohlanmagan farq = farq − (shu harakat kirimi − chiqimi):
-    --   0 bo'lmasa — buxgalter «Қ» jurnali bilan tekshiradi (texnik 0000 yozuvi orqasida kamomad / ortiqcha qolmasin).
+    --   0 bo'lmasa — buxgalter «Q» jurnali bilan tekshiradi (texnik 0000 yozuvi orqasida kamomad / ortiqcha qolmasin).
     'paused', case when v_test then null else
                 (select jsonb_build_object('day', (k."pausedAt" at time zone 'Asia/Tashkent')::date,
                                            'lastDay', (select max(d.day) from public.cash_days d where d.desk = k.id))

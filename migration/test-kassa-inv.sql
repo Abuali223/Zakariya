@@ -1,7 +1,7 @@
 -- =====================================================================
 -- test-kassa-inv.sql — moliya ish rejasi 2-bosqichi, F2.8 (oylik sanash dalolatnomasi, topshirish-qabul, oy oxiri ro'yxati) sinovi:
 --   (A) kunni yopishda oylik komissiya inventarizatsiyasi (INV-16): komissiya majburiy (kamida 2 kishi), qat'iy hisobdagi blankalar
---       («Қ» kvitansiyalari) — faqat inventarizatsiyada, shakli tekshiriladi; sanash dalolatnomasi turi 'monthly' (dekabrda — 'yearly'),
+--       («Q» kvitansiyalari) — faqat inventarizatsiyada, shakli tekshiriladi; sanash dalolatnomasi turi 'monthly' (dekabrda — 'yearly'),
 --       farq hujjati asosi va izohi, kun javobida invKind, kun hodisasi, takror yuborish, KO-4 ma'lumotidagi dalolatnoma;
 --   (B) moddiy javobgar shaxs almashganda smena topshirish: komissiya majburiy (kassa egasining o'zi topshirsa ham), blankalar, takror va
 --       zid so'rov, qabulda dalolatnomaga o'tishi (molChange, blankalar, farq hujjati izohi); oddiy topshirishda belgi yo'q;

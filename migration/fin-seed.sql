@@ -104,10 +104,13 @@ insert into public.gl_accounts (code, "nameUz", "nameRu", kind, analytics, note,
   ('9910', 'Yakuniy moliyaviy natija', 'Конечный финансовый результат', 'T', '{}', 'oy oxirida 8710 ga', 870),
   ('0000', 'Boshlang‘ich qoldiq (texnik hisob)', 'Начальные остатки (технический счет)', 'X', '{}', 'BHMS 21 da yo‘q; qoldig‘i 0 bo‘lishi shart', 880),
   ('001', 'Operativ ijaraga olingan asosiy vositalar', 'Основные средства, полученные по оперативной аренде', 'BT', '{}', 'ijaradagi bino', 890),
-  ('006', 'Qat’iy hisobdagi blankalar', 'Бланки строгой отчетности', 'BT', '{}', '«Қ» va kvitansiya daftarlari', 900),
+  ('006', 'Qat’iy hisobdagi blankalar', 'Бланки строгой отчетности', 'BT', '{}', '«Q» va kvitansiya daftarlari', 900),
   ('007', 'Hisobdan chiqarilgan to‘lovga qobiliyatsiz debitorlar qarzi', 'Списанная в убыток задолженность неплатежеспособных дебиторов', 'BT', '{}', 'hisobdan chiqarilgan qarz', 910),
   ('014', 'Foydalanishdagi inventar', 'Инвентарь и хозяйственные принадлежности в эксплуатации', 'BT', '{}', 'inventar', 920)
 on conflict (code) do nothing;
+-- Reliz 62: qo'lda to'ldiriladigan zaxira blankalar belgisi — lotin «Q» (avval kirillcha «Қ»). Mavjud bazada seed izohi
+--   o'zgartirilmagan bo'lsa yangilanadi (foydalanuvchi yozgan izohga tegilmaydi); idempotent.
+update public.gl_accounts set note = '«Q» va kvitansiya daftarlari' where code = '006' and note = '«Қ» va kvitansiya daftarlari';
 
 -- ---------- 2) Statiyalar katalogi (§4.4): IN 7, EX 44, OP 24 = 75. "accountCode" — bitta standart hisobvaraq ----------
 insert into public.fin_articles (id, kind, "nameUz", "nameRu", "accountCode", "form2Line", "cfLine", "cashOutAllowed", "needsNote", "sortOrder") values

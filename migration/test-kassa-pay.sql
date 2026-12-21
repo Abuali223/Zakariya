@@ -1048,7 +1048,7 @@ select zz.chk('L4 g4b: ishlayotgan kassada naqdsiz xarajatni usulsiz qilish — 
 --   Avval: kunni yopish va smena topshirishda «hali o'tkazilmagan yozuvlar» faqat soni va summasi bilan kelardi — oyna ochiq paytda qurilma
 --   navbati o'tib ketsa ikki marta ayirilib, kamomad yozilardi (keyingi kuni — ortiqcha); o'ylab topilgan yozuv ortiqchani jim yashirardi.
 --   Yopilgan kunga o'sha kechqurun kelgan navbat yozuvi kassa:day_closed bilan, oy yopilgach esa fin:locked bilan abadiy rad etilardi;
---   kech fiskal chek Z-hisobotda ikki kunda teskari farq berardi; server ishlamagan kunning «Қ» blankalari uchun yopish oynasida joy yo'q edi.
+--   kech fiskal chek Z-hisobotda ikki kunda teskari farq berardi; server ishlamagan kunning «Q» blankalari uchun yopish oynasida joy yo'q edi.
 --   Yangi kunlar 01.03–07.04.2027 (kassa 17.02 dan ishlaydi; 17.02 yopilgan: 4 988 000). Oldingi kunlar tekshiruv tartibi uchun
 --   «tekshirilgan» deb belgilanadi (bu yerda faqat natija, P2v dagi kabi).
 create or replace function zz.kc(p_uid text, p_json text) returns text language sql as $$
@@ -1059,7 +1059,7 @@ create or replace function zz.kv(p_uid text, p_day text, p_note text) returns te
   select zz.as(p_uid, format('select public.kassa_day_verify(%L, %L, true, %L)::text', 'main', p_day, coalesce(p_note, ''))) $$;
 create or replace function zz.kbal() returns numeric language sql as $$
   select app.kassa_day_balance((select id from public.cash_days where desk = 'main' and status = 'open')) $$;
--- kunning hali bog'lanmagan yozuvlari: navbat yozuvlari soni : summasi : «Қ» blankalari soni
+-- kunning hali bog'lanmagan yozuvlari: navbat yozuvlari soni : summasi : «Q» blankalari soni
 create or replace function zz.kpend(p_day text) returns text language sql as $$
   select (p ->> 'n') || ':' || trim_scale((p ->> 'sum')::numeric) || ':' || (p ->> 'paperCount') from (select app.kassa_day_pending('cd_main_' || p_day) as p) x $$;
 create or replace function zz.zst(p_day text) returns text language sql as $$
@@ -1185,47 +1185,47 @@ select zz.chk('Q17 31.03 yozuvlari bog''landi (0); 31.03 Z endi mos (kech chekla
   zz.kpend('2027-03-31') || ' | ' || zz.zst('2027-03-31') || ' | ' || (zz.js(zz.get('Q17c')) ->> 'diff') || ':' || zz.zst('2027-04-02')
   || ' | ' || (app.kassa_reconcile('2027-03-31', '2027-04-02') ->> 'total'),
   '^0:0:0 \| 85000:4:0:true \| 0:0:0:0:true \| 0$');
--- crit-3: server 05.04 soat 15:00 dan ertasi ertalabgacha ishlamadi — 700 000 naqd to'lov: fiskal chek urildi va «Қ-0012» blankasi to'ldirildi
+-- crit-3: server 05.04 soat 15:00 dan ertasi ertalabgacha ishlamadi — 700 000 naqd to'lov: fiskal chek urildi va «Q-0012» blankasi to'ldirildi
 select zz.clock('2027-04-05 10:00+05');
 select left(zz.pay('U_KAS2', 'man_q6_0001', 'T-9', 100000, 'cash', '', null, '{"fiscalNo":"F-Q61"}'), 0);
 select zz.clock('2027-04-06 09:00+05');
 select zz.put('Q18c', zz.pay('U_KAS2', 'man_q6_0002', 'T-9', 700000, 'cash', '', null, '{"fiscalNo":"F-Q62"}'));
-select zz.chk('Q18 crit-3: server ishlamagan kun (05.04) ertasi kuni hali ochiq — «Қ» yozuvi kiritilmaydi (kassa:prev_open, avval kun yopiladi); «Қ» blankalari: soni, summasi, raqamlari birga — aks holda rad',
+select zz.chk('Q18 crit-3: server ishlamagan kun (05.04) ertasi kuni hali ochiq — «Q» yozuvi kiritilmaydi (kassa:prev_open, avval kun yopiladi); «Q» blankalari: soni, summasi, raqamlari birga — aks holda rad',
   zz.get('Q18c') || ' | ' || zz.kc('U_KAS2', format('{"day":"2027-04-05","counted":%s,"expected":%s,"paper":{"count":1,"sum":700000}}', zz.kbal() + 700000, zz.kbal()))
-  || ' | ' || zz.kc('U_KAS2', format('{"day":"2027-04-05","counted":%s,"expected":%s,"paper":{"count":1,"nos":"Қ-0012"}}', zz.kbal() + 700000, zz.kbal()))
-  || ' | ' || zz.kc('U_KAS2', format('{"day":"2027-04-05","counted":%s,"expected":%s,"paper":"Қ-0012"}', zz.kbal() + 700000, zz.kbal())),
-  '^ERR P0001 \[kassa:prev_open\].* \| ERR 22023 \[kassa:paper\] «Қ» blankalari: soni, summasi va raqamlari birga kiritiladi \| ERR 22023 \[kassa:paper\] «Қ» .* \| ERR 22023 \[kassa:paper\] «Қ» blankalari ma''lumoti noto''g''ri$');
-select zz.put('Q19', zz.kc('U_KAS2', format('{"day":"2027-04-05","counted":%s,"expected":%s,"paper":{"count":1,"sum":700000,"nos":"Қ-0012"},"z":{"no":"Z-0405","cash":800000,"card":0}}',
+  || ' | ' || zz.kc('U_KAS2', format('{"day":"2027-04-05","counted":%s,"expected":%s,"paper":{"count":1,"nos":"Q-0012"}}', zz.kbal() + 700000, zz.kbal()))
+  || ' | ' || zz.kc('U_KAS2', format('{"day":"2027-04-05","counted":%s,"expected":%s,"paper":"Q-0012"}', zz.kbal() + 700000, zz.kbal())),
+  '^ERR P0001 \[kassa:prev_open\].* \| ERR 22023 \[kassa:paper\] «Q» blankalari: soni, summasi va raqamlari birga kiritiladi \| ERR 22023 \[kassa:paper\] «Q» .* \| ERR 22023 \[kassa:paper\] «Q» blankalari ma''lumoti noto''g''ri$');
+select zz.put('Q19', zz.kc('U_KAS2', format('{"day":"2027-04-05","counted":%s,"expected":%s,"paper":{"count":1,"sum":700000,"nos":"Q-0012"},"z":{"no":"Z-0405","cash":800000,"card":0}}',
                                           zz.kbal() + 700000, zz.kbal())));
-select zz.chk('Q19 crit-3: kun «Қ» blankalari bilan yopildi — farq 0 (ortiqcha yo''q, ertasi kuni kamomad ham bo''lmaydi); kunda va sanash dalolatnomasida — soni, summasi, raqamlari; jami hali o''tkazilmagan 700 000',
+select zz.chk('Q19 crit-3: kun «Q» blankalari bilan yopildi — farq 0 (ortiqcha yo''q, ertasi kuni kamomad ham bo''lmaydi); kunda va sanash dalolatnomasida — soni, summasi, raqamlari; jami hali o''tkazilmagan 700 000',
   (zz.js(zz.get('Q19')) ->> 'diff') || ' | ' || (select "pendingCount" || ':' || trim_scale("pendingSum") || ':' || "paperCount" || ':' || trim_scale("paperSum") || ':' || "paperNos" from public.cash_days where day = '2027-04-05')
   || ' | ' || (select "paperCount" || ':' || trim_scale("paperSum") || ':' || "paperNos" from public.cash_counts where "dayId" = 'cd_main_2027-04-05' and kind = 'close')
   || ' | ' || (select count(*) from public.cash_docs where "businessDay" = '2027-04-05' and op in ('in_surplus', 'out_shortage')),
-  '^0 \| 1:700000:1:700000:Қ-0012 \| 1:700000:Қ-0012 \| 0$');
+  '^0 \| 1:700000:1:700000:Q-0012 \| 1:700000:Q-0012 \| 0$');
 select zz.put('Q20a', zz.pay('U_KAS2', 'man_q6_0002', 'T-9', 700000, 'cash', '', null, '{"fiscalNo":"F-Q62"}'));
 select zz.clock('2027-04-06 18:00+05');
 select zz.put('Q20', zz.kc('U_KAS2', format('{"day":"2027-04-06","counted":%s,"expected":%s,"z":{"no":"Z-0406","cash":0,"card":0}}', zz.kbal(), zz.kbal())));
-select zz.chk('Q20 «Қ» yozuvi kun yopilgach kiritildi (06.04, «kech» emas) — 06.04 farqsiz (pul 05.04 dan kassada); 05.04 nazorat ro''yxatida («Қ» blankalari), izohsiz tekshirilmaydi (soni, summasi, raqamlari)',
+select zz.chk('Q20 «Q» yozuvi kun yopilgach kiritildi (06.04, «kech» emas) — 06.04 farqsiz (pul 05.04 dan kassada); 05.04 nazorat ro''yxatida («Q» blankalari), izohsiz tekshirilmaydi (soni, summasi, raqamlari)',
   coalesce((zz.js(zz.get('Q20a')) #>> '{kassa,day}') || ':' || (zz.js(zz.get('Q20a')) #>> '{kassa,late}'), zz.get('Q20a')) || ' | ' || (zz.js(zz.get('Q20')) ->> 'diff')
   || ' | ' || (select (x ->> 'day') || ':' || (x ->> 'paperCount') || ':' || (x ->> 'paperNos') from jsonb_array_elements(zz.pendopen()) x where x ->> 'day' = '2027-04-05')
   || ' | ' || left(zz.kv('U_FM', '2027-04-01', null), 0) || left(zz.kv('U_FM', '2027-04-02', null), 0) || zz.kv('U_FM', '2027-04-05', null),
-  '^2027-04-06:false \| 0 \| 2027-04-05:1:Қ-0012 \| ERR 22023 \[kassa:pending_note\] Kun hali o''tkazilmagan yozuvlar bilan yopilgan: «Қ» blankalari — 1 ta, 700000 so''m \(№: Қ-0012\)\..*$');
+  '^2027-04-06:false \| 0 \| 2027-04-05:1:Q-0012 \| ERR 22023 \[kassa:pending_note\] Kun hali o''tkazilmagan yozuvlar bilan yopilgan: «Q» blankalari — 1 ta, 700000 so''m \(№: Q-0012\)\..*$');
 select zz.chk('Q21 izoh bilan tekshirildi — nazorat ro''yxatidan tushdi',
-  (zz.js(zz.kv('U_FM', '2027-04-05', '«Қ-0012» 06.04 da kiritildi; Z farqi shu')) -> 'day' ->> 'status')
+  (zz.js(zz.kv('U_FM', '2027-04-05', '«Q-0012» 06.04 da kiritildi; Z farqi shu')) -> 'day' ->> 'status')
   || ' | ' || (select count(*) from jsonb_array_elements(zz.pendopen()) x where x ->> 'day' = '2027-04-05'),
   '^verified \| 0$');
-savepoint q22;   -- oxirgi kun hali kiritilmagan «Қ» blankalari bilan yopilgan: kassa to'xtatilmaydi; qayta ochish tarkibni bo'shatadi
+savepoint q22;   -- oxirgi kun hali kiritilmagan «Q» blankalari bilan yopilgan: kassa to'xtatilmaydi; qayta ochish tarkibni bo'shatadi
 select zz.clock('2027-04-07 10:00+05');
 select left(zz.pay('U_KAS2', 'man_q7_0001', 'T-9', 1000, 'cash', '', null, '{"fiscalNo":"F-Q71"}'), 0);
 select zz.clock('2027-04-07 18:00+05');
-select left(zz.kc('U_KAS2', format('{"day":"2027-04-07","counted":%s,"expected":%s,"paper":{"count":2,"sum":9000,"nos":"Қ-0013, Қ-0014"}}', zz.kbal() + 9000, zz.kbal())), 0);
+select left(zz.kc('U_KAS2', format('{"day":"2027-04-07","counted":%s,"expected":%s,"paper":{"count":2,"sum":9000,"nos":"Q-0013, Q-0014"}}', zz.kbal() + 9000, zz.kbal())), 0);
 select zz.put('Q22s', zz.as('U_DIR', $q$select public.fin_org_set('{"kassaGoLive":null}')::text$q$));
 select zz.put('Q22r', zz.js(zz.as('U_DIR', $q$select public.kassa_day_reopen('main', '2027-04-07', 'Qayta sanash kerak')::text$q$)) -> 'day' ->> 'status');
 select coalesce(zz.get('Q22s') || ' | ' || zz.get('Q22r')
   || ':' || (select "pendingCount" || ':' || trim_scale("pendingSum") || ':' || "paperCount" || ':' || "paperNos" || ':' || "pendingRefs"::text from public.cash_days where day = '2027-04-07'), '<null>') as q22 \gset
 rollback to savepoint q22;
-select zz.chk('Q22 crit-3: oxirgi kun hali kiritilmagan «Қ» blankalari bilan yopilgan — kassa to''xtatilmaydi (kassa:rollback_pending: soni, summasi; avval «Қ» yozuvlari); kun qayta ochilganda tarkib bo''shatiladi', :'q22',
-  '^ERR P0001 \[kassa:rollback_pending\] Kassani to''xtatib bo''lmaydi: oxirgi kassa kuni \(07\.04\.2027\) server ishlamagan paytdagi hali kiritilmagan «Қ» blankalari \(2 ta, 9000 so''m\).* \| open:0:0:0::\[\]$');
+select zz.chk('Q22 crit-3: oxirgi kun hali kiritilmagan «Q» blankalari bilan yopilgan — kassa to''xtatilmaydi (kassa:rollback_pending: soni, summasi; avval «Q» yozuvlari); kun qayta ochilganda tarkib bo''shatiladi', :'q22',
+  '^ERR P0001 \[kassa:rollback_pending\] Kassani to''xtatib bo''lmaydi: oxirgi kassa kuni \(07\.04\.2027\) server ishlamagan paytdagi hali kiritilmagan «Q» blankalari \(2 ta, 9000 so''m\).* \| open:0:0:0::\[\]$');
 
 -- ---------- g7b: kech chekning Z-hisobot kuni (g7v-1); smena topshirishda e'lon qilingan yozuvlar qabul qiluvchining yopishida (g7v-3) ----------
 --   Avval: kech fiskal kirim orderi doim pul olingan kunning Z-hisobotida kutilardi — kun yopilgandan keyin olingan pul cheki NKM ning keyingi
@@ -1234,9 +1234,9 @@ select zz.chk('Q22 crit-3: oxirgi kun hali kiritilmagan «Қ» blankalari bilan 
 --   kunni qabul qiluvchi navbatida bu yozuv bo'lmagan qurilmadan yopsa — soxta ortiqcha, yozuv kelgan kuni esa xuddi shuncha soxta kamomad.
 --   Yangi kunlar 08.04–29.04.2027 (06.04 yopilgan, tekshirilmagan; 07.04 — savepoint bilan qaytarilgan; GV — 21.04–26.04; Z5 — 27.04–29.04).
 select zz.clock('2027-04-08 08:00+05');
-select zz.chk('Z0 g7v-5: «Қ» yozuvlari kiritilgan kun (06.04, kech emas) — Z farqi −700 000 (fiskal cheklar 05.04 Z ida); izohsiz tekshirilmaydi (kassa:z_note), izohda «Қ» raqami bilan — tekshirildi',
+select zz.chk('Z0 g7v-5: «Q» yozuvlari kiritilgan kun (06.04, kech emas) — Z farqi −700 000 (fiskal cheklar 05.04 Z ida); izohsiz tekshirilmaydi (kassa:z_note), izohda «Q» raqami bilan — tekshirildi',
   zz.zst('2027-04-06') || ' | ' || zz.kv('U_FM', '2027-04-06', null)
-  || ' | ' || (zz.js(zz.kv('U_FM', '2027-04-06', '«Қ-0012»: chek 05.04 da urilgan (05.04 Z da), yozuv 06.04 da kiritildi')) -> 'day' ->> 'status'),
+  || ' | ' || (zz.js(zz.kv('U_FM', '2027-04-06', '«Q-0012»: chek 05.04 da urilgan (05.04 Z da), yozuv 06.04 da kiritildi')) -> 'day' ->> 'status'),
   '^700000:1:-700000:false \| ERR 22023 \[kassa:z_note\] Onlayn kassa Z-hisoboti tizimdagi summalar bilan mos emas.* \| verified$');
 -- Z1 (g7 tekshiruvchisi, s9): 08.04 18:00 da Z (100 000) chiqarildi va kun yopildi; 18:30 da qurilma (oflayn) 30 000 oldi — chek NKM ning
 --   keyingi smenasida; navbat yozuvi kassa:day_closed bilan kutdi va ertasi kuni «kech» o'tdi
@@ -1454,10 +1454,10 @@ select zz.chk('GV3 eski kalit sig''di — 23.04 kamomad 25 000 (kamomad hujjati 
   coalesce((zz.js(zz.get('GV3c')) ->> 'diff') || ':' || (zz.js(zz.get('GV3c')) #> '{diffDoc,sourceSnapshot,pendingRefs}')::text, zz.get('GV3c'))
   || ' | ' || coalesce(zz.js(zz.get('GV3d')) ->> 'diff', zz.get('GV3d')) || ':' || zz.jdp(zz.get('GV3d'), '{diffDoc,op}', '-'),
   '^-25000:\[\{"ref": "man_gv3_0002", "amount": 25000\}\] \| 25000:in_surplus$');
--- GV4 (g7b tekshiruvchisi): «Қ» blankalari bilan yopishda server qo'shadigan smena yozuvlari uchun joy «Қ» summasini ham hisobga oladi.
+-- GV4 (g7b tekshiruvchisi): «Q» blankalari bilan yopishda server qo'shadigan smena yozuvlari uchun joy «Q» summasini ham hisobga oladi.
 --   26.04: U_KAS2 kassa egasi; 11:00 smenani U_KAS ga qurilma navbatidagi 50 000 bilan topshirdi, U_KAS qabul qildi; keyin server ishlamadi —
---   «Қ» blankasi (700 000) yozildi; kechqurun kassada 730 000 (katta kamomad). Joy = 730 000 − 700 000 = 30 000 < 50 000 — yozuv qo'shilmaydi.
---   «Қ» hisobga olinmasa — qo'shilardi: hali o'tkazilmagan 750 000 > sanalgan 730 000 — kun yopilmasdi (kassa:count).
+--   «Q» blankasi (700 000) yozildi; kechqurun kassada 730 000 (katta kamomad). Joy = 730 000 − 700 000 = 30 000 < 50 000 — yozuv qo'shilmaydi.
+--   «Q» hisobga olinmasa — qo'shilardi: hali o'tkazilmagan 750 000 > sanalgan 730 000 — kun yopilmasdi (kassa:count).
 select zz.clock('2027-04-26 10:00+05');
 select left(zz.pay('U_KAS2', 'man_gv4_0001', 'T-9', 10000, 'cash', '', null, '{"fiscalNo":"F-GV41"}'), 0);
 select zz.clock('2027-04-26 11:00+05');
@@ -1465,8 +1465,8 @@ select left(zz.as('U_KAS', format('select public.kassa_handover_accept(%L)::text
   zz.js(zz.kh('U_KAS2', format('{"counted":%s,"expected":%s,"toUid":"U_KAS","pendingRefs":[{"ref":"man_gv4_0002","amount":50000}]}', zz.kbal() + 50000, zz.kbal()))) #>> '{handover,id}')), 0);
 select zz.clock('2027-04-26 18:00+05');
 select zz.put('GV4b', zz.kbal()::text);
-select zz.put('GV4c', zz.kc('U_KAS', format('{"day":"2027-04-26","counted":730000,"expected":%s,"pendingRefs":[],"paper":{"count":1,"sum":700000,"nos":"Қ-0031"}}', zz.get('GV4b'))));
-select zz.chk('GV4 g7b tekshiruvchisi: «Қ» blankalari va katta kamomad bilan yopish — smena yozuvi (50 000) sanalgan pulga sig''madi (joy = sanalgan − «Қ»), kun yopildi (kassa:count emas), hali o''tkazilmagan = faqat «Қ»; yozuv smena topshirish yozuvi bo''lib bog''lanmagan qoldi',
+select zz.put('GV4c', zz.kc('U_KAS', format('{"day":"2027-04-26","counted":730000,"expected":%s,"pendingRefs":[],"paper":{"count":1,"sum":700000,"nos":"Q-0031"}}', zz.get('GV4b'))));
+select zz.chk('GV4 g7b tekshiruvchisi: «Q» blankalari va katta kamomad bilan yopish — smena yozuvi (50 000) sanalgan pulga sig''madi (joy = sanalgan − «Q»), kun yopildi (kassa:count emas), hali o''tkazilmagan = faqat «Q»; yozuv smena topshirish yozuvi bo''lib bog''lanmagan qoldi',
   coalesce(((zz.js(zz.get('GV4c')) ->> 'diff')::numeric = 30000 - zz.get('GV4b')::numeric)::text || ':' || (zz.js(zz.get('GV4c')) ->> 'pending'), left(zz.get('GV4c'), 200))
   || ' | ' || (select status || ':' || "pendingCount" || ':' || trim_scale("pendingSum") || ':' || "pendingRefs"::text || ':' || "paperCount" from public.cash_days where day = '2027-04-26')
   || ' | ' || (select string_agg((r ->> 'ref') || '/' || (r ->> 'kind') || '/' || (r ->> 'amount'), ',') from jsonb_array_elements(app.kassa_day_pending('cd_main_2027-04-26') -> 'refs') r),

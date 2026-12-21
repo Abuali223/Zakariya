@@ -259,7 +259,7 @@ begin
       'sourceTable', 'payments', 'sourceId', p_pay_id,
       'sourceSnapshot', jsonb_build_object('allocation', v_mode, 'creditBefore', v_c0, 'creditAfter', v_c1, 'before', p_before -> 'invoices'),
       'lines', v_lines), 'KO1', v_uid, true) b;
-  --   48 soatdan eski (qog'oz «Қ» bo'yicha) to'lovni faqat Direktor o'zi kiritadi.
+  --   48 soatdan eski (qog'oz «Q» bo'yicha) to'lovni faqat Direktor o'zi kiritadi.
   v_doc := app.kassa_doc_post(v_doc_id, v_uid, false, p_captured, app.is_admin());
   insert into public.payment_allocations (id, "paymentId", "docId", "studentId", "invoiceId", month, "fromCash", "fromCredit", account)
     select 'pa_' || replace(gen_random_uuid()::text, '-', ''), p_pay_id, v_doc.id, v_sid, a ->> 'invoiceId', a ->> 'month',

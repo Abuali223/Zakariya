@@ -528,8 +528,8 @@ select zz.put('G18', zz.rcpt('U_KAS2', format('{"op":"in_bank","amount":20000,"p
 select zz.chk('G18 olingan kuni yopilgan: joriy kunga «kech» belgisi bilan (kun boshi 1 601 000)',
   (select c."businessDay" || ':' || c.late || ':' || trim_scale(d.opening) from public.cash_docs c join public.cash_days d on d.id = c."dayId" where c.id = zz.id('G18')), '^2027-01-07:true:1601000$');
 select zz.chk('G19 48 soatdan eski yozuv: kassir kirita olmaydi',
-  zz.rcpt('U_KAS2', format('{"op":"in_bank","amount":5000,"partyType":"bank","partyId":"%s","basis":"Qog''oz varaqa Қ-1","capturedAt":"2027-01-04T09:00:00+05:00","clientRef":"g19-00001"}', zz.id('cp_bank'))), '^ERR P0001 \[kassa:late_limit\]');
-select zz.put('G19', zz.rcpt('U_DIR', format('{"op":"in_bank","amount":5000,"partyType":"bank","partyId":"%s","basis":"Qog''oz varaqa Қ-1","capturedAt":"2027-01-04T09:00:00+05:00","clientRef":"g19-00002"}', zz.id('cp_bank'))));
+  zz.rcpt('U_KAS2', format('{"op":"in_bank","amount":5000,"partyType":"bank","partyId":"%s","basis":"Qog''oz varaqa Q-1","capturedAt":"2027-01-04T09:00:00+05:00","clientRef":"g19-00001"}', zz.id('cp_bank'))), '^ERR P0001 \[kassa:late_limit\]');
+select zz.put('G19', zz.rcpt('U_DIR', format('{"op":"in_bank","amount":5000,"partyType":"bank","partyId":"%s","basis":"Qog''oz varaqa Q-1","capturedAt":"2027-01-04T09:00:00+05:00","clientRef":"g19-00002"}', zz.id('cp_bank'))));
 select zz.chk('G19b 48 soatdan eski yozuvni Direktor kiritadi (kech)', (select late || ':' || "postedBy" from public.cash_docs where id = zz.id('G19')), '^true:U_DIR$');
 -- state-2: hali o'tkazilmagan yozuvlar — ro'yxat bilan (qurilma navbatidagi har yozuv kaliti va summasi); avvalgi ro'yxatsiz soni / summa — rad
 select zz.chk('G20 «hali o''tkazilmagan» yozuvlar: ro''yxatsiz soni / summa (avvalgi oyna) — rad; yozuv kaliti noto''g''ri yoki takror — rad',

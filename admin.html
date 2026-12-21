@@ -4254,7 +4254,7 @@ const QUARTERS=[['q1','1-chorak'],['q2','2-chorak'],['q3','3-chorak'],['q4','4-c
 function curQuarterKey(d){ const m=Number(String(tkDay(d||new Date())).slice(5,7)); return (m===9||m===10)?'q1':(m>=11?'q2':(m<=3?'q3':'q4')); }
 const quarterOpts=()=>{ const cq=curQuarterKey(); return QUARTERS.map(q=>`<option value="${q[0]}"${q[0]===cq?' selected':''}>${esc(q[1])}</option>`).join(''); };
 // «Baholar» — choraklik baho jurnali, IXTIYORIY modul (2026-12-18): config/academic.gradesEnabled bilan yoqiladi (standart o'chiq —
-//   Iqro'da baho qo'yilmaydi, faqat uy vazifasi va «Monitoring»). Baholar 2–5, bazada app.grades_guard va app.grades_values_guard tekshiradi.
+//   Iqror Academy'da baho qo'yilmaydi, faqat uy vazifasi va «Monitoring»). Baholar 2–5, bazada app.grades_guard va app.grades_values_guard tekshiradi.
 function gradeCls(v){ v=Number(v); return v>=5?'g5':v>=4?'g4':v>=3?'g3':v>=2?'g2':''; }
 async function renderGrades(){
   const year=academicYear();
@@ -10711,7 +10711,7 @@ const HR_STATUS = {
   new:['Yangi','#e6f0ff','#1d4ed8'], reviewing:['Ko‘rib chiqilmoqda','#fff4dc','#92400e'], hr_interview:['HR suhbati','#eef5f2','#155A4E'],
   demo:['Namuna dars','#eef5f2','#155A4E'], principal:['Direktor suhbati','#eef5f2','#155A4E'], hired:['Qabul qilindi','#e9f6ee','#1d5b34'],
   reserved:['Zaxirada','#f3ecff','#6b21a8'], rejected:['Rad etildi','#fbeae1','#C2410C'], withdrawn:['Nomzod voz kechdi','#eee','#555'] };
-const HR_ADDR = { uz:'Andijon sh., Boburshox ko‘chasi 86-uy (IQRO Academy)', ru:'г. Андижан, ул. Бобуршох, 86 (IQRO Academy)' };
+const HR_ADDR = { uz:'Andijon sh., Boburshox ko‘chasi 86-uy (Iqror Academy)', ru:'г. Андижан, ул. Бобуршох, 86 (Iqror Academy)' };
 const HR_DOCS = { uz:['Pasport yoki ID-karta','Diplom(lar) va ilovasi','Tegishli sertifikatlar (IELTS, CEFR, Milliy sertifikat va h.k.)','086/u shakldagi tibbiy ma’lumotnoma','Shaxsiy tibbiy daftarcha','3×4 rasm (elektron shaklda)','STIR / JShShIR (INN / INPS)','Sudlanmaganlik haqida ma’lumotnoma (my.gov.uz)','Psixonevrologik va narkologik dispanser hisobida turmaslik haqida ma’lumotnoma'],
   ru:['Паспорт или ID-карта','Диплом(ы) с приложением','Соответствующие сертификаты (IELTS, CEFR, Национальный сертификат и т.д.)','Медицинская справка формы 086/у','Личная медицинская книжка','Фото 3×4 (в электронном виде)','ИНН / ПИНФЛ (STIR / JShShIR)','Справка об отсутствии судимости (my.gov.uz)','Справка о том, что не состоите на учёте в психоневрологическом и наркологическом диспансерах'] };
 let HR_SUB = 'apps';
@@ -10805,8 +10805,8 @@ function hrTemplate(kind, lang, r, f){
   const ru=lang==='ru', name=r.full_name||'', pos=r.position_name||'';
   const when=v=>v?hrDT(v):(ru?'[дата и время]':'[sana va vaqt]');
   if(kind==='invite') return ru
-    ? `Здравствуйте, ${name}!\nБлагодарим за заявку на должность «${pos}» в IQRO Academy. Приглашаем вас на собеседование: ${when(f.hr_interview_at)}.\nАдрес: ${HR_ADDR.ru}.\nПри себе имейте паспорт. Если время не подходит, сообщите нам, пожалуйста.`
-    : `Assalomu alaykum, ${name}!\nIQRO Academy’dagi «${pos}» lavozimiga arizangiz uchun rahmat. Sizni suhbatga taklif qilamiz: ${when(f.hr_interview_at)}.\nManzil: ${HR_ADDR.uz}.\nO‘zingiz bilan pasport olib keling. Vaqt to‘g‘ri kelmasa, iltimos, bizga xabar bering.`;
+    ? `Здравствуйте, ${name}!\nБлагодарим за заявку на должность «${pos}» в Iqror Academy. Приглашаем вас на собеседование: ${when(f.hr_interview_at)}.\nАдрес: ${HR_ADDR.ru}.\nПри себе имейте паспорт. Если время не подходит, сообщите нам, пожалуйста.`
+    : `Assalomu alaykum, ${name}!\nIqror Academy’dagi «${pos}» lavozimiga arizangiz uchun rahmat. Sizni suhbatga taklif qilamiz: ${when(f.hr_interview_at)}.\nManzil: ${HR_ADDR.uz}.\nO‘zingiz bilan pasport olib keling. Vaqt to‘g‘ri kelmasa, iltimos, bizga xabar bering.`;
   if(kind==='demo') return ru
     ? `Здравствуйте, ${name}!\nПриглашаем вас провести показательный урок: ${when(f.demo_at)}${f.demo_topic?`, тема: «${f.demo_topic}»`:''}.\nАдрес: ${HR_ADDR.ru}.`
     : `Assalomu alaykum, ${name}!\nSizni namuna dars o‘tishga taklif qilamiz: ${when(f.demo_at)}${f.demo_topic?`, mavzu: «${f.demo_topic}»`:''}.\nManzil: ${HR_ADDR.uz}.`;
@@ -10814,14 +10814,14 @@ function hrTemplate(kind, lang, r, f){
     ? `Здравствуйте, ${name}!\nПриглашаем вас на собеседование с директором: ${when(f.principal_at)}.\nАдрес: ${HR_ADDR.ru}.`
     : `Assalomu alaykum, ${name}!\nSizni direktor bilan suhbatga taklif qilamiz: ${when(f.principal_at)}.\nManzil: ${HR_ADDR.uz}.`;
   if(kind==='hired') return ru
-    ? `Здравствуйте, ${name}!\nРады сообщить, что вы приняты на должность «${pos}» в IQRO Academy. Пожалуйста, подготовьте документы:\n${HR_DOCS.ru.map((d,i)=>`${i+1}. ${d}`).join('\n')}\nО дате выхода на работу сообщим дополнительно.`
-    : `Assalomu alaykum, ${name}!\nSizni IQRO Academy’dagi «${pos}» lavozimiga qabul qilinganingizni ma’lum qilamiz. Iltimos, quyidagi hujjatlarni tayyorlang:\n${HR_DOCS.uz.map((d,i)=>`${i+1}. ${d}`).join('\n')}\nIshga chiqish sanasini alohida xabar qilamiz.`;
+    ? `Здравствуйте, ${name}!\nРады сообщить, что вы приняты на должность «${pos}» в Iqror Academy. Пожалуйста, подготовьте документы:\n${HR_DOCS.ru.map((d,i)=>`${i+1}. ${d}`).join('\n')}\nО дате выхода на работу сообщим дополнительно.`
+    : `Assalomu alaykum, ${name}!\nSizni Iqror Academy’dagi «${pos}» lavozimiga qabul qilinganingizni ma’lum qilamiz. Iltimos, quyidagi hujjatlarni tayyorlang:\n${HR_DOCS.uz.map((d,i)=>`${i+1}. ${d}`).join('\n')}\nIshga chiqish sanasini alohida xabar qilamiz.`;
   if(kind==='reserved') return ru
     ? `Здравствуйте, ${name}!\nСпасибо за участие в отборе на должность «${pos}». Сейчас вакансия закрыта, но мы сохранили вашу анкету в резерве и свяжемся с вами, когда появится подходящее место.`
     : `Assalomu alaykum, ${name}!\n«${pos}» lavozimi bo‘yicha tanlovda qatnashganingiz uchun rahmat. Hozircha o‘rin band, ammo anketangizni zaxiraga oldik va mos o‘rin ochilganda siz bilan bog‘lanamiz.`;
   if(kind==='rejected') return ru
-    ? `Здравствуйте, ${name}!\nСпасибо за интерес к IQRO Academy и время, уделённое заявке на должность «${pos}». К сожалению, сейчас мы не можем продолжить с вашей кандидатурой. Желаем вам успехов.`
-    : `Assalomu alaykum, ${name}!\nIQRO Academy’ga qiziqishingiz va «${pos}» lavozimiga ariza uchun vaqt ajratganingiz uchun rahmat. Afsuski, hozircha nomzodingiz bo‘yicha davom eta olmaymiz. Sizga omad tilaymiz.`;
+    ? `Здравствуйте, ${name}!\nСпасибо за интерес к Iqror Academy и время, уделённое заявке на должность «${pos}». К сожалению, сейчас мы не можем продолжить с вашей кандидатурой. Желаем вам успехов.`
+    : `Assalomu alaykum, ${name}!\nIqror Academy’ga qiziqishingiz va «${pos}» lavozimiga ariza uchun vaqt ajratganingiz uchun rahmat. Afsuski, hozircha nomzodingiz bo‘yicha davom eta olmaymiz. Sizga omad tilaymiz.`;
   if(kind==='withdrawn') return ru
     ? `Здравствуйте, ${name}!\nМы получили ваше решение отказаться от участия в отборе на должность «${pos}». Спасибо, что сообщили. Будем рады вашей заявке в будущем.`
     : `Assalomu alaykum, ${name}!\n«${pos}» lavozimi bo‘yicha tanlovdan voz kechganingiz haqidagi xabaringizni oldik. Xabar berganingiz uchun rahmat. Kelajakda arizangizni kutib qolamiz.`;
@@ -10878,7 +10878,7 @@ function hrOpenApp(r){
     // egasi, 2026-12-18: anketa ham faqat lotin harflarida chop etiladi — nomzod kirillda (yoki ruscha anketada) yozgan ism, savol
     //   va javoblar ham (PRINT-LATIN, printHTML bilan bir xil qoida). Ekrandagi anketa o'z holicha qoladi.
     w.document.write(latinPrint(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(r.app_no||'Anketa')}</title><style>body{font-family:system-ui,Segoe UI,Roboto,sans-serif;color:#20302B;margin:28px;line-height:1.5}.muted{color:#6b7d76}.small{font-size:13px}h1{font-family:Georgia,serif;color:#155A4E;font-size:22px;margin:0 0 4px}</style></head><body>
-      <h1>IQRO Academy · ${esc(r.app_no||'')}</h1><div class="muted" style="margin-bottom:16px">${esc(r.position_name||'')} · ${esc(r.department_name||'')} · ${esc(hrDT(r.created_at))}${pct!=null?` · ball ${esc(String(pct))}%`:''}</div>${hrAppHtml(r,true)}</body></html>`));
+      <h1>Iqror Academy · ${esc(r.app_no||'')}</h1><div class="muted" style="margin-bottom:16px">${esc(r.position_name||'')} · ${esc(r.department_name||'')} · ${esc(hrDT(r.created_at))}${pct!=null?` · ball ${esc(String(pct))}%`:''}</div>${hrAppHtml(r,true)}</body></html>`));
     w.document.close(); w.focus(); setTimeout(()=>w.print(),300);
   };
   $('#hr-save').onclick=async()=>{
