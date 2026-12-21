@@ -26,7 +26,10 @@
  *   POST /auth/tg-webhook         Telegram update (X-Telegram-Bot-Api-Secret-Token sarlavhasi — config.telegram.webhookSecret)
  *   POST /auth/tg-link-start      { jwt, kind?:'parent'|'staff' } -> bir martalik havola t.me/<bot>?start=<token> (10 daqiqa)
  *   POST /auth/tg-link-status     { jwt } -> o'z Telegram bog'lanishlari holati      POST /auth/tg-unlink { jwt, linkId? }
- *                                 (telegram-bot.cjs; config.telegram.botToken bo'lmasa — «Telegram sozlanmagan»)
+ *                                 (telegram-bot.cjs; bot ulanmagan bo'lsa — «Telegram sozlanmagan»)
+ *   POST /auth/tg-bot-status      { jwt }        -> bot ulanganmi, @nomi, webhook holati (KALITSIZ; faqat faol direktor)
+ *   POST /auth/tg-bot-save        { jwt, token } -> kalitni getMe bilan tekshirib, webhook o'rnatib, bazaga (service_role) yozadi
+ *   POST /auth/tg-bot-disconnect  { jwt }        -> webhook o'chiriladi, kalit bazadan o'chiriladi (tg-bot-admin.cjs)
  *   GET  /auth/health             -> ok   (ommaviy, hech qanday ma'lumotsiz)
  *   GET  /auth/health/deep        Authorization: Bearer <direktor JWT> -> xizmatlar holati (health.cjs)
  *   SMS ANIQ yuborilmasa (Eskiz rad etdi 4xx, ulanib/kirib bo'lmadi) request-otp -> { ok:false, smsFailed:true, error } —
@@ -591,31 +594,46 @@ function startServer() {
   const tm = N.ipMatcher(AUTH.otpTrustedIps);
   if (tm.bad.length) console.error('⚠️ auth.otpTrustedIps: yaroqsiz yoki juda keng yozuv(lar) e’tiborsiz qoldirildi:', tm.bad.join(', '));
   if (tm.size) console.log(`auth: ishonchli (maktab) IP yozuvlari: ${tm.size} ta — IP limiti ${Number(AUTH.otpMaxPerTrustedIpHour || 300)}/soat`);
-  // Telegram bot (D4): kalit FAQAT config.json'da (telegram.botToken, webhookSecret, botUsername). Yo'q bo'lsa — bot o'chiq,
-  //   qolgan auth ishlayveradi. Bot nomi config'da bo'lmasa — getMe'dan.
+  // Telegram bot (D4): kalit — admin paneldan ulangan bo'lsa bazada (public.tg_bot_config, faqat service_role o'qiydi), aks holda
+  //   config.json → telegram (botToken, webhookSecret, botUsername). Yo'q bo'lsa — bot o'chiq, qolgan auth ishlayveradi.
+  //   «Sozlamalar» → «🤖 Telegram bot» (tg-bot-admin.cjs) saqlaganda / uzganda bot QAYTA ISHGA TUSHIRMASDAN almashtiriladi (loadTg).
   const TGC = CFG.telegram || {};
-  let tgBot = null;
-  if (TGC.botToken) {
+  const { resolveTelegram } = require('../server/tg-config.cjs');
+  const TGS = { bot: null, gen: 0 };
+  function installTg(T) {
+    if (!T || !T.botToken) { TGS.bot = null; return; }
     try {
       const { makeTelegram } = require('../server/telegram.cjs');
-      const tg = makeTelegram({ token: TGC.botToken, timeoutMs: TGC.timeoutMs });
-      const tgCfg = { botUsername: TGC.botUsername || '', webhookSecret: TGC.webhookSecret || '', linkTtlSec: TGC.linkTtlSec, hmacSecret: AUTH.hmacSecret };
-      if (!tgCfg.webhookSecret) console.error('⚠️ config.telegram.webhookSecret yo‘q — webhook so‘rovlari rad etiladi (401).');
+      const tg = makeTelegram({ token: T.botToken, apiBase: T.apiBase, timeoutMs: T.timeoutMs });
+      const tgCfg = { botUsername: T.botUsername || '', webhookSecret: T.webhookSecret || '', linkTtlSec: T.linkTtlSec, hmacSecret: AUTH.hmacSecret };
+      if (!tgCfg.webhookSecret) console.error('⚠️ Telegram webhook maxfiy satri yo‘q — webhook so‘rovlari rad etiladi (401).');
       const { makeTgBot } = require('./telegram-bot.cjs');
-      tgBot = makeTgBot({ sb, tg, cfg: tgCfg, verifyJwt: jwt => verifyToken(db, jwt) });
+      TGS.bot = makeTgBot({ sb, tg, cfg: tgCfg, verifyJwt: jwt => verifyToken(db, jwt) });
       if (!tgCfg.botUsername) tg.getMe().then(r => { if (r && r.ok && r.result && r.result.username) { tgCfg.botUsername = r.result.username; console.log('telegram: bot @' + tgCfg.botUsername); } else console.error('⚠️ telegram getMe:', (r && r.error) || 'javob yo‘q'); });
-    } catch (e) { console.error('telegram-bot yuklanmadi:', e && e.message); tgBot = null; }
+      console.log(`telegram: yoqilgan (${T.source === 'admin' ? 'admin paneldan ulangan' : 'config.json'}${tgCfg.botUsername ? ', @' + tgCfg.botUsername : ''})`);
+    } catch (e) { console.error('telegram-bot yuklanmadi:', e && e.message); TGS.bot = null; }
   }
-  const tgOff = async () => ({ ok: false, error: 'Telegram hali ulanmagan (server sozlamasi).' });
+  async function loadTg() {
+    const g = ++TGS.gen;
+    const T = await resolveTelegram({ sb, fileCfg: TGC });
+    if (g === TGS.gen) installTg(T);   // parallel qayta yuklashda eng oxirgisi qoladi
+  }
+  if (TGC.botToken) installTg(Object.assign({}, TGC, { source: 'config' }));   // bazani kutmasdan (darhol ishlasin)
+  loadTg().catch(e => console.error('telegram sozlamasi o‘qilmadi:', e && e.message));
+  const { makeTgBotAdmin } = require('./tg-bot-admin.cjs');
+  const TBA = makeTgBotAdmin({ sb, verifyUser, fileCfg: TGC, onChange: loadTg });
+  const tgOff = async () => ({ ok: false, error: 'Telegram bot hali ulanmagan (Sozlamalar → Telegram bot).' });
+  const tgRoute = (name, off) => body => (TGS.bot ? TGS.bot[name](body) : off(body));
   const ROUTES = {
     'request-otp': H.requestOtp, 'verify-otp': H.verifyOtp, 'register': H.register,
     'login': H.login, 'reset-confirm': H.resetConfirm, 'change-phone-confirm': H.changePhoneConfirm,
     'sms-remind': smsRemind, 'sms-remind-batch': smsRemindBatch, 'sms-tpl-check': smsTplCheck,
     'block-user': UA.blockUser, 'unblock-user': UA.unblockUser,
-    'tg-webhook': tgBot ? tgBot.webhook : async () => ({ ok: false, httpStatus: 404 }),
-    'tg-link-start': tgBot ? tgBot.linkStart : tgOff,
-    'tg-link-status': tgBot ? tgBot.linkStatus : async () => ({ ok: true, configured: false, links: [] }),
-    'tg-unlink': tgBot ? tgBot.unlink : tgOff,
+    'tg-webhook': tgRoute('webhook', async () => ({ ok: false, httpStatus: 404 })),
+    'tg-link-start': tgRoute('linkStart', tgOff),
+    'tg-link-status': tgRoute('linkStatus', async () => ({ ok: true, configured: false, links: [] })),
+    'tg-unlink': tgRoute('unlink', tgOff),
+    'tg-bot-status': TBA.status, 'tg-bot-save': TBA.save, 'tg-bot-disconnect': TBA.disconnect,
   };
   // CORS: ruxsat etilgan origin(lar) ro'yxati (vergul bilan yoki massiv). Brauzer api.iqror.uz'ga
   //   cross-origin murojaat qiladi (sayt iqroacademy.uz'да) — shuning uchun mos originни qaytaramiz.
@@ -631,7 +649,7 @@ function startServer() {
   const PORT = Number(AUTH.port || CFG.authPort || 8792);   // 8790=to'lov, 8791=AI — band
 
   const server = http.createServer(makeRouter({ routes: ROUTES, corsFor, deepHealth: DH.handle }));
-  server.listen(PORT, '127.0.0.1', () => console.log(`Iqror AUTH serveri 127.0.0.1:${PORT} (nginx: /authapi/{request-otp,verify-otp,register,login,reset-confirm,change-phone-confirm,sms-remind,sms-remind-batch,sms-tpl-check,block-user,unblock-user,tg-webhook,tg-link-start,tg-link-status,tg-unlink,health,health/deep})${tgBot ? ' · telegram: yoqilgan' : ''}`));
+  server.listen(PORT, '127.0.0.1', () => console.log(`Iqror AUTH serveri 127.0.0.1:${PORT} (nginx: /authapi/{request-otp,verify-otp,register,login,reset-confirm,change-phone-confirm,sms-remind,sms-remind-batch,sms-tpl-check,block-user,unblock-user,tg-webhook,tg-link-start,tg-link-status,tg-unlink,tg-bot-status,tg-bot-save,tg-bot-disconnect,health,health/deep})`));
 }
 
 if (require.main === module) startServer();

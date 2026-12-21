@@ -42,7 +42,8 @@
  *   Navbat (notify_queue — baza trigger yozadi): «To'lov qabul qilindi» (Telegram; SMS faqat «Xabarnomalar»da faol SMS matni
  *   bo'lsa) va sinf e'loni (faqat Telegram). Tur o'chiq bo'lsa — navbatdagilar o'tkaziladi (keyin yoqilganda eski xabar ketmaydi).
  *   «To'lov qabul qilindi» yuborishdan oldin to'lov holati qayta o'qiladi (R9-3); sinf e'loni yozuvi yuborishdan oldin claim qilinadi (R8-8).
- *   Bot kaliti: shu config.json'dagi «telegram» bloki yoki ../auth/config.json'dagisi; yo'q bo'lsa — faqat SMS.
+ *   Bot kaliti: admin paneldan ulangan bo'lsa — bazadagi (tg_bot_config), aks holda shu config.json'dagi «telegram» bloki yoki
+ *   ../auth/config.json'dagisi; yo'q bo'lsa — faqat SMS.
  */
 const fs = require('fs');
 const path = require('path');
@@ -50,6 +51,7 @@ const CFG = JSON.parse(fs.readFileSync(path.join(__dirname, process.env.IQROR_CO
 const { db, FieldValue } = require('../server/backend.js')({ ...CFG, __dir: __dirname });
 const { makeEskiz, DEF_NEW, DEF_DEBT, DEF_TG, fillTpl, fmtSom, fmtMonth, tashkentDay, tashkentDayStartISO, tashkentDow, sendWindow, inSendWindow, inWindow, orderDebtCandidates, sendStatus, definitelyNotSent, canonMobile, smsName, resolveAutoPlan } = require('./sms.cjs');
 const { makeTelegram } = require('../server/telegram.cjs');
+const { resolveTelegram } = require('../server/tg-config.cjs');
 const { composeSms, smsSom, smsMonths } = require('./eskiz-template.cjs');
 
 const SMS = CFG.sms || {};
@@ -63,8 +65,13 @@ function tgConfig() {
   try { const a = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'auth', 'config.json'), 'utf8')); if (a && a.telegram && a.telegram.botToken) return a.telegram; } catch (_) {}
   return null;
 }
-const TGC = tgConfig();
-const TG = (TGC && TGC.enabled !== false) ? makeTelegram({ token: TGC.botToken, apiBase: TGC.apiBase, timeoutMs: TGC.timeoutMs, perSecond: TGC.perSecond }) : null;
+// Bot kaliti: admin paneldan ulangan bo'lsa — bazada (public.tg_bot_config, server/tg-config.cjs), aks holda config.json'lardagi.
+//   Har run boshida (asosiy oqim) aniqlanadi — admin botni ulagan / almashtirgan bo'lsa keyingi run'dan yangisi ishlatiladi.
+let TGC = null, TG = null;
+async function initTg() {
+  TGC = await resolveTelegram({ sb: db._sb, fileCfg: tgConfig() || CFG.telegram || {} });
+  TG = (TGC && TGC.enabled !== false) ? makeTelegram({ token: TGC.botToken, apiBase: TGC.apiBase, timeoutMs: TGC.timeoutMs, perSecond: TGC.perSecond }) : null;
+}
 const TGMAP = new Map(), TGBLOCK = new Set();     // o'quvchi kaliti (studentId / hujjat id) -> [{ chat, link, prefs, lang }]
 const TGPH = new Map();                            // R9-5: o'quvchi kaliti -> [{ phone, prefs }] — har yaroqli bog'lanish raqami va turlari
 async function loadTg() {
@@ -505,6 +512,7 @@ async function loadAutoPlan(dry) {
 
 (async () => {
   if (SMS.enabled === false) { log('SMS o\'chirilgan (config.sms.enabled=false). Chiqildi.'); return; }
+  await initTg();
   const args = process.argv.slice(2);
   const dry = SMS.dryRun === true || args.includes('--dry');
   const mode = (args.find(a => !a.startsWith('--')) || 'both').toLowerCase();   // auto | new | debt | both

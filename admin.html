@@ -7785,6 +7785,62 @@ async function renderSettings(){
     try{ await setDoc(doc(db,'config','security'),{ refundPin:pin, updatedAt:serverTimestamp() },{merge:true}); toast('PIN saqlandi ✓'); renderSettings(); }
     catch(err){ toast('Xatolik: '+errMsg(err),true); b.disabled=false; b.textContent='PINni saqlash'; } });
 
+  // ---- 🤖 Telegram bot (faqat Direktor): kalitni kiritib «Saqlash va ulash». Kalit auth-server'ga BIR TOMONGA yuboriladi (/authapi/tg-bot-save),
+  //   server getMe bilan tekshiradi, webhook o'rnatadi va kalitni faqat service_role o'qiydigan jadvalga yozadi. Brauzerga kalit HECH QACHON
+  //   qaytmaydi — bu yerda faqat bot nomi, ulangan vaqt va webhook holati ko'rinadi (auth/tg-bot-admin.cjs, migration/tg-bot-config.sql).
+  if(SESSION.isAdmin){
+    const tgbCard=document.createElement('div'); tgbCard.className='card'; tgbCard.style.cssText='margin-top:16px;padding:22px';
+    tgbCard.innerHTML=`<div class="cls-card-head" style="margin-bottom:6px"><h3>🤖 Telegram bot</h3><span class="chip" id="tgb-chip">Tekshirilmoqda…</span></div>
+      <p class="small muted" style="margin:0 0 12px">Ota-onalarga xabarlar, sinf e’lonlari va Direktorga kunlik hisobot shu bot orqali ketadi. Telegram’da <b>@BotFather</b> → <code>/newbot</code> bilan bot yarating va u bergan kalitni (token) shu yerga qo‘yib «Saqlash va ulash»ni bosing. <b>Kalit faqat serverda saqlanadi — saytga, brauzerga va sahifa kodiga chiqmaydi</b>; bu yerda faqat bot nomi ko‘rinadi.</p>
+      <div id="tgb-state" style="margin-bottom:12px"><div class="loading">Yuklanmoqda…</div></div>
+      <form id="tgb-form" autocomplete="off" style="display:flex;flex-direction:column;gap:10px">
+        <div><label id="tgb-label">Bot kaliti (token)</label><input id="tgb-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="123456789:AAH…"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold" type="submit" id="tgb-save">Saqlash va ulash</button><button class="btn ghost" type="button" id="tgb-off" style="display:none">Botni uzish</button></div>
+      </form>`;
+    $('#view').appendChild(tgbCard);
+    let tgbSt=null;
+    const tgbChip=(txt,on)=>{ const c=$('#tgb-chip'); if(!c) return; c.textContent=txt; c.style.cssText=on?'background:var(--it-bg);color:var(--teal)':'background:var(--med-bg);color:var(--med-fg)'; };
+    const tgbLoad=async()=>{
+      const box=$('#tgb-state'); if(!box) return;
+      const st=await authServerPost('/tg-bot-status',{});
+      if(!$('#tgb-state')) return;
+      tgbSt=st&&st.ok?st:null;
+      if(!st||!st.ok){ tgbChip('Holat o‘qilmadi',false); box.innerHTML=`<div class="small" style="color:#B45309">⚠️ ${esc((st&&st.error)||'Holat o‘qilmadi')}</div>`; $('#tgb-off').style.display='none'; return; }
+      if(!st.connected){ tgbChip('Ulanmagan',false); box.innerHTML='<div class="small muted">Bot hali ulanmagan — Telegram xabarlari yuborilmaydi (faqat SMS).</div>'; $('#tgb-label').textContent='Bot kaliti (token)'; $('#tgb-off').style.display='none'; return; }
+      const w=st.webhook||{};
+      const wh=w.unknown?`<span style="color:#B45309">⚠️ Telegram’dan webhook holati olinmadi</span>`
+        :(w.here?(w.lastError?`<span style="color:#B45309">⚠️ webhook ulangan, lekin oxirgi xato: ${esc(w.lastError)}${w.lastErrorAt?' ('+esc(admDT(w.lastErrorAt))+')':''}</span>`:'<span style="color:var(--teal)">✓ webhook ulangan</span>')
+        :`<span style="color:#B42318">❌ webhook bu saytga ulanmagan — kalitni qayta saqlang</span>`);
+      tgbChip(`Ulangan ✓ @${st.bot||'?'}`,true);
+      box.innerHTML=`<div class="small"><b>@${esc(st.bot||'?')}</b>${st.botName?' · '+esc(st.botName):''}${st.connectedAt?' · ulangan: '+esc(admDT(st.connectedAt)):''}</div>
+        <div class="small" style="margin-top:4px">${wh}${w.pending?` · kutilayotgan xabarlar: ${esc(w.pending)}`:''}</div>
+        ${st.source==='config'?'<div class="small muted" style="margin-top:4px">Hozir server sozlama faylidagi (config.json) kalit ishlatilmoqda. Bu yerda kalit saqlasangiz — o‘sha ishlatiladi.</div>':''}`;
+      $('#tgb-label').textContent='Yangi kalit (almashtirish uchun)';
+      $('#tgb-off').style.display=st.source==='admin'?'':'none';
+    };
+    $('#tgb-form').addEventListener('submit', async e=>{ e.preventDefault();
+      const inp=$('#tgb-token'), token=inp.value.trim();
+      if(!/^\d{5,15}:[A-Za-z0-9_-]{30,60}$/.test(token)){ toast('Kalit noto‘g‘ri ko‘rinishda: @BotFather bergan kalitni to‘liq nusxalang (123456789:AAH…)',true); return; }
+      if(tgbSt&&tgbSt.connected&&!confirm(`Hozirgi bot (@${tgbSt.bot||'?'}) o‘rniga shu kalit saqlansinmi?\n\nBoshqa bot bo‘lsa — avval ulangan ota-onalar va Direktor yangi botga qayta ulanishi kerak bo‘ladi.`)) return;
+      const b=$('#tgb-save'); b.disabled=true; b.textContent='Tekshirilmoqda…';
+      const r=await authServerPost('/tg-bot-save',{ token });
+      inp.value='';   // kalit sahifada qolmasin (muvaffaqiyat ham, xato ham)
+      b.disabled=false; b.textContent='Saqlash va ulash';
+      if(r&&r.ok){ toast(`Bot ulandi ✓ @${r.bot}`); if(r.canJoinGroups) toast('Maslahat: @BotFather → /setjoingroups → Disable (botni guruhga qo‘shib bo‘lmasin)'); }
+      else toast('Xatolik: '+((r&&r.error)||'bot ulanmadi'),true);
+      tgbLoad();
+    });
+    $('#tgb-off').addEventListener('click', async()=>{
+      if(!confirm(`@${(tgbSt&&tgbSt.bot)||'bot'} uzilsinmi?\n\nTelegram orqali xabarlar to‘xtaydi (SMS ishlayveradi). Kalit serverdan o‘chiriladi — qayta ulash uchun kalitni yana kiritish kerak.`)) return;
+      const b=$('#tgb-off'); b.disabled=true;
+      const r=await authServerPost('/tg-bot-disconnect',{});
+      b.disabled=false;
+      toast(r&&r.ok?(r.configBot?'Uzildi ✓ (server sozlama faylidagi kalit endi ishlatiladi)':'Bot uzildi ✓'):('Xatolik: '+((r&&r.error)||'')),!(r&&r.ok));
+      tgbLoad();
+    });
+    tgbLoad();
+  }
+
   // ---- AI yordamchi sozlamalari (server manzili + Claude kaliti) ----
   let ai={}; try{ const s=await getDoc(doc(db,'config','ai')); ai = s.exists()?s.data():{}; }catch(e){}
   AI_URL = null;   // keshni yangilaymiz
@@ -8112,12 +8168,12 @@ async function ntfTgCard(el, _g){
   const me=async()=>{ const box=$('#tg-me'); if(!box) return;
     const st=await ntfAuthPost('tg-link-status',{});
     if(_g!==VIEW_GEN||!$('#tg-me')) return;
-    const bot=$('#tg-bot'); if(bot) bot.textContent=st.ok?(st.configured?`bot: @${st.bot}`:'bot hali sozlanmagan (server)'):'';
+    const bot=$('#tg-bot'); if(bot) bot.textContent=st.ok?(st.configured?`bot: @${st.bot}`:'bot hali ulanmagan (Sozlamalar → Telegram bot)'):'';
     if(!st.ok){ box.innerHTML=`<div class="small" style="color:#B45309">⚠️ ${esc(st.error||'Holat o‘qilmadi')}</div>`; return; }
     const mine=(st.links||[]).filter(l=>l.kind==='staff');
     const lbl={ active:'✅ Ulangan', blocked:'⛔ Bot bloklangan', reverify:'⚠️ Qayta tasdiqlash kerak' };
     box.innerHTML=`${mine.map(l=>`<div class="small" style="margin-bottom:6px">${esc(lbl[l.status]||l.status)} · ${esc(admDT(l.verifiedAt))} <button type="button" class="btn sm ghost" data-tgun="${esc(l.id)}">Uzish</button></div>`).join('')}
-      ${st.configured?`<button type="button" class="btn sm" id="tg-link">📱 ${mine.some(l=>l.status==='active')?'Boshqa Telegramni ulash':'Telegramni ulash (kunlik hisobot)'}</button><div id="tg-link-out" class="small" style="margin-top:6px"></div>`:'<div class="small muted">Bot kaliti server sozlamasida (auth/config.json → telegram) bo‘lmaguncha ulanib bo‘lmaydi.</div>'}`;
+      ${st.configured?`<button type="button" class="btn sm" id="tg-link">📱 ${mine.some(l=>l.status==='active')?'Boshqa Telegramni ulash':'Telegramni ulash (kunlik hisobot)'}</button><div id="tg-link-out" class="small" style="margin-top:6px"></div>`:'<div class="small muted">Avval «Sozlamalar» → «🤖 Telegram bot»da bot kalitini kiritib ulang.</div>'}`;
     box.querySelectorAll('[data-tgun]').forEach(b=>b.addEventListener('click',async()=>{ if(!confirm('Telegram uzilsinmi? Kunlik hisobot kelmay qoladi.')) return; const r=await ntfAuthPost('tg-unlink',{ linkId:b.dataset.tgun }); toast(r.ok?'Uzildi ✓':('Xatolik: '+(r.error||'')),!r.ok); me(); }));
     const lb=$('#tg-link'); if(lb) lb.addEventListener('click',async()=>{ lb.disabled=true; const r=await ntfAuthPost('tg-link-start',{ kind:'staff' }); lb.disabled=false;
       const out=$('#tg-link-out'); if(!out) return;

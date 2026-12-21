@@ -5,7 +5,7 @@
  *   node tg-setup.cjs            # holat: bot nomi, webhook manzili, kutilayotgan xabarlar, oxirgi xato
  *   node tg-setup.cjs --set      # setWebhook: config.telegram.publicUrl + webhookSecret (faqat message, callback_query, my_chat_member)
  *   node tg-setup.cjs --delete   # webhook'ni o'chirish (bot xabar qabul qilmaydi)
- * Kalit (botToken) va maxfiy satr (webhookSecret) faqat config.json'da — bu skript ularni EKRANGA CHIQARMAYDI.
+ * Kalit (botToken) va maxfiy satr (webhookSecret) — bazada (admin paneldan ulangan) yoki config.json'da; bu skript ularni EKRANGA CHIQARMAYDI.
  * Oldindan: @BotFather → /newbot; /setjoingroups → Disable (botni guruhga qo'shib bo'lmasin); config.json → «telegram» bloki.
  */
 'use strict';
@@ -15,8 +15,12 @@ const { makeTelegram } = require('../server/telegram.cjs');
 
 (async () => {
   const CFG = JSON.parse(fs.readFileSync(path.join(__dirname, process.env.IQROR_CONFIG || 'config.json'), 'utf8'));
-  const T = CFG.telegram || {};
-  if (!T.botToken) { console.log('❌ config.json → telegram.botToken yo‘q (@BotFather beradi).'); process.exit(1); }
+  // Admin paneldan ulangan bot (bazada, tg_bot_config) yoki config.json → telegram (server/tg-config.cjs).
+  let T = CFG.telegram || {};
+  try { const { db } = require('../server/backend.js')({ ...CFG, __dir: __dirname }); T = (await require('../server/tg-config.cjs').resolveTelegram({ sb: db._sb, fileCfg: T })) || T; }
+  catch (e) { console.log('⚠️ baza o‘qilmadi — faqat config.json:', (e && e.message) || e); }
+  if (!T.botToken) { console.log('❌ Bot ulanmagan: admin panel → Sozlamalar → «Telegram bot» (yoki config.json → telegram.botToken).'); process.exit(1); }
+  if (T.source === 'admin') console.log('ℹ️ Bot admin paneldan ulangan (kalit va webhook maxfiy satri bazada). --set webhook’ni shu juftlik bilan qayta o‘rnatadi.');
   const tg = makeTelegram({ token: T.botToken, apiBase: T.apiBase });
   const me = await tg.getMe();
   if (!me.ok) { console.log('❌ Bot kaliti ishlamadi (getMe):', me.error); process.exit(1); }

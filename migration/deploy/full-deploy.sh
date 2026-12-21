@@ -253,7 +253,7 @@ if [ -n "$TGCF" ] && sudo grep -qE '"botToken"[[:space:]]*:[[:space:]]*"[0-9]{5,
   TGCRON="$( { crontab -l 2>/dev/null; sudo sh -c 'cat /var/spool/cron/crontabs/* 2>/dev/null'; } | grep -a 'tg-daily.cjs' | grep -av '^[[:space:]]*#' || true)"
   if [ -n "$TGCRON" ]; then echo "    ✓ Direktorga kunlik hisobot cron'i (tg-daily) bor"
   else echo "    ℹ️ Kunlik hisobot cron'i yo'q. O'rnatish (xavfsiz — «Xabarnomalar» → «Kunlik hisobot» yoqilmaguncha yubormaydi): bash $REPO/auth/install-tg-cron.sh"; fi
-else echo "    ℹ️ Telegram bot sozlanmagan (auth config → «telegram» bloki) — xabarlar faqat SMS orqali. Yo'riqnoma: auth/README.md «Telegram bot»"; fi
+else echo "    ℹ️ Telegram bot kaliti auth config'da yo'q — admin panel → Sozlamalar → «🤖 Telegram bot»da kalitni kiritib ulash mumkin (kalit bazada, faqat server o'qiydi). Ulangandan keyin kunlik hisobot / kassa xabarlari uchun: bash $REPO/auth/install-tg-cron.sh"; fi
 # KUNLIK ZAXIRA CRON'i (root). Yo'q bo'lsa — deploy o'zi o'rnatadi: BITTA sudo, root crontab'ning boshqa qatorlari saqlanadi
 #   (grep -a — UTF-8 bo'lmagan qatorlar ham), takrorlanmaydi. 22:30 server vaqti (UTC bo'lsa Toshkent 03:30). DB_CONT / BACKUP_DIR
 #   standart bo'lmasa — qatorga yoziladi (tunda ham shu baza/papka). Cron ROOT EGALI nusxani ($BKBIN, 1/4 da yangilangan) ishlatadi —

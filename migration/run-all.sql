@@ -211,6 +211,8 @@ set local iqror.migrating = '1';
 -- 2026-12-18: baholar jurnali — ixtiyoriy modul bayrog'i (config/academic."gradesEnabled", standart o'chiq)
 \ir grades-module.sql
 \ir hr-recruit.sql
+-- 2026-12-21: Telegram bot kaliti admin paneldan (Sozlamalar → Telegram bot) — faqat server (service_role) o'qiydi
+\ir tg-bot-config.sql
 -- YANGI migratsiyalar SHU QATORDAN YUQORIGA qo'shiladi: rls-timing.sql, rls-plpgsql.sql va rls-initplan.sql doim OXIRGI uch fayl (chain.sh tekshiradi).
 \ir rls-timing.sql
 \ir rls-plpgsql.sql

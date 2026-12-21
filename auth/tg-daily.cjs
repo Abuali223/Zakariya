@@ -399,11 +399,12 @@ async function runCron(o) {
 if (require.main === module) {
   (async () => {
     const CFG = JSON.parse(fs.readFileSync(path.join(__dirname, process.env.IQROR_CONFIG || 'config.json'), 'utf8'));
-    const TGC = CFG.telegram || {};
     const args = process.argv.slice(2), dry = args.includes('--dry'), force = args.includes('--force');
-    if (!TGC.botToken && !dry) { console.log('Telegram sozlanmagan (config.telegram.botToken) — kunlik hisobot yuborilmaydi.'); return; }
     const { db } = require('../server/backend.js')({ ...CFG, __dir: __dirname });
     const sb = db._sb;
+    // Bot kaliti: admin paneldan ulangan (bazada, tg_bot_config) yoki config.json → telegram (server/tg-config.cjs).
+    const TGC = (await require('../server/tg-config.cjs').resolveTelegram({ sb, fileCfg: CFG.telegram || {} })) || CFG.telegram || {};
+    if (!TGC.botToken && !dry) { console.log('Telegram bot ulanmagan (Sozlamalar → Telegram bot yoki config.telegram.botToken) — kunlik hisobot yuborilmaydi.'); return; }
     const { makeTelegram } = require('../server/telegram.cjs');
     const tg = makeTelegram({ token: TGC.botToken || 'dry', apiBase: TGC.apiBase, timeoutMs: TGC.timeoutMs });
     let health = null;

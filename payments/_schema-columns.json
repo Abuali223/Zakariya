@@ -236,5 +236,16 @@
   "uid",
   "updatedAt",
   "verifiedAt"
+ ],
+ "tg_bot_config": [
+  "botId",
+  "botName",
+  "botToken",
+  "botUsername",
+  "connectedAt",
+  "connectedBy",
+  "id",
+  "updatedAt",
+  "webhookSecret"
  ]
 }

@@ -42,6 +42,9 @@ telefon tasdiqlanadi. **SMS faqat O‘zbekiston raqamlariga** yuboriladi. **Maxf
 | POST | `/auth/tg-link-start` | `{jwt, kind?:'parent'\|'staff'}` (staff — faqat faol Direktor) | `{ok, url:'https://t.me/<bot>?start=<token>', expiresInSec}` — bir martalik, 10 daqiqa |
 | POST | `/auth/tg-link-status` | `{jwt}` | `{ok, configured, bot, links:[{id, kind, status:'active'\|'blocked'\|'reverify', students, mismatch, verifiedAt}]}` |
 | POST | `/auth/tg-unlink` | `{jwt, linkId?}` | `{ok, unlinked}` |
+| POST | `/auth/tg-bot-status` | `{jwt}` (faqat FAOL direktor) | `{ok, connected, source:'admin'\|'config'\|null, bot, botName, connectedAt, webhook:{set, here, pending, lastError}, dbReady}` — kalitsiz |
+| POST | `/auth/tg-bot-save` | `{jwt, token}` (faqat FAOL direktor) | `{ok, bot, botName, connectedAt, replaced, canJoinGroups}` — getMe + setWebhook + bazaga; kalit javobda YO‘Q; HTTP 400/401/403/502/500 |
+| POST | `/auth/tg-bot-disconnect` | `{jwt}` (faqat FAOL direktor) | `{ok, already?, webhookRemoved, configBot}` |
 | GET | `/auth/health` | — | `ok` (ommaviy, hech qanday ma'lumotsiz — tashqi kuzatuv uchun) |
 | GET | `/auth/health/deep` | `Authorization: Bearer <direktor JWT>` | `{ok, at, checks:[{key, name, ok, info, at?, ms}]}`; anon 401, boshqa rol 403 |
 
@@ -309,14 +312,20 @@ Ota-onaga xabar Telegram orqali — **raqami maktabdagi o‘quvchi kartasidagi r
 
 **O‘rnatish (bir marta, deploydan keyin):**
 1. Telegram’da @BotFather → `/newbot` (nom, masalan *IQROR Academy*), so‘ng `/setjoingroups` → **Disable** (guruhga qo‘shib
-   bo‘lmasin). Bot kalitini (token) **hech kimga yubormang** — faqat serverdagi `config.json`ga yozing.
-2. `auth/config.json` (xizmat papkasi, masalan `/opt/iqror/auth/config.json`) → `telegram` bloki (`config.example.json`ga qarang):
-   `botToken`, `botUsername` (bo‘sh bo‘lsa — avtomatik), `webhookSecret` (`openssl rand -hex 24`), `publicUrl`
-   (`https://iqroacademy.uz/authapi/tg-webhook` — nginx’dagi mavjud `/authapi/` yo‘li yetarli). So‘ng: `sudo systemctl restart iqror-auth`.
-3. Webhook: `cd /opt/iqror/auth && sudo -u <xizmat foydalanuvchisi> node tg-setup.cjs --set` (holat: `node tg-setup.cjs`).
+   bo‘lmasin). Bot kalitini (token) **hech kimga yubormang** — faqat admin panel «Sozlamalar» → «🤖 Telegram bot»ga qo‘ying.
+2. Admin panel → «Sozlamalar» → «🤖 Telegram bot» (faqat Direktor): kalitni qo‘yib «Saqlash va ulash». Server kalitni Telegram’da
+   tekshiradi (getMe), yangi tasodifiy maxfiy satr bilan webhook o‘rnatadi (`telegram.publicUrl`, standart
+   `https://iqroacademy.uz/authapi/tg-webhook`) va kalitni `public.tg_bot_config` jadvaliga yozadi (`migration/tg-bot-config.sql`:
+   uni FAQAT service_role o‘qiydi — anon / authenticated, Direktor ham, ko‘ra olmaydi). Kalit brauzerga, sahifaga, API javobiga
+   va logga chiqmaydi; panel faqat «ulangan: @bot» holatini ko‘rsatadi (almashtirish / uzish mumkin). Auth-server qayta
+   ishga tushirilmasdan yangi botga o‘tadi; cron ishchilari (sms-worker, tg-daily) har safar bazadan o‘qiydi.
+   Botni almashtirsangiz — eski botga ulangan ota-onalar va Direktor Telegram’ni qayta ulashi kerak.
+   *Eski usul ham ishlaydi:* `auth/config.json` → `telegram` bloki (`botToken`, `webhookSecret`, …; `config.example.json`) +
+   `node tg-setup.cjs --set`. Bazada bot bo‘lsa — u ustun (`server/tg-config.cjs`).
+3. Holatni tekshirish: panelning o‘zi (webhook, oxirgi xato) yoki `cd /opt/iqror/auth && node tg-setup.cjs`.
 4. Kunlik hisobot cron’i: `bash ~/iqror-repo/auth/install-tg-cron.sh` (xavfsiz — «Kunlik hisobot» yoqilmaguncha yubormaydi).
-5. SMS ishchisi bot kalitini o‘z `payments/config.json`dagi `telegram` blokidan, bo‘lmasa `../auth/config.json`dan oladi
-   (xizmat foydalanuvchisi o‘qiy olsa). O‘qiy olmasa — `telegram` blokini `payments/config.json`ga ham qo‘shing.
+5. SMS ishchisi bot kalitini avval bazadan (`tg_bot_config`), bo‘lmasa `payments/config.json` / `../auth/config.json`dagi
+   `telegram` blokidan oladi (qolgan sozlamalar — `perSecond`, `timeoutMs` — doim config’dan).
 6. Admin «Xabarnomalar» → «📨 Telegram»: kerakli turlarni yoqing; ota-onalarga kabinetdagi «Telegramni ulash»ni ayting.
 
 ## Telefon raqamlari: SMS faqat O‘zbekiston raqamlariga
