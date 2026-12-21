@@ -5042,6 +5042,35 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   QR havolalar ishlaydi); moliyaviy yil yakuni — 31.12 (o'zgarmadi).
 - **Deploy:** odatdagi full-deploy.sh (reliz 60); server, Node, nginx o'zgarmadi.
 
+## 143) Kassir hisobotlari: kun yopilganda hisobotlar tayyor, istalgan kun va oylik hisobot (RP-23), Telegram — avtomatik (reliz 61) — 2026-12-21
+- **Egasi:** «Kassir kunlik oylik xisobotlarni tayorlay olsin. Kun yopilganda öşa kungi xisobot tayyor bölsin. Barça işlarni
+  avtomatlaştirib ber» (2026-12-18).
+- **Commitlar:** bfdc72d kassir hisobotlari (reliz 61: barmoq izlari, ochiq funksiyalar soni 151); shu bo'lim.
+- **Kun yopilganda:** «✅ Kun yopildi — hisobotlar tayyor (KK.OO.YYYY)» oynasi — KO-4 (kassa kitobi varag'i), RP-02 kunlik hisobot,
+  INV-16 (inventarizatsiya bo'lsa), kun Excel'i (ismli nusxa — faqat Direktorga, FD-28); Direktorga Telegram haqida qator. Eski serverda
+  (reliz < 61) — avvalgi INV-16 / KO-4 savollari.
+- **Istalgan kun:** «📄 Kunlik hisobot» — sanani tanlab RP-02 (31 kunlik ro'yxat bilan cheklanmaydi; kassa_day_book).
+- **Oylik hisobot (RP-23):** yangi public.kassa_month_report(desk, oy) (kassa-month.sql; o'qiydi — app.kassa_reader va server): oy boshi /
+  oxiri qoldig'i (KO-3 / RP-08 bilan bitta qoida — app.kassa_period_bal), har kun — holat, qoldiqlar, sanalgan, farq, smena farqlari,
+  orderlar soni, Z-hisobot, kassir; statiya va operatsiya bo'yicha jamlar; ogohlantirishlar (yopilmagan kun, kamomad / ortiqcha, qabul
+  qilinmagan smena topshirish, tekshirilmagan kun, Z-hisobot, bog'lanmagan yozuv, qarorsiz kamomad, qoldiqlar mosligi). «📅 Oylik hisobot» —
+  kassir, 2-ro'yxat va Direktor; oyning 1–5 kunlarida standart — o'tgan oy; chop etish (faqat lotin) va Excel.
+- **Avtomatik Telegram (auth/tg-daily.cjs, o'sha cron, kunlik hisobot qabul qiluvchilari — Direktor):** kun yopilganda — kun yakuni (har kun
+  va bog'lanish uchun bir marta; qayta ochilib yopilsa — yangi xabar); oyning 1-kuni (yetib bormasa 3-kunigacha) — o'tgan oy jamlari;
+  sinov kassasi va ochiq kun uchun xabar yo'q; 19:00 hisobotida ochiq kun — «yopilganda alohida xabar keladi».
+- **«To'lovlar» → «Hisobot»** kartasi chop etiladi (jamlar, ismsiz).
+- **Sinov (lokal PG16):** to'liq regressiya — 81 SQL to'plam dev va jonli zanjirda, qayta zanjirdan keyin ham, hammasi yashil
+  (test-kassa-month-report 29/29, test-kassa-checks 55/55 …); parity 615/615, dash-totals 8/8, test-auth-rls 24/24 + kutilgan 7 rad
+  (4 marta); poyga: kassa 78/78, moliya 9/9, c2 7/7, c4 2/2; assets/js 52 fayl — 632/632; tg-daily (+27 tekshiruv) va boshqa xizmat
+  sinovlari — 0 xato. Brauzer e2e — 41 o'tish, 972 tekshiruv, hammasi o'tdi (yangi kh 19/19). Prod yangilash mashqi (superuser emas):
+  reliz 58 (fbad5b1) + stend urug'i → joriy zanjir ikki marta — 15/15 (kassa tekshiruvi «muammo topilmadi (modul relizi 61)»,
+  kassa_month_report — authenticated uchun bor, anon uchun yo'q). Eski kodda yangi sinovlar yiqiladi (kassa_month_report yo'q; monthReportHtml yo'q;
+  tg-daily runKassa yo'q).
+- **Maktab uchun:** kassir kunni yopgach hisobotlar oynasidan KO-4 va kunlik hisobotni chop etadi; oy oxirida «📅 Oylik hisobot».
+  Direktor Telegramda kun yopilishi va oy yakuni xabarini oladi («Kunlik hisobot» sozlamasi yoqilgan bo'lsa).
+- **Deploy:** odatdagi full-deploy.sh (reliz 61) — deploy.sh baza zanjiri, sayt va xizmatlar kodini (auth/tg-daily.cjs ham) birga yangilaydi;
+  cron qatori o'sha (har 15 daqiqa), qayta o'rnatish shart emas.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
