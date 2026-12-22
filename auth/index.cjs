@@ -79,6 +79,9 @@ function makeHandlers(deps) {
   const { sb, anon, admin, eskiz, verifyJwt, cfg } = deps;
   const C = cfg || {};
   const HMAC = C.hmacSecret || '';
+  // S1 qo'shimcha himoya: ishga tushirishdagi tekshiruvni chetlab makeHandlers to'g'ridan-to'g'ri chaqirilsa ham, namunadagi
+  //   kalit bilan ticket/OTP imzolanmaydi (fail-closed). Qiymat jurnalga yozilmaydi.
+  if (require('../server/secret-check.cjs').looksLikePlaceholder(HMAC)) throw new Error('auth: hmacSecret namunadagi matn yoki bo\'sh');
   const DOMAIN = C.phoneEmailDomain || 'phone.iqroacademy.uz';
   const OTP_TTL = Number(C.otpTtlSec || 180);
   const OTP_MAX_ATTEMPTS = Number(C.otpMaxAttempts || 5);
@@ -98,6 +101,13 @@ function makeHandlers(deps) {
   //   tashqari shu bilan ham cheklanadi. Oshsa — aniq rad (SMS yuborilmaydi, kod yozilmaydi) va jurnalda ogohlantirish.
   const OTP_MAX_GLOBAL_HOUR = Number(C.otpMaxGlobalPerHour || 400);
   const OTP_MAX_GLOBAL_DAY = Number(C.otpMaxGlobalPerDay || 2000);
+  // Xavfsizlik tekshiruvi 2026-12-22 (№1): ro'yxatdan o'tish kodlari umumiy chegaraning faqat bir qismini (standart 60%) oladi —
+  //   begona odam ro'yxat kodlarini «pompalab» parol tiklash va telefon almashtirishni hamma uchun to'xtatib qo'ya olmaydi.
+  const OTP_MAX_REG_HOUR = Math.min(OTP_MAX_GLOBAL_HOUR, Number(C.otpMaxRegisterPerHour || Math.floor(OTP_MAX_GLOBAL_HOUR * 0.6)));
+  const OTP_MAX_REG_DAY = Math.min(OTP_MAX_GLOBAL_DAY, Number(C.otpMaxRegisterPerDay || Math.floor(OTP_MAX_GLOBAL_DAY * 0.6)));
+  // (№2) «Bu telefon ro'yxatdan o'tganmi» tekshiruvi (ro'yxat kodi so'ralganda) — IP (IPv6: /64) bo'yicha soatiga shuncha marta:
+  //   raqamlar ro'yxatini cheksiz terib yig'ib bo'lmasin. Odatdagi foydalanuvchi bir-ikki marta so'raydi.
+  const REG_CHECK_MAX_IP_HOUR = Number(C.registerCheckMaxPerIpHour || 30);
   const OTP_BUSY = 'SMS kod yuborish vaqtincha to‘xtatildi (juda ko‘p so‘rov). Birozdan so‘ng urinib ko‘ring yoki maktabga murojaat qiling.';
   const BLOCKED_MSG = 'Hisobingiz bloklangan. Administratorga murojaat qiling.';
   const TICKET_TTL = Number(C.ticketTtlSec || 600);
@@ -120,6 +130,31 @@ function makeHandlers(deps) {
   const UZ_ONLY = 'SMS kod faqat O‘zbekiston raqamlariga yuboriladi. O‘zbekistondagi raqamingizni (+998 …) kiriting yoki «Email yoki Google bilan» kiring.';
 
   const nowISO = () => new Date().toISOString();
+  // Xotiradagi siljuvchi oyna (kalit -> vaqt belgilari): IPv6 /64 bo'yicha limitlar uchun (otp_codes.ip ustunida to'liq manzil
+  //   saqlanadi — bazadagi IP limiti har yangi IPv6 manzilni alohida sanardi). Xizmat qayta ishga tushsa nolga qaytadi.
+  function makeWindow(ms) {
+    const m = new Map();
+    const live = (k, now) => (m.get(k) || []).filter(t => now - t < ms);
+    return {
+      count(k) { const a = live(k, Date.now()); if (a.length) m.set(k, a); else m.delete(k); return a.length; },
+      add(k) {
+        const now = Date.now(), a = live(k, now); a.push(now); m.set(k, a);
+        if (m.size > 20000) for (const [kk, v] of m) if (!v.some(t => now - t < ms)) m.delete(kk);
+      },
+      remove(k) { const a = m.get(k); if (a && a.length) { a.pop(); if (!a.length) m.delete(k); } },
+    };
+  }
+  const OTP_NET = makeWindow(3600e3);     // yuborilgan kodlar — IP kaliti bo'yicha
+  const REG_CHECK = makeWindow(3600e3);   // ro'yxat tekshiruvlari — IP kaliti bo'yicha
+  // (№8) Ticket BIR MARTALIK: muvaffaqiyatli ishlatilgach shu ticket qayta qabul qilinmaydi (muddati — TICKET_TTL — tugaguncha
+  //   xotirada saqlanadi). Avval 10 daqiqa ichida bir ticket bilan parolni qayta-qayta almashtirish mumkin edi.
+  const USED_TICKETS = new Map();
+  const ticketUsed = tk => {
+    const now = Date.now();
+    for (const [k, e] of USED_TICKETS) if (e < now) USED_TICKETS.delete(k);
+    return USED_TICKETS.has(String(tk || ''));
+  };
+  const markTicketUsed = tk => USED_TICKETS.set(String(tk || ''), Date.now() + (TICKET_TTL + 60) * 1000);
   async function userByPhone(phone) {
     const { data } = await sb.from('users').select('*').eq('phone', phone).limit(1);
     return (data && data[0]) || null;
@@ -179,6 +214,13 @@ function makeHandlers(deps) {
     // (1) Maqsad bo'yicha TERMINAL tekshiruvlar — anti-abuse chegaralaridan OLDIN, foydalanuvchiga
     //     eng aniq xabar berish uchun (masalan «allaqachon ro'yxatdan o'tgan» — 60s throttle yashirmasin).
     let uid = null;
+    const ip = String(body._ip || '').slice(0, 64);
+    const ipk = N.ipKey(ip);
+    if (purpose === 'register' && ipk) {
+      const mx = TRUSTED.has(ip) ? OTP_MAX_TRUSTED_IP_HOUR : REG_CHECK_MAX_IP_HOUR;
+      if (REG_CHECK.count(ipk) >= mx) return { ok: false, error: 'Juda ko‘p so‘rov. Keyinroq urinib ko‘ring.' };
+      REG_CHECK.add(ipk);
+    }
     if (purpose === 'register') {
       // Spec: telefon band bo'lsa ANIQ ayt + login'ga yo'naltir (bu yerda enumeration ATAYLAB). Telefon egasi bo'lmagan hisob
       //   qatoridagi telefon (A10-F1) — «kirish»ga emas, maktabga yo'naltiriladi (u yerda kira olmaydi).
@@ -204,16 +246,18 @@ function makeHandlers(deps) {
     if (selErr) console.error('OTP select fail:', selErr.code || '', selErr.message || selErr, selErr.details || '', selErr.hint || '');
     if ((recent || []).length >= OTP_MAX_HOUR) return { ok: false, error: `Soatiga ${OTP_MAX_HOUR} martadan ortiq kod so‘rab bo‘lmaydi. Keyinroq urinib ko‘ring.` };
     // IP bo'yicha limit — bitta manba ko'p raqamga SMS «pompalamasin» (toll fraud). Maktabning ishonchli IP'si — kattaroq limit.
-    const ip = String(body._ip || '').slice(0, 64);
     if (ip) {
       const ipMax = TRUSTED.has(ip) ? OTP_MAX_TRUSTED_IP_HOUR : OTP_MAX_IP_HOUR;
       const { data: byIp } = await sb.from('otp_codes').select('id').eq('ip', ip).gte('createdAt', hourAgo);
-      if ((byIp || []).length >= ipMax) return { ok: false, error: 'Juda ko‘p so‘rov. Keyinroq urinib ko‘ring.' };
+      // (№1) IPv6 — butun /64 tarmog'i bitta manba sifatida sanaladi.
+      if ((byIp || []).length >= ipMax || (ipk && OTP_NET.count(ipk) >= ipMax)) return { ok: false, error: 'Juda ko‘p so‘rov. Keyinroq urinib ko‘ring.' };
     }
     // Umumiy chegara (A10-F3): butun tizim bo'yicha soatlik va kunlik kodlar soni (barcha maqsad — har SMS pulli). Aniq yuborilmagan
     //   kod qatori o'chiriladi — bu yerda ham sanalmaydi (telefon/IP limitlari kabi). Sanab bo'lmasa — limitsiz (jurnalga yoziladi).
-    const otpCount = async since => {
-      const { count, error } = await sb.from('otp_codes').select('id', { count: 'exact', head: true }).gte('createdAt', since);
+    const otpCount = async (since, purp) => {
+      let q = sb.from('otp_codes').select('id', { count: 'exact', head: true }).gte('createdAt', since);
+      if (purp) q = q.eq('purpose', purp);
+      const { count, error } = await q;
       if (error) { console.error('OTP count fail:', error.code || '', error.message || error); return 0; }
       return Number(count) || 0;
     };
@@ -224,6 +268,15 @@ function makeHandlers(deps) {
         + ' — SMS kodlar vaqtincha yuborilmayapti (SMS «pompalash» bo‘lishi mumkin: otp_codes jadvalida ip / phone bo‘yicha tekshiring;'
         + ' chegara: auth.otpMaxGlobalPerHour / otpMaxGlobalPerDay).', 'maqsad:', purpose);
       return { ok: false, error: OTP_BUSY };
+    }
+    if (purpose === 'register') {
+      const rHour = await otpCount(hourAgo, 'register');
+      const rDay = rHour >= OTP_MAX_REG_HOUR ? 0 : await otpCount(new Date(Date.now() - 864e5).toISOString(), 'register');
+      if (rHour >= OTP_MAX_REG_HOUR || rDay >= OTP_MAX_REG_DAY) {
+        warnRare('otp-register', `⚠️ OTP: ro‘yxat kodlari chegarasi (${rHour >= OTP_MAX_REG_HOUR ? `soatlik ${rHour}/${OTP_MAX_REG_HOUR}` : `kunlik ${rDay}/${OTP_MAX_REG_DAY}`})`
+          + ' — yangi ro‘yxat kodlari vaqtincha to‘xtatildi; parol tiklash ishlayveradi (chegara: auth.otpMaxRegisterPerHour / otpMaxRegisterPerDay).');
+        return { ok: false, error: OTP_BUSY };
+      }
     }
     const last = await lastOtp(canon, purpose);
     if (last && last.createdAt) {
@@ -241,6 +294,7 @@ function makeHandlers(deps) {
     //   yuborilgandek faollashadi va SANALADI: aks holda Eskiz sekinlashganda (yoki 5xx qaytarib baribir yuborsa) har so'rov
     //   limitsiz haqiqiy SMS yuborardi, kech kelgan kod esa hech qachon ishlamasdi.
     const { data: insRows, error: insErr } = await sb.from('otp_codes').insert({ phone: canon, codeHash, purpose, expiresAt, attempts: 0, uid, ip, consumed: true }).select('id');
+    if (!insErr && ipk) OTP_NET.add(ipk);
     if (insErr) { console.error('OTP insert fail:', insErr.code || '', insErr.message || insErr, insErr.details || '', insErr.hint || ''); return { ok: false, error: 'Kod yuborishda xatolik. Qayta urinib ko‘ring.' }; }
     // Shu so'rovning qatori — id bo'yicha (id qaytmasa: telefon + maqsad + kod xeshi bo'yicha).
     const rowId = (insRows && insRows[0] && insRows[0].id != null) ? insRows[0].id : null;
@@ -265,6 +319,7 @@ function makeHandlers(deps) {
       } catch (e) { outcome = definitelyNotSent(e) ? 'failed' : 'unknown'; console.error('OTP SMS exc', outcome === 'unknown' ? '(noaniq)' : '(yuborilmadi)', redactPhone(canon), (e && (e.message || String(e)) || '').slice(0, 300)); }
     }
     if (outcome === 'failed') {
+      if (ipk) OTP_NET.remove(ipk);
       const { error: delErr } = await mine(sb.from('otp_codes').delete());
       if (delErr) console.error('OTP cleanup fail:', delErr.code || '', delErr.message || delErr);
       return { ok: false, smsFailed: true, error: SMS_FAILED };
@@ -335,7 +390,7 @@ function makeHandlers(deps) {
 
   async function register(body) {
     const t = L.verifyTicket(HMAC, body.ticket);
-    if (!t || t.purpose !== 'register' || !t.phone) return { ok: false, error: 'Tasdiqlash muddati tugagan. Qaytadan boshlang.' };
+    if (!t || t.purpose !== 'register' || !t.phone || ticketUsed(body.ticket)) return { ok: false, error: 'Tasdiqlash muddati tugagan. Qaytadan boshlang.' };
     const canon = t.phone;
     const role = ROLE_ALIAS.get(String(body.role == null ? '' : body.role).trim().toLowerCase()) || null;
     if (!role) return { ok: false, error: 'Noto‘g‘ri rol. Sahifani yangilang (Ctrl+F5) va «Xodim» yoki «Ota-ona»ni tanlab qaytadan urinib ko‘ring.' };
@@ -373,6 +428,7 @@ function makeHandlers(deps) {
     });
     if (uErr) { try { await admin.auth.admin.deleteUser(uid); } catch (_) {} return { ok: false, error: 'Ro‘yxatdan o‘tishda xatolik. Qayta urinib ko‘ring.' }; }
     // Xodim ro'yxatdan o'tganда — HR yozuviga telefon bo'yicha avtomatik bog'lash (registratsiyani BUZMAYDI).
+    markTicketUsed(body.ticket);
     let linked = null;
     if (role === 'staff') { try { linked = await linkStaffAccount(uid, canon); } catch (e) { console.error('staff link exc', redactPhone(canon), (e && (e.message || String(e)) || '').slice(0, 200)); } }
     const isLinked = !!(linked && linked.status === 'linked');
@@ -440,7 +496,7 @@ function makeHandlers(deps) {
 
   async function resetConfirm(body) {
     const t = L.verifyTicket(HMAC, body.ticket);
-    if (!t || t.purpose !== 'reset' || !t.phone) return { ok: false, error: 'Tasdiqlash muddati tugagan. Qaytadan boshlang.' };
+    if (!t || t.purpose !== 'reset' || !t.phone || ticketUsed(body.ticket)) return { ok: false, error: 'Tasdiqlash muddati tugagan. Qaytadan boshlang.' };
     // Parol FAQAT telefon egasi hisobida (sintetik email'li auth hisobi = users qatori) o'zgaradi (A10-F1): avval users.phone
     //   bo'yicha topilgan BEGONA hisobning (o'ziga telefon yozib qo'ygan) paroli o'zgarardi.
     const pu = await phoneUser(t.phone);
@@ -458,12 +514,13 @@ function makeHandlers(deps) {
     //   kiritadigan joyда) saqlanadi — u xavfsiz.
     const { error } = await admin.auth.admin.updateUserById(urow.id, { password: String(body.newPassword) });
     if (error) return { ok: false, error: 'Parolni yangilashda xatolik.' };
+    markTicketUsed(body.ticket);
     return { ok: true, message: 'Parol yangilandi. Endi yangi parol bilan kiring.' };
   }
 
   async function changePhoneConfirm(body) {
     const t = L.verifyTicket(HMAC, body.ticket);
-    if (!t || t.purpose !== 'change_phone' || !t.uid || !t.newPhone) return { ok: false, error: 'Tasdiqlash muddati tugagan.' };
+    if (!t || t.purpose !== 'change_phone' || !t.uid || !t.newPhone || ticketUsed(body.ticket)) return { ok: false, error: 'Tasdiqlash muddati tugagan.' };
     const taken = await userByPhone(t.newPhone);
     if (taken && taken.id !== t.uid) return { ok: false, error: 'Bu telefon band.' };
     const email = L.phoneToEmail(t.newPhone, DOMAIN);
@@ -480,6 +537,7 @@ function makeHandlers(deps) {
       await sb.from('users').update({ phone: oldPhone, email: oldEmail, updatedAt: nowISO() }).eq('id', t.uid);   // revert
       return { ok: false, error: 'Telefonni yangilashda xatolik.' };
     }
+    markTicketUsed(body.ticket);
     return { ok: true, message: 'Telefon raqam yangilandi.' };
   }
 
@@ -548,6 +606,12 @@ function startServer() {
   const CFG = JSON.parse(fs.readFileSync(path.join(__dirname, process.env.IQROR_CONFIG || 'config.json'), 'utf8'));
   const AUTH = CFG.auth || {};
   if (!AUTH.hmacSecret) { console.error('❌ config.auth.hmacSecret majburiy (uzun tasodifiy satr).'); process.exit(1); }
+  // S1 (xavfsizlik tekshiruvi 2026-12-22): namunadagi matn yoki qisqa kalit — hammaga ma'lum, u bilan ticket/OTP imzosini
+  //   soxtalashtirib istalgan hisob parolini almashtirish mumkin. Bunday kalit bilan xizmat ISHGA TUSHMAYDI.
+  if (require('../server/secret-check.cjs').isWeakSecret(AUTH.hmacSecret, 32)) {
+    console.error('❌ config.auth.hmacSecret namunadagi matn yoki 32 belgidan qisqa. Yangisini qo‘ying: openssl rand -hex 32 (qiymat jurnalga yozilmaydi).');
+    process.exit(1);
+  }
   const { db } = require('../server/backend.js')({ ...CFG, __dir: __dirname });
   const { verifyToken } = require('../server/sb-admin.js');
   const { createClient } = require('@supabase/supabase-js');

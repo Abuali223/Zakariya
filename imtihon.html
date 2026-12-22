@@ -74,7 +74,7 @@ const esc = s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt
 // Mutaxassislik slug — grader va exam_questions hujjat nomi bilan bir xil bo'lishi shart
 const slug = s => (String(s||'').trim().toLowerCase().replace(/[^a-z0-9]+/gi,'_').replace(/^_+|_+$/g,''))||'fan';
 // Matematik formulalarni ($…$, \(…\)) chiroyli ko'rsatish (KaTeX)
-function renderMath(root){ try{ if(root&&window.renderMathInElement) window.renderMathInElement(root,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'$',right:'$',display:false},{left:'\\(',right:'\\)',display:false}],throwOnError:false}); }catch(e){} }
+function renderMath(root){ try{ if(root&&window.renderMathInElement) window.renderMathInElement(root,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'$',right:'$',display:false},{left:'\\(',right:'\\)',display:false}],throwOnError:false,maxSize:10,maxExpand:200,trust:false,strict:'ignore'}); }catch(e){} }
 const SPECIALTIES = ['Matematika','Fizika','Kimyo','Biologiya','Ona tili va adabiyot','Ingliz tili','Rus tili','Tarix','Geografiya','Informatika','Boshlang‘ich ta’lim','Jismoniy tarbiya'];
 
 const sel = $('#f-spec');

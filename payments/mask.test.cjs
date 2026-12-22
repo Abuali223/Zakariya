@@ -45,7 +45,7 @@ const orig = Module._load;
 Module._load = function (req) { if (req === '@supabase/supabase-js') return { createClient: mkClient }; return orig.apply(this, arguments); };
 
 const CFGFILE = path.join(__dirname, '_mask-config.json');
-const SECRET = 'MASKSECRET', SID = 'SVC-9', LOGIN = 'iqror', PASS = 'p@ss';
+const SECRET = 'MASKSECRET', SID = 'SVC-9', LOGIN = 'iqror', PASS = 'p@ss-sinov';
 fs.writeFileSync(CFGFILE, JSON.stringify({ backend: 'supabase', supabaseUrl: 'http://x', serviceRoleKey: 'k', debugClick: true,
   click: { serviceId: '111', secretKey: SECRET }, uzum: { serviceId: SID, login: LOGIN, password: PASS, accountField: 'account', amountUnit: 'tiyin' } }));
 process.env.IQROR_CONFIG = '_mask-config.json';

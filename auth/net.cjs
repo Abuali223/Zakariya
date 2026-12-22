@@ -66,4 +66,18 @@ function ipMatcher(list) {
   return { has, size, bad };
 }
 
-module.exports = { normIp, isLoopback, clientIp, ipMatcher };
+// Limit kaliti (xavfsizlik tekshiruvi 2026-12-22, №1): IPv4 — manzilning o'zi; IPv6 — /64 tarmog'i. Bitta uy/mobil abonentga odatda
+//   butun /64 beriladi: har so'rovni yangi IPv6 manzildan yuborib IP limitini chetlab o'tish (SMS «pompalash») shu bilan yopiladi.
+//   Yaroqsiz -> ''.
+function ipKey(ip) {
+  const s = normIp(ip);
+  if (!s || net.isIP(s) !== 6) return s;
+  const [head, tail] = s.includes('::') ? s.split('::') : [s, null];
+  const h = head ? head.split(':') : [];
+  const t = tail ? tail.split(':') : [];
+  if (t.length && t[t.length - 1].includes('.')) t.splice(t.length - 1, 1, '0', '0');   // oxiri IPv4 ko'rinishida (…:1.2.3.4)
+  const groups = tail === null ? h : h.concat(Array(Math.max(0, 8 - h.length - t.length)).fill('0'), t);
+  return groups.slice(0, 4).map(g => (parseInt(g || '0', 16) || 0).toString(16)).join(':') + '::/64';
+}
+
+module.exports = { normIp, isLoopback, clientIp, ipMatcher, ipKey };

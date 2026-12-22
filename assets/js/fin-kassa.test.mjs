@@ -699,7 +699,7 @@ test('js-1 (admin.html): yopish / smena uchun navbat — «Yuborilmadi» yozuvla
   assert.deepEqual(J(OB.obCashSplit(null)), { count: 0, sum: 0, refs: [], skipped: 0, failed: [] });
   assert.equal(OB.obCashSplit([{ payId: 'man_1_x', sid: 'T-7', method: 'cash', amount: 5, status: 'failed' }]).failed[0].nm, 'T-7', 'ismsiz — o‘quvchi kodi');
   // admin.html: yopish / smena oynasi navbati shu funksiyadan; «navbatdan o'chirilsin» deganlari — kun yopilgach (obRemove)
-  assert.ok(ADM.includes('outboxCash:()=>obCashSplit(obLoad())') && ADM.includes('outboxRemove:(payId)=>obRemove(payId)'));
+  assert.ok(ADM.includes('outboxCash:()=>obCashSplit(obLoad().filter(obMine))') && ADM.includes('outboxRemove:(payId)=>obRemove(payId)'));
 });
 
 test('js-1 (admin.html): «Qabul qilish» oynasida rad etilgan yozuv o‘sha o‘quvchi uchun tuzatilib qayta kiritilsa — eskisi navbatdan olinadi (faqat hali «Yuborilmadi», Direktor hal qilmaydigani va shu o‘quvchiniki)', () => {

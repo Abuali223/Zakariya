@@ -42,7 +42,14 @@ const CFG = JSON.parse(fs.readFileSync(path.join(__dirname, process.env.IQROR_CO
 const { db, FieldValue } = require('../server/backend.js')({ ...CFG, __dir: __dirname });
 const CLICK = CFG.click || {};        // { serviceId, secretKey, merchantId }
 const UZUM  = CFG.uzum  || {};        // { serviceId, login, password, accountField?, amountUnit? }
-const HIK   = CFG.hik   || {};        // { secret, debug } — Hikvision yuz terminali (xodimlar keldi-ketdi)
+const HIK   = CFG.hik   || {};        // { secret, debug, allowIps? } — Hikvision yuz terminali (xodimlar keldi-ketdi)
+// 2026-12-22 (№10): URL'dagi kalit nginx jurnaliga tushadi — uni ko'rgan odam soxta «keldi» yozuvi yubormasin: kalit kamida 16 belgi,
+//   namunadagi matn emas; ixtiyoriy hik.allowIps — terminal (maktab) tashqi IP'si yoki tarmog'i ('203.0.113.7', '198.51.100.0/28').
+const { clientIp, ipMatcher } = require('../auth/net.cjs');
+const HIK_IPS = ipMatcher(HIK.allowIps);
+const HIK_OK  = !require('../server/secret-check.cjs').isWeakSecret(HIK.secret, 16);
+if (HIK.secret && !HIK_OK) console.error('❌ hik.secret namunadagi matn yoki 16 belgidan qisqa — terminal hodisalari qabul qilinmaydi (openssl rand -hex 24).');
+if (HIK_IPS.bad.length) console.error('⚠️ hik.allowIps: yaroqsiz yozuv(lar) e’tiborsiz qoldirildi:', HIK_IPS.bad.join(', '));
 
 const md5 = s => crypto.createHash('md5').update(s).digest('hex');
 const amtEq = (a, b) => Math.abs(Number(a) - Number(b)) < 0.5;
@@ -644,7 +651,12 @@ const clickErr = (p, code, note, isComplete) => Object.assign(
 // XAVFSIZLIK: Click faqat secretKey sozlangan VA service_id mos bo'lsagina ishlaydi.
 // Aks holda (secret bo'sh/placeholder) imzoni soxtalashtirib istalgan hisob-fakturani
 // «to'landi» qilib bo'lardi. Fail-closed — sozlanmagan bo'lsa rad etiladi.
-const clickReady = p => !!CLICK.secretKey && (!CLICK.serviceId || String(p.service_id) === String(CLICK.serviceId));
+//   Xavfsizlik tekshiruvi 2026-12-22 (S1): config.example.json'dagi «CLICK_SECRET_KEY» kabi namuna matni ham «sozlanmagan» hisoblanadi —
+//   u hammaga ma'lum, u bilan imzo yasab hisob-fakturani «to'landi» qilish lokal nusxada isbotlangan.
+const { isWeakSecret } = require('../server/secret-check.cjs');
+const CLICK_KEY_OK = !isWeakSecret(CLICK.secretKey, 6);
+if (CLICK.secretKey && !CLICK_KEY_OK) console.error('❌ click.secretKey namunadagi matn yoki juda qisqa — Click to‘lovlari RAD etiladi (kabinetdagi haqiqiy kalitni qo‘ying).');
+const clickReady = p => CLICK_KEY_OK && (!CLICK.serviceId || String(p.service_id) === String(CLICK.serviceId));
 
 // Audit 2026-12-17 (R8-3): prepare IDEMPOTENT. Avval har prepare qatorni SHARTSIZ qayta yozardi (yangi merchant_prepare_id, holat
 //   'prepared'): takror prepare (Click qayta yuborgan / javob yo'qolgan) id ni almashtirib, Click birinchi javobdagi id bilan yuborgan
@@ -863,12 +875,16 @@ const uzTs   = () => Date.now();
 const uzFail = code => ({ serviceId: UZUM.serviceId, timestamp: uzTs(), status:'FAILED', errorCode: code });
 
 // Basic auth: Authorization: Basic base64(login:password) — kabinetdagi kalitlar.
+//   2026-12-22 (S1): namunadagi «UZUM_LOGIN (…)» / «UZUM_PASSWORD (…)» matni — sozlanmagan (hammaga ma'lum) — rad.
+//   Login katta harfli bo'lishi mumkin, shuning uchun unda faqat bo'shliq / qavs / izoh belgilari tekshiriladi.
+const UZUM_KEYS_OK = !!String(UZUM.login || '').trim() && !/\s|[()—«»]/.test(String(UZUM.login)) && !isWeakSecret(UZUM.password, 6);
+if ((UZUM.login || UZUM.password) && !UZUM_KEYS_OK) console.error('❌ uzum.login / uzum.password namunadagi matn yoki juda qisqa — Uzum to‘lovlari RAD etiladi.');
 function uzumAuthOK(headers){
   const h = String((headers||{}).authorization || '');
   if(!/^Basic\s+/i.test(h)) return false;
   let dec=''; try{ dec = Buffer.from(h.replace(/^Basic\s+/i,''), 'base64').toString('utf8'); }catch(e){ return false; }
   const i = dec.indexOf(':'); if(i < 0) return false;
-  return !!UZUM.login && !!UZUM.password && tseq(dec.slice(0,i), UZUM.login) && tseq(dec.slice(i+1), UZUM.password);
+  return UZUM_KEYS_OK && tseq(dec.slice(0,i), UZUM.login) && tseq(dec.slice(i+1), UZUM.password);
 }
 // Hisob-faktura id sini Uzum `params` ichidan oladi (kabinetda belgilangan maydon).
 function uzInvoiceId(params){
@@ -1277,7 +1293,8 @@ if(require.main === module){
         // Hikvision yuz terminali -> xodimlar keldi-ketdi. URL'dagi maxfiy segment bilan himoyalangan
         //   (qurilma qo'shimcha auth yubora olmaydi). Hodisa RAW tanada (multipart/XML/JSON).
         const seg = (req.url.split('?')[0].split('/')[2] || '');
-        if(!HIK.secret || !tseq(seg, HIK.secret)){ res.writeHead(404); return res.end('not found'); }
+        //   2026-12-22 (№10): namunadagi / qisqa kalit — o'chiq; hik.allowIps berilsa — faqat terminal(lar) IP'sidan.
+        if(!HIK_OK || !tseq(seg, HIK.secret) || (HIK_IPS.size && !HIK_IPS.has(clientIp(req)))){ res.writeHead(404); return res.end('not found'); }
         // (audit 2026-12-15, A2-F6) yozilmagan skan bo'lsa — 503: terminal hodisani qayta yuboradi (qayta yozish idempotent — hikWrite)
         const hr = await handleHikEvent(raw);
         if(!hr.ok){ res.writeHead(503, { 'Content-Type':'application/json' }); return res.end(JSON.stringify(hr)); }

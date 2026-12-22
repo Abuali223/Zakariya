@@ -213,6 +213,9 @@ set local iqror.migrating = '1';
 \ir hr-recruit.sql
 -- 2026-12-21: Telegram bot kaliti admin paneldan (Sozlamalar → Telegram bot) — faqat server (service_role) o'qiydi
 \ir tg-bot-config.sql
+-- 2026-12-22: xavfsizlik tekshiruvi — qaytarish PIN'i serverda (xesh), murojaat muallifi serverda to'ldiriladi
+\ir refund-pin.sql
+\ir feedback-author.sql
 -- YANGI migratsiyalar SHU QATORDAN YUQORIGA qo'shiladi: rls-timing.sql, rls-plpgsql.sql va rls-initplan.sql doim OXIRGI uch fayl (chain.sh tekshiradi).
 \ir rls-timing.sql
 \ir rls-plpgsql.sql

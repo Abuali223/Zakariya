@@ -22,7 +22,7 @@ Module._load = function (req) { if (req === '@supabase/supabase-js') return { cr
 
 // ---- vaqtinchalik config (backend=supabase, uzum kalitlari) ----
 const CFGFILE = path.join(__dirname, '_uzum-config.json');
-const SID = 'SVC-1', LOGIN = 'iqror', PASS = 'p@ss';
+const SID = 'SVC-1', LOGIN = 'iqror', PASS = 'p@ss-sinov';
 fs.writeFileSync(CFGFILE, JSON.stringify({ backend: 'supabase', supabaseUrl: 'http://x', serviceRoleKey: 'k',
   uzum: { serviceId: SID, login: LOGIN, password: PASS, accountField: 'invoice', amountUnit: 'tiyin' } }));
 process.env.IQROR_CONFIG = '_uzum-config.json';

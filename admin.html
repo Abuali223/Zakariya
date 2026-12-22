@@ -914,7 +914,7 @@ try{ if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js')
 const $ = (s,r=document)=>r.querySelector(s);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Matematik formulalarni ($…$, \(…\)) chiroyli ko'rsatish (KaTeX)
-const renderMath = root => { try{ if(root&&window.renderMathInElement) window.renderMathInElement(root,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'$',right:'$',display:false},{left:'\\(',right:'\\)',display:false}],throwOnError:false}); }catch(e){} };
+const renderMath = root => { try{ if(root&&window.renderMathInElement) window.renderMathInElement(root,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'$',right:'$',display:false},{left:'\\(',right:'\\)',display:false}],throwOnError:false,maxSize:10,maxExpand:200,trust:false,strict:'ignore'}); }catch(e){} };
 // AI yordamchi server manzili (config/ai) — bir marta o'qib keshlaymiz
 let AI_URL = null;
 async function loadAIUrl(){
@@ -1708,7 +1708,7 @@ function finCtx(){ return { $, esc, toast, rpc, fmtSom, openModal, closeModal, p
   //   «Yuborilmadi» yozuvlari — alohida (failed: oynada har biriga tanlov — pul kassada / qayta kiritilgan; js-1, OUTBOX-CLASS obCashSplit),
   //   Direktor hal qiladiganlari ('final') va server pul kassaga tegishli emas deb rad etganlari (g7v-2, OUTBOX-CLASS obDeclarable) — yo'q;
   //   skipped — shu sababli e'lon qilinmagan naqd yozuvlar soni (oynada bitta qator).
-  outboxCash:()=>obCashSplit(obLoad()),
+  outboxCash:()=>obCashSplit(obLoad().filter(obMine)),
   //   js-1: oynada «qayta kiritilgan yoki pul qaytarilgan» deb belgilangan «Yuborilmadi» yozuvi — kun yopilgach / smena topshirilgach olinadi
   outboxRemove:(payId)=>obRemove(payId),
   //   force — kassa holatini kutayotgan ('wait') yozuvlar ham darhol bir marta urinadi (yopish oldidan navbat iloji boricha o'tsin)
@@ -7769,7 +7769,11 @@ async function renderSettings(){
     });
   }
   // ---- Xavfsizlik: Qaytarish (refund) PIN — direktor to'lovni qaytarganda so'raladi ----
-  let sec={}; try{ const s2=await getDoc(doc(db,'config','security')); sec = s2.exists()?s2.data():{}; }catch(e){}
+  // Xavfsizlik tekshiruvi 2026-12-22 (№4): PIN serverda xesh ko'rinishida (migration/refund-pin.sql) — brauzerga PIN qaytmaydi, faqat «o'rnatilganmi».
+  //   Server hali yangilanmagan bo'lsa (funksiya yo'q) — avvalgi yo'l (config.security).
+  let sec={}, pinRpc=true;
+  try{ sec={ refundPin: !!(await rpc('refund_pin_status')) }; }
+  catch(e){ if(rpcMissing(e)){ pinRpc=false; try{ const s2=await getDoc(doc(db,'config','security')); sec = s2.exists()?s2.data():{}; }catch(e2){} } }
   const secCard=document.createElement('div'); secCard.className='card'; secCard.style.cssText='margin-top:16px;padding:22px';
   secCard.innerHTML=`<div class="cls-card-head" style="margin-bottom:6px"><h3>🔐 To‘lovni qaytarish PIN-kodi</h3>
       <span class="chip ${sec.refundPin?'it':''}" style="${sec.refundPin?'background:var(--it-bg);color:var(--teal)':'background:var(--med-bg);color:var(--med-fg)'}">${sec.refundPin?'O‘rnatilgan ✓':'O‘rnatilmagan'}</span></div>
@@ -7782,7 +7786,10 @@ async function renderSettings(){
   $('#sec-form').addEventListener('submit', async e=>{ e.preventDefault();
     const pin=$('#sec-pin').value.trim(); if(pin.length<4){ toast('PIN kamida 4 belgi',true); return; }
     const b=$('#sec-save'); b.disabled=true; b.textContent='Saqlanmoqda…';
-    try{ await setDoc(doc(db,'config','security'),{ refundPin:pin, updatedAt:serverTimestamp() },{merge:true}); toast('PIN saqlandi ✓'); renderSettings(); }
+    try{
+      if(pinRpc){ const r=await rpc('refund_pin_set',{ p_pin:pin }); if(!(r&&r.ok)) throw new Error(r&&r.reason==='short'?'PIN kamida 4 belgi':'PIN saqlanmadi'); }
+      else await setDoc(doc(db,'config','security'),{ refundPin:pin, updatedAt:serverTimestamp() },{merge:true});
+      toast('PIN saqlandi ✓'); renderSettings(); }
     catch(err){ toast('Xatolik: '+errMsg(err),true); b.disabled=false; b.textContent='PINni saqlash'; } });
 
   // ---- 🤖 Telegram bot (faqat Direktor): kalitni kiritib «Saqlash va ulash». Kalit auth-server'ga BIR TOMONGA yuboriladi (/authapi/tg-bot-save),
@@ -15058,8 +15065,13 @@ function obSave(a){ try{ const s=JSON.stringify(a||[]); localStorage.setItem(OUT
 function obAdd(it){ const a=obLoad(); a.push(it); const ok=obSave(a); if(ok) obBadge(); return ok; }   // ok=false -> saqlanmadi (chaqiruvchi ogohlantiradi)
 function obRemove(payId){ obSave(obLoad().filter(x=>x.payId!==payId)); obBadge(); }
 function obPending(){ return obLoad().filter(x=>x.status!=='failed'); }
+// Navbat yozuvi kimniki: kiritgan xodimning uid'i (it.uid). Bir kompyuterda boshqa xodim kirsa, avvalgi xodimning navbati
+//   uning nomidan yuborilmaydi va uning smena/kun yopish hisobiga qo'shilmaydi — egasi qayta kirganda yuboriladi.
+//   uid'siz eski yozuvlar (yangilanishdan oldin navbatga tushgan) avvalgidek yuboriladi — pul yo'qolmasin.
+function obMe(){ try{ return String((auth&&auth.currentUser&&auth.currentUser.uid)||''); }catch(e){ return ''; } }
+function obMine(x){ return !!x && (!x.uid || x.uid===obMe()); }
 // Takror aniqlash: shu o'quvchiga shu summa outboxда (yuborilmagan) allaqachon turibdimi?
-function obRecentDup(sid, amount){ const now=Date.now(); return obPending().some(x=>String(x.sid)===String(sid)&&Number(x.amount)===Number(amount)&&(now-(x.ts||0))<15*60000); }
+function obRecentDup(sid, amount){ const now=Date.now(); return obPending().filter(obMine).some(x=>String(x.sid)===String(sid)&&Number(x.amount)===Number(amount)&&(now-(x.ts||0))<15*60000); }
 // Tarmoq xatosimi (qayta urinamiz) yoki haqiqiy xatomi (masalan ustun yo'q — qayta urinmaymiz)?
 function obIsNetErr(e){ if(!navigator.onLine) return true; if(e&&e.code) return false; /* server javob berdi (PGRST/Postgres) -> qattiq */
   const m=String((e&&(e.message||e))||'').toLowerCase(); return /failed to fetch|networkerror|load failed|timeout|connection|err_|abort|fetch/.test(m); }   /* mos kelmasa -> qattiq (cheksiz retry emas) */
@@ -15165,7 +15177,7 @@ let _obFlushing=false;
 // Sahifa oxirgi marta ishlatilgan payt (g7v-4; bosish / tugma / teginish — startOutboxSync; sahifa yuklanishi ham ishlatish)
 let _obLastInput=Date.now();
 async function _obFlushCore(force){
-  const items=obPending(); if(!items.length) return 0;
+  const items=obPending().filter(obMine); if(!items.length) return 0;
   let done=0; const now=Date.now();
   for(const it of items){
     // kassa holati o'zgarishini kutmoqda ('wait') — navbati kelmagan; keyingi kassa kunini kutayotgani — faqat sahifa ishlatilayotganda (OUTBOX-CLASS obDue)
@@ -15185,7 +15197,7 @@ async function _obFlushCore(force){
 async function flushOutbox(opts){
   opts=opts||{};
   if(!navigator.onLine){ obBadge(); return; }
-  if(!obPending().length){ obBadge(); return; }
+  if(!obPending().filter(obMine).length){ obBadge(); return; }
   const run=async()=>{ if(_obFlushing) return; _obFlushing=true; let done=0;
     try{ done=await _obFlushCore(!!opts.force); } finally{ _obFlushing=false; }
     obBadge(); if(done>0){ toast(`✓ ${done} ta navbatdagi to‘lov yuborildi`); try{ if(currentTab==='payments') renderPayments(); }catch(e){} }
@@ -15198,8 +15210,8 @@ async function flushOutbox(opts){
 }
 // Pastki o'ng burchakdagi ko'rsatkich (navbatda nechta to'lov turgani).
 function obBadge(){
-  let el=document.getElementById('ob-badge'); const items=obLoad(); const n=obPending().length, failed=items.length-n;
-  if(!items.length){ if(el) el.remove(); return; }
+  let el=document.getElementById('ob-badge'); const all=obLoad(), items=all.filter(obMine), others=all.length-items.length; const n=items.filter(x=>x.status!=='failed').length, failed=items.length-n;
+  if(!items.length && !others){ if(el) el.remove(); return; }
   if(!el){ el=document.createElement('div'); el.id='ob-badge';
     el.style.cssText='position:fixed;bottom:16px;right:16px;z-index:99999;max-width:280px;padding:11px 14px;border-radius:12px;font:600 13px/1.35 system-ui,-apple-system,sans-serif;color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.28);cursor:pointer';
     el.title='Navbatni ochish'; el.onclick=openOutboxModal; document.body.appendChild(el); }
@@ -15207,6 +15219,7 @@ function obBadge(){
   el.style.background = failed? '#B42318' : (online? '#B54708' : '#475467');
   el.innerHTML = (n? `⏳ ${n} ta to‘lov navbatda${online?' — yuborilmoqda…':' · internet yo‘q'}` : '')
     + (failed? `${n?'<br>':''}⚠️ ${failed} ta yuborilmadi (tekshiring)` : '')
+    + (others? `${(n||failed)?'<br>':''}👤 ${others} ta to‘lov boshqa xodim navbatida — o‘sha xodim shu qurilmada kirganda yuboriladi` : '')
     + `<div style="font-weight:400;font-size:11px;margin-top:3px;opacity:.9">${online?'Bosib qayta urinish':'Ulanish tiklanganda avtomatik yuboriladi'}</div>`;
 }
 let _obSyncStarted=false;
@@ -15216,15 +15229,15 @@ function startOutboxSync(){
   window.addEventListener('offline', obBadge);
   // g7v-4: sahifa ishlatilmoqda — keyingi kassa kunini kutayotgan navbat yozuvlari faqat shunda yuboriladi (obDue)
   ['pointerdown','keydown','touchstart'].forEach(t=>window.addEventListener(t, ()=>{ _obLastInput=Date.now(); }, {passive:true, capture:true}));
-  setInterval(()=>{ if(navigator.onLine && obPending().length) flushOutbox(); }, 20000);   // har 20 s
+  setInterval(()=>{ if(navigator.onLine && obPending().filter(obMine).length) flushOutbox(); }, 20000);   // har 20 s
   obBadge(); if(navigator.onLine) flushOutbox();
 }
 // Navbat modali: navbatдаgi + «failed» (3 marta urinib bo'lmagan) to'lovlarни ko'rish/qayta urinish/o'chirish.
 // «Hammasini qayta yuborish» — OUTBOX-CLASS obResendAll (Direktor hal qiladigan yozuvlar qayta yuborilmaydi).
-function obRetryFailed(){ _obLastInput=Date.now(); obSave(obResendAll(obLoad())); obBadge(); flushOutbox({wait:true}); }   // bosish — sahifa ishlatilmoqda (g7v-4)
+function obRetryFailed(){ _obLastInput=Date.now(); const a=obLoad(); const mine=obResendAll(a.filter(obMine)); obSave(a.filter(x=>!obMine(x)).concat(mine)); obBadge(); flushOutbox({wait:true}); }   // bosish — sahifa ishlatilmoqda (g7v-4)
 function openOutboxModal(){
   const meth={cash:'Naqd',bank:'Bank',terminal:'Terminal',uzum:'Uzum (qo‘lda)'};
-  const items=obLoad();
+  const items=obLoad().filter(obMine);   // boshqa xodimning navbati ko'rsatilmaydi va o'chirilmaydi
   const rows=items.map(x=>{ const st=obItemState(x), bad=st==='failed'||st==='final', er=x.lastError?` · ${esc(String(x.lastError).slice(0,140))}`:'';
     // 'final' — Direktor hal qiladi (qayta yuborilmaydi; o'chirish — faqat Direktor); 'wait' — kassa holatini kutmoqda (o'zi o'tadi)
     const txt=st==='final'?`Yuborilmadi — Direktor hal qiladi (qayta yubormang)${er}`:bad?`Yuborilmadi${er}`:st==='wait'?`Navbatda · ${esc(x.waitWhy)}`:`Navbatda${er}`;
@@ -15240,7 +15253,7 @@ function openOutboxModal(){
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button>${canResend?`<button type="button" class="btn gold" id="ob-retry">🔄 Hammasini qayta yuborish</button>`:''}</div>`;
   openModal(); $('#m-x').onclick=closeModal; $('#m-cancel').onclick=closeModal;
   const rt=$('#ob-retry'); if(rt) rt.onclick=()=>{ closeModal(); obRetryFailed(); };
-  $('#modal').querySelectorAll('[data-obdel]').forEach(b=>b.onclick=()=>{ if(confirm('Bu navbat yozuvi o‘chirilsinmi?\n(To‘lov qo‘llanmaydi — faqat haqiqatan xato/takror bo‘lsa o‘chiring.)')){ obSave(obLoad().filter(x=>x.payId!==b.dataset.obdel)); obBadge(); openOutboxModal(); } });
+  $('#modal').querySelectorAll('[data-obdel]').forEach(b=>b.onclick=()=>{ if(confirm('Bu navbat yozuvi o‘chirilsinmi?\n(To‘lov qo‘llanmaydi — faqat haqiqatan xato/takror bo‘lsa o‘chiring.)')){ obSave(obLoad().filter(x=>!(x.payId===b.dataset.obdel && obMine(x)))); obBadge(); openOutboxModal(); } });
 }
 // Chek uchun: shu summa QAYSI oy fakturalarини qoplaydi (eng eski to'lanmagan -> keyingi). Waterfall bilan bir xil.
 async function pmCoveredMonths(sid, amount){
@@ -15387,7 +15400,7 @@ async function openRecordPayment(students, reload, pre){
     let receiptPeriod=period;
     if(!receiptPeriod && navigator.onLine){ const cov=await pmCoveredMonths(sid, amount); if(cov.length) receiptPeriod=cov.map(fmtMonthUz).join(', '); }
     // 1) AVVAL outbox'ga (localStorage) DURDMLI yozamiz — brauzer yopilsa/internet uzilsa ham to'lov YO'QOLMAYDI.
-    const item={ payId:'man_'+Date.now()+'_'+Math.random().toString(36).slice(2,7), sid:String(sid), amount, method, date, note, period:receiptPeriod||period, nm, ts:Date.now() };
+    const item={ payId:'man_'+Date.now()+'_'+Math.random().toString(36).slice(2,7), sid:String(sid), amount, method, date, note, period:receiptPeriod||period, nm, ts:Date.now(), uid:obMe() };
     if(extra) item.extra=extra;
     // Natija UI — bir joyda (chek tugmasi bilan).
     // Chekdagi sana = kassa/qayta chop etish sanasi (payDay) — uchala joyda bir xil kun.
@@ -15461,7 +15474,14 @@ async function openRefund(ctx, reload){
   const isCred = ctx.type==='credit';
   if(isCred && !KASSA.live && !credRefundNc()){ toast('O‘quvchi avansini naqd qaytarish — faqat kassa ishga tushgach',true); return; }
   // Direktor PIN (Sozlamalar) — Google bilan kirgan direktorда ham ishlaydi (parol o'rniga).
-  let refundPin=''; try{ const s=await getDoc(doc(db,'config','security')); refundPin=String((s.exists()?s.data():{}).refundPin||''); }catch(e){}
+  //   Xavfsizlik tekshiruvi 2026-12-22 (№4): PIN serverda tekshiriladi (refund_pin_check — xesh, 15 daqiqada 5 ta xato urinish).
+  //   Holatni bilib bo'lmasa (tarmoq) — oyna ochilmaydi (PIN so'ralmay qolib ketmasin). Server eski bo'lsa — avvalgi yo'l.
+  let refundPin='', pinRpc=true;
+  try{ refundPin = (await rpc('refund_pin_status')) ? 'server' : ''; }
+  catch(e){
+    if(!rpcMissing(e)){ toast('PIN holatini tekshirib bo‘lmadi — internetni tekshirib, qayta urinib ko‘ring',true); return; }
+    pinRpc=false; try{ const s=await getDoc(doc(db,'config','security')); refundPin=String((s.exists()?s.data():{}).refundPin||''); }catch(e2){}
+  }
   const credSid = isCred ? String(ctx.sid||'') : String((ctx.type==='invoice' && ctx.invoice && ctx.invoice.studentId)||'');
   const readCredit=async()=>{ let v=0; if(credSid){ try{ const c=await getDoc(doc(db,'student_credit',credSid)); if(c.exists()) v=Number((c.data()||{}).credit)||0; }catch(e){} } return v; };
   let studCredit=await readCredit();
@@ -15515,7 +15535,10 @@ async function openRefund(ctx, reload){
     if(amount<=0){ toast('Summani kiriting',true); return; }
     if(amount>maxAmt+(isCred?0:0.5)){ toast(isCred?'Summa o‘quvchi avansidan ko‘p':'Summa qaytariladigandan ko‘p',true); return; }
     if(!reason){ toast('Sababni yozing',true); return; }
-    if(refundPin && pass!==refundPin){ toast('PIN noto‘g‘ri',true); return; }
+    if(refundPin && pinRpc){
+      let pc=null; try{ pc=await rpc('refund_pin_check',{ p_pin:pass }); }catch(e){ toast('PIN tekshirilmadi: '+((e&&(e.message||e.code))||''),true); return; }
+      if(!(pc&&pc.ok)){ toast(pc&&pc.reason==='locked' ? `PIN ko‘p marta noto‘g‘ri terildi — ${Math.ceil((Number(pc.wait)||60)/60)} daqiqadan keyin urinib ko‘ring` : `PIN noto‘g‘ri${pc&&pc.left!=null?' (yana '+pc.left+' ta urinish)':''}`,true); return; }
+    } else if(refundPin && pass!==refundPin){ toast('PIN noto‘g‘ri',true); return; }
     // Kassa ishga tushgan va naqd: Direktor TASDIQLAYDI (so'rov), pulni kassir chiqim orderi bilan beradi — balans o'sha paytda o'zgaradi.
     const cMethod = isCred ? (($('#rf-cmethod')||{}).value||'cash') : '';
     const viaKassa = isCred ? cMethod==='cash' : (KASSA.live && $('#rf-method') && $('#rf-method').value==='cash');

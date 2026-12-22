@@ -43,6 +43,16 @@ map "$iqror_gotrue_internal:$request_method" $iqror_gotrue_mail_key {
 limit_req_zone $iqror_gotrue_token_key zone=iqror_gotrue_token:10m rate=6r/m;
 limit_req_zone $iqror_gotrue_mail_key  zone=iqror_gotrue_mail:10m  rate=6r/m;
 
+# 0c) Xavfsizlik tekshiruvi 2026-12-22 (№1, №3, №10): xizmatlarning o'z cheklovlariga QO'SHIMCHA tarmoq chegarasi.
+#   * SMS kod so'rovi (/authapi/…/request-otp) — IP bo'yicha daqiqasiga 6, navbat 6 (SMS pullik: «SMS pumping»ni sekinlashtiradi);
+#   * AI yordamchi (/ai/) — IP bo'yicha soniyasiga 2, navbat 10 (kunlik umumiy limitni bitta manba tugatib qo'ymasin);
+#   * to'lov xizmati (/pay/) — IP bo'yicha soniyasiga 10, navbat 40 (Click/Uzum qayta urinishlari uchun yetarli).
+#   Hikvision terminali (/pay/hik/) bu chegaradan tashqarida (ertalab kirishda ko'p hodisa yuboradi); u maxfiy kalit va
+#   (ixtiyoriy) hik.allowIps bilan himoyalangan.
+limit_req_zone $binary_remote_addr zone=iqror_otp:10m rate=6r/m;
+limit_req_zone $binary_remote_addr zone=iqror_ai:10m  rate=2r/s;
+limit_req_zone $binary_remote_addr zone=iqror_pay:10m rate=10r/s;
+
 # 1) Statik frontend  (iqror.uz)  — index.html, admin.html, /sb/, vendor/, uploads/
 server {
     listen 80;
@@ -70,6 +80,16 @@ server {
     # AUTH (telefon+parol+OTP, bloklash, tizim holati) — sayt bilan BIR domenda (admin.html / index.html «/authapi» ga
     #   murojaat qiladi). X-Real-IP va X-Forwarded-For'ni nginx O'ZI qo'yadi ($remote_addr) — mijoz yozgan qiymat
     #   almashtiriladi; auth-server ularga faqat 127.0.0.1 dan kelgan so'rovda ishonadi (auth/net.cjs).
+    # SMS kod so'rovi — qattiqroq chegara (fayl boshidagi 0c). Regex location /authapi/ prefiksidan ustun.
+    location ~ ^/authapi/(.*/)?request-otp$ {
+        limit_req zone=iqror_otp burst=6 nodelay;
+        limit_req_status 429;
+        rewrite ^/authapi/(.*)$ /$1 break;
+        proxy_pass http://127.0.0.1:8792;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
     location /authapi/ {
         limit_req zone=iqror_authapi burst=20 nodelay;
         limit_req_status 429;
@@ -98,6 +118,7 @@ server {
 server {
     listen 80;
     server_name api.iqror.uz;
+    server_tokens off;            # xato sahifalarida nginx versiyasi ko'rsatilmasin
 
     client_max_body_size 20m;     # rasm/video yuklash uchun (admin.html VIDEO_MAX_MB = 20 shunga mos; oshirsangiz — ikkalasini va Supabase FILE_SIZE_LIMIT ni birga)
 
@@ -111,6 +132,8 @@ server {
 
     # AI yordamchi
     location /ai/ {
+        limit_req zone=iqror_ai burst=10 nodelay;
+        limit_req_status 429;
         proxy_pass http://127.0.0.1:8791/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -118,12 +141,32 @@ server {
     }
     # To'lov (Click/Uzum webhooklari)
     location /pay/ {
+        limit_req zone=iqror_pay burst=40 nodelay;
+        limit_req_status 429;
         proxy_pass http://127.0.0.1:8790/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $remote_addr;
     }
+    # Hikvision terminali: chegara yo'q (yuqoridagi izoh), manzilda maxfiy kalit bor — kirish jurnaliga yozilmaydi.
+    location /pay/hik/ {
+        access_log off;
+        proxy_pass http://127.0.0.1:8790/hik/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
     # AUTH (telefon+parol+OTP). ⚠️ «/auth/» BAND (GoTrue, pastда) — shu sabab «/authapi/».
+    # SMS kod so'rovi — qattiqroq chegara (fayl boshidagi 0c). Regex location /authapi/ prefiksidan ustun.
+    location ~ ^/authapi/(.*/)?request-otp$ {
+        limit_req zone=iqror_otp burst=6 nodelay;
+        limit_req_status 429;
+        rewrite ^/authapi/(.*)$ /$1 break;
+        proxy_pass http://127.0.0.1:8792;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
     location /authapi/ {
         limit_req zone=iqror_authapi burst=20 nodelay;
         limit_req_status 429;

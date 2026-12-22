@@ -204,7 +204,11 @@ function rlPeek(key, max) { const e = RL.get(key); return e && e.until > Date.no
 function rlClear(key) { RL.delete(key); }
 setInterval(() => { const t = Date.now(); for (const [k, e] of RL) if (e.until <= t) RL.delete(k); for (const [k, exp] of REVOKED) if (exp <= t) REVOKED.delete(k); }, 60000).unref();
 const LOGIN_IP_MAX = 40, LOGIN_IP_WIN = 10 * 60000;       // bitta IP: 10 daqiqada 40 urinish (maktab Wi-Fi'si — bitta IP)
-const LOGIN_FAIL_MAX = 8, LOGIN_FAIL_WIN = 15 * 60000;    // bitta hisob: 15 daqiqada 8 xato parol
+const LOGIN_FAIL_MAX = 8, LOGIN_FAIL_WIN = 15 * 60000;    // bitta hisob + bitta IP: 15 daqiqada 8 xato parol
+// Hisob bo'yicha umumiy chegara kattaroq: begona odam boshqa IP'dan xato parol terib, egasini hisobidan chiqarib qo'ya olmasin,
+// lekin ko'p IP'dan birdaniga taxmin qilish ham sekinlashsin.
+const LOGIN_ACCT_MAX = 60, LOGIN_ACCT_WIN = 15 * 60000;
+function ipNet(ip) { const s = String(ip || ''); if (s.includes(':') && !/^::ffff:/i.test(s)) return s.split(':').slice(0, 4).join(':') + '::/64'; return s.replace(/^::ffff:/i, ''); }
 const REFRESH_IP_MAX = 240, REFRESH_IP_WIN = 10 * 60000;
 
 // ---------------------------------------------------------------- seans
@@ -442,17 +446,18 @@ async function handleAuth(req, res, url, rest) {
     const gt = url.searchParams.get('grant_type'), ip = clientIp(req), j = await readJson(req);
     if (gt === 'password') {
       const email = String(j.email || '').trim().toLowerCase();
-      let wait = rlHit('ip:' + ip, LOGIN_IP_MAX, LOGIN_IP_WIN) || rlPeek('fail:' + email, LOGIN_FAIL_MAX);
+      const fk = 'fail:' + email + '|' + ipNet(ip), ak = 'acct:' + email;
+      let wait = rlHit('ip:' + ipNet(ip), LOGIN_IP_MAX, LOGIN_IP_WIN) || rlPeek(fk, LOGIN_FAIL_MAX) || rlPeek(ak, LOGIN_ACCT_MAX);
       if (wait) { log('auth', req, 429, 'kirish: chegara'); return tooMany(res, wait); }
       const a = email && ACCOUNTS[email] ? Object.assign({ email }, ACCOUNTS[email]) : null;
       // Hisob yo'q bo'lsa ham bir xil vaqt sarflanadi (hisob bor-yo'qligi javob vaqtidan bilinmasin).
       const h = await scryptHash(String(j.password || ''), a ? a.salt : DUMMY_SALT);
       if (a && safeEq(h, a.hash)) {
-        rlClear('fail:' + email);
+        rlClear(fk);
         log('auth', req, 200, 'kirdi: ' + email);
         return send(res, 200, session(BY_UID[a.uid]));
       }
-      if (email) rlHit('fail:' + email, LOGIN_FAIL_MAX, LOGIN_FAIL_WIN);
+      if (email) { rlHit(fk, LOGIN_FAIL_MAX, LOGIN_FAIL_WIN); rlHit(ak, LOGIN_ACCT_MAX, LOGIN_ACCT_WIN); }
       log('auth', req, 400, 'kirish rad etildi');
       // «error_code»siz (GoTrue'ning eski ko'rinishi): ilova xabar matniga qarab o'zbekcha «Telefon/email yoki parol noto‘g‘ri» ko'rsatadi.
       return send(res, 400, { error: 'invalid_grant', error_description: 'Invalid login credentials' });

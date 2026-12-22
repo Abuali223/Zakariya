@@ -77,6 +77,8 @@ for (const r of priceRows) sql += `insert into public.price_table(id,grade,track
 sql += `insert into public.config(id,"sickRate","sickApprovalFrom","bonusApprovalFrom","discountApprovalFrom","payrollApprovalFrom","invoiceCreators","referralAmount") values ('finance',45000,${q(NEXT)},${q(NEXT)},${q(NEXT)},${q(NEXT)},'',300000);
 insert into public.config(id,"entryDeadlineDay") values ('monitoring',5);
 insert into public.config(id,"refundPin") values ('security',${q(refundPin)});
+-- refund-pin.sql: PIN serverda xesh bilan tekshiriladi (config."refundPin" — faqat ssenariylar PIN'ni bilishi uchun qoldi)
+insert into app.refund_pin(id,salt,hash,updated_by) values ('security','e2esalt',app.refund_pin_hash('e2esalt',${q(refundPin)}),'urug') on conflict (id) do update set salt=excluded.salt, hash=excluded.hash;
 insert into public.config(id,"clickServiceId","clickMerchantId","uzumUrlTemplate",enabled) values ('payments','00000','00000','https://example.org/pay?amount={amount}&account={id}',true);
 insert into public.config(id,"allowedBreakMin","latePenalty","earlyPenalty","breakPenaltyPerHour") values ('staffatt',60,0,0,0);
 `;

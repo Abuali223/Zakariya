@@ -278,13 +278,26 @@ function chatGlobalOk(){
   _chatDayCount++;
   return _chatDayCount <= (Number(CFG.chatDailyCap) || 2000);
 }
+// Xavfsizlik tekshiruvi 2026-12-22 (№3): bitta manba butun kunlik chegarani (chatDailyCap) yeb, saytdagi chatni kun oxirigacha
+//   HAMMA uchun to'xtatib qo'ya olardi (lokal nusxada isbotlangan). Endi: har IP uchun (IPv6 — butun /64) kunlik chegara
+//   chatDailyPerIp (standart 100) — u UMUMIY hisoblagichdan OLDIN tekshiriladi, rad etilgan so'rov umumiy chegarani yemaydi.
+//   Xotira himoyasi endi eskirgan yozuvlarni o'chiradi (avval _hits.clear() — hammaning daqiqalik limitini nolga qaytarardi).
+const { ipKey } = require('../auth/net.cjs');
+const _ipDay = new Map();   // kalit -> { d: 'YYYY-MM-DD', n }
 function chatAllowed(req){
-  const ip = clientIp(req);
+  const ip = ipKey(clientIp(req)) || clientIp(req);
   const now = Date.now(), win = 60*1000, LIM = Number(CFG.chatRateLimit) || 20;
   const arr = (_hits.get(ip)||[]).filter(t => now - t < win);
   arr.push(now); _hits.set(ip, arr);
-  if(_hits.size > 20000) _hits.clear();   // xotira himoyasi (haqiqiy IP -> bitta mijoz shishira olmaydi)
-  return arr.length <= LIM && chatGlobalOk();
+  if(_hits.size > 20000) for(const [k, v] of _hits) if(!v.some(t => now - t < win)) _hits.delete(k);
+  if(arr.length > LIM) return false;
+  const d = new Date().toISOString().slice(0,10);
+  const day = _ipDay.get(ip);
+  const n = (day && day.d === d) ? day.n + 1 : 1;
+  _ipDay.set(ip, { d, n });
+  if(_ipDay.size > 50000) for(const [k, v] of _ipDay) if(v.d !== d) _ipDay.delete(k);
+  if(n > (Number(CFG.chatDailyPerIp) || 100)) return false;
+  return chatGlobalOk();
 }
 // /sheet (Google Sheets importi) — O'Z cheklovlari, /chat'nikidan ALOHIDA. Avval chatAllowed ishlatilardi: CSV o'qish AI
 //   chaqirmasa ham AI xarajati chegarasini (chatDailyCap) yeyardi va token so'ralmasdi — bitta IP kun oxirigacha sayt
@@ -424,7 +437,7 @@ function makeRequestHandler(){
         else { res.writeHead(404); return res.end('{"error":"not_found"}'); }
         res.writeHead(200, {'Content-Type':'application/json; charset=utf-8'});
         res.end(JSON.stringify(out));
-      }catch(e){ console.error('ERR', e.message); res.writeHead(500); res.end(JSON.stringify({error:'server', detail:e.message})); }
+      }catch(e){ console.error('ERR', e.message); res.writeHead(500, {'Content-Type':'application/json'}); res.end(JSON.stringify({error:'server'})); }   // 2026-12-22: ichki xato matni mijozga berilmaydi (faqat jurnalga)
     });
   };
 }

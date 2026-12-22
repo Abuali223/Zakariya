@@ -62,6 +62,17 @@
   try{ if(!ROUTE) ROUTE=localStorage.getItem('iqror_bus_route_id')||''; }catch(e){}
   try{ if(!KEY)   KEY=localStorage.getItem('iqror_bus_route_key')||''; }catch(e){}
   function saveCreds(){ try{ if(ROUTE&&KEY){ localStorage.setItem('iqror_bus_route_id',ROUTE); localStorage.setItem('iqror_bus_route_key',KEY); } }catch(e){} }
+  // Maxfiy kalit manzil satrida qolmasin (tarix, skrinshot, «ulashish» orqali begonaga o'tib ketmasin).
+  // Faqat qurilma xotirasiga saqlangani tekshirilgandan keyin olib tashlanadi — aks holda sahifa yangilanganda kalit yo'qolardi.
+  function stripKeyFromUrl(){
+    try{
+      if(!KEY || localStorage.getItem('iqror_bus_route_key')!==KEY) return;
+      const u=new URL(location.href);
+      if(!u.searchParams.has('kalit') && !u.searchParams.has('key')) return;
+      u.searchParams.delete('kalit'); u.searchParams.delete('key');
+      history.replaceState(null,'',u);
+    }catch(e){}
+  }
   const app=document.getElementById('app');
 
   let routeName='';
@@ -88,7 +99,7 @@
       ROUTE=(document.getElementById('f-route').value||'').trim();
       KEY=(document.getElementById('f-key').value||'').trim();
       if(!ROUTE||!KEY) return;
-      const u=new URL(location.href); u.searchParams.set('y',ROUTE); u.searchParams.set('kalit',KEY); history.replaceState(null,'',u);
+      const u=new URL(location.href); u.searchParams.set('y',ROUTE); history.replaceState(null,'',u);
       start_ui();
     };
   }
@@ -185,7 +196,7 @@
   }
 
   async function start_ui(){
-    saveCreds();
+    saveCreds(); stripKeyFromUrl();
     await loadRoute();
     renderMain();
   }
