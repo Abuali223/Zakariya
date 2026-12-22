@@ -142,6 +142,27 @@
     .tablewrap td.td-actions:last-child{position:sticky;right:0;z-index:1;background:#fff;box-shadow:-1px 0 0 var(--border-2)}
     .tablewrap thead th:last-child:empty{position:sticky;right:0;z-index:1}
   }
+  /* Uzun izohli kataklar (2026-12-22): umumiy th,td{nowrap} katak ichidagi kulrang izohni ham bir qatorga cho'zib, Holat / Natija
+     ustunlarini o'ng chetdan chiqarib yuborardi. Endi:
+     - sarlavha ostidagi ikkilamchi qator (div/p .small yoki .muted) o'raladi — ustun kengligini u emas, sarlavha va qo'shni ustunlar belgilaydi;
+       muallif katakka atayin «white-space:nowrap» qo'ygan joylar (summalar) o'zgarmaydi;
+     - matnli ustunlar (Izoh, Sabab, Natija va h.k.) ham o'raladi; .td-wrap — xuddi shu, qo'lda;
+     - .cell-hint — 2 qatorgacha qisqartiriladigan izoh: bosilsa to'liq ochiladi, sichqoncha ustida — to'liq matn (title);
+     - .tbl-checks — «Tekshiruv | Holat | Natija» kabi nazorat jadvallari: Holat ixcham, Natija ustuni o'raladi va o'ng chetda qoladi. */
+  td:not([style*="nowrap"]) :is(div,p).small, td:not([style*="nowrap"]) :is(div,p).muted, td .cell-hint{white-space:normal;overflow-wrap:break-word}
+  td .chip{white-space:nowrap}
+  td.td-wrap,
+  td:is([data-label="Izoh" i],[data-label="Izohlar" i],[data-label="Sabab" i],[data-label="Natija" i],[data-label="Tavsiya" i],[data-label="Tahlil" i],
+    [data-label="Shikoyat" i],[data-label="Chora" i],[data-label="Holat / sabab" i],[data-label="Asos" i],[data-label="Asos / qatorlar" i],
+    [data-label="Tomon / mazmun" i],[data-label="Tomon / asos" i],[data-label="Tomon / maqsad" i],[data-label="Statiya va izoh" i],[data-label="Mazmun" i],
+    [data-label="Tavsif" i],[data-label="Eslatma" i],[data-label="Xato" i],[data-label="Hisob-kitob" i],[data-label="Maqsad" i],
+    [data-label="Maqsadi" i],[data-label="Harakat" i],[data-label="Taqsimot" i],[data-label="Bank rekvizitlari" i]):not([style*="nowrap"]){white-space:normal;overflow-wrap:break-word;min-width:160px}
+  .cell-hint{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;max-width:72ch;margin-top:2px;cursor:pointer}
+  .cell-hint.open{display:block;-webkit-line-clamp:unset;line-clamp:none;overflow:visible}
+  .tbl-checks td{vertical-align:top}
+  .tbl-checks td:first-child{min-width:220px}
+  .tbl-checks th:nth-child(2),.tbl-checks td:nth-child(2){width:1%;white-space:nowrap}
+  .tbl-checks td:last-child{white-space:normal;overflow-wrap:anywhere;min-width:180px;width:32%}
   /* Xodimlar davomati oylik hisoboti — 13 ustun: siqib joylaymiz (gorizontal suramasdan sig'sin). */
   #sa-body table{font-size:13px}
   #sa-body th,#sa-body td{padding:8px 9px}
@@ -259,6 +280,12 @@
     #view td .btn{white-space:nowrap;overflow-wrap:normal}
     #view td select{width:auto;min-width:140px}
     .page-head{flex-wrap:wrap;gap:10px}
+    /* uzun izohli katak: yorliq tepada, matn chapdan, to'liq kenglikda (o'ngga tekislangan uzun matn o'qilmasdi) */
+    #view tbody td:has(.cell-hint),#view .tbl-checks tbody td:first-child,#view .tbl-checks tbody td:last-child{flex-direction:column;align-items:flex-start;text-align:left;gap:4px}
+    #view .tbl-checks tbody td:first-child::before{display:none}
+    #view .tbl-checks td,#view .tbl-checks td:first-child,#view .tbl-checks td:last-child{min-width:0;width:100%}
+    .cell-hint{-webkit-line-clamp:3;line-clamp:3;max-width:none}
+    .cell-hint.open{-webkit-line-clamp:unset;line-clamp:none}
   }
 
   /* Modal */
@@ -2455,6 +2482,14 @@ async function loadCol(name, orderField){
   if(orderField) arr.sort((a,b)=>(Number(a[orderField])||0)-(Number(b[orderField])||0));
   return arr;
 }
+
+/* Jadvaldagi qisqartirilgan izoh (.cell-hint): bosilsa to'liq ochiladi / qayta yopiladi. Faqat matn haqiqatan kesilgan bo'lsa
+   (yoki allaqachon ochiq bo'lsa) ishlaydi; izoh ichidagi tugma / havola bosilishiga tegmaydi. */
+document.addEventListener('click', e=>{
+  const h=e.target.closest && e.target.closest('.cell-hint');
+  if(!h || e.target.closest('a,button,input,select,textarea,label')) return;
+  if(h.classList.contains('open') || h.scrollHeight>h.clientHeight+1) h.classList.toggle('open');
+});
 
 /* Mobil kartochka ko'rinishi uchun: har bir katakka sarlavha yorlig'ini beradi */
 function labelTable(){

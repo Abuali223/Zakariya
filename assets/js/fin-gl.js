@@ -928,7 +928,7 @@ function drawControl() {
   B.innerHTML = `<div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px">${chip(sm.text, tn[0], tn[1])}
       <div style="margin-top:4px">Davr: ${esc(dmy(S.from))} — ${esc(dmy(S.to))} · holat: ${esc(S.status || '')}</div>
       <div class="small muted">Butunlik xatosi bo‘lsa oy yopishda MC-1 «control» bandi xato beradi va oy qulflanmaydi. Ogohlantirishlar faqat ko‘rib chiqish uchun.${S.masked ? ' Ismlar faqat Direktorga ko‘rinadi.' : ''}</div></div>
-    ${['integrity', 'balances', 'review'].map(g => `<h4 style="margin:12px 0 6px">${esc(CTL_GRP[g])}</h4><div class="tablewrap"><table><thead><tr><th>Tekshiruv</th><th>Daraja</th><th>Izoh</th></tr></thead><tbody>${grp(g)}</tbody></table></div>`).join('')}
+    ${['integrity', 'balances', 'review'].map(g => `<h4 style="margin:12px 0 6px">${esc(CTL_GRP[g])}</h4><div class="tablewrap"><table class="tbl-checks"><thead><tr><th>Tekshiruv</th><th>Daraja</th><th>Izoh</th></tr></thead><tbody>${grp(g)}</tbody></table></div>`).join('')}
     ${list('Kech kiritilgan yozuvlar', it('late').rows, r => `№ ${r.no} · ${dmy(r.day)} · yozilgan ${dmy(r.createdDay)} · ${som(r.amount)} — ${r.basis || ''}`)}
     ${list('Storno va teskari yozuvlar', it('storno').rows, r => `№ ${r.no} · ${dmy(r.day)} · ${som(r.amount)}${r.of != null ? ` · asl № ${r.of}` : ''} — ${r.basis || ''}`)}`;
 }

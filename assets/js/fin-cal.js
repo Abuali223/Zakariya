@@ -105,7 +105,7 @@ function draw() {
   const sum = calSummary(S), rows = calRows(S, FLT);
   const tone = sum.tone === 'bad' ? '#991b1b' : sum.tone === 'warn' ? '#92400e' : '#166534';
   const body = rows.length ? `<div class="tablewrap"><table><thead><tr><th>Ish</th><th>Davr</th><th>Muddat</th><th>Holat</th><th></th></tr></thead><tbody>
-    ${rows.map(r => `<tr><td><b>${esc(r.title)}</b><div class="small muted">${esc(r.rule)}${r.source ? ' · ' + esc(r.source) : ''}${r.legal ? '' : ' · ichki muddat'}</div></td>
+    ${rows.map(r => `<tr><td><b>${esc(r.title)}</b>${(t => `<div class="small muted cell-hint" title="${esc(t)}">${esc(t)}</div>`)(`${r.rule}${r.source ? ' · ' + r.source : ''}${r.legal ? '' : ' · ichki muddat'}`)}</td>
       <td class="small">${esc(r.periodLabel)}</td><td class="small" style="white-space:nowrap">${esc(dmy(r.due))}${r.dueText ? `<div class="muted">${esc(r.dueText)}</div>` : ''}</td>
       <td>${chip(r.status)}${r.autoDone ? '<div class="small muted">oy qulflangan</div>' : ''}${r.by ? `<div class="small muted">${esc(r.by)}${r.at ? ' · ' + esc(dmy(String(r.at).slice(0, 10))) : ''}</div>` : ''}${r.note ? `<div class="small muted">${esc(r.note)}</div>` : ''}</td>
       <td style="white-space:nowrap">${r.auto ? '<span class="small muted">avtomatik</span>' : !r.canMark ? '' : (r.status === 'done' || r.status === 'skip')

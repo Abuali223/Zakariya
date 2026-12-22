@@ -2383,9 +2383,9 @@ function controlHtml(c, stale) {   // stale — oldingi yuklashdagi ma'lumot (ya
   const att = rows.filter(r => r.level === 'bad' || r.level === 'warn'), rest = rows.filter(r => r.level === 'info'), ok = rows.filter(r => r.level === 'ok');
   // kontragent turini tasdiqlash (sec-3) — buxgalter va Direktor (kassa_state → me.kindConfirm); server ham tekshiradi
   const acts = r => (r.acts || []).length && me().kindConfirm ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${r.acts.map(a => `<button type="button" class="btn sm" data-cpok="${esc(a.id)}" data-cpkind="${esc(a.kind)}" data-cpname="${esc(a.name)}" title="Turini tasdiqlash: ${esc(CP_KIND[a.kind] || a.kind)}">✓ ${esc(a.name)} — ${esc(CP_KIND[a.kind] || a.kind)}</button>`).join('')}</div>` : '';
-  const tr = r => `<tr data-ctl="${esc(r.key)}" data-level="${esc(r.level)}"><td data-label="Tekshiruv"><div><b>${esc(r.label)}</b>${r.hint ? `<div class="small muted">${esc(r.hint)}</div>` : ''}</div></td>
+  const tr = r => `<tr data-ctl="${esc(r.key)}" data-level="${esc(r.level)}"><td data-label="Tekshiruv"><div><b>${esc(r.label)}</b>${r.hint ? `<div class="small muted cell-hint" title="${esc(r.hint)}">${esc(r.hint)}</div>` : ''}</div></td>
     <td data-label="Holat">${chip(LVL[r.level][0], LVL[r.level][1], LVL[r.level][2])}</td><td data-label="Natija">${esc(r.value)}${acts(r)}</td></tr>`;
-  const tbl = xs => `<div class="tablewrap"><table><thead><tr><th>Tekshiruv</th><th>Holat</th><th>Natija</th></tr></thead><tbody>${xs.slice().sort((a, b) => ord[a.level] - ord[b.level]).map(tr).join('')}</tbody></table></div>`;
+  const tbl = xs => `<div class="tablewrap"><table class="tbl-checks"><thead><tr><th>Tekshiruv</th><th>Holat</th><th>Natija</th></tr></thead><tbody>${xs.slice().sort((a, b) => ord[a.level] - ord[b.level]).map(tr).join('')}</tbody></table></div>`;
   const nBad = att.filter(r => r.level === 'bad').length;
   const head = att.length ? chip(`E’tibor talab qiladi: ${att.length} ta`, nBad ? '#B42318' : '#B54708', nBad ? '#FDECEC' : '#FEF3E2') : chip('Hammasi joyida', '#157347', '#E7F6EC');
   return `<div class="card" style="padding:14px 18px;margin-bottom:14px" id="ks-ctl-card"${stale ? ' data-stale="1"' : ''}><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>Nazorat ro‘yxati</b>${head}</div>
