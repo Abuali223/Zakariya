@@ -307,6 +307,13 @@ function makeSmsRemind(deps) {
   // «Qarzdorlar» → belgilanganlarga eslatma (ommaviy). Har o'quvchi — remindOne (bir xil qoidalar), navbatma-navbat.
   //   Vaqt chegarasi (remindBatchBudgetMs, standart 40 s): undan oshsa qolganlari «vaqt tugadi» (qayta yuborish xavfsiz —
   //   yuborilganlarga kuniga-1 qulfi ikkinchi SMS yubormaydi). Natijada telefon NIQOBLANGAN.
+  async function limitInfo(uid) {
+    const t = now();
+    const usedHour = await countRows(sb.from('sms_log').select('id', { count: 'exact', head: true }).eq('type', 'remind').eq('sentBy', uid).gte('createdAt', new Date(t - 3600e3).toISOString()));
+    const usedDay = await countRows(sb.from('sms_log').select('id', { count: 'exact', head: true }).eq('type', 'remind').gte('createdAt', tashkentDayStartISO(tashkentDay(t))));
+    if (usedHour == null || usedDay == null) return null;
+    return { perHour: MAX_HOUR, perDay: MAX_DAY, usedHour, usedDay, left: Math.max(0, Math.min(MAX_HOUR - usedHour, MAX_DAY - usedDay)) };
+  }
   const BATCH_MAX = 50;
   const BATCH_BUDGET = Math.max(1000, cfgNum(S.remindBatchBudgetMs, 40000));
   smsRemind.batch = async function smsRemindBatch(body) {
@@ -344,7 +351,11 @@ function makeSmsRemind(deps) {
       }
     }
     const n = k => results.filter(x => x.status === k).length;
-    return { ok: true, preview, dry: DRY, results, summary: { total: results.length, sent: n('sent'), ready: n('ready'), skipped: n('skipped'), failed: n('failed') } };
+    const out = { ok: true, preview, dry: DRY, results, summary: { total: results.length, sent: n('sent'), ready: n('ready'), skipped: n('skipped'), failed: n('failed') } };
+    // Ko'rib chiqishda — limitlar holati (faqat ma'lumot; tekshiruv o'zi yuborishda remindOne'da). Admin oynasi «hozir ko'pi bilan
+    //   nechtasi ketadi»ni oldindan aytsin (330 ta belgilab, 60 tadan keyin «limit»ga urilib hayron bo'lmasin). Xato -> null.
+    if (preview) out.limits = await limitInfo(c.uid);
+    return out;
   };
   return smsRemind;
 }

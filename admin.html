@@ -11588,37 +11588,110 @@ async function sendDebtReminder(sid, btn){
   }catch(e){ toast('Xatolik: '+(e.message||e),true); }
   finally{ if(!keep){ btn.disabled=false; btn.textContent=label; } }
 }
-// «Qarzdorlar» → «📱 Tanlanganlarga eslatma»: avval ko'rib chiqish (server: kimga ketadi / kim nima sababdan o'tkaziladi),
-//   tasdiqdan keyin bitta so'rovda yuboriladi (navbatma-navbat, har biriga kuniga-1, limit, tinch soat, faqat +998).
-async function bulkDebtReminder(ids, btn, gmap){
+// BULK-REMIND:BEGIN — «Qarzdorlar» → ommaviy eslatma (sof mantiq; sinov: assets/js/bulk-remind.test.mjs).
+//   Server bir so'rovda ko'pi bilan 50 ta o'quvchini qabul qiladi (auth/sms-remind.cjs BATCH_MAX) — shuning uchun «hammasi»
+//   (masalan 330 ta) 50 tadan bo'linib, NAVBATMA-NAVBAT yuboriladi. Har o'quvchiga serverdagi AYNAN o'sha qoidalar (ruxsat,
+//   kuniga-1, soatlik/kunlik limit, tinch soat, faqat +998). Umumiy to'siq (tinch soat / limit / o'chirilgan / ruxsat yo'q)
+//   yoki butun guruh xato bo'lsa (masalan Eskiz kaliti yo'q) — qolgan guruhlar serverga YUBORILMAYDI, o'sha sabab bilan o'tkaziladi.
+const BULK_REMIND_CHUNK=50;
+const BULK_REMIND_STOP=new Set(['auth','forbidden','off','disabled','quiet','limit']);
+function bulkRemindChunks(ids, n){
+  const k=Math.max(1, Number(n)||BULK_REMIND_CHUNK), out=[];
+  for(let i=0;i<ids.length;i+=k) out.push(ids.slice(i,i+k));
+  return out;
+}
+async function bulkRemindRun(ids, post, opt){
+  opt=opt||{}; const preview=!!opt.preview;
+  const uniq=[...new Set((ids||[]).map(x=>String(x==null?'':x).trim()).filter(Boolean))];
+  const total=uniq.length, chunks=bulkRemindChunks(uniq, opt.chunk||BULK_REMIND_CHUNK);
+  const results=[]; let dry=false, limits=null, stop=null, done=0;
+  const prog=()=>{ if(typeof opt.onProgress==='function'){ try{ opt.onProgress(done,total); }catch(e){} } };
+  const skipAll=(ch,st,s)=>ch.forEach(sid=>results.push({ studentId:sid, status:st||'skipped', code:s.code, error:s.error }));
+  for(let k=0;k<chunks.length;k++){
+    const ch=chunks[k];
+    if(stop){ skipAll(ch,'skipped',stop); done+=ch.length; prog(); continue; }
+    let r; try{ r=await post('sms-remind-batch', preview?{ studentIds:ch, preview:true }:{ studentIds:ch }); }
+    catch(e){ r={ ok:false, net:true, error:String((e&&e.message)||e) }; }
+    if(!r||!r.ok){
+      if(k===0) return { ok:false, net:!!(r&&r.net), error:(r&&r.error)||'Xatolik' };   // hali hech narsa bo'lmagan
+      const unk=!preview && !!(r&&r.net);
+      const s={ code:unk?'uncertain':'error', error:unk?'Aloqa uzildi — bu guruh natijasi noaniq («Xabarnomalar» → «SMS jurnali»da tekshiring; qayta yuborsangiz, yuborilganlarga ikkinchi SMS ketmaydi).':((r&&r.error)||'Server xatosi') };
+      skipAll(ch, unk?'failed':'skipped', s); done+=ch.length;
+      stop={ code:s.code, error:unk?'Oldingi guruhda aloqa uzildi — qolganlari yuborilmadi. Keyinroq qayta yuboring.':s.error }; prog(); continue;
+    }
+    if(r.dry) dry=true;
+    if(preview && k===0 && r.limits) limits=r.limits;
+    const rr=Array.isArray(r.results)?r.results:[];
+    results.push(...rr); done+=ch.length;
+    const g=rr.find(x=>x && BULK_REMIND_STOP.has(x.code));
+    if(g) stop={ code:g.code, error:g.error||'' };
+    if(!preview && !stop){
+      const sent=rr.filter(x=>x.status==='sent').length, failed=rr.filter(x=>x.status==='failed').length;
+      if(failed>0 && sent===0) stop={ code:'allfail', error:'Oldingi guruhda birorta SMS ketmadi (hammasi xato) — qolganlari yuborilmadi. Avval sababini bartaraf eting (masalan, Eskiz sozlamasi).' };
+    }
+    prog();
+  }
+  const n=st=>results.filter(x=>x.status===st).length;
+  return { ok:true, dry, limits, stopped:stop, results, summary:{ total:results.length, sent:n('sent'), ready:n('ready'), skipped:n('skipped'), failed:n('failed') } };
+}
+// O'tkazilganlar/xatolar sababi bo'yicha guruhlanadi (330 ta qatorni bitta-bitta sanamaslik uchun): [{ reason, n }], ko'pi birinchi.
+function bulkRemindReasons(list){
+  const m=new Map();
+  (list||[]).forEach(x=>{ const k=String((x&&(x.error||x.code))||'—'); m.set(k,(m.get(k)||0)+1); });
+  return [...m].map(([reason,n])=>({ reason, n })).sort((a,b)=>b.n-a.n);
+}
+// Tasdiq oynasi matni. nm(x) -> ism; som(n) -> summa matni.
+function bulkRemindConfirmText(p, nm, som){
+  const ready=p.ready||[], skip=p.skip||[], L=p.limits, SAMPLE=8;
+  const due=ready.reduce((s,x)=>s+(Number(x.due)||0),0);
+  const lines=[`📱 ${ready.length} ta ota-onaga SMS eslatma yuborilsinmi?`, `Jami qarz: ${som(due)}`, '',
+    ...ready.slice(0,SAMPLE).map(x=>`• ${nm(x)} — ${som(x.due)} · ${x.phone||''}`)];
+  if(ready.length>SAMPLE) lines.push(`… yana ${ready.length-SAMPLE} ta`);
+  if(skip.length){ lines.push('', `O‘tkaziladi (${skip.length}):`); bulkRemindReasons(skip).slice(0,6).forEach(g=>lines.push(`• ${g.n} ta — ${g.reason}`)); }
+  if(L && Number(L.left)<ready.length){
+    const left=Math.max(0, Number(L.left)||0);
+    lines.push('', `⚠️ Server limiti: soatiga ${L.perHour} ta (bu soatda siz ${L.usedHour} ta yuborgansiz), kuniga ${L.perDay} ta (bugun maktab bo‘yicha ${L.usedDay} ta).`,
+      `Hozir ko‘pi bilan ${left} tasi ketadi, qolgan ${ready.length-left} tasi «limit» sababi bilan o‘tkaziladi. Keyinroq qayta bossangiz, faqat yuborilmaganlarga ketadi.`);
+  }
+  if(ready.some(x=>x.tplFit===false)) lines.push('', '⚠️ Matn Eskiz’dagi tasdiqlangan shablonga mos kelmayapti — Eskiz rad etishi mumkin («Xabarnomalar» → «🔍 tekshirish»).');
+  if(p.dry) lines.push('', 'ℹ️ SINOV rejimi (serverda sms.dryRun) — SMS haqiqatan yuborilmaydi.');
+  if(ready[0]&&ready[0].message) lines.push('', 'Namuna matn:', `«${ready[0].message}»`);
+  lines.push('', 'Har o‘quvchiga kuniga faqat bitta eslatma yuboriladi. Yuborish 50 tadan guruhlab bajariladi — oynani yopmang.');
+  return lines.join('\n');
+}
+// BULK-REMIND:END
+// «Qarzdorlar» → «📱 Tanlanganlarga eslatma»: avval ko'rib chiqish (server: kimga ketadi / kim nima sababdan o'tkaziladi,
+//   limit holati), tasdiqdan keyin 50 tadan guruhlab yuboriladi (BULK-REMIND bloki). Belgilanganlar soni cheklanmagan.
+async function bulkDebtReminder(ids, btn, gmap, onDone){
   ids=[...new Set(ids||[])]; if(!ids.length) return;
-  const label=btn.textContent; btn.disabled=true; btn.textContent='Tekshirilmoqda…';
+  const label=btn.textContent; btn.disabled=true; btn.textContent=`Tekshirilmoqda 0/${ids.length}…`;
   const nm=r=>r.name||((gmap&&gmap[r.studentId]&&gmap[r.studentId].name)||r.studentId);
   try{
-    const p=await ntfAuthPost('sms-remind-batch',{ studentIds:ids, preview:true });
+    const p=await bulkRemindRun(ids, ntfAuthPost, { preview:true, onProgress:(d,t)=>{ btn.textContent=`Tekshirilmoqda ${d}/${t}…`; } });
     if(!p.ok){ toast(p.error||'Tekshirib bo‘lmadi',true); return; }
     const ready=p.results.filter(x=>x.status==='ready'), skip=p.results.filter(x=>x.status!=='ready');
-    const reasons=skip.slice(0,12).map(x=>`• ${nm(x)} — ${x.error||x.code}`).join('\n')+(skip.length>12?`\n… yana ${skip.length-12} ta`:'');
-    if(!ready.length){ alert(`SMS yuboriladigan o‘quvchi yo‘q (${skip.length} tasi o‘tkaziladi):\n\n${reasons}`); return; }
-    const warn=ready.filter(x=>x.tplFit===false).length?'\n\n⚠️ Matn Eskiz’dagi tasdiqlangan shablonga mos kelmayapti — Eskiz rad etishi mumkin («Xabarnomalar» → «🔍 tekshirish»).':'';
-    const q=`📱 ${ready.length} ta ota-onaga SMS eslatma yuborilsinmi?\n\n${ready.slice(0,12).map(x=>`• ${nm(x)} — ${fmtSom(x.due)} · ${x.phone}`).join('\n')}${ready.length>12?`\n… yana ${ready.length-12} ta`:''}`
-      +(skip.length?`\n\nO‘tkaziladi (${skip.length}):\n${reasons}`:'')+warn+(p.dry?'\n\nℹ️ SINOV rejimi (serverda sms.dryRun) — SMS haqiqatan yuborilmaydi.':'')
-      +`\n\nNamuna matn:\n«${ready[0].message||''}»\n\nHar o‘quvchiga kuniga faqat bitta eslatma yuboriladi.`;
-    if(!confirm(q)) return;
-    btn.textContent=`Yuborilmoqda (${ready.length})…`;
-    const r=await ntfAuthPost('sms-remind-batch',{ studentIds:ready.map(x=>x.studentId) });
+    if(!ready.length){ alert(`SMS yuboriladigan o‘quvchi yo‘q (${skip.length} tasi o‘tkaziladi):\n\n${bulkRemindReasons(skip).slice(0,8).map(g=>`• ${g.n} ta — ${g.reason}`).join('\n')}`); return; }
+    if(p.limits && !(Number(p.limits.left)>0)){ alert(`Hozir SMS yuborib bo‘lmaydi: limit tugagan (soatiga ${p.limits.perHour} ta, bu soatda ${p.limits.usedHour} ta; kuniga ${p.limits.perDay} ta, bugun ${p.limits.usedDay} ta). Keyinroq qayta urinib ko‘ring.`); return; }
+    if(!confirm(bulkRemindConfirmText({ ready, skip, limits:p.limits, dry:p.dry }, nm, fmtSom))) return;
+    btn.textContent=`Yuborilmoqda 0/${ready.length}…`;
+    const r=await bulkRemindRun(ready.map(x=>x.studentId), ntfAuthPost, { onProgress:(d,t)=>{ btn.textContent=`Yuborilmoqda ${d}/${t}…`; } });
     if(!r.ok){ toast(r.net?'Server bilan aloqa uzildi — natija noaniq. «Xabarnomalar» → «SMS jurnali»da tekshiring; qayta yuborsangiz, yuborilganlarga ikkinchi SMS ketmaydi.':(r.error||'Yuborilmadi'),true); return; }
     // Ko'rib chiqishda o'tkazilganlar ham natijada (to'liq manzara): jami = belgilanganlar.
-    r.results=(r.results||[]).concat(skip);
-    const S=Object.assign({}, r.summary||{}); S.skipped=(Number(S.skipped)||0)+skip.length;
+    const all=r.results.concat(skip);
+    const S={ sent:r.summary.sent, skipped:r.summary.skipped+skip.length, failed:r.summary.failed };
+    if(typeof onDone==='function'){ try{ onDone(all); }catch(e){} }
+    const bad=all.filter(x=>x.status!=='sent');
+    const groups=bulkRemindReasons(bad);
     const ic={ sent:'✓', skipped:'⏭', failed:'✗' }, col={ sent:'var(--teal)', skipped:'#B45309', failed:'#B42318' };
     $('#modal').innerHTML=`<div class="modal-h"><h3>📱 Eslatma natijasi</h3><button class="x" id="m-x">×</button></div>
-      <div class="modal-b"><p style="margin:0 0 10px"><b style="color:var(--teal)">✓ ${esc(S.sent||0)} yuborildi</b> · <b style="color:#B45309">⏭ ${esc(S.skipped||0)} o‘tkazildi</b> · <b style="color:#B42318">✗ ${esc(S.failed||0)} xato</b>${r.dry?' · <i>SINOV rejimi — hech narsa yuborilmadi</i>':''}</p>
-        <div class="tablewrap"><table><thead><tr><th>O‘quvchi</th><th>Holat</th><th>Izoh</th></tr></thead><tbody>${r.results.map(x=>`<tr><td>${esc(nm(x))}<div class="small muted">${esc(x.phone||'')}</div></td>
+      <div class="modal-b"><p style="margin:0 0 10px"><b style="color:var(--teal)">✓ ${esc(S.sent)} yuborildi</b> · <b style="color:#B45309">⏭ ${esc(S.skipped)} o‘tkazildi</b> · <b style="color:#B42318">✗ ${esc(S.failed)} xato</b>${r.dry?' · <i>SINOV rejimi — hech narsa yuborilmadi</i>':''}</p>
+        ${r.stopped?`<p class="small" style="margin:0 0 10px;color:#B45309">⚠️ ${esc(r.stopped.error||'')}</p>`:''}
+        ${groups.length?`<div class="small" style="margin:0 0 10px"><b>Sabablar:</b><ul style="margin:4px 0 0 18px;padding:0">${groups.slice(0,8).map(g=>`<li>${esc(g.n)} ta — ${esc(g.reason)}</li>`).join('')}</ul></div>`:''}
+        <div class="tablewrap"><table><thead><tr><th>O‘quvchi</th><th>Holat</th><th>Izoh</th></tr></thead><tbody>${all.map(x=>`<tr><td>${esc(nm(x))}<div class="small muted">${esc(x.phone||'')}</div></td>
           <td style="color:${col[x.status]||'inherit'};white-space:nowrap">${ic[x.status]||''} ${esc({ sent:'Yuborildi', skipped:'O‘tkazildi', failed:'Xato' }[x.status]||x.status)}</td><td class="small">${esc(x.error||'')}</td></tr>`).join('')}</tbody></table></div></div>
       <div class="modal-f"><button type="button" class="btn gold" id="m-cancel">Yopish</button></div>`;
     openModal(); $('#m-x').onclick=closeModal; $('#m-cancel').onclick=closeModal;
-    toast(`Eslatma: ${S.sent||0} yuborildi, ${S.skipped||0} o‘tkazildi, ${S.failed||0} xato`, !!S.failed);
+    toast(`Eslatma: ${S.sent} yuborildi, ${S.skipped} o‘tkazildi, ${S.failed} xato`, !!S.failed);
   }catch(e){ toast('Xatolik: '+(e.message||e),true); }
   finally{ btn.disabled=false; btn.textContent=label; }
 }
@@ -11757,8 +11830,9 @@ async function renderFinance(){
         <td class="td-actions"><button class="btn sm" data-remind="${esc(d.sid)}" title="Ota-onaga SMS eslatma (qarz serverda hisoblanadi; kuniga bitta)">Eslatma</button></td></tr>`;
     }).join('');
     const debtCard=`<div class="card"><div class="cls-card-head"><h3>Qarzdorlar</h3><span class="cls-count">${debtors.length} o‘quvchi · ${fmtC(debtSum)}${debtors.length>TOPN?` · <span id="fin-debt-shown">eng katta ${TOPN} tasi ko‘rinmoqda</span>`:''}</span></div>
-      ${debtors.length?`<div class="tablewrap"><table><thead><tr><th><input type="checkbox" id="fin-rsel-all" title="Ko‘rinayotganlarning hammasini belgilash (ko‘pi bilan 50)"></th><th>O‘quvchi</th><th>Oylar</th><th>Qarz</th><th></th></tr></thead><tbody>${debtRows}</tbody></table></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn sm" id="fin-remind-bulk" disabled title="Belgilangan o‘quvchilar ota-onalariga SMS eslatma (har biriga kuniga bitta; qarz serverda hisoblanadi)">📱 Tanlanganlarga eslatma (0)</button>${debtors.length>TOPN?`<button type="button" class="btn sm ghost" id="fin-debt-all">Barchasini ko‘rsatish (${debtors.length})</button>`:''}<button type="button" class="btn sm ghost" id="fin-debt-csv" title="${fd28Named()?'Qarzdorlar ro‘yxati (CSV/Excel): o‘quvchi, sinf, oylar, qarz':'Qarzdorlar ro‘yxati (CSV/Excel), ismsiz nusxa (FD-28): o‘quvchi ID, sinf, oylar, qarz; ismli nusxa — Direktorda'}">⬇ CSV</button></div>`:'<div class="empty">Qarzdor yo‘q ✓</div>'}</div>`;
+      ${debtors.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px"><button type="button" class="btn sm ghost" id="fin-rsel-btn" title="Ro‘yxatdagi barcha qarzdorlarni belgilash (yashirinlari ham)">☑ Hammasini belgilash (${debtors.length})</button><button type="button" class="btn sm" id="fin-remind-bulk" disabled title="Belgilangan o‘quvchilar ota-onalariga SMS eslatma (har biriga kuniga bitta; qarz serverda hisoblanadi; 50 tadan guruhlab yuboriladi)">📱 Tanlanganlarga eslatma (0)</button></div>
+      <div class="tablewrap"><table><thead><tr><th><input type="checkbox" id="fin-rsel-all" title="Hammasini belgilash (${debtors.length} ta, yashirinlari ham)" aria-label="Hammasini belgilash"></th><th>O‘quvchi</th><th>Oylar</th><th>Qarz</th><th></th></tr></thead><tbody>${debtRows}</tbody></table></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${debtors.length>TOPN?`<button type="button" class="btn sm ghost" id="fin-debt-all">Barchasini ko‘rsatish (${debtors.length})</button>`:''}<button type="button" class="btn sm ghost" id="fin-debt-csv" title="${fd28Named()?'Qarzdorlar ro‘yxati (CSV/Excel): o‘quvchi, sinf, oylar, qarz':'Qarzdorlar ro‘yxati (CSV/Excel), ismsiz nusxa (FD-28): o‘quvchi ID, sinf, oylar, qarz; ismli nusxa — Direktorda'}">⬇ CSV</button></div>`:'<div class="empty">Qarzdor yo‘q ✓</div>'}</div>`;
 
     // ---- Sinf (daraja) bo'yicha daromad ----
     const byGrade={}; mInv.forEach(i=>{ const a=paidAmt(i); if(a<=0)return; const g=gradeOf(i); byGrade[g]=(byGrade[g]||0)+a; });
@@ -11770,15 +11844,25 @@ async function renderFinance(){
     $('#fin-body').innerHTML = kpis + chart + `<div class="fin-cols">${pmCard}${fcCard}</div>` + `<div class="fin-cols">${debtCard}${gradeCard}</div>`;
     // «Eslatma» — ota-onaga SMS (Eskiz, auth-server orqali): avval ko'rib chiqish, keyin tasdiqlab yuborish.
     $('#fin-body').querySelectorAll('[data-remind]').forEach(b=>b.addEventListener('click',()=>sendDebtReminder(b.dataset.remind, b)));
-    // Ommaviy eslatma: belgilanganlar (ko'pi bilan 50) -> auth-server /sms-remind-batch (har biriga AYNAN «Eslatma» qoidalari).
+    // Ommaviy eslatma: belgilanganlar (soni cheklanmagan) -> auth-server /sms-remind-batch, 50 tadan guruhlab (BULK-REMIND).
+    //   «Hammasini belgilash» — butun ro'yxat (yashirin «fin-more» qatorlari ham), faqat ko'rinayotganlar emas.
     const bulkBtn=$('#fin-remind-bulk');
     if(bulkBtn){
       const boxes=()=>[...$('#fin-body').querySelectorAll('[data-rsel]')];
-      const upd=()=>{ const n=boxes().filter(c=>c.checked).length; bulkBtn.textContent=`📱 Tanlanganlarga eslatma (${n})`; bulkBtn.disabled=!n; };
-      boxes().forEach(c=>c.addEventListener('change',()=>{ if(c.checked && boxes().filter(x=>x.checked).length>50){ c.checked=false; toast('Bir martada ko‘pi bilan 50 ta o‘quvchi',true); } upd(); }));
-      const all=$('#fin-rsel-all'); if(all) all.addEventListener('change',()=>{ const vis=boxes().filter(c=>c.closest('tr').style.display!=='none');
-        let k=0; vis.forEach(c=>{ c.checked=all.checked && k<50; if(c.checked) k++; }); if(all.checked && vis.length>50) toast('Ko‘rinayotganlardan birinchi 50 tasi belgilandi (ko‘pi bilan 50)'); upd(); });
-      bulkBtn.addEventListener('click',()=>bulkDebtReminder(boxes().filter(c=>c.checked).map(c=>c.dataset.rsel), bulkBtn, gmap));
+      const all=$('#fin-rsel-all'), selBtn=$('#fin-rsel-btn');
+      const upd=()=>{ const bx=boxes(), n=bx.filter(c=>c.checked).length; bulkBtn.textContent=`📱 Tanlanganlarga eslatma (${n})`; bulkBtn.disabled=!n;
+        if(all){ all.checked=!!n && n===bx.length; all.indeterminate=!!n && n<bx.length; }
+        if(selBtn) selBtn.textContent=(n && n===bx.length)?'☐ Belgini olib tashlash':`☑ Hammasini belgilash (${bx.length})`; };
+      const setAll=v=>{ boxes().forEach(c=>{ c.checked=v; }); upd(); };
+      boxes().forEach(c=>c.addEventListener('change',upd));
+      if(all) all.addEventListener('change',()=>setAll(all.checked));
+      if(selBtn) selBtn.addEventListener('click',()=>{ const bx=boxes(); setAll(!(bx.length && bx.every(c=>c.checked))); });
+      // Yuborilganlar qatorida «Eslatma» -> «✓ Yuborildi» (bugun ikkinchisi ketmaydi), belgisi olinadi.
+      const markRows=res=>(res||[]).forEach(x=>{ const done=(x.status==='sent' && !x.dry) || x.code==='sent'; if(!done) return;   // SINOV rejimida belgilanmaydi
+        const sid=String(x.studentId);
+        const b=[...$('#fin-body').querySelectorAll('[data-remind]')].find(e=>e.dataset.remind===sid); if(b){ b.textContent=x.status==='sent'?'✓ Yuborildi':'✓ Yuborilgan'; b.disabled=true; }
+        const c=boxes().find(e=>e.dataset.rsel===sid); if(c) c.checked=false; });
+      bulkBtn.addEventListener('click',async()=>{ await bulkDebtReminder(boxes().filter(c=>c.checked).map(c=>c.dataset.rsel), bulkBtn, gmap, markRows); upd(); });
     }
     const allBtn=$('#fin-debt-all'); if(allBtn) allBtn.addEventListener('click',()=>{ $('#fin-body').querySelectorAll('tr.fin-more').forEach(tr=>{ tr.style.display=''; }); allBtn.remove(); const s=$('#fin-debt-shown'); if(s) s.textContent='hammasi ko‘rinmoqda'; });
     // FD-28: ismli CSV — faqat Direktorda; Moliya menejeriga — ismsiz nusxa (o'quvchi ID bilan, «-ismsiz», birinchi qatorda izoh);

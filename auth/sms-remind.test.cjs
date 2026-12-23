@@ -537,6 +537,24 @@ function setup(opts) {
     const r = await R.batch({ jwt: 'uid_dir', studentIds: ['IQ-B1', 'IQ-B2', 'IQ-B3'] });
     ok('vaqt chegarasi (40 s): 2 ta yuborildi, 3-chisi «vaqt tugadi» (qayta yuborish xavfsiz)', sent.length === 2 && r.results[2].status === 'skipped' && r.results[2].code === 'time' && /qayta/.test(r.results[2].error), r.results); }
 
+  sec('Ommaviy ko‘rib chiqish: limitlar holati (faqat ma’lumot)');
+  { const { R, state } = setup({ smsCfg: { remindMaxPerHour: 5, remindMaxPerDay: 7 } });
+    const p0 = await R.batch({ jwt: 'uid_dir', studentIds: ['IQ-9255', 'IQ-9268'], preview: true });
+    ok('preview: limits bor (5/7, ishlatilgan 0, qoldi 5)', p0.limits && p0.limits.perHour === 5 && p0.limits.perDay === 7 && p0.limits.usedHour === 0 && p0.limits.usedDay === 0 && p0.limits.left === 5, p0.limits);
+    await R.batch({ jwt: 'uid_dir', studentIds: ['IQ-9255', 'IQ-9268'] });
+    const p1 = await R.batch({ jwt: 'uid_dir', studentIds: ['IQ-0300'], preview: true });
+    ok('2 ta yuborilgandan keyin: soatlik 2, kunlik 2, qoldi 3', p1.limits && p1.limits.usedHour === 2 && p1.limits.usedDay === 2 && p1.limits.left === 3, p1.limits);
+    const p2 = await R.batch({ jwt: 'uid_fin', studentIds: ['IQ-0300'], preview: true });
+    ok('boshqa foydalanuvchi: soatlik 0 (o‘ziniki), kunlik 2 (maktab), qoldi 5', p2.limits && p2.limits.usedHour === 0 && p2.limits.usedDay === 2 && p2.limits.left === 5, p2.limits);
+    const r = await R.batch({ jwt: 'uid_dir', studentIds: ['IQ-0300'] });
+    ok('yuborish javobida limits yo‘q (faqat ko‘rib chiqishda)', r.ok && !('limits' in r), r);
+    const before = state.sms_log.length;
+    await R.batch({ jwt: 'uid_dir', studentIds: ['IQ-0500'], preview: true });
+    ok('limit ma’lumoti jurnalga hech narsa yozmaydi', state.sms_log.length === before); }
+  { const { R, state } = setup(); state.__failSelect = { sms_log: true };
+    const p = await R.batch({ jwt: 'uid_dir', studentIds: ['IQ-9255'], preview: true });
+    ok('jurnal o‘qilmasa -> limits null (ko‘rib chiqish baribir javob beradi)', p.ok && p.limits === null, p); }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
