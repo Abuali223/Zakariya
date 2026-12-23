@@ -286,6 +286,11 @@
     #view .tbl-checks td,#view .tbl-checks td:first-child,#view .tbl-checks td:last-child{min-width:0;width:100%}
     .cell-hint{-webkit-line-clamp:3;line-clamp:3;max-width:none}
     .cell-hint.open{-webkit-line-clamp:unset;line-clamp:none}
+    /* 2026-12-23: «Ism + kulrang ikkinchi qator» (masalan Oylik vedomost: F.I.Sh. ostida «IQT-040 · Kamera ID yo‘q», summa ostida «→ qayta
+       hisob») — kartochkada yorliq, ism va izoh uchta ustunga bo'linib siqilardi. Endi ikkinchi qator o'z satriga, o'ngga tushadi. */
+    #view tbody td:not(:has(.cell-hint)){flex-wrap:wrap;row-gap:2px}
+    #view tbody td:not(:has(.cell-hint)) > :is(div,p):is(.small,.muted){flex:1 0 100%;text-align:right}
+    #view .tbl-checks tbody td > :is(div,p):is(.small,.muted){flex:initial;text-align:left}
   }
 
   /* Modal */
@@ -2493,16 +2498,55 @@ document.addEventListener('click', e=>{
 
 /* Mobil kartochka ko'rinishi uchun: har bir katakka sarlavha yorlig'ini beradi */
 function labelTable(){
-  document.querySelectorAll('#view table').forEach(tbl=>{
-    const heads=[...tbl.querySelectorAll('thead th')].map(th=>th.textContent.trim());
-    tbl.querySelectorAll('tbody tr').forEach(tr=>{
-      [...tr.children].forEach((td,i)=>{
-        if(heads[i]) td.setAttribute('data-label',heads[i]);
-        else td.classList.add('td-actions');
-      });
-    });
-  });
+  document.querySelectorAll('#view table').forEach(labelOneTable);
 }
+/* Bitta jadval (2026-12-23): ustun raqami colspan'ni hisobga oladi — «colspan=5» li qatordan keyingi katak 2-ustun yorlig'ini olmaydi. */
+function labelOneTable(tbl, auto){   // auto — kuzatuvchidan: faqat yorliq (amallar ustuni klassi qo'shilmaydi — kompyuterdagi ko'rinish o'zgarmasin)
+  const one=tbl.tHead && tbl.tHead.rows.length===1;
+  const heads=[]; [...(tbl.tHead ? (one ? tbl.tHead.rows[0].cells : tbl.tHead.querySelectorAll('th')) : [])].forEach(th=>{ const t=th.textContent.trim(); for(let k=0;k<(one?(th.colSpan||1):1);k++) heads.push(t); });
+  [...tbl.tBodies].forEach(tb=>[...tb.rows].forEach(tr=>{ let col=0;
+    [...tr.cells].forEach(td=>{ const h=heads[col]; col+=one?(td.colSpan||1):1;
+      if(h) td.setAttribute('data-label',h); else if(!auto) td.classList.add('td-actions'); });
+  }));
+}
+/* Sarlavha ↔ ustun tekisligi (2026-12-23, Tasdiqlash → Oylik vedomost): summalar katakda o'ngga tekislanadi (inline style yoki klass),
+   sarlavha esa umumiy th{text-align:left} bilan chapda qolib, MAOSH / USHLANMA … raqamlar ustida turmasdi. Endi har bir ustunning
+   barcha (bo'sh bo'lmagan, colspan'siz) kataklari o'ngga (yoki markazga) tekislangan bo'lsa — sarlavha ham shunday. Muallif sarlavhaga
+   o'zi text-align qo'ygan bo'lsa tegmaydi. Bitta sarlavha qatori bo'lgan jadvallar uchun; telefonda thead yashirin — ta'siri yo'q. */
+function alignTableHeads(tbl){
+  const hr=tbl.tHead && tbl.tHead.rows.length===1 ? tbl.tHead.rows[0] : null; if(!hr) return false;
+  const ths=[...hr.cells]; if(!ths.length || ths.some(th=>(th.colSpan||1)>1 || (th.rowSpan||1)>1)) return false;
+  const n=ths.length, seen=new Array(n).fill(null); let rows=0;
+  for(const tb of tbl.tBodies){ for(const tr of tb.rows){
+    if(rows>=40) break;
+    const cs=tr.cells; if(cs.length!==n || [...cs].some(c=>(c.colSpan||1)>1)) continue; rows++;
+    for(let i=0;i<n;i++){ const c=cs[i]; if(seen[i]==='mixed' || !c.textContent.trim()) continue;
+      let a=getComputedStyle(c).textAlign; a=(a==='right'||a==='end')?'right':(a==='center'?'center':'left');
+      seen[i]=seen[i]==null?a:(seen[i]===a?a:'mixed'); }
+  } }
+  if(!rows) return false;
+  ths.forEach((th,i)=>{ const a=seen[i], cur=getComputedStyle(th).textAlign;
+    if((a==='right'||a==='center') && !th.style.textAlign && (cur==='left'||cur==='start')) th.style.textAlign=a; });
+  return true;
+}
+/* Barcha sahifalar uchun avtomatik: yangi chizilgan jadvallarga (bo'limlar o'z jadvalini innerHTML bilan quradi, labelTable()ni
+   hammasi ham chaqirmaydi — masalan Tasdiqlash) sarlavha tekisligi va #view ichida yorliqlar beriladi. Jadval ma'lumoti birinchi
+   qatori almashganda (qayta chizilganda) qayta tekshiriladi; kadrga bir marta (requestAnimationFrame). */
+(function(){
+  const done=new WeakMap(), mob=matchMedia('(max-width:640px)'); let pend=false;
+  const run=()=>{ pend=false;
+    document.querySelectorAll('table').forEach(tbl=>{ const tb=tbl.tBodies[0], first=tb&&tb.rows[0]; if(!first || done.get(tbl)===first) return;
+      const inView=!!tbl.closest('#view');
+      try{ if(tbl.tHead && inView && !tbl.querySelector('tbody td[data-label]')) labelOneTable(tbl, true);
+        // telefonda #view kataklari kartochka (hammasi o'ngga) — tekislikni kompyuter ko'rinishida (ekran kengayganda) aniqlaymiz
+        if(inView && mob.matches) return;
+        done.set(tbl,first); alignTableHeads(tbl); }catch(e){} });
+  };
+  const sched=()=>{ if(!pend){ pend=true; requestAnimationFrame(run); } };
+  new MutationObserver(sched).observe(document.documentElement,{ childList:true, subtree:true });
+  mob.addEventListener && mob.addEventListener('change', sched);
+  sched();
+})();
 
 /* ---- O'quvchilar: sinf bo'yicha alohida kartochkalar ---- */
 function gradeName(g){ g=Number(g); return g===0 ? 'Tayyorlov' : g===13 ? 'Variativ' : (g+'-sinf'); }
