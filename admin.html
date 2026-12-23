@@ -6857,6 +6857,11 @@ function openFormNow(name, row, prefill, afterSaveCb){
   if(name==='students' && isEdit) wireDiscPanel(row);
   if(name==='teachers') wireSalaryPanel(row);
   if(isEdit && row && (name==='teachers'||name==='staff')) wirePayrollIdFix(name, row);
+  // 📷 Face ID: qurilmaga yuborish / o'chirish (Direktor, HR). Server yangi Kamera ID bersa — maydon va o'zgarish nazorati yangilanadi
+  //   (bu Kamera ID «boshqa foydalanuvchi o'zgartirdi» deb ko'rinmasin va «Saqlash» uni bo'shga qaytarmasin).
+  if(name==='teachers'||name==='staff') wireFaceIdPanel(name, isEdit?row:null, cam=>{
+    const i=$('#m-form [name="cameraId"]'); if(i && !String(i.value||'').trim()) i.value=cam;
+    _snapRaw.cameraId=cam; _snapN.cameraId=_cmpOf('cameraId', cam); if(row) row.cameraId=cam; cache[name]=null; });
   let _ins=null;   // yangi o'quvchi: yuborilgan INSERT {id, data} — javobi yo'qolsa keyingi «Saqlash» qatorni o'zimizniki deb taniydi
   let _pidRow=null;   // yangi o'qituvchi/xodim: shu oynaning barqaror qator id'si (javobi yo'qolgan INSERT — ikkinchi odam yaratilmaydi)
   $('#m-form').addEventListener('submit', async e=>{
@@ -7220,6 +7225,9 @@ function openFormNow(name, row, prefill, afterSaveCb){
       else if(!isEdit && (name==='teachers'||name==='staff') && idWant) toast(`Saqlandi ✓ — ID ${idWant} (pasport kabi: o‘zgarmaydi)`);
       else toast('Saqlandi ✓');
       if(document.body.contains(e.target)) closeModal();   // kech javob boshqa (keyin ochilgan) oynani yopmasin
+      // Ishdan chiqqan deb saqlandi — Face ID qurilmasidan ham o'chirishni taklif qilamiz (qurilma ulangan bo'lsa).
+      if(isEdit && row && (name==='teachers'||name==='staff') && String(data.payStatus||'')==='chiqdi' && String(_snapRaw.payStatus||'')!=='chiqdi')
+        setTimeout(()=>hikOfferRemove(name, row._id, String(('cameraId' in data ? data.cameraId : _snapRaw.cameraId)||'').trim(), data.name||_snapRaw.name), 400);
       // MUHIM: narx/chegirma o'zgargan bo'lsa — mavjud (kutilayotgan) hisob-fakturalar AVTOMATIK
       //   yangilanmaydi (ular oylik snapshot). Admin shuni unutmasin — ko'rinarli eslatma + ko'rsatma.
       if(billingChanged) setTimeout(()=>alert('⚠️ Diqqat — narx/chegirma o‘zgardi\n\nBu o‘quvchining narx yoki chegirmasiga ta’sir qiluvchi maydoni (kontrakt / toifa / sinf / yo‘nalish / til / holat / aka-uka: familiya, ota-ona F.I.Sh yoki telefon) o‘zgardi.\n\nMavjud (kutilayotgan) hisob-fakturalar AVTOMATIK yangilanmaydi! Yangi narx qo‘llanishi uchun:\n«To‘lovlar» → kerakli oyni tanlang → «↻ Qayta hisoblash».\n\nAks holda eski (noto‘g‘ri) narx qolib ketadi.'), 60);
@@ -7345,6 +7353,160 @@ function gatherSubjects(){
 // PASPORT ID — bir martalik tuzatish (tahrir oynasi): faqat ID BO'SH yoki TAKRORIY bo'lsa. Qaror — bazaning o'zi (payroll_id_state:
 //   takroriyda prefiksi jadvaliga mos egasi — IQT- o'qituvchi / IQX- xodim — ID'ni SAQLAYDI, tuzatish boshqa kartada). Noyob ID uchun
 //   hech narsa chiqmaydi (maydon qulf). Yangi ID — faqat «Yangi noyob ID berish» tugmasi (qo'lda yozib bo'lmaydi).
+// ===== 📷 Face ID qurilmasi: xodim / o'qituvchini qurilmaga saytdan qo'shish va o'chirish (auth-server: hik-admin.cjs) =====
+//   Faqat Direktor va HR. Rasm brauzerda kichraytiriladi (JPEG ≤ ~180 KB), serverga yuboriladi; serverda faqat vazifa bajarilguncha turadi.
+//   Server qurilmaga to'g'ridan-to'g'ri ulangan bo'lsa — natija darhol; maktabdagi agent orqali bo'lsa — navbatga qo'yiladi, panel kutib turadi.
+let _hikStCache=null;   // { at, st } — holat (rejim) 60 soniya keshlanadi
+async function hikStatus(refs, force){
+  if(!refs && !force && _hikStCache && Date.now()-_hikStCache.at<60e3) return _hikStCache.st;
+  const st=await authServerPost('/hik-status', refs?{ refs }:{});
+  if(st && st.ok) _hikStCache={ at:Date.now(), st };
+  return st;
+}
+function hikCanManage(){ return !!(SESSION.isAdmin || SESSION.role==='hr'); }
+// Rasm (File yoki canvas manbai) -> JPEG base64 (≤ 180 KB, uzun tomoni ≤ 720 px)
+async function hikJpegFrom(src){
+  let img=src;
+  if(src instanceof Blob){
+    if(!/^image\//.test(src.type||'')) throw new Error('Bu rasm fayli emas.');
+    const url=URL.createObjectURL(src);
+    try{ img=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>no(new Error('Rasmni ochib bo‘lmadi (HEIC bo‘lsa — JPEG/PNG ga o‘tkazing).')); i.src=url; }); }
+    finally{ setTimeout(()=>URL.revokeObjectURL(url), 5000); }
+  }
+  const w0=img.videoWidth||img.naturalWidth||img.width, h0=img.videoHeight||img.naturalHeight||img.height;
+  if(!w0||!h0) throw new Error('Rasm bo‘sh.');
+  if(Math.min(w0,h0)<240) throw new Error('Rasm juda kichik — yuz aniq ko‘rinadigan kattaroq rasm tanlang.');
+  for(const maxSide of [720, 600, 480]){
+    const k=Math.min(1, maxSide/Math.max(w0,h0)), w=Math.round(w0*k), h=Math.round(h0*k);
+    const c=document.createElement('canvas'); c.width=w; c.height=h;
+    const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,w,h); g.drawImage(img,0,0,w,h);
+    for(const q of [0.88,0.8,0.72,0.64,0.56]){
+      const d=c.toDataURL('image/jpeg', q), b64=d.slice(d.indexOf(',')+1);
+      if(b64.length*3/4 <= 180*1024) return { b64, dataUrl:d, w, h, kb:Math.round(b64.length*3/4/1024) };
+    }
+  }
+  throw new Error('Rasmni 200 KB gacha kichraytirib bo‘lmadi — boshqa rasm tanlang.');
+}
+function hikJobLine(j){
+  if(!j) return '<span class="muted">Saytdan hali yuborilmagan.</span>';
+  const when=j.doneAt||j.createdAt, t=when?admDT(when):'';
+  const what=j.op==='delete'?'qurilmadan o‘chirish':'qurilmaga yuborish';
+  if(j.status==='done') return `<span style="color:var(--teal)">✓ ${what} bajarildi</span> · ID ${esc(j.employeeNo)}${t?' · '+esc(t):''}`;
+  if(j.status==='failed') return `<span style="color:#B42318">❌ ${what} bo‘lmadi: ${esc(j.error||'xato')}</span>${t?' · '+esc(t):''}`;
+  return `<span style="color:#B45309">⏳ ${what} navbatda (maktabdagi agent bajaradi)</span> · ID ${esc(j.employeeNo)}`;
+}
+function wireFaceIdPanel(name, row, onCameraId){
+  if(!(name==='teachers'||name==='staff') || !hikCanManage()) return;
+  const host=$('#m-form .modal-b'); if(!host) return;
+  const refType=name==='teachers'?'teacher':'staff';
+  const box=document.createElement('div');
+  box.className='fid-box';
+  box.style.cssText='margin-top:14px;padding:12px;border:1px solid var(--line,#e5e7eb);border-radius:12px';
+  if(!row || !row._id){
+    box.innerHTML='<b>📷 Face ID qurilmasi</b><div class="small muted" style="margin-top:4px">Avval «Saqlash» bosing, keyin «Tahrirlash» orqali yuz rasmini qurilmaga yuborasiz.</div>';
+    host.appendChild(box); return;
+  }
+  const refId=String(row._id);
+  box.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>📷 Face ID qurilmasi</b><span class="chip" id="fid-chip">Tekshirilmoqda…</span></div>
+    <div class="small" id="fid-last" style="margin:6px 0 10px"><span class="muted">Yuklanmoqda…</span></div>
+    <div id="fid-ui" style="display:none">
+      <div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
+        <div id="fid-pv" style="width:96px;height:120px;border-radius:10px;background:var(--bg2,#f3f4f6);display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:34px">👤</div>
+        <div style="display:flex;flex-direction:column;gap:8px;flex:1;min-width:180px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <label class="btn ghost sm" style="cursor:pointer;margin:0">📁 Rasm tanlash<input type="file" id="fid-file" accept="image/*" capture="user" hidden></label>
+            <button type="button" class="btn ghost sm" id="fid-camon">🎥 Kameradan olish</button>
+          </div>
+          <div id="fid-camwrap" style="display:none"><video id="fid-video" playsinline muted style="width:100%;max-width:280px;border-radius:10px;background:#000"></video>
+            <div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="btn gold sm" id="fid-snap">📸 Suratga olish</button><button type="button" class="btn ghost sm" id="fid-camoff">Yopish</button></div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn gold sm" id="fid-send" disabled>Qurilmaga yuborish</button>
+            <button type="button" class="btn ghost sm" id="fid-del">Qurilmadan o‘chirish</button>
+          </div>
+          <div class="small muted">Yuz to‘g‘ridan, yorug‘ joyda, ko‘zoynak va bosh kiyimsiz. Kamera ID bo‘sh bo‘lsa — sayt bo‘sh raqam beradi va kartaga yozadi (qurilmadagi boshqa odam ustiga yozilmaydi).</div>
+        </div>
+      </div>
+    </div>`;
+  host.appendChild(box);
+  let photo=null, stream=null, pollT=null, busy=false;
+  const alive=()=>document.body.contains(box);
+  const chip=(t,on)=>{ const c=$('#fid-chip'); if(!c) return; c.textContent=t; c.style.cssText=on?'background:var(--it-bg);color:var(--teal)':'background:var(--med-bg);color:var(--med-fg)'; };
+  const camNow=()=>{ const i=$('#m-form [name="cameraId"]'); return i?String(i.value||'').trim():String(row.cameraId||'').trim(); };
+  const stopCam=()=>{ if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; } const w=$('#fid-camwrap'); if(w) w.style.display='none'; };
+  const mo=new MutationObserver(()=>{ if(!alive()){ stopCam(); clearTimeout(pollT); mo.disconnect(); } });
+  mo.observe(document.body,{ childList:true, subtree:true });
+  const setPhoto=p=>{ photo=p; const pv=$('#fid-pv'); if(pv) pv.innerHTML=`<img src="${p.dataUrl}" alt="" style="width:100%;height:100%;object-fit:cover">`; const b=$('#fid-send'); if(b) b.disabled=busy; };
+  const applyJob=j=>{
+    const l=$('#fid-last'); if(l) l.innerHTML=hikJobLine(j);
+    if(j && j.status==='done' && j.op==='upsert' && j.fresh && !camNow()) onCameraId(String(j.employeeNo));
+    const d=$('#fid-del'); if(d) d.disabled=busy || !camNow();
+  };
+  const refresh=async(poll)=>{
+    const st=await hikStatus([{ refType, refId }]);
+    if(!alive()) return;
+    if(!st || !st.ok){ chip('Holat o‘qilmadi',false); $('#fid-last').innerHTML=`<span style="color:#B45309">⚠️ ${esc((st&&st.error)||'Server javob bermadi')}</span>`; return; }
+    if(st.mode==='off'){ chip('Ulanmagan',false); $('#fid-last').innerHTML='<span class="muted">Face ID qurilmasi saytga hali ulanmagan — server sozlamasi kerak (texnik mutaxassis).</span>'; return; }
+    if(st.mode==='agent') chip(st.agent&&st.agent.online?(st.agent.device&&st.agent.device.ok===false?'Agent bor, qurilma javob bermayapti':'Ulangan ✓ (maktab agenti)'):'Maktab agenti o‘chiq', !!(st.agent&&st.agent.online&&!(st.agent.device&&st.agent.device.ok===false)));
+    else chip('Ulangan ✓', true);
+    $('#fid-ui').style.display='';
+    const j=st.jobs&&st.jobs[refType+':'+refId];
+    applyJob(j);
+    if(st.mode==='agent' && st.agent && !st.agent.online && j && (j.status==='pending'||j.status==='running'))
+      $('#fid-last').insertAdjacentHTML('beforeend','<div style="color:#B45309;margin-top:4px">Maktabdagi agent kompyuteri hozir ulanmagan — u yoqilganda bajariladi.</div>');
+    if(j && (j.status==='pending'||j.status==='running')){ clearTimeout(pollT); pollT=setTimeout(()=>{ if(alive()) refresh(true); }, 4000); }
+    else if(poll && j && j.status==='done') toast(j.op==='delete'?'Qurilmadan o‘chirildi ✓':'Qurilmaga yozildi ✓ (ID '+j.employeeNo+')');
+    else if(poll && j && j.status==='failed') toast('Face ID: '+(j.error||'bajarilmadi'), true);
+  };
+  $('#fid-file').addEventListener('change', async e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=''; if(!f) return;
+    try{ setPhoto(await hikJpegFrom(f)); }catch(err){ toast(err.message||'Rasm o‘qilmadi', true); } });
+  $('#fid-camon').onclick=async()=>{
+    if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){ toast('Bu brauzerda kamera yo‘q — «Rasm tanlash» dan foydalaning.', true); return; }
+    try{ stream=await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'user', width:{ ideal:1280 } }, audio:false });
+      const v=$('#fid-video'); v.srcObject=stream; await v.play(); $('#fid-camwrap').style.display=''; }
+    catch(err){ stopCam(); toast('Kamera ochilmadi (ruxsat berilmagan yoki band).', true); } };
+  $('#fid-camoff').onclick=stopCam;
+  $('#fid-snap').onclick=async()=>{ const v=$('#fid-video'); try{ setPhoto(await hikJpegFrom(v)); stopCam(); }catch(err){ toast(err.message||'Surat olinmadi', true); } };
+  $('#fid-send').onclick=async()=>{
+    if(!photo||busy) return;
+    const nm=String(($('#m-form [name="name"]')||{}).value||row.name||'').trim();
+    if(camNow()!==String(row.cameraId==null?'':row.cameraId).trim()){ toast('Kamera ID o‘zgartirilgan — avval «Saqlash» bosing, keyin qayta oching.', true); return; }
+    if(!confirm(`«${nm}» yuz rasmi Face ID qurilmasiga yuborilsinmi?\n\n${camNow()?`Qurilmadagi ID ${camNow()} — shu odam yangilanadi.`:'Kamera ID yo‘q — sayt bo‘sh raqam beradi va kartaga yozadi.'}`)) return;
+    busy=true; const b=$('#fid-send'); b.disabled=true; b.textContent='Yuborilmoqda…';
+    const r=await authServerPost('/hik-enroll',{ refType, refId, photo:photo.b64 });
+    busy=false; if(!alive()) return;
+    b.textContent='Qurilmaga yuborish'; b.disabled=false;
+    if(!r||!r.ok){ toast('Face ID: '+((r&&r.error)||'yuborilmadi'), true); refresh(); return; }
+    if(r.done){
+      if(r.cameraIdSet) onCameraId(String(r.employeeNo));
+      toast(r.cameraIdConflict?`Qurilmaga yozildi (ID ${r.employeeNo}), lekin kartada shu orada boshqa Kamera ID paydo bo‘lgan — tekshiring.`:`Qurilmaga yozildi ✓ (ID ${r.employeeNo})`, !!r.cameraIdConflict);
+    } else toast(`Navbatga qo‘yildi (ID ${r.employeeNo}) — maktabdagi agent bajaradi.`);
+    photo=null; const pv=$('#fid-pv'); if(pv) pv.textContent='👤'; b.disabled=true;
+    refresh(!!r.queued);
+  };
+  $('#fid-del').onclick=async()=>{
+    const cam=camNow(); if(!cam||busy) return;
+    const nm=String(row.name||'').trim();
+    if(!confirm(`«${nm}» Face ID qurilmasidan o‘chirilsinmi? (ID ${cam})\n\nU qurilmadan o‘ta olmaydi va davomat yozilmaydi. Kartadagi Kamera ID va davomat tarixi saqlanadi.`)) return;
+    busy=true; const b=$('#fid-del'); b.disabled=true; b.textContent='O‘chirilmoqda…';
+    const r=await authServerPost('/hik-remove',{ refType, refId });
+    busy=false; if(!alive()) return;
+    b.textContent='Qurilmadan o‘chirish'; b.disabled=false;
+    if(!r||!r.ok){ toast('Face ID: '+((r&&r.error)||'o‘chirilmadi'), true); refresh(); return; }
+    toast(r.done?'Qurilmadan o‘chirildi ✓':'Navbatga qo‘yildi — maktabdagi agent qurilmadan o‘chiradi.');
+    refresh(!!r.queued);
+  };
+  refresh();
+}
+// Xodim «Chiqib ketgan» qilib saqlanganda — qurilmadan ham o'chirishni taklif qilish (faqat qurilma ulangan bo'lsa).
+async function hikOfferRemove(name, refId, cam, nm){
+  if(!(name==='teachers'||name==='staff') || !hikCanManage() || !cam) return;
+  const st=await hikStatus(null);
+  if(!st || !st.ok || st.mode==='off') return;
+  if(!confirm(`«${nm||''}» ishdan chiqqan deb saqlandi.\n\nFace ID qurilmasidan ham o‘chirilsinmi? (ID ${cam}) — u qurilmadan o‘ta olmaydi. Davomat tarixi saqlanadi.`)) return;
+  const r=await authServerPost('/hik-remove',{ refType:name==='teachers'?'teacher':'staff', refId:String(refId) });
+  if(!r||!r.ok) toast('Face ID: '+((r&&r.error)||'o‘chirilmadi'), true);
+  else toast(r.done?'Qurilmadan o‘chirildi ✓':'Navbatga qo‘yildi — maktabdagi agent qurilmadan o‘chiradi.');
+}
 async function wirePayrollIdFix(name, row){
   const s=SCHEMAS[name], f=s.autoId.field;
   const inp=$('#m-form [name="'+f+'"]'), box=$('#m-form .pid-fix[data-k="'+f+'"]'); if(!inp || !box) return;

@@ -30,6 +30,8 @@
  *   POST /auth/tg-bot-status      { jwt }        -> bot ulanganmi, @nomi, webhook holati (KALITSIZ; faqat faol direktor)
  *   POST /auth/tg-bot-save        { jwt, token } -> kalitni getMe bilan tekshirib, webhook o'rnatib, bazaga (service_role) yozadi
  *   POST /auth/tg-bot-disconnect  { jwt }        -> webhook o'chiriladi, kalit bazadan o'chiriladi (tg-bot-admin.cjs)
+ *   POST /auth/hik-status|hik-enroll|hik-remove   { jwt, … } -> Face ID qurilmasiga xodim qo'shish / o'chirish (Direktor, HR; hik-admin.cjs)
+ *   POST /auth/hik-agent-next|hik-agent-done      { agentKey, … } -> maktabdagi agent (hik-agent/agent.cjs) navbatdan vazifa oladi
  *   GET  /auth/health             -> ok   (ommaviy, hech qanday ma'lumotsiz)
  *   GET  /auth/health/deep        Authorization: Bearer <direktor JWT> -> xizmatlar holati (health.cjs)
  *   SMS ANIQ yuborilmasa (Eskiz rad etdi 4xx, ulanib/kirib bo'lmadi) request-otp -> { ok:false, smsFailed:true, error } —
@@ -52,11 +54,12 @@ const N = require('./net.cjs');
 const { DEF_OTP, definitelyNotSent } = require('../payments/sms.cjs');
 
 const MAX_BODY = 64e3;   // auth payloadlari kichik — 64 KB yetarli
-function readBody(req) {
+function readBody(req, limit) {
+  const max = Number(limit) > 0 ? Number(limit) : MAX_BODY;
   return new Promise(resolve => {
     const chunks = []; let len = 0, done = false, tooLarge = false;
     const finish = () => { if (done) return; done = true; resolve({ raw: tooLarge ? '' : Buffer.concat(chunks).toString('utf8'), tooLarge }); };
-    req.on('data', c => { len += c.length; if (len > MAX_BODY) { tooLarge = true; try { req.destroy(); } catch (_) {} return finish(); } chunks.push(c); });
+    req.on('data', c => { len += c.length; if (len > max) { tooLarge = true; try { req.destroy(); } catch (_) {} return finish(); } chunks.push(c); });
     req.on('end', finish); req.on('error', finish); req.on('aborted', finish); req.on('close', finish);
   });
 }
@@ -578,7 +581,9 @@ function makeRouter(o) {
     if (req.method !== 'POST') { res.writeHead(405, cors); return res.end('POST kutiladi'); }
     const fn = Object.prototype.hasOwnProperty.call(routes, seg) ? routes[seg] : null;
     if (!fn) { res.writeHead(404, cors); return res.end('not found'); }
-    const { raw, tooLarge } = await readBody(req);
+    // Marshrutga xos chegara (masalan hik-enroll — yuz rasmi ≤200 KB base64); qolganlari — 64 KB.
+    const lim = o.maxBody && Object.prototype.hasOwnProperty.call(o.maxBody, seg) ? o.maxBody[seg] : 0;
+    const { raw, tooLarge } = await readBody(req, lim);
     if (tooLarge) { res.writeHead(413, cors); return res.end('payload too large'); }
     const send = (obj, code) => { res.writeHead(code || 200, { 'Content-Type': 'application/json', ...cors }); res.end(JSON.stringify(obj)); };
     try {
@@ -686,6 +691,11 @@ function startServer() {
   loadTg().catch(e => console.error('telegram sozlamasi o‘qilmadi:', e && e.message));
   const { makeTgBotAdmin } = require('./tg-bot-admin.cjs');
   const TBA = makeTgBotAdmin({ sb, verifyUser, fileCfg: TGC, onChange: loadTg });
+  // Face ID qurilmasi (Hikvision): xodimni admin paneldan qo'shish / o'chirish (hik-admin.cjs). auth/config.json → hik
+  //   (device YOKI agentSecret; to'lov serverining hik.secret / allowIps — hodisa qabul qilish — alohida). Modul yuklanmasa ham auth ishlayveradi.
+  let HIK;
+  try { HIK = require('./hik-admin.cjs').makeHikAdmin({ sb, verifyUser, hikCfg: CFG.hik || {} }); if (HIK.mode !== 'off') console.log('hik: Face ID boshqaruvi yoqilgan (' + (HIK.mode === 'direct' ? 'to‘g‘ridan-to‘g‘ri' : 'maktab agenti orqali') + ')'); }
+  catch (e) { console.error('hik-admin yuklanmadi:', e && e.message); const off = async () => ({ ok: false, error: 'Face ID xizmati vaqtincha ishlamaydi (server jurnalini tekshiring).' }); HIK = { status: off, enroll: off, remove: off, agentNext: off, agentDone: off }; }
   const tgOff = async () => ({ ok: false, error: 'Telegram bot hali ulanmagan (Sozlamalar → Telegram bot).' });
   const tgRoute = (name, off) => body => (TGS.bot ? TGS.bot[name](body) : off(body));
   const ROUTES = {
@@ -698,6 +708,7 @@ function startServer() {
     'tg-link-status': tgRoute('linkStatus', async () => ({ ok: true, configured: false, links: [] })),
     'tg-unlink': tgRoute('unlink', tgOff),
     'tg-bot-status': TBA.status, 'tg-bot-save': TBA.save, 'tg-bot-disconnect': TBA.disconnect,
+    'hik-status': HIK.status, 'hik-enroll': HIK.enroll, 'hik-remove': HIK.remove, 'hik-agent-next': HIK.agentNext, 'hik-agent-done': HIK.agentDone,
   };
   // CORS: ruxsat etilgan origin(lar) ro'yxati (vergul bilan yoki massiv). Brauzer api.iqror.uz'ga
   //   cross-origin murojaat qiladi (sayt iqroacademy.uz'да) — shuning uchun mos originни qaytaramiz.
@@ -712,8 +723,8 @@ function startServer() {
   };
   const PORT = Number(AUTH.port || CFG.authPort || 8792);   // 8790=to'lov, 8791=AI — band
 
-  const server = http.createServer(makeRouter({ routes: ROUTES, corsFor, deepHealth: DH.handle }));
-  server.listen(PORT, '127.0.0.1', () => console.log(`Iqror AUTH serveri 127.0.0.1:${PORT} (nginx: /authapi/{request-otp,verify-otp,register,login,reset-confirm,change-phone-confirm,sms-remind,sms-remind-batch,sms-tpl-check,block-user,unblock-user,tg-webhook,tg-link-start,tg-link-status,tg-unlink,tg-bot-status,tg-bot-save,tg-bot-disconnect,health,health/deep})`));
+  const server = http.createServer(makeRouter({ routes: ROUTES, corsFor, deepHealth: DH.handle, maxBody: { 'hik-enroll': 400e3, 'hik-agent-done': 16e3 } }));
+  server.listen(PORT, '127.0.0.1', () => console.log(`Iqror AUTH serveri 127.0.0.1:${PORT} (nginx: /authapi/{request-otp,verify-otp,register,login,reset-confirm,change-phone-confirm,sms-remind,sms-remind-batch,sms-tpl-check,block-user,unblock-user,tg-webhook,tg-link-start,tg-link-status,tg-unlink,tg-bot-status,tg-bot-save,tg-bot-disconnect,hik-status,hik-enroll,hik-remove,hik-agent-next,hik-agent-done,health,health/deep})`));
 }
 
 if (require.main === module) startServer();

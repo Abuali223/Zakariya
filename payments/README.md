@@ -310,6 +310,27 @@ bog'lanadi.
 3. Admin → **Xodimlar davomati** → o'sha sanа → yozuv chiqishi kerak.
 4. Format boshqacha bo'lsa — logни yuboring, parser (`hikParse`/`hikMapStatus`) moslanadi.
 
+### 8.5 Xodimni qurilmaga SAYTDAN qo'shish / o'chirish (2026-12-23)
+Admin panel → **Xodimlar** yoki **O'qituvchilar** → **Tahrirlash** → pastdagi **«📷 Face ID qurilmasi»** paneli
+(faqat **Direktor** va **HR**): yuz rasmini tanlang yoki kameradan oling → **«Qurilmaga yuborish»**. Xodim ketganda —
+**«Qurilmadan o'chirish»** (holati «Chiqib ketgan» qilib saqlanganda sayt o'zi taklif qiladi). Kamera ID bo'sh bo'lsa —
+sayt bo'sh raqam beradi va qurilma qabul qilgach kartaga yozadi; qurilmada shu raqamli boshqa odam bo'lsa — uning
+ustiga yozilmaydi. Rasm brauzerda ≤180 KB JPEG ga kichraytiriladi, bazada faqat vazifa bajarilguncha turadi.
+
+Bu qism **auth-server**da (`auth/hik-admin.cjs`), sozlamasi **`auth/config.json` → `hik`** (to'lov serverining
+`hik.secret`idan alohida). Ikki usuldan **bittasi**:
+
+| Usul | Qachon | `auth/config.json` → `hik` |
+|---|---|---|
+| **To'g'ridan-to'g'ri** | server qurilmaga yeta oladi (VPN yoki routerda port ochilgan, qurilma HTTPS bo'lsa yaxshi) | `"device": { "url": "http://<qurilma>", "user": "admin", "password": "…" }` |
+| **Maktab agenti** | qurilma faqat maktab ichki tarmog'ida (hozirgi holat) | `"agentSecret": "<openssl rand -hex 24>"`, ixtiyoriy `"agentAllowIps": ["<maktab tashqi IP>"]` |
+
+Agent — maktabdagi doim yoqiq kompyuterda (Node.js 18+) ishlaydigan kichik dastur: `hik-agent/README.md`.
+U serverga o'zi ulanadi (port ochish shart emas), qurilma paroli o'sha kompyuterda qoladi.
+Migratsiya: `migration/hik-enroll.sql` (deploy zanjirida). Sozlagach: `sudo systemctl restart iqror-auth`.
+Kameradan olish tugmasi uchun nginx'da `Permissions-Policy: camera=(self)` (`migration/deploy/nginx-security.conf`);
+usiz ham **«Rasm tanlash»** ishlaydi (telefonda kamerani o'zi ochadi).
+
 ## Xavfsizlik
 - `service-account.json`, `click.secretKey`, `uzum.secret`, `hik.secret` — maxfiy. `.gitignore` bor.
 - «paid» statusини faqat shu server yozadi (Firestore qoidalari mijozga taqiqlaydi).

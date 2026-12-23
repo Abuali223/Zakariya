@@ -1,0 +1,13 @@
+{
+  "_izoh": "cp config.example.json config.json — to'ldiring. config.json GIT'GA TUSHMAYDI (maxfiy). Qurilma paroli shu kompyuterda qoladi, serverga yuborilmaydi.",
+  "server": "https://iqroacademy.uz/authapi",
+  "agentKey": "SERVERDAGI auth/config.json → hik.agentSecret bilan BIR XIL kalit — MAXFIY",
+  "device": {
+    "url": "http://192.168.1.64",
+    "user": "admin",
+    "password": "QURILMA_PAROLI — MAXFIY",
+    "timeoutMs": 15000
+  },
+  "pollSec": 5,
+  "healthMin": 5
+}

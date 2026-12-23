@@ -29,6 +29,26 @@
   "studentId",
   "studentName"
  ],
+ "hik_enroll_jobs": [
+  "attempts",
+  "claimedAt",
+  "createdAt",
+  "createdBy",
+  "deviceName",
+  "doneAt",
+  "employeeNo",
+  "error",
+  "errorCode",
+  "fresh",
+  "id",
+  "name",
+  "op",
+  "photo",
+  "refId",
+  "refType",
+  "status",
+  "updatedAt"
+ ],
  "invoices": [
   "amount",
   "approvalRefs",

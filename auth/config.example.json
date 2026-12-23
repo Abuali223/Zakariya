@@ -48,5 +48,11 @@
     "templates": {
       "remind": "Eslatma: {name} uchun {month} oy to'lovi hali yopilmagan (qarz: {due} so'm). Iltimos, to'lovni amalga oshiring. IQROR Academy"
     }
+  },
+  "hik": {
+    "_izoh": "Face ID qurilmasiga xodimni admin paneldan qo'shish / o'chirish. Quyidagilardan BITTASINI qoldiring (ikkalasi bo'lmasa — xizmat o'chiq). device: server qurilmaga TO'G'RIDAN-TO'G'RI yeta olsa (VPN / port). agentSecret: qurilma maktab tarmog'ida — maktab kompyuteridagi hik-agent shu kalit bilan ulanadi (openssl rand -hex 24).",
+    "device": { "url": "http://QURILMA_IP", "user": "admin", "password": "QURILMA_PAROLI — MAXFIY", "timeoutMs": 15000 },
+    "agentSecret": "AGENT_KALITI (≥24 belgi, openssl rand -hex 24) — MAXFIY",
+    "agentAllowIps": []
   }
 }
