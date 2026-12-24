@@ -11,7 +11,12 @@ do $iqror_guard$ begin raise exception 'iqror: old-pay.sql ALOHIDA ishga tushiri
 --     public.fin_old_pay_add(jsonb)          — yozuv qo'shish (Direktor va Moliya menejeri — egasi, 2026-12-24);
 --     public.fin_old_pay_void(text, text)    — adashib kiritilgan yozuvni bekor qilish (faqat Direktor);
 --       kim kiritgani — raw.byUid va o'zgarishlar jurnalida;
---     app.fin_old_pay_range()                — ochiq sana oralig'i (o'zgartirish kerak bo'lsa — faqat shu yerda).
+--     app.fin_old_pay_range()                — ochiq sana oralig'i (o'zgartirish kerak bo'lsa — faqat shu yerda);
+--     Google Sheets'dan import (reliz 64; oyna — assets/js/old-pay-import.js, fayl faqat brauzerda o'qiladi, serverga tasdiqlangan
+--     qatorlar keladi):
+--     public.fin_old_pay_site()              — solishtirish uchun saytdagi tushumlar, qarz / avans, kassa ishlagan kunlar (faqat o'qish);
+--     public.fin_old_pay_import(jsonb)       — tasdiqlangan qatorlar (≤ 50 ta); kalit — jadval qatorining izi: qayta import takror yozmaydi;
+--     public.fin_old_pay_batch_void(jsonb)   — bitta importni butunlay bekor qilish (faqat Direktor), bo'lib-bo'lib.
 --   Kassaga ta'sir qilmasligi nimadan iborat:
 --     • kassa hujjati (KO-1), raqam, kassa kuni va fiskal chek YOZILMAYDI — kassa qoldig'i faqat kassa hujjatlaridan hisoblanadi;
 --     • qatorda raw.backfill = true belgisi: kassa mosligi (app.kassa_reconcile_range P1), hujjatsiz naqd yozuvlar ro'yxati
@@ -29,13 +34,16 @@ language sql immutable set search_path = public, app, pg_temp as $$ select dater
 revoke all on function app.fin_old_pay_range() from public, anon, authenticated;
 
 -- p: payId (man_old_…), sid, amount, method (cash / bank / terminal / uzum), date (YYYY-MM-DD), note, period, payerName, confirmDup (true — takror
---   ogohlantirishidan keyin baribir yozish).
+--   ogohlantirishidan keyin baribir yozish). Faqat import (batch bor): click — webhook'dan oldingi / kelmay qolgan Click tushumi (kabinet
+--   solishtiruviga kirmaydi — app.fin_rc_items); known — oldindan ko'rishda hisobga olingan to'lovlar id'lari (takror deb sanalmaydi);
+--   imp — jadvaldagi joyi (oy, qator, ID).
 create or replace function public.fin_old_pay_add(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
   v_id text := btrim(coalesce(p ->> 'payId', '')); v_in text := btrim(coalesce(p ->> 'sid', '')); v_method text := coalesce(p ->> 'method', '');
   v_dtxt text := btrim(coalesce(p ->> 'date', '')); v_rng daterange := app.fin_old_pay_range();
   v_amount numeric; v_day date; v_sid text; v_row record; v_dup jsonb; v_snap jsonb; v_res jsonb; v_cr numeric;
+  v_batch text := coalesce(p ->> 'batch', ''); v_known text[] := '{}';
 begin
   if not (app.is_admin() or app.is_finance()) then
     raise exception 'Ruxsat yo''q: eski sanali tushumni faqat Direktor yoki Moliya menejeri kiritadi' using errcode = '42501', hint = 'fin:old_pay_role';
@@ -45,7 +53,9 @@ begin
   if v_amount is null or not (v_amount > 0 and v_amount < 1e12) or v_amount <> round(v_amount, 2) then
     raise exception 'Summa noto''g''ri' using errcode = '22023', hint = 'fin:old_pay_bad';
   end if;
-  if v_method not in ('cash', 'bank', 'terminal', 'uzum') then
+  if v_batch <> '' and v_batch !~ '^imp_[A-Za-z0-9]{6,40}$' then raise exception 'Noto''g''ri import kaliti' using errcode = '22023', hint = 'fin:old_pay_bad'; end if;
+  if v_batch <> '' and jsonb_typeof(p -> 'known') = 'array' then v_known := array(select jsonb_array_elements_text(p -> 'known')); end if;
+  if v_method not in ('cash', 'bank', 'terminal', 'uzum') and not (v_method = 'click' and v_batch <> '') then
     raise exception 'To''lov usuli noto''g''ri (naqd / bank / terminal / uzum)' using errcode = '22023', hint = 'fin:old_pay_bad';
   end if;
   begin
@@ -79,7 +89,8 @@ begin
       from (select x.id, app.pay_rday(x."createdAt", x."receivedAt", x.raw) as day, x.amount, x.provider,
                    coalesce(x.raw ->> 'backfill', '') = 'true' as old
               from public.payments x
-             where x."studentId" in (v_sid, v_in) and x.amount = v_amount and app.counts_as_receipt(x.id, x.status, x.provider, x.amount)) q
+             where x."studentId" in (v_sid, v_in) and x.amount = v_amount and app.counts_as_receipt(x.id, x.status, x.provider, x.amount)
+               and not (x.id = any (v_known)) and not (v_batch <> '' and coalesce(x.raw ->> 'batch', '') = v_batch)) q
      where to_char(q.day, 'YYYY-MM') = to_char(v_day, 'YYYY-MM') or q.day between v_day - 3 and v_day + 3;
     if v_dup is not null then return jsonb_build_object('ok', false, 'reason', 'dup', 'payId', v_id, 'matches', v_dup); end if;
   end if;
@@ -91,7 +102,10 @@ begin
   insert into public.payments (id, "studentId", provider, amount, status, "payerName", matched, raw)
     values (v_id, v_sid, v_method, v_amount, 'pending', left(coalesce(p ->> 'payerName', ''), 200), true,
             jsonb_build_object('manual', true, 'backfill', true, 'method', v_method, 'date', v_dtxt, 'note', left(coalesce(p ->> 'note', ''), 500),
-                               'forPeriod', left(coalesce(p ->> 'period', ''), 500), 'byUid', app.uid()));
+                               'forPeriod', left(coalesce(p ->> 'period', ''), 500), 'byUid', app.uid())
+            || case when v_batch = '' then '{}'::jsonb else jsonb_build_object('batch', v_batch, 'imp', jsonb_build_object(
+                 'm', left(coalesce(p #>> '{imp,m}', ''), 7), 'r', left(coalesce(p #>> '{imp,r}', ''), 10), 'id', left(coalesce(p #>> '{imp,id}', ''), 40),
+                 'n', left(coalesce(p #>> '{imp,n}', ''), 6))) end);
   v_res := public.apply_payment(v_sid, v_amount, v_method, v_id);
   if not coalesce((v_res ->> 'ok')::boolean, false) then
     raise exception 'To''lov qo''llanmadi (%)', coalesce(v_res::text, 'null') using errcode = 'P0001', hint = 'fin:old_pay_bad';
@@ -179,5 +193,114 @@ begin
 end $$;
 revoke all on function public.fin_old_pay_void(text, text) from public, anon;
 grant execute on function public.fin_old_pay_void(text, text) to authenticated;
+
+-- ===== GOOGLE SHEETS'DAN IMPORT (egasi, 2026-12-24) =====
+-- Solishtirish uchun o'qish: sentabrdan beri saytdagi tushumlar (biriktirilmaganlari ham; bo'lingan to'lovning ulushlari — alohida qator),
+--   o'quvchilarning joriy qarzi / avansi, kassa ishlagan kunlar (naqd qator belgilanadi), importdan bekor qilingan yozuvlar.
+create or replace function public.fin_old_pay_site() returns jsonb
+language plpgsql stable security definer set search_path = public, app, pg_temp as $$
+declare v_rng daterange := app.fin_old_pay_range(); v_today date := app.fin_today(); v_lo date := lower(app.fin_old_pay_range()) - 31;
+begin
+  if not (app.is_admin() or app.is_finance()) then
+    raise exception 'Ruxsat yo''q: eski sanali tushumni faqat Direktor yoki Moliya menejeri kiritadi' using errcode = '42501', hint = 'fin:old_pay_role';
+  end if;
+  return jsonb_build_object('ok', true, 'today', v_today, 'from', lower(v_rng), 'to', least(upper(v_rng) - 1, v_today - 1),
+    'closed', exists (select 1 from public.gl_openings g where g.status <> 'void'),
+    'pays', coalesce((
+      select jsonb_agg(jsonb_build_array(q.id, coalesce(q."studentId", ''), q.day, q.amount, coalesce(q.provider, ''), q.old) order by q.day, q.id)
+        from (select x.id, x."studentId", app.pay_rday(x."createdAt", x."receivedAt", x.raw) as day, x.amount, x.provider,
+                     coalesce(x.raw ->> 'backfill', '') = 'true' as old
+                from public.payments x
+               where x.amount > 0 and coalesce(x.status, '') <> 'split'
+                 and (app.counts_as_receipt(x.id, x.status, x.provider, x.amount)
+                      or (strpos(x.id, ':s:') > 0 and x.status = 'applied' and coalesce(x.provider, '') <> 'reattr'))) q
+       where q.day >= v_lo), '[]'::jsonb),
+    'voided', coalesce((select jsonb_agg(x.id order by x.id) from public.payments x where x.id like 'man\_old\_i%' and x.raw ? 'batch' and x.status = 'canceled'), '[]'::jsonb),
+    'debts', coalesce((
+      select jsonb_object_agg(z.sid, jsonb_build_array(z.debt, coalesce(c.credit, 0)))
+        from (select i."studentId" as sid, sum(greatest(coalesce(i.amount, 0) - case when i.status = 'paid' then coalesce(i.amount, 0) else coalesce(i."paidAmount", 0) end, 0)) as debt
+                from public.invoices i where coalesce(i."studentId", '') <> '' and coalesce(i.status, '') not in ('canceled', 'reversed') group by i."studentId") z
+        left join public.student_credit c on c.id = z.sid), '{}'::jsonb),
+    'batches', coalesce((
+      select jsonb_agg(jsonb_build_object('batch', b.batch, 'at', b.at, 'n', b.n, 'sum', b.s, 'by', coalesce(nullif(u.name, ''), u.email, '')) order by b.at desc)
+        from (select x.raw ->> 'batch' as batch, min(x."createdAt") as at, count(*) as n, sum(x.amount) as s, min(x.raw ->> 'byUid') as uid
+                from public.payments x where x.id like 'man\_old\_i%' and x.raw ? 'batch' and x.status <> 'canceled' group by 1) b
+        left join public.users u on u.id = b.uid), '[]'::jsonb),
+    'kassaDays', coalesce((select jsonb_agg(g::date order by g) from generate_series(lower(v_rng), upper(v_rng) - 1, interval '1 day') g
+                            where not app.kassa_pre_day('main', g::date)), '[]'::jsonb));
+end $$;
+revoke all on function public.fin_old_pay_site() from public, anon;
+grant execute on function public.fin_old_pay_site() to authenticated;
+
+-- Tasdiqlangan qatorlar: p = { batch: imp_…, rows: [{ h, sid, amount, method, date, note, known: [id…], imp: { m, r, id } }] }, bir chaqiruvda ≤ 50.
+--   h — jadval qatorining izi (oy + ID + ism + usul + summa + sana + tartib; mijoz hisoblaydi): yozuv kaliti shundan. Shu izli yozuv
+--   bekor qilinmagan bo'lsa — «exists» (faylni ikki marta import qilish, uzilgan so'rovni qayta yuborish — takror yozmaydi).
+--   Har qator alohida: bittasi rad etilsa qolganlari yoziladi; natija qatorma-qator qaytadi. Qoidalar — fin_old_pay_add niki.
+create or replace function public.fin_old_pay_import(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public, app, pg_temp as $$
+declare v_batch text := coalesce(p ->> 'batch', ''); v_out jsonb := '[]'::jsonb; r record; v_h text; v_base text; v_id text; v_n int; v_used text; v_x jsonb; v_hint text;
+begin
+  if not (app.is_admin() or app.is_finance()) then
+    raise exception 'Ruxsat yo''q: eski sanali tushumni faqat Direktor yoki Moliya menejeri kiritadi' using errcode = '42501', hint = 'fin:old_pay_role';
+  end if;
+  if v_batch !~ '^imp_[A-Za-z0-9]{6,40}$' or jsonb_typeof(p -> 'rows') is distinct from 'array' or jsonb_array_length(p -> 'rows') not between 1 and 50 then
+    raise exception 'Import so''rovi noto''g''ri' using errcode = '22023', hint = 'fin:old_pay_bad';
+  end if;
+  for r in select t.v, t.n from jsonb_array_elements(p -> 'rows') with ordinality t(v, n) order by t.v ->> 'sid', t.n loop
+    v_h := coalesce(r.v ->> 'h', '');
+    if v_h !~ '^[a-z0-9]{22}$' then
+      v_out := v_out || jsonb_build_object('h', v_h, 'ok', false, 'reason', 'error', 'msg', 'Noto''g''ri qator izi'); continue;
+    end if;
+    begin
+      v_base := 'man_old_i' || v_h;
+      perform pg_advisory_xact_lock(hashtext('iqror_oldimp:' || v_h));
+      select count(*), max(x.id) filter (where x.status <> 'canceled') into v_n, v_used from public.payments x where left(x.id, length(v_base)) = v_base;
+      if v_used is not null then
+        v_out := v_out || jsonb_build_object('h', v_h, 'ok', true, 'exists', true, 'payId', v_used); continue;
+      end if;
+      v_id := v_base || case when v_n > 0 then '_' || (v_n + 1) else '' end;   -- avval bekor qilingan — yangi kalit
+      v_x := public.fin_old_pay_add((r.v - 'h' - 'payId' - 'batch' - 'confirmDup')
+               || jsonb_build_object('payId', v_id, 'batch', v_batch,
+                    'imp', case when jsonb_typeof(r.v -> 'imp') = 'object' then r.v -> 'imp' else '{}'::jsonb end || jsonb_build_object('n', r.n)));
+      v_out := v_out || (jsonb_build_object('h', v_h) || v_x);
+    exception when others then
+      get stacked diagnostics v_hint = pg_exception_hint;
+      v_out := v_out || jsonb_build_object('h', v_h, 'ok', false, 'reason', 'error', 'msg', sqlerrm, 'hint', coalesce(v_hint, ''));
+    end;
+  end loop;
+  return jsonb_build_object('ok', true, 'batch', v_batch, 'rows', v_out);
+end $$;
+revoke all on function public.fin_old_pay_import(jsonb) from public, anon;
+grant execute on function public.fin_old_pay_import(jsonb) to authenticated;
+
+-- Importni butunlay bekor qilish: p = { batch, reason, skip: [id…] }. Bir chaqiruvda 25 yozuv, oxirgisidan boshlab; mijoz left = 0 bo'lguncha
+--   takrorlaydi. Bekor bo'lmagan yozuv (keyin pul qaytarilgan, avans sarflangan…) — failed ro'yxatida, qolganlari davom etadi.
+create or replace function public.fin_old_pay_batch_void(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public, app, pg_temp as $$
+declare v_batch text := coalesce(p ->> 'batch', ''); v_skip text[] := '{}'; v_done int := 0; v_fail jsonb := '[]'::jsonb; r record; v_left int;
+begin
+  if not app.is_admin() then
+    raise exception 'Ruxsat yo''q: importni faqat Direktor bekor qiladi' using errcode = '42501', hint = 'fin:old_pay_role';
+  end if;
+  if v_batch !~ '^imp_[A-Za-z0-9]{6,40}$' then raise exception 'Import topilmadi' using errcode = '22023', hint = 'fin:old_pay_bad'; end if;
+  if length(btrim(coalesce(p ->> 'reason', ''))) < 3 then raise exception 'Bekor qilish sababini yozing' using errcode = '22023', hint = 'fin:old_pay_bad'; end if;
+  if jsonb_typeof(p -> 'skip') = 'array' then v_skip := array(select jsonb_array_elements_text(p -> 'skip')); end if;
+  for r in select x.id from public.payments x
+            where x.raw ->> 'batch' = v_batch and x.raw ->> 'backfill' = 'true' and x.status <> 'canceled' and not (x.id = any (v_skip))
+            order by x."createdAt" desc, nullif(x.raw #>> '{imp,n}', '')::int desc nulls last, x.id desc limit 25 loop
+    begin
+      perform public.fin_old_pay_void(r.id, p ->> 'reason');
+      v_done := v_done + 1;
+    exception when others then
+      v_fail := v_fail || jsonb_build_object('id', r.id, 'msg', sqlerrm);
+    end;
+  end loop;
+  select count(*) into v_left from public.payments x
+   where x.raw ->> 'batch' = v_batch and x.raw ->> 'backfill' = 'true' and x.status <> 'canceled' and not (x.id = any (v_skip))
+     and not (v_fail @> jsonb_build_array(jsonb_build_object('id', x.id)));
+  return jsonb_build_object('ok', true, 'done', v_done, 'failed', v_fail, 'left', v_left);
+end $$;
+revoke all on function public.fin_old_pay_batch_void(jsonb) from public, anon;
+grant execute on function public.fin_old_pay_batch_void(jsonb) to authenticated;
 
 notify pgrst, 'reload schema';

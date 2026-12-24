@@ -120,6 +120,7 @@ language sql stable security definer set search_path = public, app, pg_temp as $
                 then (p."reversedAt" at time zone 'Asia/Tashkent')::date end as rev_day
       from public.payments p, ch
      where p.provider = any (ch.providers)
+       and coalesce(p.raw ->> 'backfill', '') <> 'true'   -- eski sanali tushum (old-pay.sql) qo'lda kiritilgan: kabinet raqami yo'q
        and (app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
             -- audit 2026-12-17 (R4-4): qaytarib berilgan biriktirilmagan to'lov — kanal tushumi (app.fin_ch_moves bilan bir xil)
             or (coalesce(p.status, '') = 'refunded' and app.counts_as_receipt(p.id, 'applied', p.provider, p.amount)))

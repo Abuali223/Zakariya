@@ -415,6 +415,7 @@ create temp table zz_money on commit drop as
      'kassa_day_close','kassa_day_z','kassa_handover','kassa_handover_accept','kassa_handover_cancel','kassa_day_reopen','kassa_opening_set','kassa_shortage_decide',
      'fin_period_lock','fin_snapshot_take','fin_org_set','fin_signatory_save','payroll_submit','payroll_decide','payroll_approve_line',
      'payroll_reopen', 'fin_exp_save', 'fin_exp_void',   -- F2.1: «Buxgalteriya» xarajatlari reyestri
+     'fin_old_pay_import', 'fin_old_pay_batch_void',   -- Google Sheets importi (reliz 64)
      'fin_old_pay_add', 'fin_old_pay_void',   -- eski sanali tushum (reliz 63): kiritish — Direktor va Moliya menejeri, bekor qilish — faqat Direktor
      'kassa_fix_decide']);   -- F2.13: qayta tasnif dalolatnomasi bo'yicha qaror — faqat Direktor (buxgalter so'raydi, qaror qilmaydi)
 select zz.chk('P1 tekshiriladigan pul RPC''lari soni (ro''yxatdagi nomlar bazada bor)', (select (count(*) >= 30)::text from zz_money), '^true$');

@@ -1,5 +1,5 @@
 -- =====================================================================
--- test-old-pay.sql — ESKI SANALI TUSHUM (old-pay.sql: fin_old_pay_add / fin_old_pay_void) sinovi:
+-- test-old-pay.sql — ESKI SANALI TUSHUM (old-pay.sql: fin_old_pay_add / fin_old_pay_void, Google Sheets importi) sinovi:
 --   Google Sheets'da qolgan o'quv to'lovi haqiqiy sanasi (2026-09-01 … 2026-12-29) bilan kiritiladi, KASSA esa o'zgarmaydi —
 --   qoldiq, hujjatlar, raqamlar, kunlar, kassa kitobi, Z holati, moslik, tekshiruvlar oldin / keyin AYNAN bir xil.
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
@@ -228,6 +228,79 @@ select zz.chk('H8 to''xtatilgan kassada ham Moliya menejeri kiritadi: kassa ishl
   '"ok": true.*"ok": true');
 select zz.chk('H9 kassa o''zgarmadi; oddiy yo''l shu sana uchun yopiq', zz.kdiff() || ' ' || zz.pay('U_FM', 'man_h9_0001', 'T-3', 1000, 'cash', '', '2026-12-18', null), 'farq: yo''q ERR ');
 
+-- ---------- (I) Google Sheets'dan import (reliz 64): fin_old_pay_site / fin_old_pay_import / fin_old_pay_batch_void ----------
+set local session_replication_role = replica;
+insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "order", pauses) values
+  ('s4','T-4','Sinov D',5,'A','uz','',4,'[]'), ('s5','T-5','Sinov E',5,'A','uz','',5,'[]');
+insert into public.invoices (id, "studentId", "studentName", month, amount, "paidAmount", status)
+  select 'i' || s || m, 'T-' || s, 'Sinov', '2026-' || m, 1000000, 0, 'pending' from generate_series(4, 5) s, unnest(array['09','10','11','12']) m;
+insert into public.payments (id, "studentId", provider, amount, status, "createdAt", raw) values ('click_777', null, 'click', 333000, 'unmatched', '2026-10-07 12:00+05', '{}');
+set local session_replication_role = origin;
+create or replace function zz.h(p text) returns text language sql as $$ select left(md5(p), 22) $$;
+create or replace function zz.row(p_h text, p_sid text, p_amount numeric, p_method text, p_date text, p_extra jsonb default '{}') returns jsonb language sql as $$
+  select jsonb_build_object('h', zz.h(p_h), 'sid', p_sid, 'amount', p_amount, 'method', p_method, 'date', p_date, 'note', 'Sheets',
+                            'imp', jsonb_build_object('m', left(p_date, 7), 'r', '12', 'id', p_sid)) || p_extra $$;
+create or replace function zz.imp(p_uid text, p_batch text, variadic p_rows jsonb[]) returns text language sql as $$
+  select zz.as(p_uid, format('select public.fin_old_pay_import(%L::jsonb)::text', jsonb_build_object('batch', p_batch, 'rows', to_jsonb(p_rows)))) $$;
+create or replace function zz.bvoid(p_uid text, p_batch text, p_skip jsonb default '[]') returns text language sql as $$
+  select zz.as(p_uid, format('select public.fin_old_pay_batch_void(%L::jsonb)::text', jsonb_build_object('batch', p_batch, 'reason', 'Import xato', 'skip', p_skip))) $$;
+create or replace function zz.old_all() returns text language sql as $$
+  select md5(coalesce(string_agg(id || status || amount, ',' order by id), '')) from public.payments where raw ->> 'batch' is null $$;
+truncate zz.k0; insert into zz.k0 select * from zz.kassa();
+select zz.put('i0', zz.inv('T-4') || '#' || zz.cr('T-4') || '#' || zz.inv('T-5') || '#' || zz.cr('T-5'));
+select zz.put('iold', zz.old_all());
+select zz.chk('I1 kassir, buxgalter, bloklangan menejer: o''qish ham, import ham rad; anon — chaqira olmaydi',
+  (select count(*)::text from unnest(array['U_KAS','U_ACC','U_TCH','U_FMX']) u where zz.as(u, 'select public.fin_old_pay_site()::text') ~ '^ERR 42501'
+     and zz.imp(u, 'imp_test01', zz.row('a', 'T-4', 5, 'cash', '2026-10-05')) ~ '^ERR 42501' and zz.bvoid(u, 'imp_test01') ~ '^ERR 42501')
+  || zz.as(null, 'select public.fin_old_pay_site()::text') || zz.imp(null, 'imp_test01', zz.row('a', 'T-4', 5, 'cash', '2026-10-05')) || zz.bvoid(null, 'imp_test01'),
+  '^4ERR 42501 \[\].*ERR 42501 \[\].*ERR 42501 \[\]');
+select zz.put('site', zz.as('U_FM', 'select public.fin_old_pay_site()::text'));
+select zz.chk('I2 o''qish: tushumlar, biriktirilmagan Click ham, qarz / avans, kassa ishlagan kunlar', (select concat_ws(' ', j ->> 'ok', j ->> 'closed', j ->> 'from', j ->> 'to',
+    j -> 'pays' @> '[["click_777", "", "2026-10-07", 333000, "click", false]]', j -> 'pays' @> '[["man_n1_0001", "T-3", "2026-12-17", 700000, "cash", false]]',
+    (select count(*) from jsonb_array_elements(j -> 'pays') x where x ->> 0 = 'man_old_tf1'), j #>> '{debts,T-4}', j -> 'kassaDays' @> '["2026-12-17","2026-12-18"]', j -> 'kassaDays' @> '["2026-12-10"]') from (select zz.js(zz.get('site')) j) q),
+  '^true false 2026-09-01 2026-12-23 t t 0 \[4000000, 0\] t f$');
+select zz.put('I3', zz.imp('U_FM', 'imp_test01',
+  zz.row('a1', 'T-4', 600000, 'cash', '2026-09-05'), zz.row('a2', 'T-4', 600000, 'cash', '2026-09-20'), zz.row('a3', 'T-5', 1200000, 'click', '2026-10-06'),
+  zz.row('a4', 'T-5', 100000, 'cash', '2026-08-15'), zz.row('a5', 'T-99', 100000, 'cash', '2026-10-15'), zz.row('a6', 'T-5', 100000, 'payme', '2026-10-15'),
+  zz.row('a7', 'T-5', 250000, 'cash', '2026-12-18'), jsonb_build_object('h', 'xx', 'sid', 'T-5')));
+select zz.chk('I3 bo''laklar (bir oyda ikki bir xil summa) va Click yozildi; yaroqsiz qatorlar rad, qolganiga xalaqit bermaydi',
+  (select string_agg(coalesce(x ->> 'ok', '?') || coalesce(':' || (x ->> 'hint'), ''), ' ' order by array_position(array[zz.h('a1'),zz.h('a2'),zz.h('a3'),zz.h('a4'),zz.h('a5'),zz.h('a6'),zz.h('a7'),'xx'], x ->> 'h'))
+     from jsonb_array_elements(zz.js(zz.get('I3')) -> 'rows') x), '^true true true false:fin:old_pay_date false:fin:old_pay_bad false:fin:old_pay_bad true false$');
+select zz.chk('I3b avvalgi importlar ro''yxati: soni, jami, kim', (select string_agg(concat_ws('/', x ->> 'batch', x ->> 'n', x ->> 'sum', x ->> 'by'), ' ') from jsonb_array_elements(zz.js(zz.as('U_DIR', 'select public.fin_old_pay_site()::text')) -> 'batches') x), '^imp_test01/4/2650000/f@x$');
+select zz.chk('I4 qarz to''g''ri yopildi, tushum o''z kunida, kim kiritgani va jadval qatori yozilgan', zz.inv('T-4') || ' | ' || zz.inv('T-5') || ' | '
+  || (select string_agg(app.pay_rday("createdAt", "receivedAt", raw) || provider || trim_scale(amount) || (raw ->> 'byUid') || (raw #>> '{imp,m}') || (raw #>> '{imp,r}'), ' ' order by "receivedAt") from public.payments where raw ->> 'batch' = 'imp_test01'),
+  '^2026-09=1000000/paid 2026-10=200000/partial .* \| 2026-09=1000000/paid 2026-10=450000/partial .* \| 2026-09-05cash600000U_FM2026-0912 2026-09-20cash600000U_FM2026-0912 2026-10-06click1200000U_FM2026-1012 2026-12-18cash250000U_FM2026-1212$');
+select zz.chk('I5 KASSA O''ZGARMADI: 22 bo''lim aynan avvalgidek; kassa hujjati va ota-onaga xabar yo''q', zz.kdiff() || ' ' || (select count("cashDocId") from public.payments where raw ? 'batch')
+  || (select count(*) from public.notify_queue where id like 'pay__man_old_i%' and status = 'pending'), '^22 ta bo''lim, farq: yo''q 00$');
+select zz.chk('I6 Click kabineti solishtiruvida qo''lda kiritilgan Click «tizimda bor, kabinetda yo''q» bo''lib chiqmaydi',
+  (select count(*)::text from app.fin_rc_items('click', '2026-10-01', '2026-10-31')  i where i."payId" like 'man_old%'), '^0$');
+select zz.put('I7', zz.imp('U_DIR', 'imp_test02', zz.row('a1', 'T-4', 600000, 'cash', '2026-09-05'), zz.row('a2', 'T-4', 600000, 'cash', '2026-09-20'), zz.row('a3', 'T-5', 1200000, 'click', '2026-10-06')));
+select zz.chk('I7 o''sha fayl ikkinchi marta: hammasi «bor», yangi yozuv yo''q', (select bool_and((x ->> 'exists')::boolean)::text from jsonb_array_elements(zz.js(zz.get('I7')) -> 'rows') x)
+  || (select count(*) from public.payments where raw ? 'batch'), '^true4$');
+select zz.chk('I7b boshqa o''quvchi tanlangan bo''lsa ham jadval qatori ikki marta yozilmaydi', zz.imp('U_FM', 'imp_test02', zz.row('a1', 'T-5', 600000, 'cash', '2026-09-05')) || (select count(*) from public.payments where raw ? 'batch'), '"exists": true.*4$');
+select zz.chk('I8 oldindan ko''rishdan keyin saytga tushgan to''lov — takror deb ushlanadi; hisobga olingani (known) — ushlanmaydi',
+  zz.imp('U_FM', 'imp_test03', zz.row('b1', 'T-5', 250000, 'cash', '2026-12-16')) || ' # '
+  || zz.imp('U_FM', 'imp_test03', zz.row('b1', 'T-5', 250000, 'cash', '2026-12-16', jsonb_build_object('known', jsonb_build_array('man_old_i' || zz.h('a7'))))), '"reason": "dup".* # .*"ok": true, .*"dup": false');
+select zz.chk('I9 mijoz confirmDup yubora olmaydi, begona kalit ham', zz.imp('U_FM', 'imp_test04', zz.row('b2', 'T-5', 250000, 'cash', '2026-12-15', '{"confirmDup":true,"payId":"man_old_zzz1","batch":"imp_boshqa1"}')) || (select count(*) from public.payments where id = 'man_old_zzz1'), '"reason": "dup".*0$');
+select zz.chk('I10 noto''g''ri import kaliti, bo''sh va 51 qatorli so''rov rad', zz.as('U_DIR', $q$select public.fin_old_pay_import('{"batch":"x","rows":[{}]}')::text$q$) || zz.as('U_DIR', $q$select public.fin_old_pay_import('{"batch":"imp_test01","rows":[]}')::text$q$)
+  || zz.imp('U_DIR', 'imp_test01', variadic (select array_agg('{}'::jsonb) from generate_series(1, 51))), '^ERR 22023.*ERR 22023.*ERR 22023');
+select zz.chk('I11 Click usuli faqat import bilan: oddiy eski tushumda yopiq', zz.old('U_DIR', 'man_old_ti11', 'T-4', 5, 'click', '2026-10-05'), '^ERR 22023');
+select zz.chk('I12 butun importni Moliya menejeri bekor qila olmaydi', zz.bvoid('U_FM', 'imp_test01'), '^ERR 42501');
+select zz.put('I13', zz.bvoid('U_DIR', 'imp_test01'));
+select zz.chk('I13 Direktor: import butunlay bekor, boshqa importga tegmaydi', zz.get('I13') || (select string_agg(raw ->> 'batch' || '=' || status, ' ' order by raw ->> 'batch', id) from public.payments where raw ? 'batch'),
+  '"done": 4, "left": 0, .*"failed": \[\].*imp_test01=canceled imp_test01=canceled imp_test01=canceled imp_test01=canceled imp_test03=applied$');
+select zz.put('I14', zz.bvoid('U_DIR', 'imp_test03'));
+select zz.chk('I14 ikkinchi import ham bekor: faktura va avans aynan qaytdi, boshqa to''lovlar o''zgarmadi', zz.get('I14')
+  || (zz.get('i0') = zz.inv('T-4') || '#' || zz.cr('T-4') || '#' || zz.inv('T-5') || '#' || zz.cr('T-5')) || (zz.get('iold') = zz.old_all()) || zz.kdiff(), '"done": 1.*truetrue22 ta bo''lim, farq: yo''q$');
+select zz.put('I15', zz.imp('U_DIR', 'imp_test05', zz.row('a1', 'T-4', 600000, 'cash', '2026-09-05')));
+select zz.chk('I15 bekor qilingan qator qayta import qilinsa — yangi yozuv', zz.get('I15') || (select count(*) filter (where status = 'applied') || '/' || count(*) from public.payments where id like 'man_old_i' || zz.h('a1') || '%'),
+  '"payId": "man_old_i[a-z0-9]{22}_2".*1/2$');
+select zz.put('I16', zz.imp('U_DIR', 'imp_test06', zz.row('c1', 'T-4', 5000000, 'bank', '2026-11-05'), zz.row('c2', 'T-5', 70000, 'bank', '2026-11-05')));
+set local session_replication_role = replica;
+update public.student_credit set credit = 0 where id = 'T-4';
+set local session_replication_role = origin;
+select zz.chk('I16 bekor bo''lmaydigan yozuv qolganlariga xalaqit bermaydi va cheksiz takrorlanmaydi', zz.bvoid('U_DIR', 'imp_test06'), '"done": 1, "left": 0, .*"failed": \[\{"id": "man_old_i.*avans');
+
 -- ---------- (G) Yanvar boshi: 29.12 gacha ochiq; davr qulfi ----------
 select zz.clock('2027-01-02 10:00+05');
 select zz.chk('G1 02.01 da: 29.12 qabul, 30.12 rad', zz.old('U_DIR', 'man_old_tg1', 'T-1', 111000, 'cash', '2026-12-29') || zz.old('U_DIR', 'man_old_tg2', 'T-1', 111500, 'cash', '2026-12-30'),
@@ -243,6 +316,9 @@ insert into public.gl_openings (id, "glStart", "createdBy") values ('gop_1', '20
 set local session_replication_role = origin;
 select zz.chk('G5 boshlang''ich qoldiq tuzilgach kiritish va bekor qilish rad', zz.old('U_DIR', 'man_old_tg5', 'T-1', 113000, 'cash', '2026-11-20') || ' / ' || zz.void('U_DIR', 'man_old_tg1', 'xato'),
   '^ERR P0001 \[fin:old_pay_closed\].*/ ERR P0001 \[fin:old_pay_closed\]');
+
+select zz.chk('G6 import ham: qatorlar rad, oyna «yopilgan» deb biladi; bekor qilish ham o''zgartirmaydi', zz.imp('U_DIR', 'imp_test07', zz.row('d1', 'T-5', 114000, 'cash', '2026-11-20'))
+  || (zz.js(zz.as('U_DIR', 'select public.fin_old_pay_site()::text')) ->> 'closed') || zz.bvoid('U_DIR', 'imp_test05'), '"hint": "fin:old_pay_closed".*true.*"done": 0');
 
 -- ---------- Natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else '  (olindi: ' || coalesce(left(got, 700), '<null>') || ' ; kutilgan: ' || pat || ')' end

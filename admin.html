@@ -15611,6 +15611,7 @@ function openOldPay(reload){
   let sid='', nm='', debt=null, pid='', pidKey='', saving=false, changed=false, gen=0;
   $('#modal').innerHTML=`<div class="modal-h"><h3>Eski sanali tushum</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b">
+      <button type="button" class="btn ghost2" id="op-imp" style="width:100%;margin-bottom:10px">📥 Google Sheets’dan import (ko‘pini birdan)</button>
       <div class="small" style="background:#E8F1FD;color:#175CD3;border-radius:10px;padding:10px 12px"><b>Kassaga ta’sir qilmaydi.</b> Kirim orderi yozilmaydi, kassa qoldig‘i va kassa kitobi o‘zgarmaydi. To‘lov o‘quvchining qarziga va tanlangan kunning tushumiga yoziladi. Hozir kassada turgan, hali sanalmagan pulni bu yerda kiritmang — u oddiy «💵 To‘lov» orqali kiritiladi.</div>
       <label class="small" style="font-weight:700;display:flex;flex-direction:column;gap:6px;margin-top:10px">O‘quvchi<input id="op-search" type="text" placeholder="Ism yoki ID…" autocomplete="off" style="${fld}"></label>
       <div id="op-list" style="max-height:180px;overflow:auto;margin-top:4px"></div>
@@ -15629,6 +15630,10 @@ function openOldPay(reload){
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn gold" id="op-save">Kiritish</button></div>`;
   const done=()=>{ closeModal(); if(changed && reload) reload(); };
   openModal(); $('#m-x').onclick=done; $('#m-cancel').onclick=done;
+  // Import oynasi shu oynaning o'rnida ochiladi; yopilganda (biror narsa yozilgan bo'lsa) sahifa yangilanadi
+  $('#op-imp').onclick=async()=>{ if(saving) return;
+    try{ const M=await finMod('old-pay-import'); await M.openOldPayImport(finCtx(),{ students:list, min:lo, onDone:reload }); if(changed && reload) reload(); }
+    catch(e){ toast('Import oynasi ochilmadi: '+errMsg(e),true); } };
   const isOld=p=>!!(p.raw && p.raw.backfill);
   const rpcErr=e=> rpcMissing(e) ? 'Server hali yangilanmagan: eski sanali tushum funksiyasi yo‘q' : errMsg(e);
   const voidPay=async(p, who, after)=>{

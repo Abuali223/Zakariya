@@ -5135,6 +5135,20 @@ kiritilsin, lekin kassaga tushum bo'lib ta'sir qilmasin. «Kim kiritadi: moliya 
 - **Yopilishi:** davr qulfi; boshlang'ich qoldiq (gl_openings) tuzilgach rad etadi — kiritish 4-yanvargacha tugasin.
 - **Sinov:** test-old-pay.sql (Z tekshiruvi o'chirilgan kun va to'xtatilgan kassa bilan birga — H bo'limi).
 
+## 147) Eski tushumlarni Google Sheets'dan import (reliz 64) — 2026-12-24
+
+Egasi (2026-12-24): «Eski tushumlarni Google Sheets'dan import qilish imkoni bo'lsin».
+
+- **Oyna:** «To'lovlar» → «🕘 Eski sanali tushum» → «📥 Google Sheets'dan import» (`assets/js/old-pay-import.js`). Jadval yopiq, sahifada Google
+  ruxsati yo'q — foydalanuvchi uni .xlsx qilib yuklab oladi va tanlaydi; fayl faqat brauzerda o'qiladi, serverga tasdiqlangan qatorlar ketadi.
+- **O'qish:** «<oy> tushum» varaqlari; bir katakdagi `=a+b` — alohida to'lovlar; sana matnlari ajratiladi, noaniq sana odamdan so'raladi.
+- **O'quvchi:** ID topilsa va ism o'xshasa — aniq; aks holda odam tanlaydi (taxmin yo'q).
+- **Guruhlar:** tayyor (oldindan belgilangan), tekshirish kerak (sababi bilan, belgilanmagan), saytda bor (yozilmaydi), oraliqdan tashqari.
+- **Server** (`migration/old-pay.sql`): `fin_old_pay_site`, `fin_old_pay_import` (Direktor, Moliya menejeri), `fin_old_pay_batch_void` (faqat
+  Direktor — butun importni bekor qilish). Qoidalar `fin_old_pay_add` niki. Yozuv kaliti — jadval qatorining izi: qayta import takror yozmaydi.
+- **Kassa o'zgarmaydi.** Click usuli faqat importda; bunday qator Click kabineti solishtiruviga kirmaydi (`fin-recon.sql`).
+- **Sinov:** test-old-pay.sql I bo'limi, old-pay-import.test.mjs (ma'lumotlar to'qima). Haqiqiy brauzerda ochib ko'rilmagan.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

@@ -227,6 +227,10 @@ berilmaydi — buxgalter kassirni nazorat qiladi). To‘rt bo‘lim ochiladi:
 29.12.2026) «To‘lovlar» → **«🕘 Eski sanali tushum»** oynasidan haqiqiy sanasi bilan kiritiladi. Kirim orderi yozilmaydi, kassa qoldig‘i va
 kassa kitobi o‘zgarmaydi; o‘quvchining qarzi va o‘sha kunning tushumi o‘zgaradi. Hali sanalmagan pul bu yerda kiritilmaydi. Xato yozuvni
 faqat Direktor bekor qiladi. Boshlang‘ich qoldiq (31.12) tuzilgach oyna yopiladi — kiritishni 4-yanvargacha tugating.
+Ko‘p qatorni birdan kiritish: shu oynada **«📥 Google Sheets’dan import»** (reliz 64). Google Sheets’da jadvalni «Файл → Скачать → Microsoft
+Excel (.xlsx)» bilan yuklab oling va faylni tanlang. Oyna saytda bor va yo‘q tushumlarni ajratib ko‘rsatadi; «Tekshirish kerak» guruhida
+o‘quvchi yoki sanani o‘zingiz tanlaysiz. Faqat belgilangan qatorlar yoziladi, o‘sha faylni qayta tanlash takror yozmaydi. Butun importni
+Direktor «Avvalgi importlar» ro‘yxatidan bekor qiladi.
 
 «Buxgalteriya»dagi **«Foyda» — taxminiy**: hisob-fakturalar bo‘yicha to‘langan o‘quv to‘lovi (qaytarilgani ayirilgan) minus **barcha**
 chiqimlar ro‘yxati — kassa xarajat orderlari, avans hisobotlari, bank va karta xarajatlari. Asosiy vosita va sotish uchun tovar ham shu

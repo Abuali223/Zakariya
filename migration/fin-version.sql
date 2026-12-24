@@ -254,6 +254,10 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --   63 — onlayn kassa Z-hisoboti tekshiruvini vaqtincha o'chirish (egasi, 2026-12-24; SESSIYA §145): fin_org_set({zCheck}) — faqat Direktor,
 --        fin_org.extra.zOff (davrlar); app.kassa_z_off, kassa_z_check, kassa_z_switch. O'chirilgan kunlarda Z so'ralmaydi, solishtirilmaydi va
 --        «mos» deyilmaydi (z.off); kassa_state / kassa_checks — zCheck; oy oxiri ro'yxati — «off» soni; fiskal qamrov — alohida «off» holati.
+--   64 — eski tushumlarni Google Sheets'dan import (egasi, 2026-12-24; SESSIYA §147): old-pay.sql — fin_old_pay_site (solishtirish uchun saytdagi
+--        tushumlar), fin_old_pay_import (tasdiqlangan qatorlar, takror yozmaydi) — Direktor va Moliya menejeri; fin_old_pay_batch_void (importni
+--        butunlay bekor qilish) — faqat Direktor. Qo'lda kiritilgan eski Click qatori kabinet solishtiruviga kirmaydi (fin-recon.sql).
+--        Ekran — «Eski sanali tushum» → «Google Sheets'dan import» (assets/js/old-pay-import.js).
 --   51 — F5.6: muvofiqlik taqvimi va eslatmalar (fin-compliance.sql): CL-21, CL-13, CL-15, CL-25 va §4.12 davriy ishlari, muddat va holat
 --        (bajarildi / taalluqli emas — sabab bilan), oy yopish — bosh kitob qulfidan; fin_cal_marks, fin_cal_state, fin_cal_mark.
 --   50 — F5.5: nazorat hisobotlari (fin-gl-control.sql, RP-21): butunlik (aylanma Dt = Kt, 1-shakl, 4-shakl, hisoblash matritsasi = 270,
@@ -272,5 +276,5 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 63 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 64 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;
