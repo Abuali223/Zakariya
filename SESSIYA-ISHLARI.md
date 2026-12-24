@@ -5203,6 +5203,22 @@ Direktor hamma chatni ko'ra oladi («Ha, ko'rsin»).
 - **Sinov:** test-chat.sql 63, chat-cleanup.test.cjs 12, chat.test.mjs 7; ekranlar jsdom + lokal PG16 da besh rolda. Haqiqiy brauzer, telefon va jonli
   Storage'da sinalmagan.
 
+## 151) Hisobot va ro'yxatlarni PDF qilib yuklab olish (reliz 68) — 2026-12-24
+
+Egasi (2026-12-24): «Maktab hujjatlarini yuklab olishda PDF shaklida ham yuklab olish imkoni bo'lsin. Hozir faqat Excel».
+
+- **Qoida:** Excel yoki CSV beradigan har bir tugma yonida «⬇ PDF». Excel / CSV o'zgarmadi. PDF o'sha varaqlardan tuziladi, shuning uchun raqamlar, huquq va
+  ismsizlik (FD-28, faylda «-ismsiz») bir xil: Excel yo'q joyda PDF ham yo'q.
+- **Qayerda:** kassa — «Kun yopildi» oynasi, kunlik (RP-02), oylik (RP-23), kassa kitobi (KO-3), oylik to'plam; «Bosh kitob» — barcha bo'limlar va oylik to'plam (1C);
+  hisoblash matritsasi (RP-09); kontragent ko'chirmasi (RP-10); ESF maydonlari; INPS reyestri; qarzdorlar; o'quvchilar; o'qituvchilar, xodimlar va boshqa
+  ro'yxatlar; arxiv; qabul; «Reja va tushum».
+- **Tegilmagan:** chop etish oynasidan PDF saqlanadigan hujjatlar («Hujjatlar» bo'limi, orderlar, vedomost, davomat hisoboti, transkript) — asl nusxa / NUSXA belgisi va
+  chop jurnali avvalgidek. O'quvchilar ro'yxatidagi chop etish tugmasi «📄 PDF» edi — «🖨 Chop etish» deb nomlandi.
+- **Qanday:** `assets/js/fin-pdf.js` (`savePdf`, `listSheet`); `vendor/jspdf` (4.2.1) va `vendor/dejavu` shriftlari faqat tugma bosilganda yuklanadi (~1 marta).
+  Keng jadval — yotiq A4, kichikroq harf, sig'masa ustunlar qismlarga bo'linadi; sarlavha har sahifada. Kirill matn lotinga o'giriladi (PRINT-LATIN).
+- **Baza va server o'zgarmadi** (migratsiya yo'q); `SERVER_VER` avvalgidek 66.
+- **Sinov:** `assets/js/fin-pdf.test.mjs` 7; `e2e-pdf.cjs` 59 (Chromium, kompyuter va 390 px). Haqiqiy telefonda va jonli saytda sinalmagan.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

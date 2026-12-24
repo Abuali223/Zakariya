@@ -1935,6 +1935,7 @@ export function closeDoneHtml(day, r, o) {
         ${row('kcd-ko4', 'gold', '🖨 Kassa kitobi varag‘i (KO-4)', 'Ikki nusxada chop etilib, kassir va buxgalter imzolaydi')}
         ${row('kcd-rp02', 'ghost2', '🖨 Kunlik hisobot (RP-02)', 'Kimdan / kimga qancha, statiyalar, sanash va farq')}
         ${o.inv ? row('kcd-inv', 'ghost2', '🖨 Inventarizatsiya dalolatnomasi (INV-16)', 'Komissiya a’zolari imzolaydi') : ''}
+        ${row('kcd-pdf', 'ghost2', '⬇ PDF (kun)', 'O‘sha hisobot — PDF fayl' + (o.named ? '' : ' (ismsiz nusxa)'))}
         ${row('kcd-xlsx', 'ghost2', '⬇ Excel (kun)', o.named ? 'Kun orderlari va statiyalar — ismli nusxa (Direktor)' : 'Kun orderlari va statiyalar — ismsiz nusxa (FD-28: ismli nusxa — Direktorda)')}
       </div>
       <div class="small" id="kcd-tg" style="margin-top:10px;${o.isTest ? 'color:var(--muted)' : 'color:#175CD3;font-weight:600'}">${o.isTest
@@ -1955,20 +1956,28 @@ function openCloseDone(day, r, invOn) {
   $('#kcd-rp02').onclick = () => printReport(day);
   const ib = $('#kcd-inv'); if (ib) ib.onclick = () => printInvAct(day);
   $('#kcd-xlsx').onclick = () => dayXlsx(day);
+  $('#kcd-pdf').onclick = () => dayXlsx(day, null, 'pdf');
 }
 // Kunlik hisobot Excel'i (RP-02 ma'lumoti — kassa_day_book): kun yakuni, orderlar, statiyalar. FD-28: ismli — faqat Direktor; boshqalarga —
 //   shaxs turi va o'quvchi ID bilan, asos va bekor qilish sababisiz (fin-print.js daySheets).
-async function dayXlsx(day, bookOrNull) {
-  const X = window.XLSX;
-  if (!X || !X.utils || !X.writeFile) { C.toast('Excel kutubxonasi hali yuklanmadi — sahifani yangilab qayta urining', true); return; }
+// Hisobot varaqlari -> fayl: Excel yoki PDF (reliz 68: aynan o'sha varaqlar, fin-pdf.js). xlsxOk — SheetJS yuklanganmi.
+const xlsxOk = () => { const X = window.XLSX; if (X && X.utils && X.writeFile) return true; C.toast('Excel kutubxonasi hali yuklanmadi — sahifani yangilab qayta urining', true); return false; };
+async function saveSheets(fmt, sheets, file) {
+  if (fmt === 'pdf') return C.savePdf(sheets, file);
+  const X = window.XLSX, wb = X.utils.book_new();
+  sheets.forEach(sh => { const ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols; X.utils.book_append_sheet(wb, ws, sh.name); });
+  X.writeFile(wb, file);
+}
+const fileErr = (fmt, e) => C.toast((fmt === 'pdf' ? 'PDF' : 'Excel') + ' fayl tuzilmadi: ' + errText(e), true);
+async function dayXlsx(day, bookOrNull, fmt) {
+  if (fmt !== 'pdf' && !xlsxOk()) return;
   try {
     const [pm, book] = await Promise.all([C.finMod('fin-print'), bookOrNull || call('kassa_day_book', { p_desk: ST.desk, p_day: day }), loadRefs()]);
     if (!book || !book.day) { C.toast('Bu kunda kassa varag‘i yo‘q', true); return; }
-    const named = !!me().director, wb = X.utils.book_new();
-    pm.daySheets(book, Object.assign(printCtx(book.names, book.isTest, null), { named })).forEach(sh => { const ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols; X.utils.book_append_sheet(wb, ws, sh.name); });
-    X.writeFile(wb, reportFile('kun', ST.desk, String(book.day.day || day), named));
-    C.toast(named ? 'Saqlandi: kunlik hisobot (Excel)' : 'Saqlandi: ismsiz (FD-28) — ismli nusxa faqat Direktorda');
-  } catch (e) { C.toast('Excel fayl tuzilmadi: ' + errText(e), true); }
+    const named = !!me().director;
+    await saveSheets(fmt, pm.daySheets(book, Object.assign(printCtx(book.names, book.isTest, null), { named })), reportFile('kun', ST.desk, String(book.day.day || day), named));
+    C.toast(named ? `Saqlandi: kunlik hisobot (${fmt === 'pdf' ? 'PDF' : 'Excel'})` : 'Saqlandi: ismsiz (FD-28) — ismli nusxa faqat Direktorda');
+  } catch (e) { fileErr(fmt, e); }
 }
 // «📄 Kunlik hisobot» — istalgan kassa kuni: RP-02, KO-4 va Excel. Ochiq kun — «QORALAMA» bilan (KO-4 — qoralama, jurnalga yozilmaydi).
 const isDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -1983,10 +1992,10 @@ async function openDayReport(pDay) {
         <button type="button" class="btn ghost2" id="kdr-next" title="Keyingi kun">›</button>
         <button type="button" class="btn ghost2" id="kdr-load">Ko‘rsatish</button></div>
       <div id="kdr-body" style="margin-top:10px"></div></div>
-    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn ghost2" id="kdr-xlsx" disabled>⬇ Excel</button><button type="button" class="btn ghost2" id="kdr-ko4" disabled>🖨 KO-4</button><button type="button" class="btn gold" id="kdr-print" disabled>🖨 Kunlik hisobot</button></div>`;
+    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn ghost2" id="kdr-xlsx" disabled>⬇ Excel</button><button type="button" class="btn ghost2" id="kdr-pdf" disabled>⬇ PDF</button><button type="button" class="btn ghost2" id="kdr-ko4" disabled>🖨 KO-4</button><button type="button" class="btn gold" id="kdr-print" disabled>🖨 Kunlik hisobot</button></div>`;
   C.openModal(); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;
   let B = null, seq = 0;
-  const btns = on => ['#kdr-xlsx', '#kdr-ko4', '#kdr-print'].forEach(x => { const b = $(x); if (b) b.disabled = !on; });
+  const btns = on => ['#kdr-xlsx', '#kdr-pdf', '#kdr-ko4', '#kdr-print'].forEach(x => { const b = $(x); if (b) b.disabled = !on; });
   const load = async () => {
     const day = $('#kdr-day').value, my = ++seq;
     if (!isDay(day) || day > today) { C.toast('Kunni to‘g‘ri tanlang (bugundan keyingi kun emas)', true); return; }
@@ -2015,6 +2024,7 @@ async function openDayReport(pDay) {
   $('#kdr-print').onclick = () => { const day = cur(); if (day) printReport(day, B); };
   $('#kdr-ko4').onclick = () => { const day = cur(); if (day) printBook(day); };
   $('#kdr-xlsx').onclick = () => { const day = cur(); if (day) dayXlsx(day, B); };
+  $('#kdr-pdf').onclick = () => { const day = cur(); if (day) dayXlsx(day, B, 'pdf'); };
   await load();
 }
 // «📅 Oylik hisobot» (RP-23, reliz 61) — kassa_month_report: oy jamlari, kunlar, ogohlantirishlar; chop etish va Excel.
@@ -2026,10 +2036,10 @@ async function openMonthReport(pMonth) {
       <div class="grid2">${lbl('Oy', `<select id="kmr-month" style="${FLD}">${opts.map(v => `<option value="${esc(v)}"${v === m0 ? ' selected' : ''}>${esc(MONTHS_UZ[+v.slice(5, 7) - 1] + ' ' + v.slice(0, 4))}</option>`).join('')}</select>`)}
         <div style="display:flex;align-items:flex-end"><button type="button" class="btn ghost2" id="kmr-load">Ko‘rsatish</button></div></div>
       <div id="kmr-body" style="margin-top:10px"></div></div>
-    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn ghost2" id="kmr-xlsx" disabled>⬇ Excel (XLSX)</button><button type="button" class="btn gold" id="kmr-print" disabled>🖨 Chop etish</button></div>`;
+    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn ghost2" id="kmr-xlsx" disabled>⬇ Excel (XLSX)</button><button type="button" class="btn ghost2" id="kmr-pdf" disabled>⬇ PDF</button><button type="button" class="btn gold" id="kmr-print" disabled>🖨 Chop etish</button></div>`;
   C.openModal(); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;
   let R = null, seq = 0;
-  const btns = on => ['#kmr-xlsx', '#kmr-print'].forEach(x => { const b = $(x); if (b) b.disabled = !on; });
+  const btns = on => ['#kmr-xlsx', '#kmr-pdf', '#kmr-print'].forEach(x => { const b = $(x); if (b) b.disabled = !on; });
   const load = async () => {
     const month = $('#kmr-month').value, my = ++seq;
     R = null; btns(false); $('#kmr-body').innerHTML = '<div class="loading">Yuklanmoqda…</div>';
@@ -2062,17 +2072,15 @@ async function openMonthReport(pMonth) {
     try { const [pm, wm] = await Promise.all([C.finMod('fin-print'), C.finMod('fin-words'), loadRefs()]); C.printHTML(pm.monthReportHtml(R, printCtx({}, R.desk && R.desk.isTest, null), wm)); }
     catch (e) { C.toast('Chop etib bo‘lmadi: ' + errText(e), true); }
   };
-  $('#kmr-xlsx').onclick = async () => {
-    if (!R) return;
-    const X = window.XLSX;
-    if (!X || !X.utils || !X.writeFile) { C.toast('Excel kutubxonasi hali yuklanmadi — sahifani yangilab qayta urining', true); return; }
+  const saveMonth = async fmt => {
+    if (!R || (fmt !== 'pdf' && !xlsxOk())) return;
     try {
-      const [pm] = await Promise.all([C.finMod('fin-print'), loadRefs()]), wb = X.utils.book_new(), named = R.masked === false;
-      pm.monthReportSheets(R, printCtx({}, false, null)).forEach(sh => { const ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols; X.utils.book_append_sheet(wb, ws, sh.name); });
-      X.writeFile(wb, reportFile('oy', (R.desk && R.desk.id) || ST.desk, R.month, named));
-      C.toast(named ? 'Saqlandi: oylik hisobot (Excel)' : 'Saqlandi: ismsiz (FD-28) — ismli nusxa faqat Direktorda');
-    } catch (e) { C.toast('Excel fayl tuzilmadi: ' + errText(e), true); }
+      const [pm] = await Promise.all([C.finMod('fin-print'), loadRefs()]), named = R.masked === false;
+      await saveSheets(fmt, pm.monthReportSheets(R, printCtx({}, false, null)), reportFile('oy', (R.desk && R.desk.id) || ST.desk, R.month, named));
+      C.toast(named ? `Saqlandi: oylik hisobot (${fmt === 'pdf' ? 'PDF' : 'Excel'})` : 'Saqlandi: ismsiz (FD-28) — ismli nusxa faqat Direktorda');
+    } catch (e) { fileErr(fmt, e); }
   };
+  $('#kmr-xlsx').onclick = () => saveMonth(); $('#kmr-pdf').onclick = () => saveMonth('pdf');
   await load();
 }
 // ---------------------------------------------------------------- KO-3: kirim va chiqim orderlari jurnali (F1.22)
@@ -2086,14 +2094,14 @@ async function openJournal(pFrom, pTo) {   // pFrom / pTo — qaytishda saqlanga
       <div class="grid2">${lbl('Davr boshi', `<input id="kj-from" type="date" value="${esc(m0)}" max="${esc(today)}" style="${FLD}">`)}${lbl('Davr oxiri', `<input id="kj-to" type="date" value="${esc(isDay(pTo) ? pTo : today)}" max="${esc(today)}" style="${FLD}">`)}</div>
       <div style="margin-top:8px"><button type="button" class="btn ghost2" id="kj-load">Ko‘rsatish</button></div>
       <div id="kj-body" style="margin-top:10px"></div></div>
-    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button>${canX ? '<button type="button" class="btn ghost2" id="kj-xlsx" disabled>⬇ Excel (XLSX)</button>' : ''}<button type="button" class="btn gold" id="kj-print" disabled>🖨 KO-3</button></div>`;
+    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button>${canX ? '<button type="button" class="btn ghost2" id="kj-xlsx" disabled>⬇ Excel (XLSX)</button><button type="button" class="btn ghost2" id="kj-pdf" disabled>⬇ PDF</button>' : ''}<button type="button" class="btn gold" id="kj-print" disabled>🖨 KO-3</button></div>`;
   C.openModal(); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;
   let J = null;
   const load = async () => {
     const from = $('#kj-from').value, to = $('#kj-to').value;
     if (!from || !to || from > to) { C.toast('Davrni to‘g‘ri tanlang (boshi oxiridan keyin bo‘lmasin)', true); return; }
-    const xb = () => $('#kj-xlsx');
-    $('#kj-body').innerHTML = '<div class="loading">Yuklanmoqda…</div>'; $('#kj-print').disabled = true; if (xb()) xb().disabled = true; J = null;
+    const xOn = on => ['#kj-xlsx', '#kj-pdf'].forEach(x => { const b = $(x); if (b) b.disabled = !on; });
+    $('#kj-body').innerHTML = '<div class="loading">Yuklanmoqda…</div>'; $('#kj-print').disabled = true; xOn(false); J = null;
     try { J = await call('kassa_journal', { p_desk: ST.desk, p_from: from, p_to: to }); }
     catch (e) { $('#kj-body').innerHTML = ''; C.toast(errText(e), true); return; }
     const t = J.totals || {}, docs = J.docs || [];
@@ -2103,7 +2111,7 @@ async function openJournal(pFrom, pTo) {   // pFrom / pTo — qaytishda saqlanga
         <td data-label="Kirim" style="text-align:right;white-space:nowrap">${isIn ? a : ''}</td><td data-label="Chiqim" style="text-align:right;white-space:nowrap">${isIn ? '' : a}</td></tr>`; };
     $('#kj-body').innerHTML = `<div class="small" id="kj-sum" style="background:#eef3f1;border-radius:10px;padding:10px 12px">Davr boshi <b>${esc(som(J.opening))}</b> · kirim <b>${esc(som(t.in))}</b> (${esc(String(num(t.nIn)))} ta) · chiqim <b>${esc(som(t.out))}</b> (${esc(String(num(t.nOut)))} ta)${restartAdjTxt(J.restartAdj)} · davr oxiri <b>${esc(som(J.closing))}</b>${num(t.voids) ? ` · bekor qilingan: ${esc(String(num(t.voids)))} ta` : ''}${J.balanced === false ? ' · <b style="color:#B42318">qoldiqlar mos emas — Direktorga xabar bering</b>' : ''}</div>
       ${docs.length ? `<div class="tablewrap" style="max-height:340px;overflow:auto;margin-top:8px"><table id="kj-tbl"><thead><tr><th>Sana</th><th>№</th><th>Operatsiya / tomon</th><th style="text-align:right">Kirim</th><th style="text-align:right">Chiqim</th></tr></thead><tbody>${docs.map(row).join('')}</tbody></table></div>` : '<div class="empty" style="margin-top:8px">Bu davrda order yo‘q.</div>'}`;
-    $('#kj-print').disabled = false; if (xb()) xb().disabled = false;
+    $('#kj-print').disabled = false; xOn(true);
     $('#kj-body').querySelectorAll('[data-kfix]').forEach(b => b.onclick = () => openFixForm(b.dataset.kfix, () => openJournal(from, to)));
   };
   $('#kj-load').onclick = load;
@@ -2112,20 +2120,17 @@ async function openJournal(pFrom, pTo) {   // pFrom / pTo — qaytishda saqlanga
     try { const [pm, wm] = await Promise.all([C.finMod('fin-print'), C.finMod('fin-words'), loadRefs()]); C.printHTML(pm.journalHtml(J, printCtx({}, J.desk && J.desk.isTest, null), wm)); }
     catch (e) { C.toast('Chop etib bo‘lmadi: ' + errText(e), true); }
   };
-  if (canX) $('#kj-xlsx').onclick = async () => {
-    if (!J) return;
-    const X = window.XLSX;
-    if (!X || !X.utils || !X.writeFile) { C.toast('Excel kutubxonasi hali yuklanmadi — sahifani yangilab qayta urining', true); return; }
+  const saveJ = async fmt => {
+    if (!J || (fmt !== 'pdf' && !xlsxOk())) return;
     try {
       // eksport ma'lumoti serverdan alohida (FD-28: 2-ro'yxatga — ismsiz, Direktorga — to'liq)
       const [pm, E] = await Promise.all([C.finMod('fin-print'), call('kassa_journal_export', { p_desk: ST.desk, p_from: J.from, p_to: J.to }), loadRefs()]);
       const sh = pm.journalSheet(E, printCtx({}, false, null));
-      const ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols;
-      const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, sh.name);
-      X.writeFile(wb, `KO-3_${(E.desk && E.desk.id) || 'kassa'}_${E.from}_${E.to}${E.masked ? '-ismsiz' : ''}.xlsx`);
+      await saveSheets(fmt, [sh], `KO-3_${(E.desk && E.desk.id) || 'kassa'}_${E.from}_${E.to}${E.masked ? '-ismsiz' : ''}.xlsx`);
       if (E.masked) C.toast('Saqlandi: ismsiz (ID bilan) — ismli nusxa faqat Direktorda');
-    } catch (e) { C.toast('Excel fayl tuzilmadi: ' + errText(e), true); }
+    } catch (e) { fileErr(fmt, e); }
   };
+  if (canX) { $('#kj-xlsx').onclick = () => saveJ(); $('#kj-pdf').onclick = () => saveJ('pdf'); }
   await load();
 }
 // ---------------------------------------------------------------- RP-08: oylik statiya matritsasi (F1.22) va oylik kassa to'plami
@@ -2141,13 +2146,13 @@ async function openMatrix() {
       <div class="grid2">${lbl('Oy', `<select id="km-month" style="${FLD}">${opts.map(v => `<option value="${esc(v)}">${esc(MONTHS_UZ[+v.slice(5, 7) - 1] + ' ' + v.slice(0, 4))}</option>`).join('')}</select>`)}
         <div style="display:flex;align-items:flex-end"><button type="button" class="btn ghost2" id="km-load">Ko‘rsatish</button></div></div>
       <div id="km-body" style="margin-top:10px"></div></div>
-    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button>${canX ? '<button type="button" class="btn ghost2" id="km-pack" disabled>⬇ Oylik to‘plam (Excel)</button>' : ''}<button type="button" class="btn gold" id="km-print" disabled>🖨 Chop etish</button></div>`;
+    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button>${canX ? '<button type="button" class="btn ghost2" id="km-pack" disabled>⬇ Oylik to‘plam (Excel)</button><button type="button" class="btn ghost2" id="km-pdf" disabled>⬇ To‘plam PDF</button>' : ''}<button type="button" class="btn gold" id="km-print" disabled>🖨 Chop etish</button></div>`;
   C.openModal(); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;
   let M = null;
-  const pb = () => $('#km-pack');
+  const pOn = on => ['#km-pack', '#km-pdf'].forEach(x => { const b = $(x); if (b) b.disabled = !on; });
   const load = async () => {
     const month = $('#km-month').value;
-    $('#km-body').innerHTML = '<div class="loading">Yuklanmoqda…</div>'; $('#km-print').disabled = true; if (pb()) pb().disabled = true; M = null;
+    $('#km-body').innerHTML = '<div class="loading">Yuklanmoqda…</div>'; $('#km-print').disabled = true; pOn(false); M = null;
     try { M = await call('kassa_matrix', { p_desk: ST.desk, p_month: month }); }
     catch (e) { $('#km-body').innerHTML = ''; C.toast(errText(e), true); return; }
     const n = num(M.nDays), wk = []; for (let a = 1; a <= n; a += 7) wk.push([a, Math.min(a + 6, n)]);
@@ -2166,7 +2171,7 @@ async function openMatrix() {
     $('#km-body').innerHTML = `<div class="small" id="km-sum" style="background:#eef3f1;border-radius:10px;padding:10px 12px">Oy boshi <b>${esc(som(M.opening))}</b> · kirim <b>${esc(som(M.in))}</b> · chiqim <b>${esc(som(M.out))}</b>${restartAdjTxt(M.restartAdj)} · oy oxiri <b>${esc(som(M.closing))}</b><br>Ichki o‘tkazmalarsiz (bank): kirim <b>${esc(som(exIn))}</b>, chiqim <b>${esc(som(exOut))}</b>${M.balanced === false ? ' · <b style="color:#B42318">qoldiqlar mos emas — Direktorga xabar bering</b>' : ''}</div>
       ${(M.rows || []).length ? `<div class="tablewrap" style="max-height:360px;overflow:auto;margin-top:8px"><table id="km-tbl"><thead><tr><th style="white-space:normal">Statiya · haftalar (kunlar)</th><th style="text-align:right">Oy jami</th></tr></thead>
         <tbody>${sec('KO1', 'Kirim', 'Jami kirim', M.dayIn, M.in)}${sec('KO2', 'Chiqim', 'Jami chiqim', M.dayOut, M.out)}</tbody></table></div>` : '<div class="empty" style="margin-top:8px">Bu oyda o‘tkazilgan order yo‘q.</div>'}`;
-    $('#km-print').disabled = false; if (pb()) pb().disabled = false;
+    $('#km-print').disabled = false; pOn(true);
   };
   $('#km-load').onclick = load; $('#km-month').onchange = load;
   $('#km-print').onclick = async () => {
@@ -2174,18 +2179,15 @@ async function openMatrix() {
     try { const [pm, wm] = await Promise.all([C.finMod('fin-print'), C.finMod('fin-words'), loadRefs()]); C.printHTML(pm.matrixHtml(M, printCtx({}, M.desk && M.desk.isTest, null), wm)); }
     catch (e) { C.toast('Chop etib bo‘lmadi: ' + errText(e), true); }
   };
-  if (canX) pb().onclick = async () => {
-    if (!M) return;
-    const X = window.XLSX;
-    if (!X || !X.utils || !X.writeFile) { C.toast('Excel kutubxonasi hali yuklanmadi — sahifani yangilab qayta urining', true); return; }
+  const savePack = async fmt => {
+    if (!M || (fmt !== 'pdf' && !xlsxOk())) return;
     try {
       const [pm, P] = await Promise.all([C.finMod('fin-print'), call('kassa_month_pack', { p_desk: ST.desk, p_month: M.month }), loadRefs()]);
-      const wb = X.utils.book_new();
-      pm.packSheets(P, printCtx({}, false, null)).forEach(sh => { const ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols; X.utils.book_append_sheet(wb, ws, sh.name); });
-      X.writeFile(wb, `Kassa_${(P.desk && P.desk.id) || 'kassa'}_${P.month}${P.masked ? '-ismsiz' : ''}.xlsx`);
+      await saveSheets(fmt, pm.packSheets(P, printCtx({}, false, null)), `Kassa_${(P.desk && P.desk.id) || 'kassa'}_${P.month}${P.masked ? '-ismsiz' : ''}.xlsx`);
       C.toast(P.masked ? 'Saqlandi: ismsiz (ID bilan) — ismli nusxa faqat Direktorda' : 'Saqlandi: oylik kassa to‘plami');
-    } catch (e) { C.toast('Excel fayl tuzilmadi: ' + errText(e), true); }
+    } catch (e) { fileErr(fmt, e); }
   };
+  if (canX) { $('#km-pack').onclick = () => savePack(); $('#km-pdf').onclick = () => savePack('pdf'); }
   await load();
 }
 // ---------------------------------------------------------------- RP-22: haftalik ko'rsatkichlar (F1.25) — Direktor va 2-ro'yxat

@@ -295,7 +295,7 @@ test('fin-kassa.js manbasi: kun yopilgach reliz 61 — hisobotlar oynasi, eski s
   assert.ok(KAS.includes("call('kassa_month_report', { p_desk: ST.desk, p_month: month })") && KAS.includes("call('kassa_day_book', { p_desk: ST.desk, p_day: day })"));
   assert.ok(KAS.includes('pm.monthReportHtml(R, printCtx({}, R.desk && R.desk.isTest, null), wm)') && KAS.includes('pm.monthReportSheets(R, printCtx({}, false, null))'));
   assert.ok(KAS.includes("reportFile('oy', (R.desk && R.desk.id) || ST.desk, R.month, named)") && KAS.includes('named = R.masked === false'), 'oylik Excel: ismli — faqat server ruxsat bersa');
-  assert.ok(KAS.includes('const named = !!me().director, wb = X.utils.book_new();'), 'kun Excel’i: ismli — faqat Direktor (FD-28)');
+  assert.match(KAS, /async function dayXlsx\(day, bookOrNull, fmt\) \{[\s\S]{0,700}const named = !!me\(\)\.director;[\s\S]{0,300}reportFile\('kun', ST\.desk, String\(book\.day\.day \|\| day\), named\)/, 'kun Excel’i / PDF’i: ismli — faqat Direktor (FD-28)');
   assert.match(KAS, /const SERVER_VER = 66;/, 'sahifa kutadigan server relizi — 66 (kassir hisobotlari 61-relizdan; 62 — «Q» blankalari; 63 — eski sanali tushum va Z-hisobot tekshiruvini o‘chirish; 64 — Google Sheets’dan import; 65 — iyul va avgust ham; 66 — vedomost tasdiqlash tartibi va hujjatlarni qayta chop etish)');
 });
 

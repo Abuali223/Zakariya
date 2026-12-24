@@ -69,6 +69,15 @@ export function ptaxCsv(s) {
   const rows = ((s && s.people) || []).map(p => [p.name || '', p.e || (p.type + ':' + p.pid), num(p.amount), num(p.pit), num(p.inps), num(p.social), num(p.net)]);
   return [head, ...rows].map(r => r.map(csvCell).join(';')).join('\n');
 }
+// PDF (reliz 68): CSV dagi o'sha ustunlar + jami — varaq ko'rinishida (fin-pdf.js)
+export function ptaxSheet(s, month) {
+  const P = (s && s.people) || [], K = ['amount', 'pit', 'inps', 'social', 'net'], m = v => ({ t: 'n', v: num(v), z: '#,##0.00' });
+  const rows = [['INPS reyestri' + (month ? ' — ' + month : '')], ...(s && s.masked ? [['Ismsiz nusxa (FD-28): xodimlar kalit bilan; ismli nusxa — Direktorda']] : []), []], head = rows.length;
+  rows.push(['Xodim', 'Kalit', 'Hisoblangan', 'JShDS', 'INPS', 'Ijtimoiy soliq', 'Qo‘lga']);
+  for (const p of P) rows.push([p.name || '', p.e || (p.type + ':' + p.pid), ...K.map(k => m(p[k]))]);
+  rows.push(['Jami', '', ...K.map(k => m(P.reduce((a, p) => a + num(p[k]), 0)))]);
+  return { name: 'INPS reyestri', head, rows };
+}
 export function ptaxReportCheck(v, end, today) {
   const n = k => { const s = String(v[k] == null ? '' : v[k]).replace(/\s/g, '').replace(',', '.'); return s === '' ? NaN : Number(s); };
   const pit = n('pit'), inps = n('inps'), social = n('social');
@@ -118,7 +127,7 @@ function draw() {
           <input id="pt-on" type="date" value="${r ? esc(String(r.filedOn)) : ''}" style="${FLD}">
           <input id="pt-note" placeholder="Izoh" maxlength="300" value="${r ? esc(r.note || '') : ''}" style="${FLD};flex:1 1 140px">
           <button type="button" class="btn" id="pt-save">Saqlash</button>${r && S.canClear ? ' <button type="button" class="btn ghost2" id="pt-clear">O‘chirish</button>' : ''}</div></div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><b>INPS reyestri</b><button type="button" class="btn ghost2" id="pt-csv">CSV</button></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><b>INPS reyestri</b><span style="display:flex;gap:6px"><button type="button" class="btn ghost2" id="pt-csv">CSV</button><button type="button" class="btn ghost2" id="pt-pdf">PDF</button></span></div>
       <div class="small muted">JShShIR tizimda saqlanmaydi — reyestrni soliq kabinetida to‘ldiring.</div>
       <div style="margin-top:6px">${people}</div></div>
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button></div>`;
@@ -134,6 +143,10 @@ function draw() {
     if (typeof confirm === 'function' && !confirm('Topshirilgan hisobot belgisini o‘chirasizmi?')) return;
     try { await C.rpc('fin_ptax_report_save', { p: { month: MONTH, clear: true } }); C.toast('O‘chirildi'); } catch (e) { C.toast(errText(e)); return; }
     load();
+  };
+  $('#pt-pdf').onclick = async () => {
+    try { await C.savePdf([ptaxSheet(S, MONTH)], `inps-reyestr-${MONTH}.pdf`); C.toast('Saqlandi: INPS reyestri (PDF)'); }
+    catch (e) { C.toast('PDF fayl tuzilmadi: ' + String((e && (e.message || e.code)) || e), true); }
   };
   $('#pt-csv').onclick = () => {
     const blob = new Blob(['﻿' + ptaxCsv(S)], { type: 'text/csv;charset=utf-8' });

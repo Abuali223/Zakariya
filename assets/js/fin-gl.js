@@ -660,13 +660,13 @@ export async function openGL(ctx, o) {
       <div id="gl-body" style="margin-top:10px"></div>
       <div id="gl-doc" style="margin-top:10px"></div>
     </div>
-    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button>${O.export ? '<button type="button" class="btn ghost2" id="gl-pack" title="E5–E8 va 1C shabloni — tanlangan oy (yoki «Boshi» sanasi oyi)">⬇ Oylik to‘plam (1C)</button>' : ''}<button type="button" class="btn gold" id="gl-xlsx" disabled>⬇ Excel (XLSX)</button></div>`;
+    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button>${O.export ? '<button type="button" class="btn ghost2" id="gl-pack" title="E5–E8 va 1C shabloni — tanlangan oy (yoki «Boshi» sanasi oyi)">⬇ Oylik to‘plam (1C)</button><button type="button" class="btn ghost2" id="gl-pack-pdf" title="O‘sha to‘plam — PDF">⬇ To‘plam PDF</button>' : ''}<button type="button" class="btn ghost2" id="gl-pdf" disabled>⬇ PDF</button><button type="button" class="btn gold" id="gl-xlsx" disabled>⬇ Excel (XLSX)</button></div>`;
   C.openModal('wide'); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;
   $('#gl-tabs').onclick = ev => { const b = ev.target.closest('[data-tab]'); if (!b) return; SEL.tab = b.dataset.tab; openGL(C, O); };
   filters(today);
   $('#gl-load').onclick = () => { readFilters(); load(); };
-  $('#gl-xlsx').onclick = exportX;
-  if (O.export) $('#gl-pack').onclick = () => { readFilters(); exportPack(); };
+  $('#gl-xlsx').onclick = () => exportX(); $('#gl-pdf').onclick = () => exportX('pdf');
+  if (O.export) { $('#gl-pack').onclick = () => { readFilters(); exportPack(); }; $('#gl-pack-pdf').onclick = () => { readFilters(); exportPack('pdf'); }; }
   load();
 }
 
@@ -712,55 +712,49 @@ async function call(limit) {
 async function load() {
   if (busy) return;
   if (['card', 'analysis'].includes(SEL.tab) && !SEL.account) { $('#gl-body').innerHTML = '<div class="empty">Hisobvaraqni kiriting (masalan, 4010) yoki OSV qatorini bosing.</div>'; return; }
-  busy = true; R = null; $('#gl-xlsx').disabled = true; $('#gl-doc').innerHTML = '';
+  busy = true; R = null; $('#gl-xlsx').disabled = $('#gl-pdf').disabled = true; $('#gl-doc').innerHTML = '';
   $('#gl-body').innerHTML = '<div class="loading">Yuklanmoqda…</div>';
-  try { R = await call(500); draw(); $('#gl-xlsx').disabled = ['close', 'manual'].includes(SEL.tab) || (['forms', 'cf', 'accrual', 'control'].includes(SEL.tab) && !!R.notStarted); }
+  try { R = await call(500); draw(); $('#gl-xlsx').disabled = $('#gl-pdf').disabled = ['close', 'manual'].includes(SEL.tab) || (['forms', 'cf', 'accrual', 'control'].includes(SEL.tab) && !!R.notStarted); }
   catch (e) { $('#gl-body').innerHTML = ''; C.toast(errText(e), true); }
   finally { busy = false; }
 }
-async function exportX() {
-  if (!R) return;
-  const X = window.XLSX;
-  if (!X || !X.utils || !X.writeFile) { C.toast('Excel kutubxonasi hali yuklanmadi — sahifani yangilab qayta urining', true); return; }
-  try {
-    if (SEL.tab === 'forms') {
-      const wb = X.utils.book_new();
-      for (const sh of formsSheets(R, { org: O.org || '' })) { const ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols; X.utils.book_append_sheet(wb, ws, sh.name); }
-      X.writeFile(wb, formsFileName(R)); C.toast('Saqlandi: 1-shakl va 2-shakl (qoralama)'); return;
-    }
-    if (SEL.tab === 'cf') {
-      const wb = X.utils.book_new();
-      for (const sh of cfSheets(R, { org: O.org || '' })) { const ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols; X.utils.book_append_sheet(wb, ws, sh.name); }
-      X.writeFile(wb, cfFileName(R)); C.toast('Saqlandi: 4-shakl pul oqimi (qoralama)'); return;
-    }
-    if (SEL.tab === 'accrual') {
-      const sh = accrualSheet(R, { org: O.org || '' }), wb = X.utils.book_new(), ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols;
-      X.utils.book_append_sheet(wb, ws, sh.name); X.writeFile(wb, accrualFileName(R)); C.toast('Saqlandi: ' + sh.name); return;
-    }
-    if (SEL.tab === 'control') {
-      const sh = controlSheet(R, { org: O.org || '' }), wb = X.utils.book_new(), ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols;
-      X.utils.book_append_sheet(wb, ws, sh.name); X.writeFile(wb, controlFileName(R)); C.toast('Saqlandi: ' + sh.name + (R.masked ? ' (ismsiz)' : '')); return;
-    }
-    const D = ['card', 'journal'].includes(SEL.tab) && R.truncated ? await call(5000) : R;   // eksport — 5000 qatorgacha
-    const sh = { osv: osvSheet, card: cardSheet, journal: journalSheet, analysis: analysisSheet, payroll: payrollSheet, recon: reconSheet, target: targetSheet }[SEL.tab](D, { org: O.org || '' });
-    const wb = X.utils.book_new(), ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols; X.utils.book_append_sheet(wb, ws, sh.name);
-    X.writeFile(wb, ['payroll', 'recon', 'target'].includes(SEL.tab) ? `bosh-kitob-${{ recon: 'solishtiruv', target: 'maqsadli-reyestr' }[SEL.tab] || 'maosh'}-${D.month || ''}${D.masked ? '-ismsiz' : ''}.xlsx` : fileName(SEL.tab, D)); C.toast('Saqlandi: ' + sh.name + (D.masked ? ' (ismsiz)' : ''));
-  } catch (e) { C.toast('Excel fayl tuzilmadi: ' + errText(e), true); }
+// Bitta manba — ikki format (Excel va PDF, reliz 68): { sheets, file, msg }; PDF — o'sha varaqlardan (fin-pdf.js, C.savePdf)
+async function exportData() {
+  const o = { org: O.org || '' };
+  if (SEL.tab === 'forms') return { sheets: formsSheets(R, o), file: formsFileName(R), msg: '1-shakl va 2-shakl (qoralama)' };
+  if (SEL.tab === 'cf') return { sheets: cfSheets(R, o), file: cfFileName(R), msg: '4-shakl pul oqimi (qoralama)' };
+  if (SEL.tab === 'accrual') { const sh = accrualSheet(R, o); return { sheets: [sh], file: accrualFileName(R), msg: sh.name }; }
+  if (SEL.tab === 'control') { const sh = controlSheet(R, o); return { sheets: [sh], file: controlFileName(R), msg: sh.name + (R.masked ? ' (ismsiz)' : '') }; }
+  const D = ['card', 'journal'].includes(SEL.tab) && R.truncated ? await call(5000) : R;   // eksport — 5000 qatorgacha
+  const sh = { osv: osvSheet, card: cardSheet, journal: journalSheet, analysis: analysisSheet, payroll: payrollSheet, recon: reconSheet, target: targetSheet }[SEL.tab](D, o);
+  return { sheets: [sh], msg: sh.name + (D.masked ? ' (ismsiz)' : ''),
+    file: ['payroll', 'recon', 'target'].includes(SEL.tab) ? `bosh-kitob-${{ recon: 'solishtiruv', target: 'maqsadli-reyestr' }[SEL.tab] || 'maosh'}-${D.month || ''}${D.masked ? '-ismsiz' : ''}.xlsx` : fileName(SEL.tab, D) };
 }
-async function exportPack() {
-  const X = window.XLSX;
-  if (!X || !X.utils || !X.writeFile) { C.toast('Excel kutubxonasi hali yuklanmadi — sahifani yangilab qayta urining', true); return; }
+const xlsxOk = () => { const X = window.XLSX; if (X && X.utils && X.writeFile) return true; C.toast('Excel kutubxonasi hali yuklanmadi — sahifani yangilab qayta urining', true); return false; };
+async function writeFile(fmt, sheets, file) {
+  if (fmt === 'pdf') return C.savePdf(sheets, file);
+  const X = window.XLSX, wb = X.utils.book_new();
+  for (const sh of sheets) { const ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols; X.utils.book_append_sheet(wb, ws, sh.name); }
+  X.writeFile(wb, file);
+}
+async function exportX(fmt) {
+  if (!R || (fmt !== 'pdf' && !xlsxOk())) return;
+  const b = fmt === 'pdf' ? $('#gl-pdf') : null; if (b) b.disabled = true;
+  try { const F = await exportData(); await writeFile(fmt, F.sheets, F.file); C.toast('Saqlandi: ' + F.msg); }
+  catch (e) { C.toast((fmt === 'pdf' ? 'PDF' : 'Excel') + ' fayl tuzilmadi: ' + errText(e), true); }
+  finally { if (b && !busy) b.disabled = $('#gl-xlsx').disabled; }
+}
+async function exportPack(fmt) {
+  if (fmt !== 'pdf' && !xlsxOk()) return;
   const month = (['close', 'payroll', 'manual', 'recon', 'target', 'forms', 'cf', 'accrual', 'control'].includes(SEL.tab) ? SEL.month : String(SEL.from || '').slice(0, 7)) || '';
-  const b = $('#gl-pack'); if (b) b.disabled = true;
+  const bs = ['#gl-pack', '#gl-pack-pdf'].map(x => $(x)).filter(Boolean); bs.forEach(b => { b.disabled = true; });
   try {
     const D = await C.rpc('fin_gl_export', { p: month ? { month } : {} });
-    const wb = X.utils.book_new();
-    for (const sh of packSheets(D, { org: O.org || '' })) { const ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols; X.utils.book_append_sheet(wb, ws, sh.name); }
-    X.writeFile(wb, packFileName(D));
+    await writeFile(fmt, packSheets(D, { org: O.org || '' }), packFileName(D));
     const ok = D.check && D.check.ok && packCheck(D).ok;
     C.toast(`Saqlandi: oylik to‘plam ${D.month} — ${(D.postings || []).length} provodka` + (ok ? '' : ' · DIQQAT: OSV bilan mos emas (Mundarija varag‘i)') + (D.masked ? ' (ismsiz)' : ''), !ok);
   } catch (e) { C.toast('To‘plam tuzilmadi: ' + errText(e), true); }
-  finally { if (b) b.disabled = false; }
+  finally { bs.forEach(b => { b.disabled = false; }); }
 }
 const osvTr = (x, i, by) => `<tr data-i="${i}" style="cursor:pointer"><td data-label="Hisob"><b>${esc(x.account)}</b></td><td data-label="Nomi">${esc(x.name || '')}</td>${by ? `<td data-label="Kesim">${esc(keyText(by, x.key, R.names))}</td>` : ''}
           ${td(x.oDt)}${td(x.oKt)}${td(x.tDt)}${td(x.tKt)}${td(x.cDt, 1)}${td(x.cKt, 1)}</tr>`;

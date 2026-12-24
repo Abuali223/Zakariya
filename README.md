@@ -20,7 +20,7 @@ Ikki tilli (o‘zbek / rus).
 | `prezentatsiya.html` | Maktab taqdimoti (slaydlar). |
 | `taqdimot.html` | Tizim taqdimoti (animatsiyali — imkoniyatlar sharhi). |
 | `manifest.json`, `sw.js`, `icon-192.png`, `icon-512.png` | PWA (o‘rnatiladigan ilova + network-first service worker). |
-| `vendor/` | O‘z-o‘zida joylashgan kutubxonalar: KaTeX (matematik formulalar), SheetJS (`xlsx`). |
+| `vendor/` | O‘z-o‘zida joylashgan kutubxonalar: KaTeX (matematik formulalar), SheetJS (`xlsx`), jsPDF (PDF) va DejaVu Sans Condensed shrifti (PDF matni). |
 | `assets/`, `uploads/` | Logotip va rasm resurslari. |
 
 ## 🗄️ Backend — mustaqil (self-hosted) Supabase

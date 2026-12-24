@@ -66,6 +66,17 @@ export function esfCsv(f) {
   lines.push(['', 'Jami', '', '', '', '', '', num(f.total)]);
   return lines.map(r => r.map(csvCell).join(';')).join('\n');
 }
+// PDF (reliz 68): CSV dagi o'sha maydonlar — varaq ko'rinishida (fin-pdf.js)
+export function esfSheet(f, month) {
+  f = f || {}; const se = f.seller || {}, bu = f.buyer || {}, acc = x => [x.account || '', x.mfo ? 'MFO ' + x.mfo : ''].filter(Boolean).join(' · ');
+  const rows = [['ESF ma’lumotlari' + (month ? ' — ' + month : '')], [], ['Sotuvchi', se.name || '—'], ['Sotuvchi STIR', String(se.stir || '—')], ['Sotuvchi hisobi', acc(se) || '—'],
+    ['Xaridor', bu.name || '—'], ['Xaridor STIR', String(bu.stir || '—')], ['Xaridor hisobi', acc(bu) || '—'], ['Shartnoma', [bu.contractNo, bu.contractDate ? dmy(bu.contractDate) : ''].filter(Boolean).join(' · ') || '—'], []];
+  const head = rows.length, m = v => ({ t: 'n', v: num(v), z: '#,##0.00' });
+  rows.push(['№', 'Nomi', 'IKPU', 'O‘lchov birligi', 'Miqdor', 'Narx', 'QQS', 'Summa']);
+  for (const i of f.items || []) rows.push([String(i.no), i.name || '', String(i.ikpu || ''), String(i.unit || ''), i.qty, m(i.price), String(i.vat == null ? '' : i.vat), m(i.amount)]);
+  rows.push(['', 'Jami', '', '', '', '', '', m(f.total)]);
+  return { name: 'ESF', head, rows };
+}
 export function esfNoCheck(no, date, from, today) {
   const n = String(no == null ? '' : no).trim(), d = String(date || '');
   if (!/^[0-9A-Za-z/-]{1,60}$/.test(n)) return { err: ERR['fin:esf_no'] };
@@ -147,8 +158,12 @@ async function showFields(id) {
     <div class="tablewrap" style="margin-top:6px"><table><thead><tr><th>№</th><th>Nomi</th><th>IKPU</th><th>Birlik</th><th>Miqdor</th><th style="text-align:right">Summa</th><th>QQS</th></tr></thead><tbody>
       ${(f.items || []).map(i => `<tr><td>${esc(String(i.no))}</td><td class="small">${esc(i.name)}</td><td class="small">${esc(i.ikpu || '—')}</td><td>${esc(i.unit || '—')}</td><td>${esc(String(i.qty))}</td><td style="text-align:right">${esc(som(i.amount))}</td><td class="small">${esc(i.vat)}</td></tr>`).join('')}
       <tr><td></td><td><b>Jami</b></td><td></td><td></td><td></td><td style="text-align:right"><b>${esc(som(f.total))}</b></td><td></td></tr></tbody></table></div>
-    <div style="margin-top:6px;display:flex;gap:6px"><button type="button" class="btn ghost2" id="es-csv">CSV</button><button type="button" class="btn ghost2" id="es-back">Orqaga</button></div></div>`;
+    <div style="margin-top:6px;display:flex;gap:6px"><button type="button" class="btn ghost2" id="es-csv">CSV</button><button type="button" class="btn ghost2" id="es-pdf">PDF</button><button type="button" class="btn ghost2" id="es-back">Orqaga</button></div></div>`;
   $('#es-back').onclick = () => draw();
+  $('#es-pdf').onclick = async () => {
+    try { await C.savePdf([esfSheet(f, MONTH)], `esf-${id}-${MONTH}.pdf`); C.toast('Saqlandi: ESF maydonlari (PDF)'); }
+    catch (e) { C.toast('PDF fayl tuzilmadi: ' + String((e && (e.message || e.code)) || e), true); }
+  };
   $('#es-csv').onclick = () => {
     const blob = new Blob(['﻿' + esfCsv(f)], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `esf-${id}-${MONTH}.csv`; a.click();

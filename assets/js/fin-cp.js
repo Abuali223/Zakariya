@@ -245,10 +245,10 @@ function openStatement(c) {
       <div style="margin-top:8px"><button type="button" class="btn ghost2" id="cs-load">Ko‘rsatish</button></div>
       <div id="cs-body" style="margin-top:10px"></div>
     </div>
-    <div class="modal-f"><button type="button" class="btn ghost" id="cs-back">← Ro‘yxat</button><button type="button" class="btn ghost2" id="cs-xlsx" disabled>⬇ Excel (XLSX)</button><button type="button" class="btn gold" id="cs-print" disabled>🖨 Chop etish</button></div>`;
+    <div class="modal-f"><button type="button" class="btn ghost" id="cs-back">← Ro‘yxat</button><button type="button" class="btn ghost2" id="cs-xlsx" disabled>⬇ Excel (XLSX)</button><button type="button" class="btn ghost2" id="cs-pdf" disabled>⬇ PDF</button><button type="button" class="btn gold" id="cs-print" disabled>🖨 Chop etish</button></div>`;
   $('#m-x').onclick = C.closeModal; $('#cs-back').onclick = drawList;
   let ST = null, busy = false;
-  const btns = on => { $('#cs-print').disabled = !on; $('#cs-xlsx').disabled = !on; };
+  const btns = on => { $('#cs-print').disabled = !on; $('#cs-xlsx').disabled = !on; $('#cs-pdf').disabled = !on; };
   const load = async () => {
     const from = $('#cs-from').value, to = $('#cs-to').value;
     if (!isDay(from) || !isDay(to) || from > to) { C.toast('Davrni to‘g‘ri tanlang (boshi oxiridan keyin bo‘lmasin)', true); return; }
@@ -280,19 +280,21 @@ function openStatement(c) {
     catch (e) { C.toast('Chop etib bo‘lmadi: ' + errText(e), true); }
     finally { busy = false; }
   };
-  $('#cs-xlsx').onclick = async () => {
+  const save = async pdf => {   // Excel yoki PDF — bitta varaq (server niqobi bilan)
     if (!ST || busy) return;
     const X = window.XLSX;
-    if (!X || !X.utils || !X.writeFile) { C.toast('Excel kutubxonasi hali yuklanmadi — sahifani yangilab qayta urining', true); return; }
+    if (!pdf && (!X || !X.utils || !X.writeFile)) { C.toast('Excel kutubxonasi hali yuklanmadi — sahifani yangilab qayta urining', true); return; }
     busy = true;
     try { const [pm, F] = await Promise.all([C.finMod('fin-print'), fileData()]);
       const sh = pm.cpStatementSheet(F, { org: F.org });
-      const ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols;
-      const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, sh.name);
-      X.writeFile(wb, stmtFileName(F));
+      if (pdf) await C.savePdf([sh], stmtFileName(F));
+      else { const ws = X.utils.aoa_to_sheet(sh.rows); ws['!cols'] = sh.cols;
+        const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, sh.name);
+        X.writeFile(wb, stmtFileName(F)); }
       C.toast(F.masked ? 'Saqlandi: ismsiz (ID bilan) — ismli nusxa faqat Direktorda' : 'Saqlandi: kontragent ko‘chirmasi'); }
-    catch (e) { C.toast('Excel fayl tuzilmadi: ' + errText(e), true); }
+    catch (e) { C.toast((pdf ? 'PDF' : 'Excel') + ' fayl tuzilmadi: ' + errText(e), true); }
     finally { busy = false; }
   };
+  $('#cs-xlsx').onclick = () => save(false); $('#cs-pdf').onclick = () => save(true);
   load();
 }

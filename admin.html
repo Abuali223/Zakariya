@@ -1748,6 +1748,7 @@ function finCtx(){ return { $, esc, toast, rpc, fmtSom, openModal, closeModal, p
   flushOutbox:()=>flushOutbox({wait:true, force:true}),
   // «Hujjatlar» (fin-docs.js): vedomost qatorlari, ichki varaqa (chek) HTML'i, lotin bosma, rol nomlari; docsVer — server relizi
   payrollInfo:payrollRunInfo, receiptHtml, printReceipt, latinPrint, fmtDT, roleLabel:x=>ROLE_LABEL[x]||x||'', docsVer:KASSA.on?Number(KASSA.ver)||0:0,
+  savePdf:savePdfSheets,   // «⬇ PDF» — Excel varaqlaridan PDF fayl (fin-pdf.js, reliz 68)
   onChange:()=>{ kassaProbe(); } }; }
 async function renderKassa(){
   const g=VIEW_GEN;
@@ -3224,12 +3225,26 @@ async function renderDashboardV2(){
   if(alive()) DV2_ANIMATED=true;
 }
 
+/* ---- PDF yuklab olish (reliz 68; egasi, 2026-12-25: hujjatlar PDF shaklida ham yuklansin) — fin-pdf.js, kutubxona faqat bosilganda yuklanadi ---- */
+async function savePdfSheets(sheets, file){ const m=await finMod('fin-pdf'); return m.savePdf({ latinPrint }, sheets, file); }
+// CSV beradigan ro'yxat -> PDF: o'sha ustun va qatorlar; money — summa ustunlari (raqam), qolgani matn (telefon, ID bo'linmaydi); ISO sana -> kk.oo.yyyy
+async function downloadPDF(filename, title, headers, rows, o){
+  o=o||{}; const money=new Set(o.money||[]), now=new Date(), p2=x=>String(x).padStart(2,'0');
+  const cell=(v,i)=>{ if(v==null||v==='') return ''; if(money.has(i)&&Number.isFinite(Number(v))) return { t:'n', v:Number(v), z:'#,##0.00' };
+    if(typeof v==='boolean') return v?'ha':'yo‘q'; const t=String(v); return /^\d{4}-\d{2}-\d{2}$/.test(t)?`${t.slice(8,10)}.${t.slice(5,7)}.${t.slice(0,4)}`:t; };
+  try{
+    const m=await finMod('fin-pdf'), total=(o.total||[]).length?[headers.map((h,i)=>i===0?'Jami':(o.total.includes(i)?cell(rows.reduce((a,r)=>a+(Number(r[i])||0),0),i):''))]:[];
+    const sh=m.listSheet(title, ['Iqror Academy', title, `${p2(now.getDate())}.${p2(now.getMonth()+1)}.${now.getFullYear()} holatiga · ${rows.length} ta yozuv`, o.note||''], headers, [...rows.map(r=>r.map(cell)), ...total]);
+    await m.savePdf({ latinPrint }, [sh], filename); return true;
+  }catch(e){ toast('PDF fayl tuzilmadi: '+String((e&&(e.message||e.code))||e), true); return false; }
+}
 /* ---- O'quvchilar eksport/import ---- */
-function exportStudents(rows){
+function exportStudents(rows, pdf){
   if(!SESSION.isAdmin){ toast('Ro‘yxatni yuklab olish faqat direktorga ruxsat etilgan',true); return; }   // D7
   if(!rows||!rows.length){ toast('Eksport uchun ma’lumot yo‘q',true); return; }
   const headers=['ID','Ism','Ota-ona tel.','Til','Sinf','Guruh','Yo‘nalish','Ball','Davomat'];
   const data=rows.map(r=>[r.studentId||r._id, r.name||'', r.parentPhone||'', (r.lang==='ru'?'Rus':'O‘zbek'), (Number(r.grade)||0), r.classLetter||'', r.track||'', r.score==null?'':r.score, r.attendance==null?'':r.attendance]);
+  if(pdf){ downloadPDF('oquvchilar.pdf', 'O‘quvchilar ro‘yxati', headers, data).then(ok=>{ if(ok) toast(data.length+' ta o‘quvchi — PDF saqlandi ✓'); }); return; }
   downloadCSV('oquvchilar.csv', headers, data);
   toast(data.length+' ta o‘quvchi eksport qilindi ✓');
 }
@@ -5824,8 +5839,9 @@ async function renderStudents(){
       <select id="stu-flang" class="search-inp" style="max-width:130px"><option value="">Barcha tillar</option><option value="uz">O‘zbek</option><option value="ru">Rus</option></select>
       ${canFin?`<input type="month" id="stu-fmonth" class="search-inp" style="max-width:150px" title="Qarzdorlik oyi — eski oylarni ham tanlash mumkin" value="${curMonth()}">
       <select id="stu-fdebt" class="search-inp" style="max-width:160px" title="To‘lov holati bo‘yicha"><option value="">Barcha holatlar</option><option value="debt">Faqat qarzdorlar (muddati o‘tgan)</option><option value="unpaid">To‘lanmaganlar (muddati kelmaganlar ham)</option><option value="paid">Faqat to‘langan</option></select>`:''}
-      ${SESSION.isAdmin?`<button class="btn gold2" id="stu-pdf">📄 PDF</button>
-      <button class="btn ghost2" id="stu-export">⬇ CSV</button>`:''}
+      ${SESSION.isAdmin?`<button class="btn gold2" id="stu-pdf" title="Sinflar bo‘yicha chiroyli ro‘yxat — chop etish oynasi">🖨 Chop etish</button>
+      <button class="btn ghost2" id="stu-export">⬇ CSV</button>
+      <button class="btn ghost2" id="stu-export-pdf">⬇ PDF</button>`:''}
       ${canDel?`<button class="btn ghost2" id="stu-import">⬆ Import (Excel/CSV)</button>
       <button class="btn ghost2" id="stu-sheet">📊 Google Sheets</button>
       <input type="file" id="stu-file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="display:none">`:''}${canMng?`<button class="btn ghost2" id="stu-dq" title="Ma'lumot sifati: noto‘g‘ri ota-ona telefoni, kontrakt summasi yo‘q, takroriy JSHSHIR">⚠️ Sifat</button><button class="btn gold" id="add">+ Qo‘shish</button>`:''}${canSeeArchive()?'<button class="btn ghost2" id="stu-arch" title="Chiqarilgan va maktabni bitirgan o‘quvchilar: ma’lumotlari, ketish sabablari, boshqa maktabga ma’lumotnoma">🗄 Arxiv</button>':''}${SESSION.isAdmin?'<button class="btn ghost2" id="stu-trash" title="O‘chirilgan o‘quvchilarni tiklash">🗑 O‘chirilganlar</button>':''}</div></div>
@@ -5861,6 +5877,7 @@ async function renderStudents(){
   // Eksport — joriy (faol) ro'yxat; arxivdagilar «🗄 Arxiv» sahifasidan alohida eksport qilinadi.
   if($('#stu-pdf')) $('#stu-pdf').addEventListener('click',()=>exportStudentsPDF(activeRoster(cache['students']||[])));
   if($('#stu-export')) $('#stu-export').addEventListener('click',()=>exportStudents(activeRoster(cache['students']||[])));
+  if($('#stu-export-pdf')) $('#stu-export-pdf').addEventListener('click',()=>exportStudents(activeRoster(cache['students']||[]), true));
   let rows; const _g=VIEW_GEN;
   try{ rows = await loadCol('students','order'); cache['students']=rows; }
   catch(e){ if(_g!==VIEW_GEN) return; $('#cls-groups').innerHTML=`<div class="card"><div class="empty">Ma’lumotni yuklab bo‘lmadi: ${esc(e.code||e.message)}</div></div>`; return; }
@@ -6675,11 +6692,13 @@ async function renderCollection(name){
   // lekin o'chira olmaydi -> tugma HR'да ko'rinmasin (42501 chiqmasin) (roles[3]).
   const canDel = (name==='teachers'||name==='staff') ? SESSION.isAdmin : canMng;
   $('#view').innerHTML = `<div class="page-head"><h2>${esc(s.title)}</h2>
-    <div class="ph-actions"><input id="col-search-${name}" class="search-inp" placeholder="Qidiruv…" autocomplete="off">${(SESSION.isAdmin || (SESSION.role==='hr' && (name==='teachers'||name==='staff')))?'<button class="btn ghost2" id="col-export">⬇ Eksport</button>':''}${canMng?`<button class="btn gold" id="add">+ Qo‘shish</button>`:''}</div></div>
+    <div class="ph-actions"><input id="col-search-${name}" class="search-inp" placeholder="Qidiruv…" autocomplete="off">${(SESSION.isAdmin || (SESSION.role==='hr' && (name==='teachers'||name==='staff')))?'<button class="btn ghost2" id="col-export">⬇ Eksport</button><button class="btn ghost2" id="col-export-pdf">⬇ PDF</button>':''}${canMng?`<button class="btn gold" id="add">+ Qo‘shish</button>`:''}</div></div>
     ${s.hint?`<p class="small muted" style="margin:-8px 0 14px">${esc(s.hint)}</p>`:''}
     <div class="card" id="col-card"><div class="loading">Yuklanmoqda…</div></div>`;
   { const ab=$('#add'); if(ab) ab.addEventListener('click',()=>openForm(name,null)); }
   if($('#col-export')) $('#col-export').addEventListener('click',()=>{ const rr=cache[name]||[]; if(!rr.length){toast('Eksport uchun ma’lumot yo‘q',true);return;} downloadCSV(name+'.csv', cols.map(c=>c[1]), rr.map(r=>cols.map(c=>r[c[0]]==null?'':r[c[0]]))); toast(rr.length+' ta yozuv eksport qilindi ✓'); });
+  if($('#col-export-pdf')) $('#col-export-pdf').addEventListener('click',async()=>{ const rr=cache[name]||[]; if(!rr.length){toast('Eksport uchun ma’lumot yo‘q',true);return;}
+    if(await downloadPDF(name+'.pdf', s.title, cols.map(c=>c[1]), rr.map(r=>cols.map(c=>r[c[0]])), { money:cols.map((c,i)=>['salary','baseSalary','price'].includes(c[0])?i:-1).filter(i=>i>=0) })) toast(rr.length+' ta yozuv — PDF saqlandi ✓'); });
   let rows; const _g=VIEW_GEN;
   try{ rows = await loadCol(name, s.order); if(s.sortFn) rows.sort(s.sortFn); cache[name]=rows; }
   catch(e){ if(_g!==VIEW_GEN) return; $('#col-card').innerHTML=`<div class="empty">Ma’lumotni yuklab bo‘lmadi: ${esc(e.code||e.message)}<br><span class="small">Firestore qoidalari e’lon qilinganini tekshiring.</span></div>`; return; }
@@ -8709,7 +8728,7 @@ const addMonthK=(m,k)=>{ const p=String(m).split('-').map(Number); const d=new D
 const pctCol=v=> v==null?'var(--muted)':(v>=90?'var(--teal)':(v>=70?'#B45309':'#B42318'));
 async function renderPlanFact(){
   const _g=VIEW_GEN, cm=curMonth();
-  $('#view').innerHTML=`<div class="page-head"><h2>Reja va tushum</h2><div class="ph-actions">${SESSION.isAdmin?'<button class="btn ghost2" id="pf-csv">⬇ CSV</button>':''}</div></div>
+  $('#view').innerHTML=`<div class="page-head"><h2>Reja va tushum</h2><div class="ph-actions">${SESSION.isAdmin?'<button class="btn ghost2" id="pf-csv">⬇ CSV</button><button class="btn ghost2" id="pf-pdf">⬇ PDF</button>':''}</div></div>
     <p class="small muted" style="margin:-8px 0 14px">Har oy: hisoblangan (bekor qilingan va qaytarilganlarsiz), to‘langan, qarz va yig‘ilish foizi. Kesimlar — shu kungacha <b>to‘liq</b> to‘langan fakturalar ulushi: 10-sana (<b>to‘lov muddati</b> — shu oyning 10-sanasi; keyin to‘lanmagani qarz) · oy oxiri · keyingi oyning 10-sanasi (maqsad ≥ 90%).</p>
     <div class="card" style="padding:14px 20px;margin-bottom:16px"><div class="att-controls"><label>Dan<input type="month" id="pf-from" value="${addMonthK(cm,-5)}"></label><label>Gacha<input type="month" id="pf-to" value="${cm}"></label></div></div>
     <div id="pf-body"><div class="card"><div class="loading">Yuklanmoqda…</div></div></div>`;
@@ -8739,6 +8758,9 @@ async function renderPlanFact(){
   const csv=$('#pf-csv'); if(csv) csv.addEventListener('click',()=>{ if(!last) return;
     downloadCSV(`reja-tushum-${$('#pf-from').value}-${$('#pf-to').value}.csv`, ['Oy','Sinf','Hisoblangan','To‘langan','Qarz','Yig‘ilish %'],
       (last.rows||[]).map(x=>[x.month, x.classKey, Math.round(x.billed), Math.round(x.paid), Math.round(x.debt), x.rate==null?'':x.rate])); });
+  const pdf=$('#pf-pdf'); if(pdf) pdf.addEventListener('click',async()=>{ if(!last) return; const f=$('#pf-from').value, t=$('#pf-to').value;
+    if(await downloadPDF(`reja-tushum-${f}-${t}.pdf`, `Reja va tushum: ${f} — ${t}`, ['Oy','Sinf','Hisoblangan','To‘langan','Qarz','Yig‘ilish %'],
+      (last.rows||[]).map(x=>[x.month, x.classKey, Math.round(x.billed), Math.round(x.paid), Math.round(x.debt), x.rate==null?'':x.rate]), { money:[2,3,4], total:[2,3,4] })) toast('PDF saqlandi ✓'); });
   await load();
 }
 
@@ -8883,7 +8905,7 @@ async function renderArchive(opts){
   const isDir=SESSION.isAdmin, canDoc=SESSION.isAdmin||SESSION.role==='zavuch'||SESSION.role==='reception';
   const F='padding:8px 10px;border:1px solid var(--border);border-radius:9px;font:inherit';
   $('#view').innerHTML=`<div class="page-head"><h2>🗄 Arxiv <span id="ar-total" class="chip it" style="font-size:13px;vertical-align:middle">…</span></h2>
-    <div class="ph-actions">${allowedTabs().includes('students')||isDir?'<button class="btn ghost2" id="ar-back">← O‘quvchilar</button>':''}${isDir?'<button class="btn ghost2" id="ar-grad" title="Bitiruvchi sinf(lar)ni bir yo‘la rasmiylashtirish">🎓 Bitiruv</button><button class="btn ghost2" id="ar-csv" title="Arxiv ro‘yxati shaxsiy ma’lumot bilan (faqat direktor)">⬇ CSV</button>':''}</div></div>
+    <div class="ph-actions">${allowedTabs().includes('students')||isDir?'<button class="btn ghost2" id="ar-back">← O‘quvchilar</button>':''}${isDir?'<button class="btn ghost2" id="ar-grad" title="Bitiruvchi sinf(lar)ni bir yo‘la rasmiylashtirish">🎓 Bitiruv</button><button class="btn ghost2" id="ar-csv" title="Arxiv ro‘yxati shaxsiy ma’lumot bilan (faqat direktor)">⬇ CSV</button><button class="btn ghost2" id="ar-pdf" title="Arxiv ro‘yxati shaxsiy ma’lumot bilan, PDF (faqat direktor)">⬇ PDF</button>':''}</div></div>
     <p class="small muted" style="margin:-8px 0 14px">Chiqarilgan va maktabni bitirgan o‘quvchilar. Ular faol ro‘yxat va sonlarda hisoblanmaydi; barcha ma’lumoti (davomat, monitoring, uy vazifalari, to‘lovlar, ota-ona bog‘lanishi) saqlanadi. Boshqa maktab so‘rasa — «📨 Ma’lumotnoma» (QR kod bilan tekshiriladi; telefon, sog‘liq va to‘lov ma’lumotisiz).</p>
     <div class="card" style="padding:12px 16px;margin-bottom:12px">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
@@ -8949,16 +8971,19 @@ async function renderArchive(opts){
       iv.forEach(x=>{ if(['canceled','reversed'].includes(x.status)) return; const amt=Number(x.amount)||0, paid=x.status==='paid'?amt:(Number(x.paidAmount)||0), d=Math.max(0,amt-paid); if(d>0.5){ const k=String(x.studentId||''); m[k]=(m[k]||0)+d; } });
       debt=m; }catch(e){ debt=null; } draw(); })();
   if($('#ar-grad')) $('#ar-grad').onclick=()=>openGraduation(all, ()=>renderArchive(opts));
-  if($('#ar-csv')) $('#ar-csv').onclick=async()=>{
+  const arExport=async pdf=>{
     if(!SESSION.isAdmin){ toast('Ro‘yxatni yuklab olish faqat direktorga ruxsat etilgan',true); return; }   // D7
     if(!arc.length){ toast('Arxiv bo‘sh',true); return; }
-    const okP=await privP; if(!okP) toast('Maxfiy maydonlar to‘liq o‘qilmadi — CSV ularsiz chiqadi',true);
+    const okP=await privP; if(!okP) toast('Maxfiy maydonlar to‘liq o‘qilmadi — fayl ularsiz chiqadi',true);
     const P=(s,k)=>{ const v=(priv[String(s._id)]||{})[k]; return v==null?'':String(v); };
     const headers=['ID','F.I.Sh.','Oxirgi sinf','Ta’lim tili','Holat','Sabab','Izoh','Qabul qilingan','Chiqqan sana','Tug‘ilgan sana','JSHSHIR','Metrika','Manzil','Ota','Ona','Ota tel.','Ona tel.','Qarz (so‘m)'];
     const data=arc.slice().sort((a,b)=>stuExitDay(b).localeCompare(stuExitDay(a))).map(s=>[s.studentId||s._id, s.name||'', classLabelOf(s), s.lang==='ru'?'Rus':'O‘zbek', stuGraduate(s)?'Bitirgan':'Chiqarilgan',
       arcReasonLbl(s.exitReason), s.exitNote||'', String(s.activeFrom||'').slice(0,10), stuExitDay(s), P(s,'birthDate'), P(s,'pinfl'), P(s,'metrika'), P(s,'address'), P(s,'fatherName'), P(s,'motherName'),
       P(s,'parentPhone'), P(s,'parentPhone2'), dOf(s)==null?'':Math.round(dOf(s))]);
+    if(pdf){ if(await downloadPDF(`arxiv_${TD}.pdf`, 'Arxiv: chiqarilgan va bitirgan o‘quvchilar', headers, data, { money:[17] })) toast(data.length+' ta yozuv — PDF saqlandi ✓'); return; }
     downloadCSV(`arxiv_${TD}.csv`, headers, data); toast(data.length+' ta yozuv eksport qilindi ✓'); };
+  if($('#ar-csv')) $('#ar-csv').onclick=()=>arExport(false);
+  if($('#ar-pdf')) $('#ar-pdf').onclick=()=>arExport(true);
 }
 // 🎓 Ommaviy bitiruv (direktor): tanlangan sinflarning barcha faol o'quvchilari — holat «chiqdi», sabab 'bitirdi', sana bilan
 //   (stuExitPatch — «⏯️ Holat» oynasidagi qoida). Har o'quvchi bazadagi JORIY holatdan yoziladi; allaqachon chiqarilgan — o'tkaziladi.
@@ -9036,7 +9061,7 @@ async function renderEnrollments(){
   markEnrollSeen();   // bo'lim ochildi -> yangi arizalar "ko'rilgan", bell tozalanadi
   const _g=VIEW_GEN;  // boshqa tabga o'tilsa, kech qaytgan render begona tabga yozmasin
   const W=canAdmWrite();
-  $('#view').innerHTML = `<div class="page-head"><h2>Qabul</h2><div style="display:flex;gap:8px;flex-wrap:wrap">${W?'<button class="btn gold" id="adm-new">+ Yangi murojaat</button>':''}${SESSION.isAdmin?'<button class="btn" id="adm-export">⬇️ Eksport (CSV)</button>':''}</div></div>
+  $('#view').innerHTML = `<div class="page-head"><h2>Qabul</h2><div style="display:flex;gap:8px;flex-wrap:wrap">${W?'<button class="btn gold" id="adm-new">+ Yangi murojaat</button>':''}${SESSION.isAdmin?'<button class="btn" id="adm-export">⬇️ Eksport (CSV)</button><button class="btn" id="adm-export-pdf">⬇️ PDF</button>':''}</div></div>
     <p class="small muted" style="margin:-8px 0 14px">Qiziqqan oilalar: saytdagi ariza yoki qo‘ng‘iroq → bog‘lanish → sinov darsi → qabul (o‘quvchi kartasi) yoki rad (sabab bilan). Har amal murojaat tarixiga yoziladi.</p>
     <div class="card" id="adm-seats" style="margin-bottom:14px"><div class="loading">Bo‘sh o‘rinlar yuklanmoqda…</div></div>
     <div class="card" style="padding:12px 16px;margin-bottom:12px"><div id="adm-chips" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
@@ -9096,11 +9121,13 @@ async function renderEnrollments(){
   const refresh=async()=>{ if(await reload()) { draw(); loadSeats(); } };
   $('#adm-q').oninput=e=>{ q=e.target.value||''; draw(); };
   if($('#adm-new')) $('#adm-new').onclick=()=>openLeadNew(refresh);
-  if($('#adm-export')) $('#adm-export').onclick=()=>{ const head=['Sana','Murojaat','Ota-ona','Telefon','Sinf','Til','Manba','Bosqich','Rad sababi','Sinov darsi','O‘quvchi ID'];
+  const admHead=['Sana','Murojaat','Ota-ona','Telefon','Sinf','Til','Manba','Bosqich','Rad sababi','Sinov darsi','O‘quvchi ID'];
+  const admRows=()=>rows.map(r=>[String(r.created||r.ts||'').slice(0,10),admName(r),r.parentName||'',r.phone||'',r.grade||'',r.direction||'',admLbl(ADM_SOURCES,r.source||'sayt'),admStage(r.status)[1],r.rejectReason?admLbl(ADM_REJECT,r.rejectReason):'',r.trialAt?admDT(r.trialAt):'',r.studentId||'']);
+  if($('#adm-export')) $('#adm-export').onclick=()=>{
     // Ism / telefon / sinf — saytdagi anonim formadan keladi: har katak csvSafe (csvLine) orqali — «=HYPERLINK(…)» Excel'da formula bo'lmasin.
-    const csv=[head].concat(rows.map(r=>[String(r.created||r.ts||'').slice(0,10),admName(r),r.parentName||'',r.phone||'',r.grade||'',r.direction||'',admLbl(ADM_SOURCES,r.source||'sayt'),admStage(r.status)[1],r.rejectReason?admLbl(ADM_REJECT,r.rejectReason):'',r.trialAt?admDT(r.trialAt):'',r.studentId||'']))
-      .map(a=>csvLine(a, ';')).join('\n');
+    const csv=[admHead].concat(admRows()).map(a=>csvLine(a, ';')).join('\n');
     const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'})); a.download=`qabul_${todayStr()}.csv`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); };
+  if($('#adm-export-pdf')) $('#adm-export-pdf').onclick=async()=>{ if(!rows.length){ toast('Murojaat yo‘q',true); return; } if(await downloadPDF(`qabul_${todayStr()}.pdf`, 'Qabul: murojaatlar ro‘yxati', admHead, admRows())) toast(rows.length+' ta murojaat — PDF saqlandi ✓'); };
   if(!(await reload())) return; draw(); loadSeats();
 }
 
@@ -11957,7 +11984,7 @@ async function renderFinance(){
     const debtCard=`<div class="card"><div class="cls-card-head"><h3>Qarzdorlar</h3><span class="cls-count">${debtors.length} o‘quvchi · ${fmtC(debtSum)}${debtors.length>TOPN?` · <span id="fin-debt-shown">eng katta ${TOPN} tasi ko‘rinmoqda</span>`:''}</span></div>
       ${debtors.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px"><button type="button" class="btn sm ghost" id="fin-rsel-btn" title="Ro‘yxatdagi barcha qarzdorlarni belgilash (yashirinlari ham)">☑ Hammasini belgilash (${debtors.length})</button><button type="button" class="btn sm" id="fin-remind-bulk" disabled title="Belgilangan o‘quvchilar ota-onalariga SMS eslatma (har biriga kuniga bitta; qarz serverda hisoblanadi; 50 tadan guruhlab yuboriladi)">📱 Tanlanganlarga eslatma (0)</button></div>
       <div class="tablewrap"><table><thead><tr><th><input type="checkbox" id="fin-rsel-all" title="Hammasini belgilash (${debtors.length} ta, yashirinlari ham)" aria-label="Hammasini belgilash"></th><th>O‘quvchi</th><th>Oylar</th><th>Qarz</th><th></th></tr></thead><tbody>${debtRows}</tbody></table></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${debtors.length>TOPN?`<button type="button" class="btn sm ghost" id="fin-debt-all">Barchasini ko‘rsatish (${debtors.length})</button>`:''}<button type="button" class="btn sm ghost" id="fin-debt-csv" title="${fd28Named()?'Qarzdorlar ro‘yxati (CSV/Excel): o‘quvchi, sinf, oylar, qarz':'Qarzdorlar ro‘yxati (CSV/Excel), ismsiz nusxa (FD-28): o‘quvchi ID, sinf, oylar, qarz; ismli nusxa — Direktorda'}">⬇ CSV</button></div>`:'<div class="empty">Qarzdor yo‘q ✓</div>'}</div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${debtors.length>TOPN?`<button type="button" class="btn sm ghost" id="fin-debt-all">Barchasini ko‘rsatish (${debtors.length})</button>`:''}<button type="button" class="btn sm ghost" id="fin-debt-csv" title="${fd28Named()?'Qarzdorlar ro‘yxati (CSV/Excel): o‘quvchi, sinf, oylar, qarz':'Qarzdorlar ro‘yxati (CSV/Excel), ismsiz nusxa (FD-28): o‘quvchi ID, sinf, oylar, qarz; ismli nusxa — Direktorda'}">⬇ CSV</button><button type="button" class="btn sm ghost" id="fin-debt-pdf" title="${fd28Named()?'Qarzdorlar ro‘yxati (PDF)':'Qarzdorlar ro‘yxati (PDF), ismsiz nusxa (FD-28)'}">⬇ PDF</button></div>`:'<div class="empty">Qarzdor yo‘q ✓</div>'}</div>`;
 
     // ---- Sinf (daraja) bo'yicha daromad ----
     const byGrade={}; mInv.forEach(i=>{ const a=paidAmt(i); if(a<=0)return; const g=gradeOf(i); byGrade[g]=(byGrade[g]||0)+a; });
@@ -11992,11 +12019,14 @@ async function renderFinance(){
     const allBtn=$('#fin-debt-all'); if(allBtn) allBtn.addEventListener('click',()=>{ $('#fin-body').querySelectorAll('tr.fin-more').forEach(tr=>{ tr.style.display=''; }); allBtn.remove(); const s=$('#fin-debt-shown'); if(s) s.textContent='hammasi ko‘rinmoqda'; });
     // FD-28: ismli CSV — faqat Direktorda; Moliya menejeriga — ismsiz nusxa (o'quvchi ID bilan, «-ismsiz», birinchi qatorda izoh);
     //   sinf, oylar va qarz ustunlari o'sha (jami mos keladi). Ekrandagi ro'yxat va eslatmalar ism bilan qoladi.
-    const csvBtn=$('#fin-debt-csv'); if(csvBtn) csvBtn.addEventListener('click',()=>{ const nm=fd28Named();
+    const debtFile=async pdf=>{ const nm=fd28Named();
       const head=[nm?'O‘quvchi':'O‘quvchi ID','Sinf','Qarz oylari','Qarz (so‘m)'];
       const rows=debtors.map(d=>[nm?d.name:d.sid, debtCls(d), [...new Set(d.months)].sort().map(m=>mLabel(m)+' '+String(m).slice(0,4)).join(', '), Math.round(d.sum)]);   // oylar yili bilan (Okt 2025, Okt 2026)
+      if(pdf){ if(await downloadPDF(`qarzdorlar-${M}${nm?'':'-ismsiz'}.pdf`, `Qarzdorlar ro‘yxati — ${mLabel(M)} ${String(M).slice(0,4)}`, head, rows, { money:[3], total:[3], note:nm?'':fd28Note('o‘quvchilar ID bilan') })) toast(nm?'PDF saqlandi ✓':FD28_SAVED); return; }
       if(nm){ downloadCSV(`qarzdorlar-${M}.csv`, head, rows); return; }
-      downloadCSV(`qarzdorlar-${M}-ismsiz.csv`, [fd28Note('o‘quvchilar ID bilan')], [head, ...rows]); toast(FD28_SAVED); });
+      downloadCSV(`qarzdorlar-${M}-ismsiz.csv`, [fd28Note('o‘quvchilar ID bilan')], [head, ...rows]); toast(FD28_SAVED); };
+    if($('#fin-debt-csv')) $('#fin-debt-csv').addEventListener('click',()=>debtFile(false));
+    if($('#fin-debt-pdf')) $('#fin-debt-pdf').addEventListener('click',()=>debtFile(true));
     const avEl=$('#fin-avans'); if(avEl) avEl.addEventListener('click',()=>openAvansList(credits, gmap));
   };
 

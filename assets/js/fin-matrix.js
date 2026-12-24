@@ -194,7 +194,7 @@ export async function openMatrix(ctx, o) {
       <div style="margin-top:8px"><button type="button" class="btn ghost2" id="mx-load">Ko‘rsatish</button></div>
       <div id="mx-body" style="margin-top:10px"></div>
     </div>
-    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn gold" id="mx-xlsx" disabled>⬇ Excel (XLSX)</button></div>`;
+    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn ghost2" id="mx-pdf" disabled>⬇ PDF</button><button type="button" class="btn gold" id="mx-xlsx" disabled>⬇ Excel (XLSX)</button></div>`;
   C.openModal('wide'); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;   // B5: keng oyna
   const fillYears = () => { $('#mx-year').innerHTML = yearOptions(SEL.kind, today).map(y => opt(y, SEL.kind === 'school' ? `${y}/${y + 1}` : String(y), SEL.year)).join(''); };
   fillYears();
@@ -203,13 +203,19 @@ export async function openMatrix(ctx, o) {
   $('#mx-year').onchange = () => { SEL.year = +$('#mx-year').value; };
   $('#mx-view').onchange = () => { SEL.view = $('#mx-view').value; if (M) draw(M); };
   const load = async () => {
-    if (busy) return; busy = true; $('#mx-xlsx').disabled = true; M = null;
+    if (busy) return; busy = true; $('#mx-xlsx').disabled = $('#mx-pdf').disabled = true; M = null;
     $('#mx-body').innerHTML = '<div class="loading">Yuklanmoqda…</div>';
-    try { M = await C.rpc('fin_matrix', { p_kind: SEL.kind, p_year: SEL.year }); draw(M); $('#mx-xlsx').disabled = false; }
+    try { M = await C.rpc('fin_matrix', { p_kind: SEL.kind, p_year: SEL.year }); draw(M); $('#mx-xlsx').disabled = $('#mx-pdf').disabled = false; }
     catch (e) { $('#mx-body').innerHTML = ''; C.toast(errText(e), true); }
     finally { busy = false; }
   };
   $('#mx-load').onclick = load;
+  $('#mx-pdf').onclick = async () => {
+    if (!M) return; const b = $('#mx-pdf'); b.disabled = true;
+    try { await C.savePdf(matrixSheets(M, { org: O.org || '' }), fileName(M)); C.toast('Saqlandi: RP-09 (PDF)'); }
+    catch (e) { C.toast('PDF fayl tuzilmadi: ' + errText(e), true); }
+    finally { b.disabled = !M; }
+  };
   $('#mx-xlsx').onclick = () => {
     if (!M) return;
     const X = window.XLSX;
