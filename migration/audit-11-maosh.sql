@@ -240,13 +240,13 @@ create trigger trg_users_last_director before update or delete on public.users
 -- 5) Vedomost ishtirokchilari ismi (faqat maoshni ko'radigan rollar; faqat vedomostda qatnashgan hisoblar; ism va rol).
 create or replace function public.payroll_actor_names(p_uids text[]) returns jsonb
 language sql stable security definer set search_path = public, app, pg_temp as $$
-  select case when app.uid() is null or not app.can_see_salary() then '{}'::jsonb else coalesce((
+  select case when app.uid() is null or not (app.can_see_salary() or app.is_accountant()) then '{}'::jsonb else coalesce((
     select jsonb_object_agg(u.id, jsonb_build_object('name', coalesce(nullif(btrim(u.name), ''),
                                                                        nullif(btrim(concat_ws(' ', u."firstName", u."lastName")), ''), ''),
                                                     'role', coalesce(u.role, u."blockedRole", '')))
       from public.users u
      where u.id in (select x from unnest(p_uids[1:50]) x)
-       and (exists (select 1 from public.payroll_runs r where u.id in (r."preparedBy", r."approvedBy", r."returnedBy", r."reopenedBy"))
+       and (exists (select 1 from public.payroll_runs r where u.id in (r."hrBy", r."preparedBy", r."finBy", r."approvedBy", r."returnedBy", r."reopenedBy"))
             or exists (select 1 from public.payroll_lines l where l."directorOkBy" = u.id))), '{}'::jsonb) end
 $$;
 revoke all on function public.payroll_actor_names(text[]) from public, anon;
@@ -282,7 +282,7 @@ begin
       into v_carry, v_orphan from c;
     n := cardinality(v_carry);
     if n > 0 then
-      m := format('OGOHLANTIRISH: %s ta xodim / o''qituvchida maosh tasdig''i o''tish oyidan (%s) oldingi oylar bo''yicha qoldiq bor va u hali birorta tasdiqlangan vedomostga kirmagan — navbatdagi oylik vedomostga «oldingi qoldiq» bo''lib o''zi qo''shiladi (to''lanmagani — qo''shib to''lanadi, ortiqcha berilgani — ushlanadi; alohida to''lash shart emas); eski oyning o''ziga maosh yozuvini endi faqat Direktor kiritadi (kassir, HR, Moliya menejeri, karta orqali to''lov — rad): %s',
+      m := format('OGOHLANTIRISH: %s ta xodim / o''qituvchida maosh tasdig''i o''tish oyidan (%s) oldingi oylar bo''yicha qoldiq bor va u hali birorta tasdiqlangan vedomostga kirmagan — navbatdagi oylik vedomostga «oldingi qoldiq» bo''lib o''zi qo''shiladi (to''lanmagani — qo''shib to''lanadi, ortiqcha berilgani — ushlanadi; alohida to''lash shart emas); eski oyning o''ziga maosh yozuvini endi faqat Direktor kiritadi (kassir, HR, Moliya menejeri — rad): %s',
         n, v_from, array_to_string(v_carry[1:20], ', ') || case when n > 20 then ', … yana ' || (n - 20) else '' end);
     else
       m := format('Maosh qoldig''i: o''tish oyidan (%s) oldingi oylar bo''yicha vedomostga kirmagan qoldig''i bor xodim yo''q (0)', v_from);
@@ -310,14 +310,14 @@ begin
       v_msg := v_msg || m;
     end if;
   end if;
-  -- (b) oy tugamasdan yuborilgan, hali tasdiqlanmagan vedomostlar (payroll_decide dagi 'stale' sharti bilan bir xil; o'tish oyidan
-  --     qat'i nazar — vedomostni HR har doim shu qoida bilan tasdiqlaydi)
+  -- (b) oy tugamasdan yuborilgan, hali tasdiqlanmagan vedomostlar (ushlanma yuborilgan kungacha) — yangi tartibda tasdiqlash mumkin,
+  --     oxirgi qaror Direktorda; bu yerda faqat eslatiladi
   select coalesce(array_agg(r.id order by r.id), '{}') into v_stale
     from public.payroll_runs r
-   where r.status = 'submitted'
+   where r.status in ('submitted', 'fin_ok')
      and coalesce((r."submittedAt" at time zone 'Asia/Tashkent')::date, '-infinity'::date) < ((r.id || '-01')::date + interval '1 month')::date;
   if cardinality(v_stale) > 0 then
-    m := format('OGOHLANTIRISH: %s ta oylik vedomost oy tugamasdan yuborilgan va hali tasdiqlanmagan — HR uni endi tasdiqlamaydi (ushlanma yuborilgan kungacha): HR qaytarsin, Moliya menejeri oy tugagach qayta yuborsin (shoshilinch bo''lsa — Direktor tasdiqlaydi): %s',
+    m := format('OGOHLANTIRISH: %s ta oylik vedomost oy tugamasdan yuborilgan va hali tasdiqlanmagan — ushlanma faqat yuborilgan kungacha hisoblangan: kerak bo''lsa Moliya menejeri yoki Direktor qaytarsin, kassir oy tugagach qayta tayyorlasin: %s',
       cardinality(v_stale), array_to_string(v_stale, ', '));
     raise notice '%', m;
     v_msg := v_msg || m;

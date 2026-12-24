@@ -686,20 +686,31 @@ select zz.chk('J1 hujjatni o''qish: qatorlar, ismlar, chop etilmagan',
   '^1:[1-9]:0:object:false$');
 select zz.chk('J1b hujjatni o''qish: o''qituvchi ko''ra olmaydi', zz.as('U_TCH', format('select public.kassa_doc_get(%L)::text', (select v from zz.v where k = 'j_doc'))), '^ERR 42501');
 select zz.chk('J1c hujjatni o''qish: yo''q hujjat', zz.as('U_ACC', $q$select public.kassa_doc_get('yoq-hujjat')::text$q$), '^ERR 22023 \[kassa:not_found\]');
+-- Egasi, 2026-12-24: asl / nusxa — faqat sana bo'yicha: hujjat chiqarilgan kundan 3 kun (chiqarilgan kun — 1-kun) kim va necha marta
+--   chop etsa ham asl nusxa, 4-kundan «NUSXA» (hujjat 04.01.2027 da o'tkazilgan → 06.01 gacha asl).
+-- (postedAt — serverning haqiqiy soati (now()); sinov soatiga moslab qo'yiladi)
+set local session_replication_role = replica;
+update public.cash_docs set "postedAt" = '2027-01-04 12:00+05' where id = (select v from zz.v where k = 'j_doc');
+set local session_replication_role = origin;
+select t::text as j_clock from app.fin_clock where id = 1 \gset
+select zz.clock('2027-01-04 18:00+05');
 select zz.put('J2', zz.as('U_KAS', format('select public.kassa_print_mark(%L, %L)::text', 'doc', (select v from zz.v where k = 'j_doc'))));
-select zz.chk('J2 birinchi chop etish — asl nusxa', (select v from zz.v where k = 'J2'), '"mode": "original".*"prior": 0|"prior": 0.*"mode": "original"');
-select zz.put('J3', zz.as('U_KAS', format('select public.kassa_print_mark(%L, %L)::text', 'doc', (select v from zz.v where k = 'j_doc'))));
-select zz.chk('J3 ikkinchi chop etish — «НУСХА»', (select v from zz.v where k = 'J3'), '"mode": "copy".*"prior": 1|"prior": 1.*"mode": "copy"');
--- (g9: asl nusxani faqat kassa operatori yoki Direktor chiqaradi — «qayta asl»ni ham; avval bu qadam Moliya menejeri nomidan edi)
+select zz.clock('2027-01-06 23:59+05');
+select zz.put('J3', zz.as('U_ACC', format('select public.kassa_print_mark(%L, %L)::text', 'doc', (select v from zz.v where k = 'j_doc'))));
+select zz.clock('2027-01-07 00:01+05');
 select zz.put('J3b', zz.as('U_KAS', format('select public.kassa_print_mark(%L, %L, true)::text', 'doc', (select v from zz.v where k = 'j_doc'))));
-select zz.chk('J3b «avvalgisi chiqmadi» — asl nusxa qayta (jurnalda alohida)', (select v from zz.v where k = 'J3b'), '"mode": "reissue".*"prior": 2|"prior": 2.*"mode": "reissue"');
-select zz.chk('J4 hujjatda chop etishlar soni; asl nusxalar (asl va «qayta asl») — alohida',
-  zz.as('U_ACC', format($q$select (g -> 'doc' ->> 'prints') || ':' || (g -> 'doc' ->> 'printsOrig') from public.kassa_doc_get(%L) g$q$, (select v from zz.v where k = 'j_doc'))), '^3:2$');
+select zz.clock(:'j_clock');
+select zz.put('J3c', zz.as('U_DIR', format('select public.kassa_print_mark(%L, %L)::text', 'doc', (select v from zz.v where k = 'j_doc'))));
+select zz.chk('J2 chiqarilgan kuni — asl nusxa, muddati 3-kun oxirigacha (06.01)', zz.f(zz.get('J2'), 'mode') || ':' || zz.f(zz.get('J2'), 'prior') || ':' || zz.f(zz.get('J2'), 'issuedOn') || ':' || zz.f(zz.get('J2'), 'validUntil'), '^original:0:2027-01-04:2027-01-06$');
+select zz.chk('J3 3-kun, ikkinchi marta, buxgalter — hali asl nusxa', zz.f(zz.get('J3'), 'mode') || ':' || zz.f(zz.get('J3'), 'prior'), '^original:1$');
+select zz.chk('J3b 4-kun (yarim tundan keyin) — «NUSXA»; «qayta asl» so''rovi hisobga olinmaydi; Direktorga ham nusxa', zz.f(zz.get('J3b'), 'mode') || ':' || zz.f(zz.get('J3b'), 'prior') || ' | ' || zz.f(zz.get('J3c'), 'mode'), '^copy:2 \| copy$');
+select zz.chk('J4 hujjatda chop etishlar soni; kassa operatori / Direktor chop etgani — alohida',
+  zz.as('U_ACC', format($q$select (g -> 'doc' ->> 'prints') || ':' || (g -> 'doc' ->> 'printsOrig') from public.kassa_doc_get(%L) g$q$, (select v from zz.v where k = 'j_doc'))), '^4:3$');
 select zz.chk('J5 raqamsiz (so''rov holatidagi) hujjat chop etilmaydi',
   zz.as('U_KAS', format('select public.kassa_print_mark(%L, %L)::text', 'doc', (select id from public.cash_docs where desk = 'main' and status in ('draft', 'approved') limit 1))), '^ERR 22023 \[kassa:print\]');
 select zz.chk('J5b o''qituvchi chop etishni qayd qila olmaydi', zz.as('U_TCH', format('select public.kassa_print_mark(%L, %L)::text', 'doc', (select v from zz.v where k = 'j_doc'))), '^ERR 42501');
 select zz.chk('J5c noto''g''ri tur', zz.as('U_KAS', format('select public.kassa_print_mark(%L, %L)::text', 'varaq', (select v from zz.v where k = 'j_doc'))), '^ERR 22023 \[kassa:bad_input\]');
-select zz.chk('J6 nazorat ro''yxati: asl nusxa qayta chiqarilgani ko''rinadi', zz.as('U_DIR', $q$select c ->> 'reissues30' from public.kassa_checks('main') c$q$), '^1$');
+select zz.chk('J6 nazorat ro''yxati: «qayta asl» holati endi yo''q (belgi sanadan)', zz.as('U_DIR', $q$select c ->> 'reissues30' from public.kassa_checks('main') c$q$), '^0$');
 -- kassa kitobi varag'i: ochiq kunda — faqat qoralama (qayd qilinmaydi); yopilgach — asl nusxa; qayta ochib yopilsa — yangi asl nusxa, «АЛМАШТИРИЛДИ»
 select zz.chk('J7 ochiq kun varag''i qayd qilinmaydi (qoralama)',
   zz.as('U_KAS', format('select public.kassa_print_mark(%L, %L)::text', 'book', (select id from public.cash_days where desk = 'sinov'))), '^ERR 22023 \[kassa:print\]');
@@ -714,9 +725,9 @@ select zz.put('J10', zz.as('U_KAS', format('select public.kassa_print_mark(%L, %
 select zz.chk('J10 qayta ochib yopilgan kun varag''i — yangi asl nusxa, eskisi almashtirildi', (select v from zz.v where k = 'J10'),
   '"mode": "original".*"prior": 0.*"replaced": true|"replaced": true.*"mode": "original"');
 select zz.put('J11', zz.as('U_KAS', format('select public.kassa_print_mark(%L, %L)::text', 'book', (select id from public.cash_days where desk = 'sinov'))));
-select zz.chk('J11 varaqni qayta chop etish — «НУСХА»; kun ma''lumotida sonlar',
+select zz.chk('J11 varaqni shu kuni qayta chop etish — asl nusxa (3 kun); kun ma''lumotida sonlar',
   (select v from zz.v where k = 'J11') || ' / ' || zz.as('U_DIR', $q$select (b -> 'day' ->> 'prints') || ':' || (b -> 'day' ->> 'printsOld') || ':' || (b ->> 'isTest') || ':' || jsonb_typeof(b -> 'names') from public.kassa_day_book('sinov', '2028-01-03') b$q$),
-  '"mode": "copy".* / 2:1:true:object$');
+  '"mode": "original".* / 2:1:true:object$');
 select zz.chk('J12 chop etish jurnali: o''zgartirish va o''chirish yo''q', zz.try($q$update public.cash_prints set mode = 'original'$q$) || ' | ' || zz.try($q$delete from public.cash_prints$q$),
   '^ERR 42501 \[kassa:immutable\].* \| ERR 42501 \[kassa:immutable\]');
 select zz.chk('J12b chop etish jurnali: funksiyasiz yozish yo''q',
@@ -1260,16 +1271,19 @@ insert into public.staff_advances (id, "teacherId", "payeeRef", "teacherName", a
   ('adv_old_left', 'IQX-TL', 'staff:st_left', 'Sinov Ketgan', 20000, '2028-01', '2028-01-05');
 set local session_replication_role = origin;
 select zz.put('P1d', zz.inb('U_KAS', 15000, 'p1-000001'));
+set local session_replication_role = replica;
+update public.cash_docs set "postedAt" = app.fin_now() where id = zz.id('P1d');
+set local session_replication_role = origin;
 select zz.put('P1a', zz.as('U_ACC', format('select public.kassa_print_mark(%L, %L)::text', 'doc', zz.id('P1d'))));
 select zz.put('P1f', zz.as('U_FM', format('select public.kassa_print_mark(%L, %L, true)::text', 'doc', zz.id('P1d'))));
 select zz.put('P1k', zz.as('U_KAS', format('select public.kassa_print_mark(%L, %L)::text', 'doc', zz.id('P1d'))));
 select zz.put('P1k2', zz.as('U_KAS', format('select public.kassa_print_mark(%L, %L)::text', 'doc', zz.id('P1d'))));
-select zz.chk('P1 asl nusxani faqat kassa operatori / Direktor chiqaradi: buxgalter birinchi bo''lib chop etsa — «НУСХА» (asl nusxa «yeyilmaydi»), Moliya menejerining «qayta asl» so''rovi ham nusxa; kassirniki — asl, keyingisi nusxa',
+select zz.chk('P1 chiqarilgan kuni kim va necha marta chop etsa ham asl nusxa (buxgalter, Moliya menejeri, kassir); sanoqda kassa operatori chop etgani alohida',
   zz.f(zz.get('P1a'), 'mode') || ':' || zz.f(zz.get('P1a'), 'prior') || ' | ' || zz.f(zz.get('P1f'), 'mode') || ' | ' || zz.f(zz.get('P1k'), 'mode') || ':' || zz.f(zz.get('P1k'), 'prior')
   || ' | ' || zz.f(zz.get('P1k2'), 'mode')
   || ' | ' || zz.as('U_ACC', format($q$select (g -> 'doc' ->> 'prints') || ':' || (g -> 'doc' ->> 'printsOrig') from public.kassa_doc_get(%L) g$q$, zz.id('P1d')))
   || ' | ' || zz.as('U_DIR', $q$select c ->> 'reissues30' from public.kassa_checks('main') c$q$),
-  '^copy:0 \| copy \| original:2 \| copy \| 4:1 \| 1$');
+  '^original:0 \| original \| original:2 \| original \| 4:2 \| 0$');
 select zz.chk('P2 ishdan ketgan xodimga yangi ish haqi avansi va hisobdorga avans — rad (kassa:emp_left); ketish sanasi yozilmagan «chiqdi» ham ketgan; iz qolmaydi',
   zz.preq('U_KAS', '{"op":"out_advance","amount":10000,"partyType":"employee","partyId":"staff:st_left","basis":"Ariza","clientRef":"p2-000001"}')
   || ' | ' || zz.preq('U_KAS', '{"op":"out_accountable","amount":10000,"partyType":"employee","partyId":"staff:st_left","basis":"Ariza","clientRef":"p2-000002"}')
@@ -1343,11 +1357,11 @@ select zz.put('P8c', zz.close('U_KAS', format('{"day":"2028-01-15","counted":%s}
 select zz.put('P8a', zz.as('U_ACC', format('select public.kassa_print_mark(%L, %L)::text', 'book', 'cd_main_2028-01-15')));
 select zz.put('P8u', zz.as('U_FM', $q$select ((c -> 'unprintedBooks30') @> '["2028-01-15"]')::text from public.kassa_checks('main') c$q$));
 select zz.put('P8k', zz.as('U_KAS', format('select public.kassa_print_mark(%L, %L)::text', 'book', 'cd_main_2028-01-15')));
-select zz.chk('P8 KO-4: buxgalter chop etgani — nusxa, varaq «chop etilmagan» bo''lib qoladi; kassirniki — asl nusxa, nazorat ro''yxatidan chiqdi; kun javobida soni',
+select zz.chk('P8 KO-4: buxgalter chop etsa ham varaq «chop etilmagan» bo''lib qoladi (imzo kassirniki); kassir chop etgach nazorat ro''yxatidan chiqdi; kun javobida soni',
   zz.f(zz.get('P8c'), 'day', 'status') || ' | ' || zz.f(zz.get('P8a'), 'mode') || ':' || zz.get('P8u') || ' | ' || zz.f(zz.get('P8k'), 'mode')
   || ':' || zz.as('U_FM', $q$select ((c -> 'unprintedBooks30') @> '["2028-01-15"]')::text from public.kassa_checks('main') c$q$)
   || ' | ' || zz.as('U_FM', $q$select (b -> 'day' ->> 'prints') || ':' || (b -> 'day' ->> 'printsOrig') from public.kassa_day_book('main', '2028-01-15') b$q$),
-  '^closed \| copy:true \| original:false \| 2:1$');
+  '^closed \| original:true \| original:false \| 2:1$');
 
 -- ---------- (S) js-3: sinov kassasini yopish / smena topshirishda qurilma navbati yozuvlari e'lon qilinmaydi — navbatdagi o'quv to'lovlari
 --   faqat asosiy kassaga tushadi (kassa_tuition_post): server rad etadi (kassa:pending_test). Avval qabul qilinardi: sinov kuni yopilmasdi

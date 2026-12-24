@@ -32,8 +32,8 @@ trap cleanup EXIT
 begin;
 set local session_replication_role = replica;
 insert into public.users (id, email, name, role, status, verified, "extraRoles") values
-  ('U_R8A', 'r8a@example.org', 'Sinov Poyga A', 'finance_mgr', 'active', true, '[]'),
-  ('U_R8B', 'r8b@example.org', 'Sinov Poyga B', 'finance_mgr', 'active', true, '[]');
+  ('U_R8A', 'r8a@example.org', 'Sinov Poyga A', 'kassir', 'active', true, '[]'),
+  ('U_R8B', 'r8b@example.org', 'Sinov Poyga B', 'kassir', 'active', true, '[]');
 insert into public.config (id, "payrollApprovalFrom") values ('finance', '2026-09')
   on conflict (id) do update set "payrollApprovalFrom" = excluded."payrollApprovalFrom";
 insert into public.teachers (id, "teacherId", name) values ('t_r8', 'IQT-981', 'Sinov Poyga');

@@ -243,7 +243,8 @@ declare r record; col record; v_cols text[]; v_vals text[]; v_sql text; v_n int;
     "fin_esf": {"id": "es_00000000000000000000000000000001", "counterpartyId": "zz", "month": "2027-01", "status": "requested"},
     "fin_regime": {"id": "main", "mode": "A"},
     "fin_exp_class": {"month": "2026-11", "newArticle": "EX-32"}, "fin_exp_class_sign": {"month": "2026-11"},
-    "homework_marks": {"status": "done"}, "invoices": {"month": "2026-11"}, "nurse_visits": {"action": "rest"}, "payroll_runs": {"id": "2026-10", "status": "draft"},
+    "homework_marks": {"status": "done"}, "invoices": {"month": "2026-11"}, "nurse_visits": {"action": "rest"}, "payroll_runs": {"id": "2026-10", "status": "draft"}, "payroll_steps": {"runId": "2026-10", "seq": "1", "step": "hr_send"},
+    "doc_prints": {"kind": "salary", "docId": "zz", "mode": "original", "issuedOn": "2026-11-02", "validUntil": "2026-11-04"},
     "staff_leaves": {"startDay": "2026-11-02", "endDay": "2026-11-03", "type": "ruhsat"}, "public_names_backup": {"name": "Sinov Zaxira"}
   }'::jsonb;
 begin

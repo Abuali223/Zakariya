@@ -224,7 +224,7 @@ const dmy = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
     await fillRf('300 000', 'Sinov Ota Onaevich');
     const py0 = paidOf(Y);
     lose.kassa_refund_request = true; n = await s.tmark();
-    await s.pg.click('#rf-do'); await btnFree();
+    await s.pg.click('#rf-do'); await s.waitToast(n, /^Xatolik: /); await btnFree();
     R1 = q(`select coalesce(max(id),'') from public.cash_docs where op='out_refund' and "sourceSnapshot"->>'targetId'='${Y}'`);
     ok('naqd qaytarish so‘rovi javobi yo‘qoldi: so‘rov yozilgan (tasdiqlangan — Direktor yolg‘iz tasdig‘i, pul berilmagan), oyna ochiq, usul qulflangan',
       krefCnt(Y) === '1' && q(`select status || ':' || ("dirApprovedBy" = '${ids.R_DIR}') || ':' || coalesce("approvedBy",'-') || ':' || trim_scale(amount) from public.cash_docs where id='${R1}'`) === 'approved:true:-:300000'
@@ -328,7 +328,7 @@ const dmy = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
     await s.pg.waitForFunction(() => { const x = document.querySelector('#sp-do'); return x && !x.disabled; }, null, { timeout: 15000 }).catch(() => {});
     const tt = await s.tsince(n);
     ok('Direktor o‘ziga (bog‘langan kartasiga) naqd maosh: server matni (FD-48) «Xatolik: 42501» prefiksisiz; maosh yozilmadi, oyna ochiq',
-      tt.some(t => t.err && t.t === `Bu maosh sizga (bog'langan xodim kartangizga) beriladi — Direktor o'ziga naqd maoshni o'zi bermaydi: pulni kassir beradi (FD-48). ${month} oy maoshi HR tasdiqlagan vedomostsiz (o'tish oyidan oldin) — bunday oyda kassir naqd maosh bermaydi: maoshingizni karta orqali yozing`)
+      tt.some(t => t.err && t.t === `Bu maosh sizga (bog'langan xodim kartangizga) beriladi — Direktor o'ziga naqd maoshni o'zi bermaydi: pulni kassir beradi (FD-48). ${month} oy maoshi tasdiqlangan vedomostsiz (o'tish oyidan oldin) — bunday oyda kassir naqd maosh bermaydi: maoshingizni karta orqali yozing`)
       && !tt.some(t => /^Xatolik/.test(t.t)) && salCnt('IQX-002') === '0' && await s.modalOpen() && !!(await s.pg.$('#sp-method')), tt);
     await s.closeAny();
   }

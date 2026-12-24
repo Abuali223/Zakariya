@@ -88,11 +88,11 @@ const allErrs = [];
       && /E’tibor talab qiladi: 1 ta/.test(await s.pg.$eval('#ks-ctl-card', e => e.innerText)),
       [Object.keys(c).length, notOk, c.unlinked, c.preLive, c.deposit, [preN, preS]]);
     ok('nazorat: moslik — «hammasi mos», limit — oshmagan', /hammasi mos/.test(c.reconcile.text) && /limit 2 000 000 so‘m — oshmagan/.test(c.limit.text), [c.reconcile, c.limit]);
-    // chop etilgan dalolatnoma (boshlang'ich qoldiq, «D-» seriya): birinchisi — asl nusxa; qayta chop etish — «avval chop etilgan» oynasi va «NUSXA»
+    // chop etilgan dalolatnoma (boshlang'ich qoldiq, «D-» seriya): 3 kun asl nusxa, keyin «NUSXA» (reliz 66)
     const actId = q(`select id from public.cash_docs where op = 'nc_opening' and status = 'posted'`);
     const prModes = id => q(`select coalesce(string_agg(mode, ',' order by at, id), '') from public.cash_prints where "docId" = '${id}'`);
     await s.pg.waitForSelector(`#ks-acts [data-print="${actId}"]`, { timeout: 15000 });
-    // chop etish shart bilan kutiladi: yangi varaq (dalolatnoma matni bilan) va jurnal yozuvi (keyingi bosish «avval chop etilgan» oynasini ko'rsin)
+    // chop etish shart bilan kutiladi: yangi varaq (dalolatnoma matni bilan) va jurnal yozuvi
     const waitAct = n => s.pg.waitForFunction(k => [...document.querySelectorAll('iframe')].slice(k).some(f => { try { return /DALOLATNOMA/.test(f.contentDocument.body.innerText); } catch (e) { return false; } }), n, { timeout: 20000 }).catch(() => {});
     const waitMode = async m => { for (let i = 0; i < 60 && prModes(actId) !== m; i++) await s.pg.waitForTimeout(250); };
     let pb = (await s.printed()).length;
@@ -100,13 +100,10 @@ const allErrs = [];
     const act1 = (await s.printed()).slice(pb).join(' || ');
     ok('dalolatnoma (boshlang‘ich qoldiq) birinchi chop etilishi — asl nusxa: «NUSXA» belgisi yo‘q, jurnalda «original»',
       /DALOLATNOMA/.test(act1) && /Kassaning boshlang‘ich qoldig‘i/.test(act1) && /1 000 000/.test(act1) && /Sinov A\.A\./.test(act1) && /Sinov B\.B\./.test(act1) && !/NUSXA/.test(act1) && !/[\u0400-\u04FF]/.test(act1) && !(await s.pg.$('#kp-copy')) && prModes(actId) === 'original', [prModes(actId), act1.slice(0, 300)]);
-    pb = (await s.printed()).length;
-    await s.pg.click(`#ks-acts [data-print="${actId}"]`); await s.pg.waitForSelector('#kp-copy', { timeout: 10000 });
-    const ask = await s.pg.$eval('#modal', e => e.innerText.replace(/\s+/g, ' '));
-    await s.pg.click('#kp-copy'); await waitAct(pb); await waitMode('original,copy');
-    const act2 = (await s.printed()).slice(pb).join(' || ');
-    ok('dalolatnomani qayta chop etish: «avval chop etishga yuborilgan: 1 marta» oynasi → «NUSXA» belgili nusxa; jurnalda «original,copy»',
-      /Bu hujjat avval chop etishga yuborilgan: 1 marta/.test(ask) && /DALOLATNOMA/.test(act2) && /NUSXA/.test(act2) && prModes(actId) === 'original,copy', [ask.slice(0, 200), prModes(actId), act2.slice(0, 200)]);
+    const reAct = async m => { pb = (await s.printed()).length; await s.pg.click(`#ks-acts [data-print="${actId}"]`); await waitAct(pb); await waitMode(m); return (await s.printed()).slice(pb).join(' || '); };
+    const act2 = await reAct('original,original'), act3 = await E.aged('doc', actId, 3, () => reAct('original,original,copy'));
+    ok('dalolatnomani qayta chop etish (reliz 66): 3 kun ichida — asl nusxa, oynasiz; 3 kun o‘tgach — «NUSXA»; jurnalda «original,original,copy»',
+      /DALOLATNOMA/.test(act2) && !/NUSXA/.test(act2) && !(await s.pg.$('#kp-copy')) && /DALOLATNOMA/.test(act3) && /NUSXA/.test(act3) && prModes(actId) === 'original,original,copy', [prModes(actId), act2.slice(0, 200), act3.slice(0, 200)]);
     await s.ctx.close();
   }
 
@@ -217,7 +214,6 @@ const allErrs = [];
     // RP-02 = KO-4: shu kunning kassa kitobi varag'idagi jamlar bilan bir xil
     const b3 = (await s.printed()).length;
     await s.pg.click('#kdv-book'); await s.pg.waitForTimeout(1200);
-    if (await s.pg.$('#kp-copy')) { await s.pg.click('#kp-copy'); await s.pg.waitForTimeout(1200); }
     const k4 = (await s.printed()).slice(b3).find(t => /KASSA DAFTARI VARAG‘I/.test(t)) || '';
     ok('RP-02 = KO-4: kirim 700 000, chiqim 120 000, kun oxiri 1 580 000 — ikkala hujjatda bir xil',
       /Kun bo‘yicha jami X 700 000=00 120 000=00/.test(k4) && /Kun oxiriga qoldiq X 1 580 000=00/.test(k4) && !/[\u0400-\u04FF]/.test(k4) && /Kirim \(3 ta order\) 700 000=00/.test(rp) && /Chiqim \(1 ta order\) 120 000=00/.test(rp) && /Kun oxiriga qoldiq 1 580 000=00/.test(rp), k4.slice(0, 500));

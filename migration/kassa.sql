@@ -346,8 +346,8 @@ create table if not exists public.fin_snapshots (
   "createdBy" text
 );
 
--- Chop etish jurnali (FD-07, «НУСХА» belgisi): har chop etishga yuborish yoziladi. Birinchisi — asl nusxa ('original'),
---   keyingilari — «НУСХА» ('copy'); «avvalgisi qog'ozga chiqmadi» deb asl nusxa qayta chiqarilsa — 'reissue' (nazorat ro'yxatida).
+-- Chop etish jurnali (FD-07, «NUSXA» belgisi): har chop etishga yuborish yoziladi. Egasi, 2026-12-24: hujjat chiqarilgan kundan boshlab
+--   3 kun — asl nusxa ('original', necha marta bo'lsa ham), keyin — «NUSXA» ('copy'). 'reissue' — faqat avvalgi qoidadagi eski yozuvlar.
 --   Kassa kitobi varag'i (KO-4) uchun version = kunning "reopenCount" qiymati: qayta ochib yopilgan kun varag'i — yangi asl nusxa.
 create table if not exists public.cash_prints (
   id        text primary key,
@@ -361,6 +361,10 @@ create table if not exists public.cash_prints (
   at        timestamptz not null default now(),
   constraint cash_prints_target check ((kind = 'doc' and "docId" is not null) or (kind = 'book' and "dayId" is not null and "docId" is null))
 );
+-- egasi, 2026-12-24: chop etgan — kassa operatori yoki Direktor (true) yoki 2-ro'yxat (false). Asl / nusxa endi hujjat SANASIDAN aniqlanadi
+--   (kassa_print_mark), shuning uchun «kassir varaqni chop etganmi» nazorati (KO-4 imzosi, chop etilmagan varaqlar) shu ustunga qaraydi.
+--   Eski yozuvlarda null: ularda asl nusxani faqat operator chiqarardi (mode <> 'copy').
+alter table public.cash_prints add column if not exists "byOp" boolean;
 create index if not exists cash_prints_doc_idx on public.cash_prints ("docId") where "docId" is not null;
 create index if not exists cash_prints_day_idx on public.cash_prints ("dayId") where "dayId" is not null;
 

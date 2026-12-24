@@ -13,7 +13,7 @@
 // =====================================================================
 let C = null;                                   // admin.html bergan yordamchilar (ctx)
 const ST = { desk: 'main', ov: null, refs: null, people: null, students: null, checks: null };
-const SERVER_VER = 65;                           // shu sahifa kutadigan server relizi (migration/fin-version.sql: app.kassa_version) — birga oshiriladi
+const SERVER_VER = 66;                           // shu sahifa kutadigan server relizi (migration/fin-version.sql: app.kassa_version) — birga oshiriladi
 const NOMINALS = [200000, 100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
 const PARTY_LBL = { student: 'O‘quvchi (to‘lovchi)', employee: 'Xodim', counterparty: 'Kontragent', bank: 'Bank', founder: 'Ta’sischi', other: 'Boshqa (yoziladi)' };
 const CP_KIND = { supplier: 'Yetkazib beruvchi', org: 'Tashkilot', person: 'Jismoniy shaxs', bank: 'Bank', founder: 'Ta’sischi', other: 'Boshqa' };
@@ -1838,60 +1838,55 @@ async function openPeriodForm() {
 }
 
 // ---------------------------------------------------------------- chop etish (fin-print.js — kerak bo'lganda yuklanadi)
-// Har chop etish serverda qayd qilinadi (kassa_print_mark): birinchisi — asl nusxa, keyingilari — «NUSXA» belgisi bilan (bosma lotinda — egasi, 2026-12-18).
-//   «Avvalgisi qog'ozga chiqmadi» tanlansa — asl nusxa qayta chiqadi va buxgalterning nazorat ro'yxatida ko'rinadi.
-//   g9: asl nusxani faqat kassa operatori yoki Direktor chiqaradi — 2-ro'yxat (Moliya menejeri, buxgalter) chop etgani doim «NUSXA»
-//   (tanlov oynasi yo'q); «avval chop etilgan» oynasi asl nusxa chiqarilgan bo'lsa (printsOrig; eski serverda — prints) ko'rinadi.
-const printTaker = () => { const m = me(); return !(ST.ov && ST.ov.state) || !!(m.operator || m.director); };
-const printPrior = d => num(d && d.printsOrig != null ? d.printsOrig : d && d.prints);
-//   ui-10: «chop etdi» — server bergan ism (jurnaldagi chop etishda — kassa_print_mark, boshqasida — kassa_state.me.name: xodim kartasi
+// Asl nusxa / «NUSXA» (egasi, 2026-12-24; server 66): har hujjat chiqarilgan kunidan 3 kun (chiqarilgan kuni bilan) asl nusxa bo'lib chiqadi,
+//   keyin — har doim «NUSXA». Belgini server sanasi qo'yadi (doc_print_mark), har chop etish jurnalga yoziladi; ko'rish (doc_print_info) yozilmaydi.
+//   Avvalgi «birinchi chop etish — asl, keyingisi — nusxa» qoidasi va «avvalgisi qog'ozga chiqmadi» savoli olib tashlandi.
+export const DOCS_VER = 66;
+const srvVer = () => Number((ST.ov && ST.ov.state && ST.ov.state.version) || (C && C.docsVer) || 0);
+//   Eski serverda (< 66) kassa orderi va KO-4 — avvalgi kassa_print_mark, sanash va qayta tasnif dalolatnomasi — belgisiz.
+async function docMark(kind, id, view) {
+  if (srvVer() >= DOCS_VER) { const m = await call(view ? 'doc_print_info' : 'doc_print_mark', { p_kind: kind, p_id: id }); return m && m.ok !== false ? m : null; }
+  return !view && (kind === 'doc' || kind === 'book') ? await call('kassa_print_mark', { p_kind: kind, p_id: id, p_reissue: false }) : null;
+}
+//   ui-10: «chop etdi» — server bergan ism (jurnaldagi chop etishda — doc_print_mark, boshqasida — kassa_state.me.name: xodim kartasi
 //   ismi); login emaili HECH QACHON (qog'oz buxgalterga beriladi; telefon bilan kirganlarda email telefon raqamidan).
 const printCtx = (names, isTest, mk) => ({ org: (ST.refs && ST.refs.org) || {}, signatories: (ST.refs && ST.refs.signatories) || [], rules: (ST.refs && ST.refs.rules) || [], names: names || {}, isTest: !!isTest,
   mark: mk ? { mode: mk.mode, replaced: !!mk.replaced } : {}, printedBy: (mk && mk.byName) || me().name || '', printedAt: (mk && mk.at) || new Date().toISOString() });
-function askReprint(title, prior, go, back) {
-  $('#modal').innerHTML = `<div class="modal-h"><h3>${esc(title)}</h3><button class="x" id="m-x">×</button></div>
-    <div class="modal-b"><div class="small" style="background:#FEF3E2;color:#B54708;border-radius:10px;padding:10px 12px;font-weight:600">Bu hujjat avval chop etishga yuborilgan: ${esc(String(prior))} marta.</div>
-      <div class="small muted" style="margin-top:10px">Qog‘ozga chiqqan bo‘lsa — yangi nusxa «NUSXA» belgisi bilan chiqadi. Avvalgisi chiqmagan bo‘lsa (qog‘oz tiqildi, oyna yopildi) — asl nusxani qayta chiqaring; bu amal nazorat ro‘yxatiga yoziladi.</div></div>
-    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Bekor</button><button type="button" class="btn ghost2" id="kp-orig">Avvalgisi chiqmagan — asl nusxa</button><button type="button" class="btn gold" id="kp-copy">«NUSXA» chop etish</button></div>`;
-  C.openModal();
-  const done = () => { if (back) back(); else C.closeModal(); };
-  $('#m-x').onclick = done; $('#m-cancel').onclick = done;
-  const run = async reissue => { $('#kp-copy').disabled = true; $('#kp-orig').disabled = true; try { await go(reissue); } catch (e) { C.toast('Chop etib bo‘lmadi: ' + errText(e), true); } done(); };
-  $('#kp-copy').onclick = () => run(false); $('#kp-orig').onclick = () => run(true);
-}
-async function printDoc(id, back) {
-  try {
-    const [pm, wm, got] = await Promise.all([C.finMod('fin-print'), C.finMod('fin-words'), call('kassa_doc_get', { p_id: id }), loadRefs()]);
-    const d = got.doc;
-    if (!d || !d.no) { C.toast('Faqat o‘tkazilgan (raqam olgan) hujjat chop etiladi', true); return; }
+// Kassa hujjati qog'ozi (HTML): 'doc' — KO-1 / KO-2 / dalolatnoma, 'book' — KO-4 varag'i, 'count' — sanash dalolatnomasi, 'fix' — qayta tasnif.
+//   view=true — faqat ko'rish (jurnalga yozilmaydi). book va count uchun loc = { desk, day } yoki tayyor { book }. «Hujjatlar» (fin-docs.js) ham
+//   shu yerdan oladi — qog'oz bitta joyda tuziladi.
+export async function docPaper(ctx, kind, id, view, loc) {
+  C = ctx; loc = loc || {};
+  const [pm, wm] = await Promise.all([C.finMod('fin-print'), C.finMod('fin-words'), loadRefs()]);
+  if (kind === 'doc') {
+    const got = await call('kassa_doc_get', { p_id: id }), d = got.doc;
+    if (!d || !d.no) throw new Error('Faqat o‘tkazilgan (raqam olgan) hujjat chop etiladi');
     // ui-4: boshlang'ich qoldiq / qayta ishga tushirish dalolatnomasida — komissiya a'zolari (server: kassa_doc_get.commission)
     const dd = Array.isArray(got.commission) ? Object.assign({}, d, { commission: got.commission }) : d;
     // F2.12: pattada QR — to'lovchi pul maktab kassa hisobiga kirganini o'zi tekshiradi (verify.html?k=…; server — verify_patta, ismsiz)
     const qr = (d.form === 'KO1' && d.vtok && C.qrDataUrl) ? await Promise.resolve(C.qrDataUrl(verifyLink(d.vtok))).catch(() => '') : '';
-    const go = async reissue => { const mk = await call('kassa_print_mark', { p_kind: 'doc', p_id: id, p_reissue: !!reissue }); C.printHTML(pm.docHtml(dd, Object.assign(printCtx(got.names, got.isTest, mk), { qr }), wm)); };
-    if (printTaker() && printPrior(d) > 0) askReprint(`${d.form === 'KO1' ? 'Kirim orderi' : d.form === 'KO2' ? 'Chiqim orderi' : 'Dalolatnoma'} № ${d.no}`, printPrior(d), go, back);
-    else await go(false);
-  } catch (e) { C.toast('Chop etib bo‘lmadi: ' + errText(e), true); }
+    return pm.docHtml(dd, Object.assign(printCtx(got.names, got.isTest, await docMark('doc', id, view)), { qr }), wm);
+  }
+  if (kind === 'fix') {
+    const g = await call('kassa_fix_get', { p_id: id });
+    return pm.fixActHtml(g.fix, Object.assign(printCtx({}, g.isTest, g.fix && g.fix.status === 'approved' ? await docMark('fix', id, view) : null), { articles: (ST.refs && ST.refs.articles) || [] }), wm);
+  }
+  const book = loc.book || await call('kassa_day_book', { p_desk: loc.desk || ST.desk, p_day: loc.day });
+  if (!book || !book.day) throw new Error('Bu kunda kassa varag‘i yo‘q');
+  if (kind === 'count') {
+    const c = (book.counts || []).find(x => x.id === id); if (!c) throw new Error('Sanash dalolatnomasi topilmadi');
+    return pm.countHtml(c, book, printCtx(book.names, book.isTest, await docMark('count', id, view)), wm);
+  }
+  // KO-4: ochiq kun — qoralama, jurnalga yozilmaydi
+  return pm.bookHtml(book, printCtx(book.names, book.isTest, book.day.status === 'open' ? null : await docMark('book', book.day.id, view)), wm);
 }
-async function printBook(day, back) {
-  try {
-    const [pm, wm, book] = await Promise.all([C.finMod('fin-print'), C.finMod('fin-words'), call('kassa_day_book', { p_desk: ST.desk, p_day: day }), loadRefs()]);
-    if (!book || !book.day) { C.toast('Bu kunda kassa varag‘i yo‘q', true); return; }
-    const d = book.day;
-    if (d.status === 'open') { C.printHTML(pm.bookHtml(book, printCtx(book.names, book.isTest, null), wm)); return; }   // qoralama — jurnalga yozilmaydi
-    const go = async reissue => { const mk = await call('kassa_print_mark', { p_kind: 'book', p_id: d.id, p_reissue: !!reissue }); C.printHTML(pm.bookHtml(book, printCtx(book.names, book.isTest, mk), wm)); };
-    if (printTaker() && printPrior(d) > 0) askReprint('Kassa kitobi varag‘i — ' + dmy(day), printPrior(d), go, back);
-    else await go(false);
-  } catch (e) { C.toast('Chop etib bo‘lmadi: ' + errText(e), true); }
+async function printPaper(kind, id, loc) {
+  try { C.printHTML(await docPaper(C, kind, id, false, loc)); } catch (e) { C.toast('Chop etib bo‘lmadi: ' + errText(e), true); }
 }
-// Sanash / topshirish-qabul dalolatnomasi (jurnalga yozilmaydi — raqamli hujjat emas).
-async function printCount(book, countId) {
-  try {
-    const [pm, wm] = await Promise.all([C.finMod('fin-print'), C.finMod('fin-words'), loadRefs()]);
-    const c = (book.counts || []).find(x => x.id === countId); if (!c) return;
-    C.printHTML(pm.countHtml(c, book, printCtx(book.names, book.isTest, null), wm));
-  } catch (e) { C.toast('Chop etib bo‘lmadi: ' + errText(e), true); }
-}
+const printDoc = id => printPaper('doc', id);
+const printBook = day => printPaper('book', '', { desk: ST.desk, day });
+const printCount = (book, countId) => printPaper('count', countId, { book });
+const printFix = id => printPaper('fix', id);
 // Kassirning kunlik hisoboti (RP-02): raqamli hujjat emas — jurnalga yozilmaydi; ochiq kunda «QORALAMA» belgisi bilan.
 //   Ma'lumot KO-4 bilan bir manbadan (kassa_day_book) — jamlari bir xil.
 async function printReport(day, bookOrNull) {
@@ -1956,7 +1951,7 @@ function openCloseDone(day, r, invOn) {
   $('#modal').innerHTML = closeDoneHtml(day, r, { inv, isTest: !!(s.desk && s.desk.isTest), named: !!me().director });
   C.openModal();
   $('#m-x').onclick = C.closeModal; $('#kcd-close').onclick = C.closeModal;
-  $('#kcd-ko4').onclick = () => printBook(day, () => openCloseDone(day, r, invOn));
+  $('#kcd-ko4').onclick = () => printBook(day);
   $('#kcd-rp02').onclick = () => printReport(day);
   const ib = $('#kcd-inv'); if (ib) ib.onclick = () => printInvAct(day);
   $('#kcd-xlsx').onclick = () => dayXlsx(day);
@@ -2018,7 +2013,7 @@ async function openDayReport(pDay) {
   $('#kdr-load').onclick = load; $('#kdr-day').onchange = load;
   const cur = () => (B && B.day ? String(B.day.day) : '');
   $('#kdr-print').onclick = () => { const day = cur(); if (day) printReport(day, B); };
-  $('#kdr-ko4').onclick = () => { const day = cur(); if (day) printBook(day, () => openDayReport(day)); };
+  $('#kdr-ko4').onclick = () => { const day = cur(); if (day) printBook(day); };
   $('#kdr-xlsx').onclick = () => { const day = cur(); if (day) dayXlsx(day, B); };
   await load();
 }
@@ -2228,7 +2223,7 @@ async function openKpi() {
   $('#kk-body').innerHTML = `<div class="tablewrap" style="max-height:420px;overflow:auto"><table id="kk-tbl"><thead><tr><th>Hafta</th><th style="white-space:normal">Ko‘rsatkichlar</th></tr></thead><tbody>${(K.weeks || []).map(tr).join('')}</tbody></table></div>`;
 }
 // «To'lov» oynasidan: naqd o'quv to'lovining kirim orderini chop etish (hujjat id bo'yicha).
-export async function printDocById(ctx, docId, back) { C = ctx; await printDoc(docId, back); }
+export async function printDocById(ctx, docId) { C = ctx; await printDoc(docId); }
 
 // ---------------------------------------------------------------- nazorat ro'yxati (RP-06)
 // Server faktlarni beradi (kassa_checks) — baho va matn shu yerda. Daraja: bad — darhol hal qilinadi; warn — ko'rib chiqiladi;
@@ -2293,7 +2288,7 @@ export function controlRows(c) {
   add('pending', 'Hali kelmagan «hali o‘tkazilmagan» yozuvlar', po.length ? 'warn' : 'ok',
     po.length ? po.slice(0, 6).map(x => `${dmy(x.day)}${x.status === 'verified' ? ' (tekshirilgan)' : ''}: ${pendingText(x)}`).join('; ') + (po.length > 6 ? ' …' : '') : 'yo‘q',
     'Kunni yopishda e’lon qilingan qurilma navbati yozuvining kech kirim orderi 2 kun (48 soat) ichida kelmagan — navbat yo‘qolgan, o‘chirilgan yoki yozuv o‘ylab topilgan bo‘lishi mumkin (kassir bilan aniqlang); «Q» blankalari — yozuvlar «Q» raqami bilan kiritilib, kun izoh bilan tekshirilguncha');
-  add('reissues', 'Asl nusxani qayta chop etish', num(c.reissues30) ? 'warn' : 'ok', num(c.reissues30) ? cnt(c.reissues30, 'marta') : 'yo‘q', '«Avvalgisi qog‘ozga chiqmadi» deb qayta chiqarilgan');
+  add('reissues', 'Asl nusxani qayta chop etish', num(c.reissues30) ? 'warn' : 'ok', num(c.reissues30) ? cnt(c.reissues30, 'marta') : 'yo‘q', '«Avvalgisi qog‘ozga chiqmadi» deb qayta chiqarilgan (2026-yil dekabrgacha bo‘lgan tartib; endi asl nusxa 3 kun, keyin «NUSXA»)');
   // Sh-8 B15: bankka topshirish kunlari (server 16-reliz va undan keyin) — o'tkazib yuborilgan kunlar (kun oxirida qoldiriladigandan ko'p pul,
   //   «Bankka topshirish» orderi yo'q)
   if (c.deposit) { const dm = c.depositMissed30 || [], dd = c.deposit.days || [];
@@ -2475,9 +2470,9 @@ async function openDayView(day) {
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button></div>`;
   $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;
   const back = () => openDayView(day);
-  $('#kdv-book').onclick = () => printBook(day, back);
+  $('#kdv-book').onclick = () => printBook(day);
   $('#kdv-report').onclick = () => printReport(day, book);
-  $('#modal').querySelectorAll('[data-dprint]').forEach(b => b.onclick = () => printDoc(b.dataset.dprint, back));
+  $('#modal').querySelectorAll('[data-dprint]').forEach(b => b.onclick = () => printDoc(b.dataset.dprint));
   $('#modal').querySelectorAll('[data-psheet]').forEach(b => b.onclick = () => printPaySheet(b.dataset.psheet, Number(b.dataset.psyear) || null));
   $('#modal').querySelectorAll('[data-kfix]').forEach(b => b.onclick = () => openFixForm(b.dataset.kfix, back));
   $('#modal').querySelectorAll('[data-cprint]').forEach(b => b.onclick = () => printCount(book, b.dataset.cprint));
@@ -2610,12 +2605,6 @@ const fixDiffHtml = (pm, f) => pm.fixDiff(f).map(c => c.kind === 'article'
   : c.kind === 'party' ? `Oluvchi: ${esc(c.from.name || '—')} → <b>${esc(c.to.name || '—')}</b>`
     : `Asos: ${esc(c.from || '—')} → <b>${esc(c.to || '—')}</b>`).join('<br>');
 const fixDocLbl = f => { const d = (f && f.doc) || {}; return `Ch-${d.no || '—'} · ${dmy(d.businessDay)} · ${som(d.amount)}`; };
-async function printFix(id) {
-  try {
-    const [pm, wm, g] = await Promise.all([C.finMod('fin-print'), C.finMod('fin-words'), call('kassa_fix_get', { p_id: id }), loadRefs()]);
-    C.printHTML(pm.fixActHtml(g.fix, Object.assign(printCtx({}, g.isTest, null), { articles: (ST.refs && ST.refs.articles) || [] }), wm));
-  } catch (e) { C.toast('Chop etib bo‘lmadi: ' + errText(e), true); }
-}
 // Qaror va bekor qilish — tasdiqlar bo'limi, ro'yxat va hujjat oynasi uchun bitta yo'l; after — keyingi ko'rinish
 async function fixAct(kind, f, after) {
   const fin = async () => { if (C.onChange) C.onChange(); if (after) await after(); };

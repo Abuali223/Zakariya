@@ -241,7 +241,7 @@ test('prStale: oy tugamasdan yuborilgan vedomostni oy tugagach ham HR tasdiqlama
   assert.equal(P.prStale('2026-1', '2026-12-10'), false);
 });
 
-test('prDirPending: faqat yuborilgan / tasdiqlangan oy qatorlari, Direktor hali tasdiqlamagan (A5-07)', () => {
+test('prDirPending: faqat tasdiqlangan oy qatorlari — yangi tartibda Direktor butun vedomostni tasdiqlaydi (A5-07; 2026-12-24)', () => {
   const runs = [{ id: '2026-10', status: 'returned' }, { id: '2026-11', status: 'submitted' }, { _id: '2026-12', status: 'approved' }, { id: '2027-01', status: 'draft' }];
   const lines = [
     { id: 'a', runId: '2026-10', needsDirector: true },
@@ -251,7 +251,7 @@ test('prDirPending: faqat yuborilgan / tasdiqlangan oy qatorlari, Direktor hali 
     { id: 'e', runId: '2027-01', needsDirector: true },
     { id: 'f', runId: '2026-11', needsDirector: false },
   ];
-  assert.deepEqual(Array.from(P.prDirPending(lines, runs), l => l.id), ['b', 'c']);
+  assert.deepEqual(Array.from(P.prDirPending(lines, runs), l => l.id), ['c']);
   assert.equal(P.prDirPending(null, runs).length, 0);
 });
 

@@ -5,12 +5,15 @@ do $iqror_guard$ begin raise exception 'iqror: payroll-approval.sql ALOHIDA ishg
 \quit
 \endif
 -- =====================================================================
--- payroll-approval.sql — MAOSH VEDOMOSTI: Moliya menejeri tayyorlaydi → HR menejer tasdiqlaydi → shundan keyin to'lanadi (D2).
---   * payroll_runs (id = 'YYYY-MM'; draft | submitted | approved | returned) + payroll_lines (har xodim: maosh, ushlanma,
---     o'rinbosarlik, avans, oldingi qoldiq, to'lanadigan). Yozish FAQAT shu fayldagi RPC'lar orqali.
---   * payroll_submit — Moliya menejeri (yoki Direktor); payroll_decide — HR menejer (HR bo'lmasa Direktor), tayyorlagan odam
---     o'zi tasdiqlay olmaydi, qaytarish — izoh bilan; payroll_approve_line — HR / Moliya menejerining O'Z maoshi Direktor
---     tasdig'i bilan (hech kim o'zini o'zi tasdiqlamaydi); payroll_reopen — Direktor (sabab bilan).
+-- payroll-approval.sql — MAOSH VEDOMOSTI (egasi, 2026-12-24 — yangi tartib): HR oy ma'lumotini buxgalter va kassirga yuboradi →
+--     kassir hisoblab, vedomost tayyorlaydi → Moliya menejeri tasdiqlaydi → Direktor imzolaydi va tizimda tasdiqlaydi → shundan keyin
+--     kassir tarqatadi. (Avval, D2: Moliya menejeri tayyorlab, HR tasdiqlardi.)
+--   * payroll_runs (id = 'YYYY-MM'; draft | hr_sent | submitted | fin_ok | approved | returned) + payroll_lines (har xodim: maosh,
+--     ushlanma, o'rinbosarlik, avans, oldingi qoldiq, to'lanadigan). Yozish FAQAT shu fayldagi va payroll-flow.sql dagi RPC'lar orqali.
+--   * payroll_hr_send (payroll-flow.sql) — HR; payroll_submit — kassir; payroll_decide — Moliya menejeri, keyin Direktor (bosqich
+--     holatdan), hech kim o'zi tayyorlagan yoki o'zi tasdiqlagan bosqichni yana tasdiqlamaydi, qaytarish — izoh bilan;
+--     payroll_approve_line — eski (HR tasdiqlagan) oylarda HR / Moliya menejerining O'Z maoshi; payroll_reopen — Direktor (sabab bilan).
+--     Har qadam (kim, qachon, izoh, jamlar) — payroll_steps jurnali (payroll-flow.sql).
 --   * O'tish oyi config/finance."payrollApprovalFrom": shu oydan boshlab maosh berish (salary_payments) faqat tasdiqlangan
 --     vedomostdagi xodimga va tasdiqlangan summadan oshmasdan. Undan oldingi oylar — eski tartib.
 --   * Tasdiqlangan oy uchun ta'til, chiqib-kelish belgilari, o'rinbosarlik, bayram kunlari va avans o'zgarmaydi (qayta
@@ -59,7 +62,7 @@ create trigger trg_config_payroll_guard before insert or update on public.config
 -- 2) Vedomost jadvallari
 create table if not exists public.payroll_runs (
   id              text primary key,                      -- 'YYYY-MM'
-  status          text not null default 'draft',         -- draft | submitted | approved | returned
+  status          text not null default 'draft',         -- draft | hr_sent | submitted | fin_ok | approved | returned (payroll-flow.sql)
   "preparedBy"    text, "preparedAt" timestamptz, "submittedAt" timestamptz, "prepNote" text,
   "approvedBy"    text, "approvedAt" timestamptz, "decisionNote" text,
   "returnedBy"    text, "returnedAt" timestamptz, "returnNote" text,
@@ -67,9 +70,15 @@ create table if not exists public.payroll_runs (
   totals          jsonb not null default '{}'::jsonb,
   version         int not null default 0
 );
+-- egasi, 2026-12-24: HR yuborgani va Moliya menejeri tasdig'i (Direktor tasdig'i — approvedBy / approvedAt)
+alter table public.payroll_runs add column if not exists "hrBy" text, add column if not exists "hrAt" timestamptz, add column if not exists "hrNote" text,
+  add column if not exists "finBy" text, add column if not exists "finAt" timestamptz, add column if not exists "finNote" text;
 do $$ begin
-  if not exists (select 1 from pg_constraint where conname = 'payroll_runs_status_chk') then
-    alter table public.payroll_runs add constraint payroll_runs_status_chk check (status in ('draft','submitted','approved','returned'));
+  -- egasi, 2026-12-24: hr_sent — HR oy ma'lumotini yubordi; submitted — kassir tayyorladi (Moliya menejerida); fin_ok — Moliya menejeri
+  --   tasdiqladi (Direktor imzosida); approved — Direktor tasdiqladi. Eski (torroq) cheklov yangilanadi.
+  if not exists (select 1 from pg_constraint where conname = 'payroll_runs_status_chk' and pg_get_constraintdef(oid) like '%fin_ok%') then
+    alter table public.payroll_runs drop constraint if exists payroll_runs_status_chk;
+    alter table public.payroll_runs add constraint payroll_runs_status_chk check (status in ('draft','hr_sent','submitted','fin_ok','approved','returned'));
   end if;
   if not exists (select 1 from pg_constraint where conname = 'payroll_runs_id_chk') then
     alter table public.payroll_runs add constraint payroll_runs_id_chk check (id ~ '^\d{4}-(0[1-9]|1[0-2])$');
@@ -238,7 +247,7 @@ language sql stable security definer set search_path = public, app, pg_temp as $
 $$;
 revoke all on function app.salary_owed(text) from public, anon, authenticated;
 
--- 3) RPC: yuborish (Moliya menejeri / Direktor)
+-- 3) RPC: yuborish — kassir (egasi, 2026-12-24; avval Moliya menejeri / Direktor)
 --   (audit 2026-12-17, R3-2) Qayta ochilgan (avval tasdiqlangan) oy qayta yuborilganda: oxirgi tasdiqlangan vedomostdagi xodim qatori
 --   OXIRGI TASDIQLANGAN qiymatda qoladi (maosh, ushlanma, o'rinbosarlik, ishlagan vaqt, tafsilot, karta kiritmalari) — qator faqat aniq
 --   tuzatish belgisi bilan ("correct": true) yangi qiymat oladi; tasdiqlangan, lekin bu safar yuborilmagan xodim ham tasdiqlangan qiymati
@@ -246,7 +255,7 @@ revoke all on function app.salary_owed(text) from public, anon, authenticated;
 --   va JShDS (soliq sozlamasi — pit_withheld tuzatish yo'li) har doim bazadan qayta hisoblanadi. Yangi xodim — yuborilgan qiymat bilan.
 --   Sabab: sahifa barcha qatorlarni BUGUNGI karta ma'lumotidan qayta hisoblardi (oylik oshirilgan, bonus stavkasi, ish kunlari, «Erkin ish
 --   soati», Kamera ID o'zgargan) — bitta unutilgan xodimni qo'shish uchun ochilgan oy hammaga retroaktiv farq berib, u keyingi maosh bilan
---   jim to'lanardi (HR qayta tekshiruvi ham bugungi ma'lumotdan hisoblagani uchun farq ko'rinmasdi). Eski (keshdagi) sahifa belgisiz yuborsa
+--   jim to'lanardi (qayta tekshiruv ham bugungi ma'lumotdan hisoblagani uchun farq ko'rinmasdi). Eski (keshdagi) sahifa belgisiz yuborsa
 --   ham — tasdiqlangan qiymatlar saqlanadi. Oxirgi tasdiqlangan qatorlar — payroll_approved (payroll_decide yozadi); bu jadvaldan oldin
 --   tasdiqlangan oy qayta ochilib, hali qayta yuborilmagan bo'lsa — joriy qatorlari aynan tasdiqlangan qatorlar (birinchi qayta yuborishda
 --   olinadi). Qator xodimga maosh kaliti, bo'lmasa xodim kartasi (personType + refId) bo'yicha moslanadi — ID shu orada tuzatilgan
@@ -259,8 +268,8 @@ declare v_uid text := app.uid(); r public.payroll_runs%rowtype; x jsonb; v_type 
         v_prev jsonb; v_pk text; v_old jsonb; v_kept boolean; v_fix boolean; v_det jsonb; v_inp jsonb; v_nm text; v_used text[] := '{}';
         n_kept int := 0; n_fix int := 0; n_del int := 0;
 begin
-  if v_uid is null or not (app.has_role('finance_mgr') or app.has_role('director')) then
-    raise exception 'Ruxsat yo''q: oylik vedomostni Moliya menejeri (yoki Direktor) tayyorlaydi' using errcode = '42501';
+  if v_uid is null or not app.is_cashier() then
+    raise exception 'Ruxsat yo''q: oylik vedomostni kassir tayyorlaydi' using errcode = '42501';
   end if;
   if coalesce(p_month, '') !~ '^\d{4}-(0[1-9]|1[0-2])$' then raise exception 'Oy YYYY-MM' using errcode = '22023'; end if;
   -- (audit-11, A5-03) Kelgusi (hali boshlanmagan) oy uchun vedomost yo'q: davomat ushlanmasi va o'rinbosarlik hali yo'q, tasdiqlansa
@@ -274,12 +283,15 @@ begin
   end if;
   insert into public.payroll_runs(id) values (p_month) on conflict (id) do nothing;
   select * into r from public.payroll_runs where id = p_month for update;
-  if r.status in ('submitted', 'approved') then return jsonb_build_object('ok', false, 'reason', 'status', 'status', r.status); end if;
+  if r.status in ('submitted', 'fin_ok', 'approved') then return jsonb_build_object('ok', false, 'reason', 'status', 'status', r.status); end if;
+  -- egasi, 2026-12-24: avval HR oy ma'lumotini (xodimlar, davomat, ta'til) buxgalter va kassirga yuboradi (payroll_hr_send)
+  if r."hrBy" = v_uid then return jsonb_build_object('ok', false, 'reason', 'self', 'status', r.status); end if;
+  if r."hrAt" is null then return jsonb_build_object('ok', false, 'reason', 'no_hr', 'status', r.status); end if;
   -- (R3-2) oxirgi tasdiqlangan qatorlar: saqlangani (payroll_approved), bo'lmasa — qayta ochilgandan beri qayta yuborilmagan oyning joriy
   --   qatorlari (qayta yuborish "approvedAt"ni bo'shatadi: tasdiqlangan, qayta ochilgan va hali qayta yuborilmagan oyda u bor — qatorlar o'sha
   --   tasdiqniki; bu relizdan oldin tasdiqlangan oylar shu yo'l bilan olinadi va saqlanadi)
   select a.lines into v_prev from public.payroll_approved a where a.id = p_month and jsonb_typeof(a.lines) = 'object';
-  if v_prev is null and r.status = 'returned' and r."reopenedAt" is not null and r."approvedAt" is not null then
+  if v_prev is null and r.status in ('returned', 'hr_sent') and r."reopenedAt" is not null and r."approvedAt" is not null then
     select jsonb_object_agg(l."personId", to_jsonb(l) - array['id', 'runId', 'needsDirector', 'directorOkBy', 'directorOkAt', 'directorNote', 'kept'])
       into v_prev from public.payroll_lines l where l."runId" = p_month;
     if v_prev is not null then
@@ -397,8 +409,9 @@ begin
   update public.payroll_runs
      set status = 'submitted', "preparedBy" = v_uid, "preparedAt" = app.fin_now(), "submittedAt" = app.fin_now(),
          "prepNote" = nullif(btrim(coalesce(p_note, '')), ''), "approvedBy" = null, "approvedAt" = null, "decisionNote" = null,
-         totals = jsonb_build_object('count', n, 'gross', t_g, 'deduction', t_d, 'payable', t_p, 'pit', t_pit), version = version + 1
+         "finBy" = null, "finAt" = null, "finNote" = null, totals = jsonb_build_object('count', n, 'gross', t_g, 'deduction', t_d, 'payable', t_p, 'pit', t_pit), version = version + 1
    where id = p_month;
+  perform app.payroll_step(p_month, 'submit', p_note, true);
   -- (audit-11, A5-02) Qayta ochilgan oy: shu oy allaqachon berilgani yangi to'lanadigandan ko'p bo'lsa — ortiqchasi yo'qolmaydi, keyingi
   --   oy vedomostida «oldingi qoldiq» (manfiy) bo'lib ushlanadi (app.salary_carry); Moliya menejeriga shu yerda ko'rsatiladi.
   select count(*), coalesce(sum(o.paid - o.payable), 0) into n_over, s_over
@@ -412,64 +425,54 @@ end $$;
 revoke all on function public.payroll_submit(text, jsonb, text) from public, anon;
 grant execute on function public.payroll_submit(text, jsonb, text) to authenticated, service_role;
 
--- HR menejer (HR bo'lmasa — Direktor) tasdiqlaydi yoki izoh bilan qaytaradi; tayyorlagan odam o'zi tasdiqlay olmaydi.
---   (audit-11, A5-03) Tugamagan oy: ushlanma faqat «bugungacha» hisoblangan, tasdiqdan keyin oyning qolgan kunlari uchun ta'til /
---   chiqib-kelish / o'rinbosarlik / avans qulflanadi — shuning uchun joriy oyni (maosh oy tugamasdan beriladigan bo'lsa) faqat Direktor
---   tasdiqlaydi (Direktor ruxsati), HR — oy tugagach; kelgusi oy — hech kim (reason 'not_ended' / 'future'). Qaytarish — har doim.
---   (audit-11 r4, A5-03) Oy tugagach ham HR oy TUGAMASDAN yuborilgan vedomostni tasdiqlamaydi (reason 'stale'): uning ushlanmasi
---   yuborilgan kungacha qotgan — oyning keyingi kunlaridagi yo'qlama / haqsiz ta'til ayrilmay qolardi (avval faqat tasdiqlash sanasi
---   tekshirilardi: 10-kuni yuborilgan vedomost 1-sanada qayta yuborilmasdan tasdiqlanardi). HR qaytaradi, Moliya menejeri oy tugagach
---   qayta yuboradi (payroll_submit "submittedAt"ni yangilaydi) — shundan keyin HR tasdiqlaydi. Direktor — istalgan payt (masalan
---   dekabr maoshi oy tugamasdan beriladigan bo'lsa). Yuborilgan vaqt noma'lum (bo'sh) — eskirgan deb olinadi.
---   (audit-11, A5-06) «Direktor tasdig'i kerak» belgisi TASDIQLASH paytida ham qayta tekshiriladi: vedomost yuborilgandan keyin HR /
---   Moliya menejeri roli berilgan (qo'shimcha HR ham) yoki kartasi shunday hisobga bog'langan xodimning qatori shu yerda Direktor
---   tasdig'iga o'tadi (reports-roles.sql 5b himoya to'ri bilan bir xil shart — u faqat keyingi deployda ishlardi): yangi HR o'z maoshini
---   o'zi tasdiqlab, Direktorsiz ololmaydi. O'tkazilgan qatorlar soni javobda ('moved').
+-- Tasdiqlash (egasi, 2026-12-24): Moliya menejeri (submitted → fin_ok), keyin Direktor imzosi (fin_ok → approved). Bosqich vedomost
+--   holatidan aniqlanadi; har bosqichda faqat o'sha rol. Tayyorlagan odam tasdiqlamaydi, Moliya menejeri sifatida tasdiqlagan odam
+--   Direktor sifatida tasdiqlamaydi (reason 'self'). Izoh bilan qaytarish — shu bosqich egasida (kassir tuzatib qayta yuboradi).
+--   Oy tugamasdan yuborilgan vedomost ham o'tishi mumkin (masalan dekabr maoshi): oxirgi qaror doim Direktorda; sahifa ogohlantiradi.
+--   HR menejer endi tasdiqlamaydi (u oy ma'lumotini yuboradi — payroll_hr_send, payroll-flow.sql): avval HR oxirgi tasdiqni berardi.
+--   Direktor tasdiqlaganda «Direktor tasdig'i kerak» qatorlari (HR / Moliya menejerining o'z maoshi) ham shu tasdiq bilan yopiladi.
 create or replace function public.payroll_decide(p_month text, p_approve boolean, p_note text default null) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
-declare v_uid text := app.uid(); r public.payroll_runs%rowtype; v_cur text; v_moved int;
+declare v_uid text := app.uid(); r public.payroll_runs%rowtype; v_note text := nullif(btrim(coalesce(p_note, '')), '');
 begin
-  if v_uid is null or not (app.has_role('hr') or app.has_role('director')) then
-    raise exception 'Ruxsat yo''q: oylik vedomostni HR menejer tasdiqlaydi (yo''q bo''lsa — Direktor)' using errcode = '42501';
+  if v_uid is null or not (app.has_role('finance_mgr') or app.has_role('director')) then
+    raise exception 'Ruxsat yo''q: oylik vedomostni Moliya menejeri, keyin Direktor tasdiqlaydi' using errcode = '42501';
   end if;
   select * into r from public.payroll_runs where id = p_month for update;
   if not found then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
-  if r.status <> 'submitted' then return jsonb_build_object('ok', false, 'reason', 'not_submitted', 'status', r.status); end if;
-  if r."preparedBy" = v_uid then return jsonb_build_object('ok', false, 'reason', 'self'); end if;
+  if r.status not in ('submitted', 'fin_ok') then return jsonb_build_object('ok', false, 'reason', 'not_submitted', 'status', r.status); end if;
+  if r.status = 'submitted' and not app.has_role('finance_mgr') then
+    return jsonb_build_object('ok', false, 'reason', 'stage', 'need', 'finance_mgr', 'status', r.status);
+  end if;
+  if r.status = 'fin_ok' and not app.has_role('director') then
+    return jsonb_build_object('ok', false, 'reason', 'stage', 'need', 'director', 'status', r.status);
+  end if;
+  if r."preparedBy" = v_uid or (r.status = 'fin_ok' and r."finBy" = v_uid) then return jsonb_build_object('ok', false, 'reason', 'self'); end if;
   if not coalesce(p_approve, false) then
-    if coalesce(btrim(p_note), '') = '' then return jsonb_build_object('ok', false, 'reason', 'note_required'); end if;
-    update public.payroll_runs set status = 'returned', "returnedBy" = v_uid, "returnedAt" = now(), "returnNote" = btrim(p_note) where id = p_month;
+    if v_note is null then return jsonb_build_object('ok', false, 'reason', 'note_required'); end if;
+    update public.payroll_runs set status = 'returned', "returnedBy" = v_uid, "returnedAt" = app.fin_now(), "returnNote" = v_note where id = p_month;
+    perform app.payroll_step(p_month, 'return', v_note, false);
     return jsonb_build_object('ok', true, 'status', 'returned');
   end if;
-  v_cur := to_char(app.fin_today(), 'YYYY-MM');
-  if p_month > v_cur then return jsonb_build_object('ok', false, 'reason', 'future', 'status', r.status); end if;
-  if p_month = v_cur and not app.has_role('director') then return jsonb_build_object('ok', false, 'reason', 'not_ended', 'status', r.status); end if;
-  if not app.has_role('director')
-     and coalesce((r."submittedAt" at time zone 'Asia/Tashkent')::date, '-infinity'::date) < ((p_month || '-01')::date + interval '1 month')::date then
-    return jsonb_build_object('ok', false, 'reason', 'stale', 'status', r.status,
-                              'submittedDay', to_char(r."submittedAt" at time zone 'Asia/Tashkent', 'YYYY-MM-DD'));
+  if p_month > to_char(app.fin_today(), 'YYYY-MM') then return jsonb_build_object('ok', false, 'reason', 'future', 'status', r.status); end if;
+  if r.status = 'submitted' then
+    update public.payroll_runs set status = 'fin_ok', "finBy" = v_uid, "finAt" = app.fin_now(), "finNote" = v_note where id = p_month;
+    perform app.payroll_step(p_month, 'fin_ok', v_note, false);
+    return jsonb_build_object('ok', true, 'status', 'fin_ok');
   end if;
-  with moved as (
-    update public.payroll_lines l set "needsDirector" = true
-     where l."runId" = p_month and not l."needsDirector" and l."directorOkAt" is null
-       and exists (select 1 from public.users u
-                    where (u.role in ('hr', 'finance_mgr') or app.u_has(u.role, u."extraRoles", 'hr'))
-                      and ((u."staffRefType" = l."personType" and u."staffRefId" = l."refId")
-                           or u.id = nullif(case l."personType"
-                                              when 'teacher' then (select t."userUid" from public.teachers t where t.id = l."refId")
-                                              when 'staff' then (select s."userUid" from public.staff s where s.id = l."refId") end, '')))
-    returning 1)
-  select count(*) into v_moved from moved;
-  update public.payroll_runs set status = 'approved', "approvedBy" = v_uid, "approvedAt" = now(),
-         "decisionNote" = nullif(btrim(coalesce(p_note, '')), '') where id = p_month;
+  -- Direktor butun vedomostni tasdiqlaydi — HAR qator belgilanadi (reports-roles.sql 5b keyingi deployda «Direktor tasdig'i»siz qatorni
+  --   qayta so'ramasin)
+  update public.payroll_lines l set "directorOkBy" = v_uid, "directorOkAt" = app.fin_now() where l."runId" = p_month and l."directorOkAt" is null;
+  update public.payroll_runs set status = 'approved', "approvedBy" = v_uid, "approvedAt" = app.fin_now(), "decisionNote" = v_note where id = p_month;
   -- (audit 2026-12-17, R3-2) tasdiqlangan qatorlar nusxasi: oy qayta ochilib qayta yuborilganda tuzatilmagan xodim shu qiymatda qoladi
   --   (payroll_submit) va «oxirgi tasdiqlangan → yangi» farqi ko'rsatiladi (sahifa).
   insert into public.payroll_approved (id, lines, "approvedBy", "approvedAt")
   select p_month, coalesce(jsonb_object_agg(l."personId", to_jsonb(l) - array['id', 'runId', 'needsDirector', 'directorOkBy', 'directorOkAt', 'directorNote', 'kept']), '{}'::jsonb),
-         v_uid, now()
+         v_uid, app.fin_now()
     from public.payroll_lines l where l."runId" = p_month
   on conflict (id) do update set lines = excluded.lines, "approvedBy" = excluded."approvedBy", "approvedAt" = excluded."approvedAt";
-  return jsonb_build_object('ok', true, 'status', 'approved', 'moved', v_moved);
+  perform app.payroll_step(p_month, 'approve', v_note, true);
+  return jsonb_build_object('ok', true, 'status', 'approved');
 end $$;
 revoke all on function public.payroll_decide(text, boolean, text) from public, anon;
 grant execute on function public.payroll_decide(text, boolean, text) to authenticated, service_role;
@@ -484,7 +487,7 @@ begin
   if not found then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
   if not l."needsDirector" then return jsonb_build_object('ok', false, 'reason', 'not_needed'); end if;
   select status into v_st from public.payroll_runs where id = l."runId";
-  if coalesce(v_st, '') not in ('submitted', 'approved') then return jsonb_build_object('ok', false, 'reason', 'not_submitted'); end if;
+  if coalesce(v_st, '') not in ('submitted', 'fin_ok', 'approved') then return jsonb_build_object('ok', false, 'reason', 'not_submitted'); end if;
   update public.payroll_lines set "directorOkBy" = v_uid, "directorOkAt" = now(), "directorNote" = nullif(btrim(coalesce(p_note, '')), '')
    where id = p_line;
   return jsonb_build_object('ok', true);
@@ -492,7 +495,8 @@ end $$;
 revoke all on function public.payroll_approve_line(text, text) from public, anon;
 grant execute on function public.payroll_approve_line(text, text) to authenticated, service_role;
 
--- Direktor: tasdiqlangan oyni qayta ochish (sabab bilan) — berilgan maoshlar saqlanadi; Moliya menejeri qayta yuboradi.
+-- Direktor: tasdiqlangan oyni qayta ochish (sabab bilan) — berilgan maoshlar saqlanadi; kassir qayta tayyorlaydi (yangi tartibdan oldin
+--   tasdiqlangan oyda avval HR ma'lumotni yuboradi).
 create or replace function public.payroll_reopen(p_month text, p_reason text) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare v_uid text := app.uid(); r public.payroll_runs%rowtype;
@@ -505,6 +509,7 @@ begin
   update public.payroll_runs set status = 'returned', "reopenedBy" = v_uid, "reopenedAt" = now(), "reopenReason" = btrim(p_reason),
          "returnedBy" = v_uid, "returnedAt" = now(), "returnNote" = 'Qayta ochildi: ' || btrim(p_reason)
    where id = p_month;
+  perform app.payroll_step(p_month, 'reopen', p_reason, false);
   return jsonb_build_object('ok', true, 'status', 'returned');
 end $$;
 revoke all on function public.payroll_reopen(text, text) from public, anon;
@@ -566,7 +571,11 @@ begin
   end if;
   select status into v_st from public.payroll_runs where id = new.month;
   if coalesce(v_st, '') <> 'approved' then
-    raise exception 'Maosh berilmaydi: % oy vedomosti HR menejer tomonidan tasdiqlanmagan', new.month using errcode = '23514';
+    raise exception 'Maosh berilmaydi: % oy vedomostini Direktor tasdiqlamagan', new.month using errcode = '23514';
+  end if;
+  -- egasi, 2026-12-24: tasdiqdan keyin oylikni kassir tarqatadi (naqd ham, karta ham); Direktor — favqulodda; HR va Moliya menejeri — yo'q
+  if not v_moved and not (app.is_system() or app.is_cashier() or app.is_admin()) then
+    raise exception 'Ruxsat yo''q: tasdiqlangan vedomost bo''yicha oylikni kassir tarqatadi' using errcode = '42501';
   end if;
   select * into l from public.payroll_lines where "runId" = new.month and "personId" = new."teacherId";
   if not found then
@@ -700,7 +709,7 @@ do $$ declare t text; begin
 end $$;
 
 -- 6) O'zgarishlar tarixi
-select app.chlog_attach('payroll_runs',  'status,preparedBy,prepNote,approvedBy,decisionNote,returnNote,reopenReason,totals,version');
+select app.chlog_attach('payroll_runs',  'status,hrBy,hrNote,preparedBy,prepNote,finBy,finNote,approvedBy,decisionNote,returnNote,reopenReason,totals,version');
 select app.chlog_attach('payroll_lines', 'runId,personId,gross,deduction,subBonus,advance,carryIn,payable,needsDirector,directorOkBy,directorNote,pit');
 select app.chlog_attach('config',        '!refundPin,sickRate,sickApprovalFrom,bonusApprovalFrom,discountApprovalFrom,invoiceCreators,referralAmount,payrollApprovalFrom,entryDeadlineDay,lessonRate,latePenalty,earlyPenalty,allowedBreakMin,breakPenaltyPerHour,clickServiceId,clickMerchantId,uzumUrlTemplate,flatAmount,perYear,monthsPerYear,tenureYears,yearsCap,degree,category,languages,russian,langLevel');
 

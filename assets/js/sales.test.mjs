@@ -118,7 +118,7 @@ test('rol: ROLE_LABEL «Sotuvchi», ROLE_TABS faqat [sales]; qo‘shimcha lavozi
 });
 
 test('allowedTabs: sotuvchi — faqat «sales» (muharrir / sinf rahbari / tasdiq navbati / kassa qo‘shmaydi)', () => {
-  const ctx = vm.createContext({ SESSION: {}, approvalQueuesForMe: () => [{ key: 'x' }], kassaTabOk: () => true, accFinOk: () => true, canSeeSalary: () => true });
+  const ctx = vm.createContext({ SESSION: {}, approvalQueuesForMe: () => [{ key: 'x' }], kassaTabOk: () => true, docsTabOk: () => true, accFinOk: () => true, canSeeSalary: () => true });
   vm.runInContext(ROLE_SRC + '\n;this.__a = allowedTabs;', ctx);
   ctx.SESSION = { role: 'sales', isAdmin: false, roles: ['sales'], homeroomClasses: ['uz-5-A'], notifyEditor: true };
   assert.deepEqual([...ctx.__a()], ['sales']);
@@ -136,7 +136,7 @@ async function bootAs(usersRow) {
     getDoc: async ref => (ref.c === 'users' ? { exists: () => true, data: () => ({ ...usersRow }) } : { exists: () => false, data: () => ({}) }),
     signOut: async () => { rec.signOut++; }, $: s => ui[s] || null, show: w => rec.shown.push(w), loginAttempted: false, localStorage: { getItem: () => null },
     kassaInit: () => { rec.kassaInit++; }, buildTabs: () => {}, setupRoleSwitch: () => {}, openTab: t => rec.open.push(t), watchBadges: () => {},
-    startOutboxSync: () => { rec.outbox++; }, kassaProbe: () => { rec.kassaProbe++; }, approvalQueuesForMe: () => [], kassaTabOk: () => false,
+    startOutboxSync: () => { rec.outbox++; }, kassaProbe: () => { rec.kassaProbe++; }, approvalQueuesForMe: () => [], kassaTabOk: () => false, docsTabOk: () => false,
     accFinOk: () => false, canSeeSalary: () => false, currentTab: 'dashboard', VIEW_GEN: 0, SALES_OPEN: new Map(), SALES_OPEN_UID: '',
     onAuthStateChanged: (_a, cb) => { ctx.__cb = cb; },
   });

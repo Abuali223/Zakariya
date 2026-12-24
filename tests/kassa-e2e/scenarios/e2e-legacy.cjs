@@ -131,6 +131,7 @@ const errs = [];
     await openRf(inv2); await fillRf('50 000');
     lose = true; tm = await tmark();
     await pg.click('#rf-do');
+    for (let i = 0; i < 100 && !(await tsince(tm)).some(t => t.err); i++) await pg.waitForTimeout(100);   // javob «yo'qolganini» kutamiz (tugma bosilgan zahoti hali yoqiq)
     await pg.waitForFunction(() => { const x = document.querySelector('#rf-do'); return x && !x.disabled; }, null, { timeout: 20000 }).catch(() => {});
     const lost3 = nRef() === r0 + 2 && await modalOpen();
     await pg.click('#rf-do');

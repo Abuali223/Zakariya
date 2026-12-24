@@ -78,10 +78,12 @@ const zFill = async pg => { if (!(await pg.$('#kz-no'))) return false; const t =
     ok('kassir: yopilgan kunning «🖨 Kunlik hisobot»i — qoralamasiz, «kun yopilgan», sanalgan summa va farq, kirim / chiqim / qoldiq, kassir',
       /KASSIRNING KUNLIK HISOBOTI/.test(rp) && !/QORALAMA/.test(rp) && /kun yopilgan/.test(rp) && /Sanab chiqilgan naqd pul 1 135 000=00/.test(rp) && /Farq yo‘q/.test(rp)
       && /Kirim \(1 ta order\) 180 000=00/.test(rp) && /Chiqim \(1 ta order\) 45 000=00/.test(rp) && /Kun oxiriga qoldiq 1 135 000=00/.test(rp) && /Kassir \S/.test(rp), rp.slice(0, 700));
-    await k.pg.click('#kdv-book'); await k.pg.waitForSelector('#kp-copy', { timeout: 15000 });
-    const bk = await k.printOf('#kp-copy');
-    ok('kassir: kun oynasidan «🖨 Kassa kitobi varag‘i» — avval chop etilgani so‘raladi, «NUSXA» bilan, jamlar kunlik hisobot bilan bir xil',
-      /KASSA DAFTARI VARAG‘I/.test(bk) && /NUSXA/.test(bk) && /Kun bo‘yicha jami X 180 000=00 45 000=00/.test(bk) && /Kun oxiriga qoldiq X 1 135 000=00/.test(bk) && !/[\u0400-\u04FF]/.test(bk) && prints() === 'original/true,copy/true',
+    const bk0 = await k.printOf('#kdv-book');
+    ok('kassir: 3 kun ichida qayta chop etilgan varaq — asl nusxa, tanlov oynasisiz (reliz 66)', /KASSA DAFTARI VARAG‘I/.test(bk0) && !/NUSXA/.test(bk0) && !(await k.pg.$('#kp-copy')) && prints() === 'original/true,original/true', [bk0.slice(0, 300), prints()]);
+    if (!(await k.pg.$('#kdv-book'))) { await k.kassaReady(); await k.pg.click(`[data-view="${today}"]`); await k.pg.waitForSelector('#kdv-book', { timeout: 15000 }); }
+    const bk = await E.aged('book', q(`select id from public.cash_days where desk='main' and day='${today}'`), 3, () => k.printOf('#kdv-book'));
+    ok('kassir: kun oynasidan «🖨 Kassa kitobi varag‘i» — 3 kun o‘tgach «NUSXA» bilan, jamlar kunlik hisobot bilan bir xil',
+      /KASSA DAFTARI VARAG‘I/.test(bk) && /NUSXA/.test(bk) && /Kun bo‘yicha jami X 180 000=00 45 000=00/.test(bk) && /Kun oxiriga qoldiq X 1 135 000=00/.test(bk) && !/[\u0400-\u04FF]/.test(bk) && prints() === 'original/true,original/true,copy/true',
       [bk.slice(0, 500), prints()]);
     await k.ctx.close();
   }

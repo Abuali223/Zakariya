@@ -567,7 +567,7 @@ language sql stable security definer set search_path = public, app, pg_temp as $
            'prints', (select count(*) from public.cash_prints x where x."dayId" = d.id and x.kind = 'book' and x.version = d."reopenCount"),
            'printsOld', (select count(*) from public.cash_prints x where x."dayId" = d.id and x.kind = 'book' and x.version < d."reopenCount"),
            -- g9: hozirgi holatining asl nusxasi chiqarilganlari (asl va «qayta asl»; asl nusxani faqat kassa operatori yoki Direktor chiqaradi)
-           'printsOrig', (select count(*) from public.cash_prints x where x."dayId" = d.id and x.kind = 'book' and x.version = d."reopenCount" and x.mode <> 'copy'),
+           'printsOrig', (select count(*) from public.cash_prints x where x."dayId" = d.id and x.kind = 'book' and x.version = d."reopenCount" and coalesce(x."byOp", x.mode <> 'copy')),
            -- onlayn kassa Z-hisoboti: ochiq kunda faqat kiritilgan faktlar va «kerakmi» (kutilgan summalar — yopilgach; kassir
            --   Z dagi raqamni yozadi, tizimnikini emas)
            'z', case when d.status = 'open'
@@ -2712,7 +2712,7 @@ begin
     'unprintedBooks30', coalesce((select jsonb_agg(d.day order by d.day) from public.cash_days d
                                    where d.desk = v_desk and d.status <> 'open' and d.day >= v_today - 30
                                      and not exists (select 1 from public.cash_prints x where x."dayId" = d.id and x.kind = 'book' and x.version = d."reopenCount"
-                                                        and x.mode <> 'copy')), '[]'::jsonb),
+                                                        and coalesce(x."byOp", x.mode <> 'copy'))), '[]'::jsonb),
     -- yopish paytida «hali o'tkazilmagan» (oflayn navbatdagi) yozuv bilan yopilgan kunlar
     'pendingDays30', (select count(*) from public.cash_days d where d.desk = v_desk and d.status <> 'open' and coalesce(d."pendingCount", 0) > 0 and d.day >= v_today - 30),
     -- state-2, crit-3: e'lon qilingan, hali bog'lanmagan yozuvlar (app.kassa_day_pending) — qurilma navbati yozuvi kuni 2 kundan (48 soatdan)
@@ -3062,49 +3062,60 @@ end $$;
 revoke all on function public.kassa_doc_get(text) from public, anon;
 grant execute on function public.kassa_doc_get(text) to authenticated;
 
--- ---------- Chop etishni qayd qilish (FD-07): «НУСХА» belgisi server jurnaliga tayanadi ----------
---   p_kind 'doc' (p_id — hujjat) yoki 'book' (p_id — kassa kuni; faqat yopilgan kun). Birinchi chop etish — 'original';
---   keyingisi — 'copy' («НУСХА» belgisi bilan chiqadi); p_reissue — «avvalgisi qog'ozga chiqmadi»: asl nusxa qayta chiqariladi
---   va nazorat ro'yxatida ko'rinadi. Qayta ochib yopilgan kun varag'i — yangi asl nusxa, eskisi «АЛМАШТИРИЛДИ».
---   g9 (ko'rik bo'shlig'i): asl nusxani faqat kassa operatori (kassir, g'aznachi) yoki Direktor chiqaradi — 2-ro'yxat / buxgalter (o'quvchi)
---   chop etgani doim «НУСХА» va asl nusxani «yemaydi»: kassirning keyingi chop etishi asl bo'lib chiqadi (avval buxgalter birinchi bo'lib
---   chop etsa, kassirniki nusxa yoki «qayta asl» bo'lib nazorat ro'yxatiga tushardi). Hisob — asl nusxalar (asl va «qayta asl») bo'yicha;
---   javobdagi prior — barcha avvalgi chop etishlar.
+-- ---------- Asl nusxa muddati (egasi, 2026-12-24) ----------
+--   «Har bir chiqarilgan hujjat 3 kungacha aslicha qolsin, keyingilari nusxasi bo'lib chiqarilsin»: chiqarilgan kun — 1-kun, 3-kun oxirigacha
+--   asl nusxa (24-da chiqarilgan hujjat 26-gacha), keyin «NUSXA». Kalendar kunlari, Toshkent vaqti.
+create or replace function app.doc_until(p_issued date) returns date
+language sql immutable set search_path = pg_catalog, pg_temp as $$ select p_issued + 2 $$;
+--   «Asl nusxa vedomost tayyorlangan kundan boshlab 3 ISH kunigacha amal qiladi»: maktab ish kunlari (app.school_days — dushanba–juma, bayramsiz);
+--   tayyorlangan kun ish kuni bo'lsa — u 1-kun.
+create or replace function app.doc_until_work(p_issued date) returns date
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select coalesce((app.school_days(p_issued, p_issued + 60) ->> 2)::date, p_issued + 2)
+$$;
+revoke all on function app.doc_until(date), app.doc_until_work(date) from public, anon, authenticated;
+
+-- ---------- Chop etishni qayd qilish (FD-07): «NUSXA» belgisi server jurnaliga va hujjat sanasiga tayanadi ----------
+--   p_kind 'doc' (p_id — hujjat) yoki 'book' (p_id — kassa kuni; faqat yopilgan kun). Asl / nusxa — faqat SANA bo'yicha (egasi, 2026-12-24):
+--   hujjat o'tkazilgan (varaq — kun yopilgan) kundan boshlab 3 kun kim va necha marta chop etsa ham 'original', keyin 'copy'. Qayta ochib
+--   yopilgan kun varag'i — yangi hujjat (yangi muddat), eskisi «ALMASHTIRILDI». Avvalgi qoida (birinchi chop etish — asl, keyingisi —
+--   nusxa; «qayta asl»; 2-ro'yxat doim nusxa) bekor: p_reissue eski sahifalar uchun qoldirilgan, hisobga olinmaydi.
+--   "byOp" — chop etgan kassa operatori yoki Direktor (KO-4 qog'oz imzosi va «chop etilmagan varaqlar» nazorati shunga qaraydi).
 create or replace function public.kassa_print_mark(p_kind text, p_id text, p_reissue boolean default false) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
   v_uid text := app.uid(); v_c public.cash_docs%rowtype; v_d public.cash_days%rowtype; v_prior int := 0; v_old int := 0;
-  v_mode text; v_ver int := 0; v_desk text; v_orig int := 0; v_take boolean := app.kassa_operator() or app.is_admin();
+  v_mode text; v_ver int := 0; v_desk text; v_take boolean := app.kassa_operator() or app.is_admin(); v_iss date; v_until date;
 begin
   if not app.kassa_reader() then raise exception 'Ruxsat yo''q' using errcode = '42501'; end if;
   if p_id is null or p_kind is null or p_kind not in ('doc', 'book') then
     raise exception 'Chop etish turi noto''g''ri' using errcode = '22023', hint = 'kassa:bad_input';
   end if;
-  perform pg_advisory_xact_lock(hashtext('iqror_print:' || p_id));   -- ikki qurilmadan bir vaqtda ikkita «asl nusxa» chiqmasin
   if p_kind = 'doc' then
     select * into v_c from public.cash_docs c where c.id = p_id;
     if not found or v_c.no is null then
       raise exception 'Faqat o''tkazilgan (raqam olgan) hujjat chop etiladi' using errcode = '22023', hint = 'kassa:print';
     end if;
-    v_desk := v_c.desk;
-    select count(*), count(*) filter (where x.mode <> 'copy') into v_prior, v_orig from public.cash_prints x where x."docId" = p_id;
+    v_desk := v_c.desk; v_iss := (coalesce(v_c."postedAt", v_c."createdAt") at time zone 'Asia/Tashkent')::date;
+    select count(*) into v_prior from public.cash_prints x where x."docId" = p_id;
   else
     select * into v_d from public.cash_days d where d.id = p_id;
     if not found or v_d.status = 'open' then
       raise exception 'Kassa kitobi varag''i yopilgan kun uchun chop etiladi (ochiq kunda — faqat qoralama)' using errcode = '22023', hint = 'kassa:print';
     end if;
-    v_desk := v_d.desk; v_ver := v_d."reopenCount";
-    select count(*) filter (where x.version = v_ver), count(*) filter (where x.version < v_ver), count(*) filter (where x.version = v_ver and x.mode <> 'copy')
-      into v_prior, v_old, v_orig
+    v_desk := v_d.desk; v_ver := v_d."reopenCount"; v_iss := coalesce((v_d."closedAt" at time zone 'Asia/Tashkent')::date, v_d.day);
+    select count(*) filter (where x.version = v_ver), count(*) filter (where x.version < v_ver) into v_prior, v_old
       from public.cash_prints x where x."dayId" = p_id and x.kind = 'book';
   end if;
-  v_mode := case when not v_take then 'copy' when v_orig = 0 then 'original' when coalesce(p_reissue, false) then 'reissue' else 'copy' end;
+  v_until := app.doc_until(v_iss);
+  v_mode := case when app.fin_today() <= v_until then 'original' else 'copy' end;
   perform app.kassa_flag(true);
-  insert into public.cash_prints (id, kind, "docId", "dayId", desk, mode, version, "byUid", at)
+  insert into public.cash_prints (id, kind, "docId", "dayId", desk, mode, version, "byUid", at, "byOp")
     values ('cp_' || replace(gen_random_uuid()::text, '-', ''), p_kind, case when p_kind = 'doc' then p_id end,
-            case when p_kind = 'doc' then v_c."dayId" else p_id end, v_desk, v_mode, v_ver, v_uid, app.fin_now());
+            case when p_kind = 'doc' then v_c."dayId" else p_id end, v_desk, v_mode, v_ver, v_uid, app.fin_now(), v_take);
   perform app.kassa_flag(false);
   return jsonb_build_object('ok', true, 'mode', v_mode, 'prior', v_prior, 'replaced', p_kind = 'book' and v_old > 0,
+                            'issuedOn', v_iss, 'validUntil', v_until,
                             'at', app.fin_now(), 'by', v_uid, 'byName', app.kassa_names(array[v_uid]) ->> v_uid);
 end $$;
 revoke all on function public.kassa_print_mark(text, text, boolean) from public, anon;

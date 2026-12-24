@@ -135,15 +135,15 @@ select zz.chk('S3b atomar: rad etilgan to''lovdan iz yo''q',
   (select count(*) from public.salary_payments where id = 'sp_IQT-T1_2026-12_n2') || '/' || (select count(*) from public.cash_docs where op = 'out_salary') || '/' || zz.bal(), '^0/1/4000000$');
 select zz.chk('S4 Moliya menejeri naqd maosh bera olmaydi', zz.rpc('U_FM', 'kassa_salary_pay', zz.sal('sp_IQT-T1_2026-12_n3', 'cash', 'IQT-T1', 'teachers:tch1', '2026-12', 1000)), '^ERR 42501 \[kassa:cash_role\]');
 select zz.chk('S4b HR naqd maosh bera olmaydi', zz.rpc('U_HR', 'kassa_salary_pay', zz.sal('sp_IQT-T1_2026-12_n3', 'cash', 'IQT-T1', 'teachers:tch1', '2026-12', 1000)), '^ERR 42501 \[kassa:cash_role\]');
-select zz.put('S5', zz.rpc('U_FM', 'kassa_salary_pay', zz.sal('sp_IQX-T1_2026-12_c1', 'card', 'IQX-T1', 'staff:st1', '2026-12', 500000)));
-select zz.chk('S5 karta orqali: Moliya menejeri yozadi, kassa hujjati yo''q',
+select zz.put('S5', zz.rpc('U_KAS', 'kassa_salary_pay', zz.sal('sp_IQX-T1_2026-12_c1', 'card', 'IQX-T1', 'staff:st1', '2026-12', 500000)));
+select zz.chk('S5 karta orqali: kassir yozadi (egasi, 2026-12-24: oylikni kassir tarqatadi), kassa hujjati yo''q',
   zz.get('S5') || ' / ' || (select method || ':' || coalesce("cashDocId", '-') from public.salary_payments where id = 'sp_IQX-T1_2026-12_c1') || ' / ' || zz.bal(),
   '"kassa": null.* / card:- / 4000000$');
-select zz.chk('S5b kassir karta to''lovini yoza olmaydi', zz.rpc('U_KAS', 'kassa_salary_pay', zz.sal('sp_IQX-T1_2026-12_c2', 'card', 'IQX-T1', 'staff:st1', '2026-12', 1000)), '^ERR 42501');
+select zz.chk('S5b Moliya menejeri karta to''lovini yoza olmaydi', zz.rpc('U_FM', 'kassa_salary_pay', zz.sal('sp_IQX-T1_2026-12_c2', 'card', 'IQX-T1', 'staff:st1', '2026-12', 1000)), '^ERR 42501');
 select zz.chk('S5c state-9: karta orqali yozilgan kalit bilan qayta yuborish — usul boshqa (naqd) yoki xodim kartasi boshqa — rad; aynan o''sha — takror',
   zz.rpc('U_DIR', 'kassa_salary_pay', zz.sal('sp_IQX-T1_2026-12_c1', 'cash', 'IQX-T1', 'staff:st1', '2026-12', 500000)) || ' | '
-  || zz.rpc('U_FM', 'kassa_salary_pay', zz.sal('sp_IQX-T1_2026-12_c1', 'card', 'IQX-T1', 'teachers:tch1', '2026-12', 500000)) || ' | '
-  || (zz.js(zz.rpc('U_FM', 'kassa_salary_pay', zz.sal('sp_IQX-T1_2026-12_c1', 'card', 'IQX-T1', 'staff:st1', '2026-12', 500000))) ->> 'dup') || ':' || zz.bal(),
+  || zz.rpc('U_KAS', 'kassa_salary_pay', zz.sal('sp_IQX-T1_2026-12_c1', 'card', 'IQX-T1', 'teachers:tch1', '2026-12', 500000)) || ' | '
+  || (zz.js(zz.rpc('U_KAS', 'kassa_salary_pay', zz.sal('sp_IQX-T1_2026-12_c1', 'card', 'IQX-T1', 'staff:st1', '2026-12', 500000))) ->> 'dup') || ':' || zz.bal(),
   '^ERR 22023 \[kassa:ref_mismatch\].* \| ERR 22023 \[kassa:ref_mismatch\].* \| true:4000000$');
 select zz.chk('S6 kassa ishga tushgach to''g''ridan-to''g''ri yozuv rad (kassir)',
   zz.as('U_KAS', $q$with x as (insert into public.salary_payments (id, "teacherId", "payeeRef", "teacherName", month, paid, date) values ('sp_dir_1','IQT-T1','teachers:tch1','Sinov','2026-12',1000,'2027-01-04') returning id) select id from x$q$), '^ERR 42501 \[kassa:cash_only_kassa\]');
@@ -191,7 +191,7 @@ rollback to savepoint s11;
 select zz.chk('S11 g11 (sec-1, FD-48): Direktor o''z kartasiga naqd maosh bera olmaydi (kassa:self_recipient, yozuv yo''q); kassir beradi (tasdiqlangan vedomost bo''yicha)',
   :'s11', '^ERR 42501 \[kassa:self_recipient\] Bu maosh sizga \(bog''langan xodim kartangizga\) beriladi — Direktor o''ziga naqd maoshni o''zi bermaydi: pulni kassir beradi \(FD-48\) \| 0 \| posted:U_KAS/staff:st1$');
 select zz.chk('S11b o''tish oyidan oldingi oy (vedomostsiz — kassir naqd maosh bermaydi): Direktorga rad xabari chiqish yo''lini aytadi (karta orqali), yozuv yo''q',
-  :'s11g', '^ERR 42501 \[kassa:self_recipient\] Bu maosh sizga .*\(FD-48\)\. 2026-11 oy maoshi HR tasdiqlagan vedomostsiz \(o''tish oyidan oldin\) — bunday oyda kassir naqd maosh bermaydi: maoshingizni karta orqali yozing \| 0$');
+  :'s11g', '^ERR 42501 \[kassa:self_recipient\] Bu maosh sizga .*\(FD-48\)\. 2026-11 oy maoshi tasdiqlangan vedomostsiz \(o''tish oyidan oldin\) — bunday oyda kassir naqd maosh bermaydi: maoshingizni karta orqali yozing \| 0$');
 
 -- ---------- (A) ish haqi avansi ----------
 select zz.put('A1', zz.rpc('U_KAS', 'kassa_payout_request', '{"op":"out_advance","amount":300000,"partyType":"employee","partyId":"staff:st1","basis":"Ariza, 03.01.2027","clientRef":"a1-000001"}'));
@@ -546,11 +546,13 @@ select zz.chk('Q4 qayta yuborish — takror, ikkinchi yozuv yo''q; bog''langan m
   '^true:1 \| ERR 42501 \[kassa:linked_row\]');
 select zz.chk('Q4b o''sha kalit, boshqa oy — rad', zz.rpc('U_KAS', 'kassa_receipt', '{"op":"in_staff_return","amount":80000,"month":"2026-12","partyType":"employee","partyId":"staff:st1","articleId":"OP-08","basis":"Ortiqcha avans qaytdi","clientRef":"q3-000001"}'),
   '^ERR 22023 \[kassa:ref_mismatch\]');
-select zz.put('Q5', zz.as('U_FM', $q$select public.payroll_submit('2027-01', '[{"personType":"staff","personId":"IQX-T1","gross":2000000}]')::text$q$));
+select zz.put('Q5h', zz.as('U_HR', $q$select public.payroll_hr_send('2027-01', null)::text$q$));
+select zz.put('Q5', zz.as('U_KAS', $q$select public.payroll_submit('2027-01', '[{"personType":"staff","personId":"IQX-T1","gross":2000000}]')::text$q$));
 select zz.chk('Q5 yanvar vedomosti: avans BAZADAN sof 170 000 (qaytgan 80 000 ushlanmaydi)',
   (zz.js(zz.get('Q5')) ->> 'ok') || ' | ' || (select trim_scale(advance) || ':' || (payable = greatest(0, gross - advance - deduction + "subBonus" + "carryIn")) from public.payroll_lines where "runId" = '2027-01'),
   '^true \| 170000:true$');
--- audit-11 (A5-03): yanvar hali tugamagan (sinov soati 06.01) — tugamagan oyni HR emas, Direktor tasdiqlaydi (Direktor ruxsati)
+-- audit-11 (A5-03): yanvar hali tugamagan (sinov soati 06.01) — Moliya menejeri, keyin Direktor tasdiqlaydi
+select zz.put('Q6f', zz.as('U_FM', $q$select public.payroll_decide('2027-01', true)::text$q$));
 select zz.put('Q6', zz.as('U_DIR', $q$select public.payroll_decide('2027-01', true)::text$q$));
 select zz.chk('Q6 vedomost tasdiqlandi: endi avans qaytimi rad («Ish haqi to''lovi» statiyasi yoki oyni qayta ochish); qaytimni bekor qilish ham rad',
   (zz.js(zz.get('Q6')) ->> 'status') || ' | '

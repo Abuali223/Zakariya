@@ -83,7 +83,7 @@ Kassa hujjatlarida **tuzatish taqiqlanadi**: xato hujjat bekor qilinadi va yangi
 | KO-2 (har chiqim) | Kassir (so‘rov) | 2-ro‘yxat (asosan moliya menejeri; u yo‘q kuni — buxgalter); [___] so‘mdan ortig‘i va yuridik shaxsga naqd to‘lov — direktor (qaytarish — direktor; naqd maosh — tasdiqlangan vedomost; kamomad — komissiya dalolatnomasi, 1-buyruq, 3-band) | pul berishdan oldin | asos hujjati ilova |
 | KO-4 varag‘i, sanash dalolatnomasi | Kassir | Buxgalter («Tekshirdim»; u yo‘q kuni — moliya menejeri) | har kuni kechqurun | buxgalteriya |
 | Avans hisoboti | Hisobdor shaxs | Buxgalter (u yo‘q kuni — moliya menejeri) | 3 ish kuni ichida (karta — 10) | buxgalteriya |
-| Ish haqi vedomosti | Moliya menejeri | HR menejer; HR / MM o‘z maoshi — direktor | to‘lov kunidan oldin | kassir |
+| Ish haqi vedomosti | Kassir (HR menejer ma’lumoti asosida) | Moliya menejeri, so‘ng direktor | to‘lov kunidan oldin | kassir |
 | Oylik kassa paketi (KO-3, KO-4, statiyalar) | Dastur | Buxgalter | keyingi oyning 5-ish kuni | buxgalteriya |
 
 ## 6. Ichki kassa nizomi (qisqa)

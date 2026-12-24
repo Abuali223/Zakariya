@@ -85,10 +85,17 @@ begin insert into zz.res (name, got, pat, ok) values (p_name, coalesce(p_got, '<
 create or replace function zz.sp(p_id text, p_tid text, p_month text, p_paid numeric, p_date text) returns text language sql as $$
   select format($f$with x as (insert into public.salary_payments (id, "teacherId", month, gross, advance, deduction, "subBonus", net, paid, date)
                     values (%L, %L, %L, 0, 0, 0, 0, 0, %s, %L) returning id) select id from x$f$, p_id, p_tid, p_month, p_paid, p_date) $$;
-create or replace function zz.submit(p_month text, p_lines text) returns text language sql as $$
-  select zz.as('U_FM', format($q$select public.payroll_submit(%L, %L::jsonb, null)::text$q$, p_month, p_lines)) $$;
-create or replace function zz.approve(p_month text, p_uid text default 'U_HR') returns text language sql as $$
-  select zz.as(p_uid, format($q$select public.payroll_decide(%L, true, null) ->> 'status'$q$, p_month)) $$;
+-- tartib (egasi, 2026-12-24): HR yuboradi → kassir tayyorlaydi → Moliya menejeri → Direktor
+create or replace function zz.submit(p_month text, p_lines text) returns text language plpgsql as $$
+begin
+  perform zz.as('U_HR', format($q$select public.payroll_hr_send(%L, null)::text$q$, p_month));
+  return zz.as('U_KAS', format($q$select public.payroll_submit(%L, %L::jsonb, null)::text$q$, p_month, p_lines));
+end $$;
+create or replace function zz.approve(p_month text, p_uid text default 'U_DIR') returns text language plpgsql as $$
+begin
+  perform zz.as('U_FM', format($q$select public.payroll_decide(%L, true, null)::text$q$, p_month));
+  return zz.as(p_uid, format($q$select public.payroll_decide(%L, true, null) ->> 'status'$q$, p_month));
+end $$;
 create or replace function zz.reopen(p_month text) returns text language sql as $$
   select zz.as('U_DIR', format($q$select public.payroll_reopen(%L, 'Sinov: qayta ochildi') ->> 'status'$q$, p_month)) $$;
 create or replace function zz.owed(p_month text) returns text language sql as $$
@@ -110,7 +117,7 @@ savepoint o1;
 select zz.as('U_FM', $q$with x as (insert into public.staff_advances (id, "teacherId", "teacherName", amount, month, date) values ('o1_adv','IQX-901','Sinov',2500000,'2026-09','2026-09-10') returning id) select id from x$q$)
   || '|' || (zz.js(zz.submit('2026-09', '[{"personType":"staff","personId":"IQX-901","gross":3000000,"deduction":1500000}]')) ->> 'payable') || '|' || zz.approve('2026-09')
   || '|' || (zz.js(zz.submit('2026-10', '[{"personType":"staff","personId":"IQX-901","gross":3000000}]')) ->> 'payable') || '|' || zz.approve('2026-10') as o1a \gset
-select zz.as('U_FM', zz.sp('o1_p10', 'IQX-901', '2026-10', 2000000, '2026-11-05')) as o1b \gset
+select zz.as('U_KAS', zz.sp('o1_p10', 'IQX-901', '2026-10', 2000000, '2026-11-05')) as o1b \gset
 select zz.owed('2026-10') || ' | ' || coalesce(app.fin_snapshot_data('2026-10-31') -> 'totals' ->> 'salaryPayable', '-') || ' | ' || app.salary_carry('IQX-901', '2026-11') as o1c \gset
 rollback to savepoint o1;
 select zz.chk('O1 qirqilgan oy (to''lanadigan 0, o''z qarzi −1 000 000): keyingi oy to''liq berilgach qarz 0 — surat ham 0 (avval 1 000 000)',
@@ -128,7 +135,7 @@ select (zz.js(zz.submit('2026-11', '[{"personType":"staff","personId":"IQX-901",
   || '|' || zz.as('U_DIR', $q$with x as (update public.config set "payrollApprovalFrom" = '2026-12' where id = 'finance' returning "payrollApprovalFrom") select "payrollApprovalFrom" from x$q$) as o2a \gset
 update app.fin_clock set t = '2027-01-02 10:00+05' where id = 1;
 select (zz.js(zz.submit('2026-12', '[{"personType":"staff","personId":"IQX-901","gross":3000000},{"personType":"staff","personId":"IQX-902","gross":2000000}]')) ->> 'payable')
-  || '|' || zz.approve('2026-12') || '|' || zz.as('U_FM', zz.sp('o2_12a', 'IQX-901', '2026-12', 3000000, '2027-01-02')) || '|' || zz.as('U_FM', zz.sp('o2_12b', 'IQX-902', '2026-12', 2000000, '2027-01-02')) as o2b \gset
+  || '|' || zz.approve('2026-12') || '|' || zz.as('U_KAS', zz.sp('o2_12a', 'IQX-901', '2026-12', 3000000, '2027-01-02')) || '|' || zz.as('U_KAS', zz.sp('o2_12b', 'IQX-902', '2026-12', 2000000, '2027-01-02')) as o2b \gset
 select zz.owed('2026-12') || ' | ' || coalesce(app.fin_snapshot_data('2026-12-31') -> 'totals' ->> 'salaryPayable', '-') || ' | '
   || app.salary_carry('IQX-901', '2027-01') || '/' || app.salary_carry('IQX-902', '2027-01') as o2c \gset
 rollback to savepoint o2;
@@ -139,12 +146,12 @@ select zz.chk('O2 o''tish oyidan oldingi tasdiqlangan (sinov) vedomost — eski 
 --   −2 000 000: berilgan pul birinchi qator carryIn'ida ham, alohida «ex» sifatida ham ayirilardi).
 savepoint o3;
 select (zz.js(zz.submit('2026-09', '[{"personType":"staff","personId":"IQX-901","gross":3000000},{"personType":"staff","personId":"IQX-902","gross":2000000}]')) ->> 'count')
-  || '|' || zz.approve('2026-09') || '|' || zz.as('U_FM', zz.sp('o3_p9', 'IQX-902', '2026-09', 2000000, '2026-10-02')) as o3a \gset
+  || '|' || zz.approve('2026-09') || '|' || zz.as('U_KAS', zz.sp('o3_p9', 'IQX-902', '2026-09', 2000000, '2026-10-02')) as o3a \gset
 set local session_replication_role = replica;
 delete from public.payroll_lines where "runId" = '2026-09' and "personId" = 'IQX-902';
 set local session_replication_role = origin;
 select (zz.js(zz.submit('2026-10', '[{"personType":"staff","personId":"IQX-902","gross":3000000}]')) ->> 'payable') || '|' || zz.approve('2026-10')
-  || '|' || zz.as('U_FM', zz.sp('o3_p10', 'IQX-902', '2026-10', 1000000, '2026-11-02')) as o3b \gset
+  || '|' || zz.as('U_KAS', zz.sp('o3_p10', 'IQX-902', '2026-10', 1000000, '2026-11-02')) as o3b \gset
 select zz.owed('2026-10') || ' | ' || app.salary_carry('IQX-902', '2026-11') as o3c \gset
 rollback to savepoint o3;
 select zz.chk('O3 tasdiqlangan oyda qatori yo''q xodimga berilgani bir marta ayiriladi: IQX-902 qarzi 0 (avval −2 000 000); IQX-901 sentyabri to''lanmagan — 3 000 000',
@@ -161,7 +168,7 @@ set local session_replication_role = origin;
 select (zz.js(zz.submit('2026-10', '[{"personType":"staff","personId":"IQX-901","gross":3000000}]')) ->> 'payable') || '|' || zz.approve('2026-10')
   || '|' || zz.as('U_DIR', $q$with x as (insert into public.salary_payments (id, "teacherId", month, gross, advance, deduction, "subBonus", net, paid, date)
        values ('o4_dir','IQX-901','2026-09',3000000,0,0,0,3000000,3000000,'2026-11-03') returning id) select id from x$q$)
-  || '|' || zz.as('U_FM', zz.sp('o4_p10', 'IQX-901', '2026-10', 3000000, '2026-11-04')) as o4a \gset
+  || '|' || zz.as('U_KAS', zz.sp('o4_p10', 'IQX-901', '2026-10', 3000000, '2026-11-04')) as o4a \gset
 select zz.owed('2026-10') || ' | ' || app.salary_carry('IQX-901', '2026-11') as o4b \gset
 rollback to savepoint o4;
 select zz.chk('O4 eski oy qarzi keyin (Direktor) to''langan — eskirgan birinchi carryIn yana sanalmaydi: qarz 0 (avval 3 000 000)',
@@ -248,9 +255,9 @@ select zz.chk('R8 bir xodimning ikki oyi parallel: B (fevral) A (yanvar) tugashi
 --   tasdiqlangan 3 000 000 da qoladi (kept), IQX-902 qo'shiladi; keyingi oy qoldig'i 0 (avval +300 000 jim to'lanardi).
 savepoint k1;
 select (zz.js(zz.submit('2026-09', '[{"personType":"staff","personId":"IQX-901","gross":3000000,"inputs":{"salary":3000000}}]')) ->> 'payable') || '|' || zz.approve('2026-09')
-  || '|' || zz.as('U_FM', zz.sp('k1_p9', 'IQX-901', '2026-09', 3000000, '2026-10-02'))
+  || '|' || zz.as('U_KAS', zz.sp('k1_p9', 'IQX-901', '2026-09', 3000000, '2026-10-02'))
   || '|' || (zz.js(zz.submit('2026-10', '[{"personType":"staff","personId":"IQX-901","gross":3000000}]')) ->> 'payable') || '|' || zz.approve('2026-10')
-  || '|' || zz.as('U_FM', zz.sp('k1_p10', 'IQX-901', '2026-10', 3000000, '2026-11-02'))
+  || '|' || zz.as('U_KAS', zz.sp('k1_p10', 'IQX-901', '2026-10', 3000000, '2026-11-02'))
   || '|' || zz.as('U_HR', $q$with x as (update public.staff set salary = '3300000' where id = 's1' returning salary) select salary from x$q$)
   || '|' || zz.reopen('2026-09') as k1a \gset
 select zz.submit('2026-09', '[{"personType":"staff","personId":"IQX-901","gross":3300000,"inputs":{"salary":3300000}},{"personType":"staff","personId":"IQX-902","gross":2000000}]') as k1s \gset
@@ -271,9 +278,9 @@ select coalesce(zz.js(:'k2s') ->> 'reopened', '-') || ':' || coalesce(zz.js(:'k2
   || ' | ' || coalesce((select to_jsonb(l) -> 'inputs' ->> 'workDays' from public.payroll_lines l where l."runId" = '2026-09' and l."personId" = 'IQX-901'), '-') as k2b \gset
 -- K3: HR qaytardi; Moliya menejeri IQX-902 ni olib tashlaydi, IQX-901 ni yubormaydi — IQX-901 oxirgi TASDIQLANGAN qiymatda (ushlanma 0,
 --   qaytarilgan yuborishdagi 100 000 emas); oxirgi tasdiqlangan vedomostda yo'q xodimni «olib tashlash» — rad.
-select zz.as('U_HR', $q$select public.payroll_decide('2026-09', false, 'Sinov: qaytarildi') ->> 'status'$q$) as k3a \gset
+select zz.as('U_FM', $q$select public.payroll_decide('2026-09', false, 'Sinov: qaytarildi') ->> 'status'$q$) as k3a \gset
 select zz.submit('2026-09', '[{"personType":"staff","personId":"IQX-902","correct":true,"remove":true}]') as k3s \gset
-select zz.as('U_HR', $q$select public.payroll_decide('2026-09', false, 'Sinov: yana qaytarildi') ->> 'status'$q$)
+select zz.as('U_FM', $q$select public.payroll_decide('2026-09', false, 'Sinov: yana qaytarildi') ->> 'status'$q$)
   || ' | ' || zz.submit('2026-09', '[{"personType":"staff","personId":"IQX-904","correct":true,"remove":true}]') as k3b \gset
 select coalesce(zz.js(:'k3s') ->> 'removed', '-') || ':' || coalesce(zz.js(:'k3s') ->> 'count', '-') || ' | ' || zz.ln('2026-09', 'IQX-901') || ' ' || zz.ln('2026-09', 'IQX-902') as k3c \gset
 rollback to savepoint k2;
@@ -364,7 +371,7 @@ select (zz.js(zz.submit('2026-11', '[{"personType":"staff","personId":"IQX-902",
 select zz.as('U_HR', $q$select coalesce(j ->> 'lines', '-') || ':' || coalesce(j ->> 'balance', '-') || ':' || (j ->> 'salary') from (select public.payroll_key_info('IQX-902') as j) q$q$)
   || ' | ' || zz.as('U_HR', $q$with x as (delete from public.staff where id = 's2' returning id) select id from x$q$) as d1b \gset
 -- D2: to'liq berilgach (qoldiq 0) — HR o'chiradi
-select zz.as('U_FM', zz.sp('d_p11', 'IQX-902', '2026-11', 800000, '2026-12-05')) || ' | '
+select zz.as('U_KAS', zz.sp('d_p11', 'IQX-902', '2026-11', 800000, '2026-12-05')) || ' | '
   || zz.as('U_HR', $q$select coalesce(j ->> 'balance', '-') from (select public.payroll_key_info('IQX-902') as j) q$q$) || ' | '
   || zz.as('U_HR', $q$with x as (delete from public.staff where id = 's2' returning id) select id from x$q$) as d2 \gset
 rollback to savepoint d;

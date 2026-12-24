@@ -605,7 +605,7 @@ begin
       'sick', (select count(*) from public.sick_notes n where n.status = 'pending'),
       'referral', (select count(*) from public.referral_requests q where q.status = 'pending_payment'
                      and exists (select 1 from app.first_real_payment(q.id))),   -- to'lovi bor, tasdiq kutilmoqda
-      'payroll', (select count(*) from public.payroll_runs pr where pr.status = 'submitted')),
+      'payroll', (select count(*) from public.payroll_runs pr where pr.status in ('submitted', 'fin_ok'))),
     'overdue', app.kpi_overdue_approvals())
   into r;
   -- Kassa bloki va nazorat qatori (moliya ish rejasi RP-05): faqat kassa moduli o'rnatilgan va ishlatilayotgan bo'lsa.

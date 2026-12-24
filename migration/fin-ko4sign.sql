@@ -109,7 +109,7 @@ revoke all on function app.fin_ko4_payload(text) from public, anon, authenticate
 -- Kunning joriy nusxasidagi imzo holati: 'done' (ikki rol, usulga mos), 'partial', 'none'.
 --   audit 2026-12-15 (A8-F9): server kriptografik tekshirmagan ERI imzosi (verified = null — hozir hammasi shunday: server faqat PKCS#7
 --   ichida matn borligini tekshiradi, sertifikat ma'lumotini mijoz beradi) haqiqiy ERI hisoblanmaydi — qog'oz belgisi kabi: faqat qog'oz
---   usulida va varaqning asl nusxasi chop etilgan bo'lsa (CL-05: «ERI yoki har kuni imzolangan nusxa»); ERI usulida va sinov davrida
+--   usulida va varaqni kassa operatori yoki Direktor chop etgan bo'lsa (cash_prints."byOp"; egasi, 2026-12-24 — asl / nusxa sanadan) (CL-05: «ERI yoki har kuni imzolangan nusxa»); ERI usulida va sinov davrida
 --   (app.fin_ko4_eri_days) faqat tekshirilgan (verified = true) imzo; verified = false — hech qachon.
 create or replace function app.fin_ko4_day(p_day_id text) returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
@@ -117,7 +117,7 @@ declare v_d public.cash_days%rowtype; v_mode text := app.fin_ko4_mode(); v_signs
 begin
   select * into v_d from public.cash_days d where d.id = p_day_id;
   if not found then return null; end if;
-  v_orig := exists (select 1 from public.cash_prints x where x."dayId" = v_d.id and x.kind = 'book' and x.version = v_d."reopenCount" and x.mode <> 'copy');
+  v_orig := exists (select 1 from public.cash_prints x where x."dayId" = v_d.id and x.kind = 'book' and x.version = v_d."reopenCount" and coalesce(x."byOp", x.mode <> 'copy'));
   select coalesce(jsonb_object_agg(s.role, jsonb_build_object('method', s.method, 'byId', s."byId", 'byName', s."byName", 'at', s.at,
                     'certName', s."certName", 'certTo', s."certTo", 'verified', s.verified, 'stale', s."dayHash" is distinct from v_d.hash)), '{}'::jsonb),
          count(*) filter (where s."dayHash" = v_d.hash
@@ -227,8 +227,8 @@ begin
 
   if v_method = 'paper' then
     if v_pk is not null then raise exception 'Qog''oz belgisida PKCS#7 bo''lmaydi' using errcode = '22023', hint = 'fin:bad_input'; end if;
-    if not exists (select 1 from public.cash_prints x where x."dayId" = v_d.id and x.kind = 'book' and x.version = v_d."reopenCount" and x.mode <> 'copy') then
-      raise exception 'Avval varaqning asl nusxasini chop eting' using errcode = '22023', hint = 'fin:ko4_unprinted';
+    if not exists (select 1 from public.cash_prints x where x."dayId" = v_d.id and x.kind = 'book' and x.version = v_d."reopenCount" and coalesce(x."byOp", x.mode <> 'copy')) then
+      raise exception 'Avval kassir (yoki Direktor) varaqni chop etsin' using errcode = '22023', hint = 'fin:ko4_unprinted';
     end if;
   else
     if v_pk is null or length(v_pk) < 100 or length(v_pk) > 65536 or v_pk !~ '^[A-Za-z0-9+/=\s]+$' then

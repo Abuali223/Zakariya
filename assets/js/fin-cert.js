@@ -178,6 +178,7 @@ table{border-collapse:collapse;width:100%;margin:3mm 0}th,td{border:1px solid #0
 .qr{display:flex;gap:4mm;align-items:center;margin-top:8mm;font-size:9pt}.qr img{width:28mm;height:28mm}.mk{border:2px solid #b91c1c;color:#b91c1c;padding:1mm 3mm;font-weight:bold;align-self:flex-start}`;
 
 // cert — fin_cert_issue / fin_cert_get javobi; o: { qr (data: URL), lang, W (fin-words.js), isTest }
+//   o.mode === 'copy' — «NUSXA» belgisi (berilganidan 3 kun o'tgan — doc_print_mark).
 export function certHtml(cert, o) {
   cert = cert || {}; o = o || {};
   const d = cert.data || {}, org = cert.org || {}, lang = langOf(o.lang || org.printLang), t = TX[lang], W = o.W;
@@ -185,7 +186,7 @@ export function certHtml(cert, o) {
   const orgName = (lang === 'ru' ? (org.nameRu || org.nameUz) : (org.nameUz || org.nameRu)) || '';
   const sg = (role, name) => `<div class="sg">${hx(role)}:<span>${hx(name || '')}</span><i>${hx(t.sign)}</i></div>`;
   const mark = cert.status && cert.status !== 'active' ? `<div class="mk">${hx(cert.status === 'revoked' ? (lang === 'ru' ? 'АННУЛИРОВАН' : lang === 'uz-latn' ? 'BEKOR QILINGAN' : 'БЕКОР ҚИЛИНГАН')
-    : (lang === 'ru' ? 'ЗАМЕНЁН' : lang === 'uz-latn' ? 'ALMASHTIRILGAN' : 'АЛМАШТИРИЛГАН'))}</div>` : (o.isTest ? `<div class="mk">${lang === 'ru' ? 'ТЕСТ' : lang === 'uz-latn' ? 'SINOV' : 'СИНОВ'}</div>` : '');
+    : (lang === 'ru' ? 'ЗАМЕНЁН' : lang === 'uz-latn' ? 'ALMASHTIRILGAN' : 'АЛМАШТИРИЛГАН'))}</div>` : (o.isTest ? `<div class="mk">${lang === 'ru' ? 'ТЕСТ' : lang === 'uz-latn' ? 'SINOV' : 'СИНОВ'}</div>` : o.mode === 'copy' ? `<div class="mk">${lang === 'uz-latn' ? 'NUSXA' : lang === 'ru' ? 'КОПИЯ' : 'НУСХА'}</div>` : '');
   const head = `<div class="hd"><div class="org"><b>${hx(orgName)}</b>${org.stir ? `<div>${hx(t.stir)}: ${hx(org.stir)}</div>` : ''}${org.place ? `<div>${hx(org.place)}</div>` : ''}</div>${mark}</div>`;
   const per = t.per(long(d.from), long(d.to));
   let body;
@@ -298,12 +299,16 @@ function drawNew() {
     } catch (e) { C.toast(errText(e)); btn.disabled = false; }
   };
 }
-async function printCert(c) {
-  let qr = '';
+// Asl nusxa — berilgan kunidan 3 kun, keyin «NUSXA» (server 66: doc_print_mark; ko'rish — doc_print_info).
+export async function certPaper(ctx, c, view) {
+  C = ctx || C;
+  let qr = '', mk = null;
+  if (Number(C.docsVer) >= 66) { mk = await C.rpc(view ? 'doc_print_info' : 'doc_print_mark', { p_kind: 'cert', p_id: c.id }); if (mk && mk.ok === false) mk = null; }
   try { if (C.qrDataUrl && c.token) qr = await C.qrDataUrl(certVerifyLink(c.token)); } catch (_) { qr = ''; }
   let W = null; try { W = await C.finMod('fin-words'); } catch (_) { W = null; }
-  C.printHTML(certHtml(c, { qr, W }));
+  return certHtml(c, { qr, W, mode: mk && mk.mode });
 }
+async function printCert(c) { C.printHTML(await certPaper(C, c, false)); }
 
 async function drawLog() {
   const y0 = Number(String(O.today || '').slice(0, 4)), years = [0, 1, 2, 3].map(i => String(y0 - i));

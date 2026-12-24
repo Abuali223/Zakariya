@@ -260,6 +260,10 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --        Ekran — «Eski sanali tushum» → «Google Sheets'dan import» (assets/js/old-pay-import.js).
 --   65 — eski sanali tushum oralig'i 2026-07-01 dan (avval 2026-09-01; egasi, 2026-12-24; SESSIYA §148): app.fin_old_pay_range. Qarz qoidasi
 --        o'zgarmagan (eng eski to'lanmagan faktura, ortig'i avans); tushum — pul tushgan oyda; kassa o'zgarmaydi.
+--   66 — oylik vedomosti tartibi va hujjatlarni qayta chop etish (egasi, 2026-12-24; SESSIYA §149): HR → buxgalter va kassir → kassir tayyorlaydi →
+--        Moliya menejeri → Direktor → kassir tarqatadi (payroll-approval.sql, payroll-flow.sql: payroll_hr_send, payroll_flow, payroll_steps);
+--        doc-prints.sql — doc_register, doc_print_info, doc_print_mark, doc_prints; kassa_print_mark endi chop etish soniga emas, sanaga qaraydi:
+--        chiqarilgan kundan 3 kun asl nusxa, keyin «NUSXA». Ekran — «Hujjatlar» (assets/js/fin-docs.js).
 --   51 — F5.6: muvofiqlik taqvimi va eslatmalar (fin-compliance.sql): CL-21, CL-13, CL-15, CL-25 va §4.12 davriy ishlari, muddat va holat
 --        (bajarildi / taalluqli emas — sabab bilan), oy yopish — bosh kitob qulfidan; fin_cal_marks, fin_cal_state, fin_cal_mark.
 --   50 — F5.5: nazorat hisobotlari (fin-gl-control.sql, RP-21): butunlik (aylanma Dt = Kt, 1-shakl, 4-shakl, hisoblash matritsasi = 270,
@@ -278,5 +282,5 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 65 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 66 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

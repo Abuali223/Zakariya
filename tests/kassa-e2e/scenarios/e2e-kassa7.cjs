@@ -42,7 +42,7 @@ const allErrs = [];
   const a = await login(ACC);
   {
     const t = await a.tabs();
-    ok('buxgalter: menyuda «Tasdiqlash», «To‘lovlar», «Kassa», «Buxgalteriya» (F1.21)', t.join(',') === 'approvals,payments,kassa,accounting', t);
+    ok('buxgalter: menyuda «Tasdiqlash», «To‘lovlar», «Kassa», «Hujjatlar», «Buxgalteriya» (F1.21)', t.join(',') === 'approvals,payments,kassa,docs,accounting', t);
     ok('buxgalter: yuqorida rol nomi «Buxgalter»', /Buxgalter/.test(await a.pg.$eval('#who', e => e.textContent)), await a.pg.$eval('#who', e => e.textContent));
     await a.tab('approvals'); await a.pg.waitForFunction(() => /Hisob-faktura № 7|150 000/.test(document.querySelector('#view').innerText), null, { timeout: 20000 }).catch(() => {});
     ok('«Tasdiqlash»: kassa so‘rovi navbatda ko‘rinadi', /Kassa: chiqim va kirim so‘rovlari/.test(await a.pg.$eval('#view', e => e.innerText)) && /150 000/.test(await a.pg.$eval('#view', e => e.innerText)), (await a.pg.$eval('#view', e => e.innerText)).slice(0, 300));
@@ -143,35 +143,29 @@ const allErrs = [];
     ok('bekor qilindi: xarajat olib tashlandi, hisobdordagi qoldiq 200 000 ga qaytdi', vrow === 'void:0:200000', vrow);
     await a.pg.screenshot({ path: `${OUT}/acc-adv-${UI}-1440.png` });
   }
-  // ---------------- 2c) Chop etish (g9, printsOrig): 2-ro'yxat (buxgalter) chop etgani doim «NUSXA» va asl nusxa hisoblanmaydi;
-  //   kassirning birinchi chop etishi — asl nusxa, keyingisi — «avval chop etilgan» oynasi orqali «NUSXA»
+  // ---------------- 2c) Chop etish (reliz 66): asl nusxa / «NUSXA» — faqat sana bo'yicha (3 kun), kim chop etishidan qat'i nazar; tanlov oynasi yo'q
   {
     const printed = pg => pg.evaluate(() => [...document.querySelectorAll('iframe')].map(f => { try { return f.contentDocument.body.innerText.replace(/\s+/g, ' '); } catch (e) { return ''; } }));
     const modes = () => q(`select coalesce(string_agg(mode || '/' || case "byUid" when '${ACC}' then 'ACC' when '${ids.R_KAS}' then 'KAS' else "byUid" end, ',' order by at, id), '') from public.cash_prints where "docId" = '${req.id}'`);
     const dayView = async s => { await s.kassaReady(); await s.pg.click(`[data-view="${today}"]`); await s.pg.waitForSelector(`[data-dprint="${req.id}"]`, { timeout: 15000 }); };
-    const printOnce = async (s, viaCopy) => {
+    const printOnce = async s => {
       const n0 = (await printed(s.pg)).length;
       await s.pg.click(`[data-dprint="${req.id}"]`);
-      if (viaCopy) { await s.pg.waitForSelector('#kp-copy', { timeout: 10000 }); s.ask = await s.pg.$eval('#modal', e => e.innerText.replace(/\s+/g, ' ')); await s.pg.click('#kp-copy'); }
-      // «NUSXA» tanlangach bosilgan #kp-copy chop etish tugaguncha DOMda qoladi — shuning uchun ikki holat alohida kutiladi
-      if (viaCopy) await s.pg.waitForFunction(n => [...document.querySelectorAll('iframe')].slice(n).some(f => { try { return f.contentDocument.body.innerText.trim().length > 0; } catch (e) { return false; } }), n0, { timeout: 15000 }).catch(() => {});
-      else await s.pg.waitForFunction(n => [...document.querySelectorAll('iframe')].slice(n).some(f => { try { return f.contentDocument.body.innerText.trim().length > 0; } catch (e) { return false; } }) || !!document.querySelector('#kp-copy'), n0, { timeout: 15000 }).catch(() => {});
-      if (!viaCopy && await s.pg.$('#kp-copy')) { s.unexpectedAsk = true; await s.pg.click('#m-cancel').catch(() => {}); }   // kutilmagan «avval chop etilgan» oynasi — yopiladi (tekshiruv FAIL bo'ladi)
+      await s.pg.waitForFunction(n => [...document.querySelectorAll('iframe')].slice(n).some(f => { try { return f.contentDocument.body.innerText.trim().length > 0; } catch (e) { return false; } }) || !!document.querySelector('#kp-copy'), n0, { timeout: 15000 }).catch(() => {});
+      if (await s.pg.$('#kp-copy')) s.unexpectedAsk = true;   // tanlov oynasi reliz 66 dan yo'q
       return (await printed(s.pg)).slice(n0).join(' || ');
     };
     await dayView(a);
-    const p1 = await printOnce(a), p2 = await printOnce(a), hadAsk = !!a.unexpectedAsk;
-    ok('buxgalter (2-ro‘yxat) chiqim orderini chop etdi — ikkala marta «NUSXA», «avval chop etilgan» tanlov oynasi yo‘q; jurnalda faqat nusxa',
-      /NUSXA/.test(p1) && /NUSXA/.test(p2) && /Sinov Taminot MChJ/.test(p1) && !/[\u0400-\u04FF]/.test(p1 + p2) && /Sinov Buxgalter/.test(p1) && !hadAsk && !(await a.pg.$('#kp-orig')) && modes() === 'copy/ACC,copy/ACC',
-      [modes(), hadAsk, p1.slice(0, 300)]);
+    const p1 = await printOnce(a);
+    ok('buxgalter (2-ro‘yxat) chiqim orderini chop etdi — 3 kun ichida asl nusxa, tanlov oynasisiz; jurnalda buxgalter', !/NUSXA/.test(p1) && /Sinov Taminot MChJ/.test(p1) && !/[\u0400-\u04FF]/.test(p1) && !a.unexpectedAsk && modes() === 'original/ACC',
+      [modes(), a.unexpectedAsk, p1.slice(0, 300)]);
     await a.pg.click('#m-cancel').catch(() => {}); await a.modalGone().catch(() => {});
     const k = await login(ids.R_KAS); await dayView(k);
     const p3 = await printOnce(k);
-    ok('kassirning birinchi chop etishi — asl nusxa («NUSXA» yo‘q): buxgalter nusxalari asl nusxani «yemagan»', !k.unexpectedAsk && !/NUSXA/.test(p3) && /Sinov Taminot MChJ/.test(p3) && modes() === 'copy/ACC,copy/ACC,original/KAS', [modes(), p3.slice(0, 300)]);
+    ok('kassir ham 3 kun ichida asl nusxa chiqaradi — oynasiz', !k.unexpectedAsk && !/NUSXA/.test(p3) && /Sinov Taminot MChJ/.test(p3) && modes() === 'original/ACC,original/KAS', [modes(), p3.slice(0, 300)]);
     if (!(await k.pg.$(`[data-dprint="${req.id}"]`))) await dayView(k);
-    const p4 = await printOnce(k, true);
-    ok('kassir qayta chop etsa — «avval chop etishga yuborilgan: 1 marta» (faqat asl nusxa sanaladi) oynasi va «NUSXA»', /Bu hujjat avval chop etishga yuborilgan: 1 marta/.test(k.ask || '') && /NUSXA/.test(p4)
-      && modes() === 'copy/ACC,copy/ACC,original/KAS,copy/KAS', [k.ask, modes(), p4.slice(0, 200)]);
+    const p4 = await E.aged('doc', req.id, 3, () => printOnce(k));
+    ok('3 kun o‘tgach kassir chop etsa — «NUSXA», chop etgan odam va sana bilan', !k.unexpectedAsk && /NUSXA/.test(p4) && modes() === 'original/ACC,original/KAS,copy/KAS', [modes(), p4.slice(0, 200)]);
     await k.ctx.close();
   }
   // server: buxgalter pul amallarini bajara olmaydi

@@ -120,13 +120,14 @@ select zz.chk('B1 boshlang''ich holat: 5 yopilgan kun (sinov kassasi va ochiq ku
   (select (s ->> 'mode') || ' ' || (s #>> '{summary,days}') || ' ' || (s #>> '{summary,none}') || ' ' || (s ->> 'eriDays') || ' '
           || (s -> 'days' -> 0 ->> 'payload') from (select zz.st() s) x),
   '^paper 5 5 0 IQROR KO-4\|main\|2027-02-08\|v0\|[0-9a-f]{64}$');
+-- (varaq rejimi: 2027-02 da yopilgan kun 2027-03-10 da chop etiladi — 3 kundan keyin, «NUSXA»; qog'oz imzosi kassir chop etganiga qaraydi)
 select zz.chk('B2 asl nusxa chop etilmagan — rad; chop etilgach kassir imzosi (qisman), keyin buxgalter (to''liq)',
   zz.sg(jsonb_build_object('dayId', 'cd_main_2027-02-08', 'role', 'cashier', 'method', 'paper', 'hash', zz.h('cd_main_2027-02-08')), 'U_KAS') || ' | '
   || (zz.js(zz.as('U_KAS', $x$select public.kassa_print_mark('book', 'cd_main_2027-02-08')::text$x$)) ->> 'mode') || ' '
   || (zz.js(zz.sg(jsonb_build_object('dayId', 'cd_main_2027-02-08', 'role', 'cashier', 'method', 'paper', 'hash', zz.h('cd_main_2027-02-08')), 'U_KAS')) #>> '{day,state}') || ' '
   || (zz.js(zz.sg(jsonb_build_object('dayId', 'cd_main_2027-02-08', 'role', 'accountant', 'method', 'paper', 'hash', zz.h('cd_main_2027-02-08')), 'U_ACC')) #>> '{day,state}')
   || ' | ' || (select (e #>> '{signs,cashier,byName}') || ' / ' || (e #>> '{signs,accountant,method}') from jsonb_array_elements(zz.st() -> 'days') e where e ->> 'dayId' = 'cd_main_2027-02-08'),
-  '^ERR 22023 \[fin:ko4_unprinted\].* \| original partial done \| Sinov Kassir / paper$');
+  '^ERR 22023 \[fin:ko4_unprinted\].* \| copy partial done \| Sinov Kassir / paper$');
 select zz.chk('B3 takror imzo, eskirgan iz, ochiq va noma''lum kun, buzilgan iz rad',
   zz.sg(jsonb_build_object('dayId', 'cd_main_2027-02-08', 'role', 'cashier', 'method', 'paper', 'hash', zz.h('cd_main_2027-02-08')), 'U_KAS') || ' | '
   || zz.sg(jsonb_build_object('dayId', 'cd_main_2027-02-09', 'role', 'cashier', 'method', 'paper', 'hash', repeat('a', 64)), 'U_KAS') || ' | '
@@ -160,7 +161,7 @@ select zz.chk('C2 ERI imzosi saqlanadi (chop etish sharti yo''q): seriya katta h
 select zz.chk('C2b qog''oz usulida tekshirilmagan ERI — asl nusxa chop etilgach to''liq (qog''oz belgisi kabi); sinov davriga baribir sanalmaydi',
   (zz.js(zz.as('U_KAS', $x$select public.kassa_print_mark('book', 'cd_main_2027-02-09')::text$x$)) ->> 'mode') || ' '
   || zz.dst(zz.st(), 'cd_main_2027-02-09') || ' ' || (zz.st() ->> 'eriDays'),
-  '^original done 0$');
+  '^copy done 0$');
 select zz.chk('C3 ERI ga o''tish: MM emas; izohsiz rad; 3 kun bo''lmasa rad; tekshirilmagan ERI kunlari sinovga sanalmaydi — yana rad',
   zz.cfg('{"mode":"eri","note":"Sinov davri tugadi"}', 'U_FM') || ' | ' || zz.cfg('{"mode":"eri"}') || ' | ' || zz.cfg('{"mode":"eri","note":"Sinov davri tugadi"}') || ' | '
   || (zz.js(zz.eri('cd_main_2027-02-10', 'cashier', 'U_KAS')) #>> '{day,state}') || (zz.js(zz.eri('cd_main_2027-02-10', 'accountant', 'U_FM')) #>> '{day,state}')
@@ -198,7 +199,7 @@ select zz.chk('E1 qog''oz usuli: server rad etgan ERI (verified = false) chop et
   || zz.dst(zz.st(), 'cd_main_2027-02-11') || ' | '
   || zz.raw($x$update public.fin_ko4_signs set verified = null where "dayId" = 'cd_main_2027-02-11' and role = 'accountant' returning 1$x$) || ' '
   || zz.dst(zz.st(), 'cd_main_2027-02-11'),
-  '^partial original partial \| 1 done$');
+  '^partial copy partial \| 1 done$');
 select null from zz.raw($x$update public.fin_ko4_cfg set mode = 'eri' where id = 'main' returning 1$x$);
 select zz.chk('E2 ERI usuli: tekshirilmagan ERI imzosi chop etilgan varaqda ham to''liq emas; tekshirilgach — to''liq',
   zz.dst(zz.st(), 'cd_main_2027-02-11') || ' | '

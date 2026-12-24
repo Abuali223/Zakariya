@@ -259,7 +259,7 @@ function savedModal(res, total, o) {
   C.openModal();
   $('#m-x2').onclick = C.closeModal; $('#xe-close').onclick = C.closeModal;
   const pb = $('#xe-print');
-  if (pb) pb.onclick = () => o.printReceipt({ kind: 'expense', who: (res && res.partyName) || '', amount: total || (res && res.amount),
+  if (pb) pb.onclick = () => o.printReceipt({ kind: 'expense', docKind: 'expdoc', docId: (res && res.id) || '', who: (res && res.partyName) || '', amount: total || (res && res.amount),
     reason: `${what}${res && res.note ? ' · ' + res.note : ''}`, period: String((res && res.date) || '').slice(0, 7), date: (res && res.date) || '' });
 }
 

@@ -67,7 +67,7 @@ const PHONE = '009876543';   // to'qima telefon (+998 00 … — mavjud bo'lmaga
   {
     await a.pg.waitForFunction(() => document.querySelectorAll('#tabs button[data-tab]').length >= 4, null, { timeout: 20000 }).catch(() => {});
     const t = await a.tabs();
-    ok('buxgalter: menyuda «Tasdiqlash», «To‘lovlar», «Kassa», «Buxgalteriya» (shu tartibda)', t.join(',') === 'approvals,payments,kassa,accounting', t);
+    ok('buxgalter: menyuda «Tasdiqlash», «To‘lovlar», «Kassa», «Hujjatlar», «Buxgalteriya» (shu tartibda)', t.join(',') === 'approvals,payments,kassa,docs,accounting', t);
     ok('buxgalter: o‘quvchilar / xodimlar / moliya (qarzdorlar) / narx bo‘limlari yo‘q', !t.some(k => ['students', 'teachers', 'staff', 'staffatt', 'finance', 'planfact', 'pricetable', 'users'].includes(k)), t);
   }
   // ---------------- 2) «To‘lovlar» — faqat ko'rish
@@ -104,7 +104,7 @@ const PHONE = '009876543';   // to'qima telefon (+998 00 … — mavjud bo'lmaga
     ok('«Buxgalteriya»: bank xarajati va xodim avansi ro‘yxatda (faqat ko‘rish)', /Bank orqali \(sinov\)/.test(v) && /Xodim avanslari/.test(v), v.slice(0, 600));
     await a.pg.waitForFunction(() => /Oylik vedomost/.test((document.querySelector('#ac-prc') || {}).innerText || ''), null, { timeout: 20000 }).catch(() => {});
     const prc = await a.pg.$eval('#ac-prc', e => e.innerText).catch(() => '');
-    ok('«Buxgalteriya»: oylik vedomost kartochkasi (Tasdiqlangan), yuborish / qayta ochish tugmalari yo‘q', /Oylik vedomost/.test(prc) && /Tasdiqlangan/.test(prc) && !(await a.pg.$('#pr-submit')) && !(await a.pg.$('#pr-reopen')), prc.slice(0, 300));
+    ok('«Buxgalteriya»: oylik vedomost kartochkasi (Direktor tasdiqlagan), yuborish / qayta ochish tugmalari yo‘q', /Oylik vedomost/.test(prc) && /Direktor tasdiqlagan/.test(prc) && !(await a.pg.$('#pr-submit')) && !(await a.pg.$('#pr-reopen')), prc.slice(0, 300));
     ok('vedomost: foydalanuvchi ID o‘rniga «—» (boshqa hisob qatori o‘qilmaydi)', !prc.includes(ids.R_DIR), prc.slice(0, 300));
     const lb = await a.pg.$('#pr-lines');
     if (lb) { await lb.click(); await a.pg.waitForTimeout(400); }
@@ -174,7 +174,7 @@ const PHONE = '009876543';   // to'qima telefon (+998 00 … — mavjud bo'lmaga
     const p = await login(ACC, null, { iqror_kassa_v1: old });
     await p.pg.waitForFunction(() => document.querySelectorAll('#tabs button[data-tab]').length >= 4, null, { timeout: 20000 }).catch(() => {});
     const t = await p.tabs();
-    ok('yangilanish: eski kesh bilan ham (reliz serverdan kelgach) «To‘lovlar» va «Buxgalteriya» qayta yuklamasdan qo‘shiladi', t.join(',') === 'approvals,payments,kassa,accounting', t);
+    ok('yangilanish: eski kesh bilan ham (reliz serverdan kelgach) «To‘lovlar» va «Buxgalteriya» qayta yuklamasdan qo‘shiladi', t.join(',') === 'approvals,payments,kassa,docs,accounting', t);
     // global qidiruv: summa bo'yicha to'lov (telefon va to'lovchi matnisiz), bosilsa «To‘lovlar» ochiladi
     await p.pg.click('#btn-search'); await p.pg.waitForSelector('#gs-q', { timeout: 10000 });
     ok('qidiruv: buxgalterda «oy, summa» taklif qilinadi, «telefon» — yo‘q', /summa/.test(await p.pg.$eval('#gs-q', e => e.placeholder)) && !/telefon/i.test(await p.pg.$eval('#gs-q', e => e.placeholder)), await p.pg.$eval('#gs-q', e => e.placeholder));
@@ -193,7 +193,7 @@ const PHONE = '009876543';   // to'qima telefon (+998 00 … — mavjud bo'lmaga
       const p = await login(ACC);
       await p.pg.waitForTimeout(2500);
       const t = await p.tabs();
-      ok('o‘qish ro‘yxati o‘chiq (server kaliti accRead = false): buxgalterda faqat «Tasdiqlash» va «Kassa», reliz 10 bo‘lsa ham', t.slice().sort().join(',') === 'approvals,kassa', t);
+      ok('o‘qish ro‘yxati o‘chiq (server kaliti accRead = false): buxgalterda faqat «Tasdiqlash», «Kassa» va «Hujjatlar» (kassa hujjatlari; maosh hujjatlari yo‘q), reliz 10 bo‘lsa ham', t.slice().sort().join(',') === 'approvals,docs,kassa' && asUser(ACC, `select (public.doc_register('{}') ->> 'kinds') !~ 'payroll|salary|advance'`) === 't', t);
       ok('o‘qish ro‘yxati o‘chiq: buxgalter o‘quvchilar ro‘yxatini (students_billing) ham o‘qimaydi', asUser(ACC, 'select count(*) from public.students_billing') === '0');
       await p.ctx.close();
     } finally { setAcc(true); }
@@ -202,8 +202,8 @@ const PHONE = '009876543';   // to'qima telefon (+998 00 … — mavjud bo'lmaga
   {
     const m = await login(ids.R_MOL);
     await m.tab('accounting'); await m.pg.waitForSelector('#ac-add', { state: 'attached', timeout: 20000 }).catch(() => {});
-    ok('Moliya menejeri: «Buxgalteriya»da xarajat, maosh yozish/berish, avans tugmalari bor, vedomost kartochkasi (buxgalterniki) yo‘q',
-      !!(await m.pg.$('#ac-add')) && !!(await m.pg.$('#ac-payroll')) && !!(await m.pg.$('#ac-paysal')) && !!(await m.pg.$('#ac-adv')) && !(await m.pg.$('#ac-prc')));
+    ok('Moliya menejeri: «Buxgalteriya»da xarajat, maosh yozish, avans tugmalari bor; «Maosh berish» (kassa ishga tushgan — kassirda) va vedomost kartochkasi (buxgalterniki) yo‘q',
+      !!(await m.pg.$('#ac-add')) && !!(await m.pg.$('#ac-payroll')) && !(await m.pg.$('#ac-paysal')) && !!(await m.pg.$('#ac-adv')) && !(await m.pg.$('#ac-prc')));
     await m.tab('payments'); await m.pg.waitForFunction(() => document.querySelector('#pm-body') && !document.querySelector('#pm-body .loading'), null, { timeout: 30000 }); await m.pg.waitForTimeout(800);
     ok('Moliya menejeri: «To‘lovlar»da 💵 To‘lov va Biriktirish bor, to‘lovlar xom jadvaldan', !!(await m.pg.$('[data-pay]')) && !!(await m.pg.$('[data-assign]')) && m.reqs.some(r => /^GET payments\?/.test(r)) && !m.reqs.some(r => /_acc\?/.test(r)));
     await m.ctx.close();

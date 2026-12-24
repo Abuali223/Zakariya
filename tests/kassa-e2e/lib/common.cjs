@@ -83,4 +83,14 @@ async function closeDone(pg, ...btns) {
   return txt || ' ';
 }
 
-module.exports = { REPO, DIR, LOCAL, DB, PSQL, q, session, ids, chromium, launch, BASE, OUT, closeDone };
+// Hujjatni «eskirtirish» (reliz 66: 3 kundan keyin «NUSXA»): chiqarilgan vaqti n kun orqaga suriladi (triggersiz, faqat lokal stend), fn() dan keyin
+//   aynan avvalgi qiymat qaytariladi — kassa qoldig'i va kunlariga tegmaydi. what: 'doc' (cash_docs) | 'book' (cash_days) | 'payroll' (payroll_runs)
+async function aged(what, id, days, fn) {
+  const [t, c] = { doc: ['cash_docs', 'postedAt'], book: ['cash_days', 'closedAt'], payroll: ['payroll_runs', 'submittedAt'] }[what];
+  const was = q(`select "${c}"::text from public.${t} where id = '${id}'`);
+  const put = v => q(`begin; set local session_replication_role = replica; update public.${t} set "${c}" = ${v} where id = '${id}'; commit`);
+  put(`'${was}'::timestamptz - interval '${Number(days)} days'`);
+  try { return await fn(); } finally { put(`'${was}'::timestamptz`); }
+}
+
+module.exports = { aged, REPO, DIR, LOCAL, DB, PSQL, q, session, ids, chromium, launch, BASE, OUT, closeDone };

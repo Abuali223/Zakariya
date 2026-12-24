@@ -79,7 +79,8 @@ create or replace function zz.item(p_items jsonb, p_code text) returns jsonb lan
 -- ---------- Urug' (triggerlarsiz) ----------
 set local session_replication_role = replica;
 insert into public.users (id, email, name, role, status, "extraRoles") values
-  ('U_DIR','d@x','Sinov Direktor','director','active','[]'), ('U_FM','f@x','Sinov Moliyachi','finance_mgr','active','[]')
+  ('U_DIR','d@x','Sinov Direktor','director','active','[]'), ('U_FM','f@x','Sinov Moliyachi','finance_mgr','active','[]'),
+  ('U_HR','h@x','Sinov Kadrlar','hr','active','[]'), ('U_KAS','k@x','Sinov Kassir','kassir','active','[]')
 on conflict (id) do update set role = excluded.role, status = excluded.status, email = excluded.email, name = excluded.name;
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "order", pauses) values
   ('s1','T-1','Sinov A',5,'A','uz','',1,'[]'), ('s2','T-2','Sinov B',5,'A','uz','',2,'[]'), ('s3','T-3','Sinov C',5,'A','uz','',3,'[]'),
@@ -100,7 +101,7 @@ insert into public.config (id, "payrollApprovalFrom") values ('finance', '2026-1
   on conflict (id) do update set "payrollApprovalFrom" = excluded."payrollApprovalFrom";
 insert into public.payroll_runs (id, status, "preparedBy", "preparedAt", "submittedAt", "approvedBy", "approvedAt") values
   ('2026-11', 'approved', 'U_FM', '2026-12-01 10:00+05', '2026-12-01 10:00+05', 'U_DIR', '2026-12-02 10:00+05'),
-  ('2026-12', 'submitted', 'U_FM', '2027-01-03 10:00+05', '2027-01-03 10:00+05', null, null);
+  ('2026-12', 'fin_ok', 'U_KAS', '2027-01-03 10:00+05', '2027-01-03 10:00+05', null, null);
 insert into public.payroll_lines (id, "runId", "personType", "personId", "refId", name, gross, payable, "needsDirector") values
   ('2026-11__teacher__IQT-T1', '2026-11', 'teacher', 'IQT-T1', 'tch1', 'Sinov O''qituvchi', 3000000, 3000000, false),
   ('2026-12__teacher__IQT-T1', '2026-12', 'teacher', 'IQT-T1', 'tch1', 'Sinov O''qituvchi', 3000000, 3000000, true);
@@ -183,15 +184,16 @@ select zz.chk('R4 foydalanuvchi yangi qaytarish yozuvi — sana server vaqti (or
 select zz.chk('P1 yopilgan oy (dekabr) vedomostini tasdiqlash — rad; P2 qaytarish — rad',
   zz.as('U_DIR', $q$select public.payroll_decide('2026-12', true, null)::text$q$) || ' | ' || zz.as('U_DIR', $q$select public.payroll_decide('2026-12', false, 'qaytarildi')::text$q$)
     || ' | ' || (select status from public.payroll_runs where id = '2026-12'),
-  '^ERR 42501 \[fin:locked\] Oylik vedomost \(2026-12 oyi\) yopilgan davrga tegishli \(davr 31\.12\.2026 gacha yopilgan\).* \| ERR 42501 \[fin:locked\].* \| submitted$');
+  '^ERR 42501 \[fin:locked\] Oylik vedomost \(2026-12 oyi\) yopilgan davrga tegishli \(davr 31\.12\.2026 gacha yopilgan\).* \| ERR 42501 \[fin:locked\].* \| fin_ok$');
 select zz.chk('P3 yopilgan oy (noyabr) tasdiqlangan vedomostini qayta ochish — rad',
   zz.as('U_DIR', $q$select public.payroll_reopen('2026-11', 'xato topildi')::text$q$) || ' | ' || (select status from public.payroll_runs where id = '2026-11'),
   '^ERR 42501 \[fin:locked\] Oylik vedomost \(2026-11 oyi\).* \| approved$');
 select zz.chk('P4 yopilgan oy vedomosti qatorini Direktor tasdig''i — rad',
   zz.as('U_DIR', $q$select public.payroll_approve_line('2026-12__teacher__IQT-T1', null)::text$q$), '^ERR 42501 \[fin:locked\]');
 select zz.chk('P5 yopilgan oy vedomostini qayta yuborish (payroll_submit) — rad',
-  zz.as('U_FM', $q$select public.payroll_submit('2026-12', '[{"personType":"teacher","personId":"IQT-T1","gross":3000000}]'::jsonb, null)::text$q$), '^ERR 42501 \[fin:locked\]');
-select zz.put('P6', zz.as('U_FM', $q$select public.payroll_submit('2027-01', '[{"personType":"teacher","personId":"IQT-T1","gross":3000000}]'::jsonb, null)::text$q$));
+  zz.as('U_KAS', $q$select public.payroll_submit('2026-12', '[{"personType":"teacher","personId":"IQT-T1","gross":3000000}]'::jsonb, null)::text$q$), '^ERR 42501 \[fin:locked\]');
+select zz.put('P6h', zz.as('U_HR', $q$select public.payroll_hr_send('2027-01', null)::text$q$));
+select zz.put('P6', zz.as('U_KAS', $q$select public.payroll_submit('2027-01', '[{"personType":"teacher","personId":"IQT-T1","gross":3000000}]'::jsonb, null)::text$q$));
 select zz.chk('P6 joriy oy (yanvar) vedomostini yuborish — mumkin',
   coalesce(zz.js(zz.get('P6')) ->> 'ok', zz.get('P6'))
     || ' | ' || coalesce((select status || ':' || (select count(*) from public.payroll_lines l where l."runId" = r.id) from public.payroll_runs r where r.id = '2027-01'), 'yo''q'),
@@ -201,7 +203,7 @@ select zz.chk('P6 joriy oy (yanvar) vedomostini yuborish — mumkin',
 select zz.chk('M1 dekabr: vedomost tasdiqlanmagan (tasdiqlash rejimi noyabrdan) — ogohlantirish; M2 oktyabr (rejimdan oldin) — ma''lumot',
   (select (zz.item(zz.mc('2026-12'), 'payroll') ->> 'level') || ':' || (zz.item(zz.mc('2026-12'), 'payroll') ->> 'run') || ':' || (zz.item(zz.mc('2026-12'), 'payroll') ->> 'approvalFrom'))
     || ' | ' || (select (zz.item(zz.mc('2026-10'), 'payroll') ->> 'level') || ':' || (zz.item(zz.mc('2026-10'), 'payroll') ->> 'run')),
-  '^warn:submitted:2026-11 \| info:none$');
+  '^warn:fin_ok:2026-11 \| info:none$');
 
 -- ---------- (S) server mustasno ----------
 select zz.chk('S1 server yopilgan oy fakturasini o''zgartira oladi (webhook, zanjir)',

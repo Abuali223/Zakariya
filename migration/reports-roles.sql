@@ -304,7 +304,7 @@ begin
   with moved as (
     update public.payroll_lines l set "needsDirector" = true
       from public.payroll_runs r
-     where r.id = l."runId" and r.status in ('submitted', 'approved')
+     where r.id = l."runId" and r.status in ('submitted', 'fin_ok', 'approved')
        and not l."needsDirector" and l."directorOkAt" is null
        and exists (select 1 from public.users u
                     where (u.role in ('hr', 'finance_mgr') or app.u_has(u.role, u."extraRoles", 'hr'))
@@ -514,13 +514,13 @@ begin
                     where not exists (select 1 from public.referral_requests q where q.id = r and q.status in ('approved', 'applied'))))
   select count(*), coalesce((select jsonb_agg(id) from (select id from bad order by month desc, id limit 10) q), '[]'::jsonb) into n, ids from bad;
   v_rules := v_rules || jsonb_build_object('key', 'referral', 'title', 'Moliya tasdig‘isiz tavsiya bonusi', 'from', v_disc, 'count', n, 'ids', ids);
-  -- (e) maosh — HR tasdig'isiz to'lov
+  -- (e) maosh — tasdiqlangan vedomostsiz to'lov
   with bad as (
     select p.id, p.month from public.salary_payments p
      where v_pay is not null and p.month >= v_pay
        and not exists (select 1 from public.payroll_runs r where r.id = p.month and r.status = 'approved'))
   select count(*), coalesce((select jsonb_agg(id) from (select id from bad order by month desc, id limit 10) q), '[]'::jsonb) into n, ids from bad;
-  v_rules := v_rules || jsonb_build_object('key', 'payroll', 'title', 'HR tasdig‘isiz to‘langan maosh', 'from', v_pay, 'count', n, 'ids', ids);
+  v_rules := v_rules || jsonb_build_object('key', 'payroll', 'title', 'Tasdiqlanmagan vedomost bo‘yicha to‘langan maosh', 'from', v_pay, 'count', n, 'ids', ids);
   -- (f) haq to'langan «o'z arizasi bilan» ta'til (D5)
   with bad as (select l.id, l."startDay" as month from public.staff_leaves l where l.type = 'ruhsat' and coalesce(l.paid, false))
   select count(*), coalesce((select jsonb_agg(id) from (select id from bad order by month desc, id limit 10) q), '[]'::jsonb) into n, ids from bad;
@@ -663,7 +663,7 @@ language sql stable security definer set search_path = public, app, pg_temp as $
                   cross join lateral (select f.pat from app.first_real_payment(q.id) f) fp
                   where q.status = 'pending_payment'
                     and exists (select 1 from public.invoices i where i."studentId" = q."referrerId" and i."createdAt" > fp.pat)),
-    'payroll', (select count(*) from public.payroll_runs p where p.status = 'submitted' and p."submittedAt" < now() - interval '3 days'))
+    'payroll', (select count(*) from public.payroll_runs p where p.status in ('submitted', 'fin_ok') and coalesce(p."finAt", p."submittedAt") < now() - interval '3 days'))
 $$;
 do $$ declare f text; begin
   foreach f in array array['app.kpi_collection(timestamptz)', 'app.kpi_debt_aging(timestamptz)', 'app.kpi_attendance(date, date)',

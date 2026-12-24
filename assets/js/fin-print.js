@@ -9,6 +9,8 @@
 //                                     Ichki hisobot: ilova tilida (o'zbek lotin); chop etish tili rus bo'lsa — ruscha.
 //   monthReportHtml(rep, ctx, W)    — kassirning oylik hisoboti (RP-23, reliz 61; kassa_month_report): oy yakuni, kunlar, statiya va
 //                                     operatsiya bo'yicha, ogohlantirishlar — faqat o'zbek lotin (XLSX: monthReportSheets, kun — daySheets).
+//   payrollHtml(run, lines, ctx, W) — oylik maosh vedomosti (imzo uchun, A4 yotiq; egasi, 2026-12-24): qatorlar, jami, HR / kassir / bosh
+//                                     buxgalter / Moliya menejeri / Direktor imzo qatorlari va tizimdagi tasdiqlar; ctx.steps — payroll_flow.
 //   ctx: { org, signatories, names, isTest, lang?, mark?: { mode: 'original' | 'copy' | 'reissue', replaced, draft },
 //          printedBy, printedAt }
 //   W — fin-words.js moduli (sumWords, countWords, fmtMoney, fmtDateLong).
@@ -221,6 +223,8 @@ function stamp(ts) {
     return p.day ? `${p.day}.${p.month}.${p.year} ${p.hour}:${p.minute}` : '';
   } catch (_) { return ''; }
 }
+// Vaqt belgisining Toshkent kuni (YYYY-MM-DD)
+const tkIso = ts => { const d = new Date(ts); return isNaN(d) ? iso(ts) : new Date(d.getTime() + 5 * 3600e3).toISOString().slice(0, 10); };
 const nameOf = (ctx, uid) => (uid && ctx.names && ctx.names[uid]) || '';
 // Imzo qo'yuvchining F.I.Sh. (ui-7; «⚙ Sozlamalar» yordam matni bilan bir qoida): ro'yxatda bitta faol shaxs bo'lsa — o'sha; bir nechta
 //   bo'lsa — hujjatni tasdiqlagan foydalanuvchi, agar uning hisobi ulardan biriga bog'langan bo'lsa (ro'yxatdagi to'liq F.I.Sh.); aks holda
@@ -1371,7 +1375,7 @@ export function fixActHtml(f, ctx, W) {
   const rows = diff.map(c => c.kind === 'article' ? [x.art(c.lineNo, money(W, c.amount)), artTxt(c.from), artTxt(c.to)]
     : c.kind === 'party' ? [x.party, c.from.name || x.none, c.to.name || x.none] : [x.basis, c.from || x.none, c.to || x.none]);
   const ent = diff.filter(c => c.kind === 'article' && c.from.debit && c.to.debit && c.from.debit !== c.to.debit);
-  const marks = [].concat(ctx.isTest ? [x.mTest] : [], f.status !== 'approved' ? [x.mDraft] : []);
+  const marks = [].concat(ctx.isTest ? [x.mTest] : [], f.status !== 'approved' ? [x.mDraft] : [], (ctx.mark || {}).mode === 'copy' ? [t.mCopy] : []);
   const at = stamp(ctx.printedAt), ft = [`${fixNo(f, ctx)} · ${f.id || ''}`];
   if (at || ctx.printedBy) ft.push(`${x.printed}: ${[at, ctx.printedBy].filter(Boolean).join(', ')}`);
   const body = `<div class="pg act">
@@ -1521,6 +1525,51 @@ export function paySheetHtml(sh, ctx, W) {
     ${sig(x.acq, p.name || '')}
     <div class="ft">${esc(ft.join(' · '))}</div></div>`;
   return page(`${x.title} — ${p.name || ''} — ${y}/${y + 1}`, t, html);
+}
+
+// ---------------------------------------------------------------- oylik maosh vedomosti (egasi, 2026-12-24): imzo uchun qog'oz
+//   run — payroll_runs qatori, lines — payroll_lines, steps — payroll_flow qadamlari (kim, qachon). Tasdiqlar shu yuborilgan versiyadan olinadi:
+//   oxirgi «submit»dan keyingi qadamlar; HR yuborishi — o'sha «submit»dan oldingi oxirgisi. ctx.mark: {draft} — hali tayyorlanmagan yoki
+//   qaytarilgan (qog'oz imzolanmaydi), {mode:'copy'} — tayyorlanganiga 3 ish kunidan oshgan. Faqat o'zbek lotinida (loyiha qoidasi), A4 yotiq.
+export function payrollSigns(steps) {
+  const s = steps || [], last = (k, from, to) => { for (let i = to; i >= from; i--) if (s[i].step === k) return i; return -1; };
+  const sub = last('submit', 0, s.length - 1), cut = Math.max(last('return', 0, s.length - 1), last('reopen', 0, s.length - 1), last('migrate', 0, s.length - 1));
+  const hr = last('hr_send', 0, sub < 0 ? s.length - 1 : sub), live = sub >= 0 && sub > cut;
+  const at = i => i >= 0 ? s[i] : null;
+  return { hr: at(hr), cashier: live ? at(sub) : null, fin: live ? at(last('fin_ok', sub, s.length - 1)) : null, director: live ? at(last('approve', sub, s.length - 1)) : null };
+}
+const PR_CSS = '@page{size:A4 landscape;margin:9mm}.pg.vd{width:auto;padding:0}.vd .t{table-layout:fixed}.vd .t th{font-size:7.5pt}.vd .t td{font-size:9pt;height:7mm;overflow-wrap:anywhere}.vd tr{break-inside:avoid;page-break-inside:avoid}'
+  + '.vd tr.tot td{font-weight:bold}.vd th.rep{border:0;text-align:right;font-size:8pt;padding:0 0 .8mm}.vd .sgs{break-inside:avoid;page-break-inside:avoid;margin-top:4mm}.vd .sg3{display:flex;align-items:flex-end;gap:3mm;margin-top:3.2mm}'
+  + '.vd .sg3 .a{width:62mm}.vd .sg3 .ln{width:45mm;border-bottom:.4pt solid #000;height:5mm}.vd .sg3 .n{width:62mm}.vd .sg3 .s{flex:1;font-size:8pt}';
+export function payrollHtml(run, lines, ctx, W) {
+  ctx = ctx || {}; run = run || {};
+  const lang = 'uz-latn', t = T[lang], o = ctx.org || {}, mk = ctx.mark || {}, m = v => esc(money(W, v));
+  const ls = (lines || []).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+  const sum = k => ls.reduce((s, l) => s + num(l[k]), 0), hasPit = ls.some(l => num(l.pit) > 0);
+  const mon = String(run.id || run.month || ''), monTxt = `${PS[lang].months[Number(mon.slice(5, 7)) - 1] || mon} ${mon.slice(0, 4)}`;
+  const marks = marksOf(null, ctx, t), prepared = run.submittedAt ? W.fmtDateLong(tkIso(run.submittedAt), lang) : '';
+  const sg = payrollSigns(ctx.steps), chief = pickSign(ctx, 2, null, t.chief), head = pickSign(ctx, 1, null, 'Direktor');
+  const ks = ['gross', 'deduction', 'subBonus', 'advance', 'carryIn'].concat(hasPit ? ['pit'] : []);
+  const cols = [['№', 8], ['Xodim', 0], ['ID', 20], ['Maosh', 25], ['Ushlanma', 22], ['O‘rinbosarlik', 22], ['Avans', 22], ['Oldingi qoldiq', 22]].concat(hasPit ? [['JShDS', 22]] : [], [['To‘lanadigan', 27], ['Imzo', 30]]);
+  const rep = `Oylik maosh vedomosti · ${monTxt}${num(run.version) > 1 ? ` · ${num(run.version)}-versiya` : ''}${marks.length ? ' · ' + marks.join(' · ') : ''}`;
+  const rows = ls.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${esc(l.name || '')}</td><td class="c">${esc(l.personId || '')}</td>${ks.map(k => `<td class="r">${m(l[k])}</td>`).join('')}<td class="r"><b>${m(l.payable)}</b></td><td></td></tr>`).join('');
+  const st = s => s ? `tizimda tasdiqlagan: ${[s.byName, stamp(s.at)].filter(Boolean).join(', ')}` : '';
+  const line = (a, n, s) => `<div class="sg3"><span class="a">${esc(a)}</span><span class="ln"></span><span class="n">${esc(n || '')}</span><span class="s">${esc(s || '')}</span></div>`;
+  const total = sum('payable'), ft = [`Vedomost ${mon} · ${num(run.version) || 1}-versiya`], at = stamp(ctx.printedAt);
+  if (at || ctx.printedBy) ft.push(`chop etildi: ${[at, ctx.printedBy].filter(Boolean).join(', ')}`);
+  const valid = mk.draft ? 'Qoralama: imzolanmaydi va shu qog‘oz bo‘yicha maosh berilmaydi.'
+    : mk.validUntil && mk.mode === 'copy' ? `Asl nusxa muddati ${dmy(mk.validUntil)} da tugagan (tayyorlangan kundan 3 ish kuni) — bu nusxasi.`
+    : mk.validUntil ? `Asl nusxa ${dmy(mk.validUntil)} gacha (tayyorlangan kundan 3 ish kuni) amal qiladi, keyin nusxasi beriladi.` : '';
+  const body = `<div class="pg act vd"><div class="hd">${orgBlock(o, t, lang)}${marksHtml(marks)}</div>
+    <div class="ttl">OYLIK MAOSH VEDOMOSTI</div><div class="dt">${esc(monTxt)}${prepared ? ` · tayyorlangan: ${esc(prepared)}` : ''}${num(run.version) > 1 ? ` · ${num(run.version)}-versiya` : ''}</div>
+    <table class="t"><colgroup>${cols.map(c => `<col${c[1] ? ` style="width:${c[1]}mm"` : ''}>`).join('')}</colgroup><thead><tr><th class="rep" colspan="${cols.length}">${esc(rep)}</th></tr><tr>${cols.map(c => `<th>${esc(c[0])}</th>`).join('')}</tr></thead>
+      <tbody>${rows || `<tr><td colspan="${cols.length}" class="c">Qator yo‘q</td></tr>`}
+      <tr class="tot"><td></td><td>Jami: ${ls.length} xodim</td><td></td>${ks.map(k => `<td class="r">${m(sum(k))}</td>`).join('')}<td class="r">${m(total)}</td><td></td></tr></tbody></table>
+    ${fld('To‘lanadigan jami', `<b>${m(total)}</b> so‘m (${esc(W.sumWords(total, lang))})`)}
+    <div class="sgs">${line('HR menejer', sg.hr && sg.hr.byName, sg.hr ? `ma’lumot yuborgan: ${stamp(sg.hr.at)}` : '')}${line('Tuzdi: kassir', sg.cashier && sg.cashier.byName, sg.cashier ? `tayyorlagan: ${stamp(sg.cashier.at)}` : '')}
+      ${line(chief.title, chief.name, '')}${line('Moliya menejeri', sg.fin && sg.fin.byName, st(sg.fin))}${line('Direktor', head.name || (sg.director && sg.director.byName), st(sg.director))}</div>
+    ${valid ? `<div class="note">${esc(valid)}</div>` : ''}<div class="ft">${esc(ft.join(' · '))}</div></div>`;
+  return page(`Oylik maosh vedomosti — ${monTxt}`, t, `<style>${PR_CSS}</style>${body}`);
 }
 
 // ---------------------------------------------------------------- kassa kitobi: yil muqovasi va guvohnoma (F2.12)

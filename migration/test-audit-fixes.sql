@@ -193,7 +193,8 @@ set local session_replication_role = origin;
 insert into app.fin_clock (id, t) values (1, '2098-04-02 10:00+05') on conflict (id) do update set t = excluded.t;
 create or replace function zz.nd(p_pid text) returns text language sql as $$
   select coalesce((select "needsDirector"::text from public.payroll_lines where "runId" = '2098-03' and "personId" = p_pid), '<qator yo''q>') $$;
-select zz.chk('W00 Moliya menejeri vedomostni yuboradi (11 qator)', zz.as('U_FM', $q$select public.payroll_submit('2098-03', '[
+select zz.as('U_HRF', $q$select public.payroll_hr_send('2098-03', null)::text$q$) as w_hr \gset
+select zz.chk('W00 kassir vedomostni tayyorlab yuboradi (11 qator; HR yuborgach)', zz.as('U_KS', $q$select public.payroll_submit('2098-03', '[
     {"personType":"staff","personId":"IQX-T1","gross":1000000}, {"personType":"staff","personId":"IQX-T2","gross":1000000},
     {"personType":"staff","personId":"IQX-T3","gross":1000000}, {"personType":"staff","personId":"IQX-T4","gross":1000000},
     {"personType":"staff","personId":"IQX-T5","gross":1000000}, {"personType":"staff","personId":"IQX-T6","gross":1000000},
@@ -210,13 +211,13 @@ select zz.chk('W07 HR''ning ikkinchi lavozim kartasi (o''qituvchi, teskari havol
   zz.nd('IQT-T6') || '|' || zz.nd('IQX-T6'), '^true\|false$');
 select zz.chk('W08 oddiy xodimlar (kassir — asosiy havola, o''qituvchi — teskari havola, bog''lanmagan qorovul) — Direktor tasdig''isiz',
   zz.nd('IQX-T4') || '|' || zz.nd('IQT-T4') || '|' || zz.nd('IQX-T5'), '^false\|false\|false$');
-select zz.chk('W09 teskari havolali HR vedomostni tasdiqlaydi (tayyorlagani — Moliya menejeri)', zz.as('U_HRR', $q$select public.payroll_decide('2098-03', true, null)->>'status'$q$), '^approved$');
-select zz.chk('W10 teskari havolali HR o''z maoshini Direktor tasdig''isiz bera olmaydi',
+select zz.chk('W09 teskari havolali HR vedomostni tasdiqlay olmaydi; Moliya menejeri tasdiqlaydi — Direktorga o''tadi', zz.as('U_HRR', $q$select public.payroll_decide('2098-03', true, null)->>'status'$q$) || ' | ' || zz.as('U_FM', $q$select public.payroll_decide('2098-03', true, null)->>'status'$q$), '^ERR 42501 .* \| fin_ok$');
+select zz.chk('W10 teskari havolali HR o''z maoshini Direktor tasdig''isiz bera olmaydi (Direktor hali tasdiqlamagan)',
   zz.as('U_HRR', $q$insert into public.salary_payments (id, "teacherId", month, gross, net, paid, date) values ('w_sp1', 'IQX-T2', '2098-03', 1000000, 1000000, 1000000, '2098-03-28') returning id$q$),
-  '^ERR 23514 .*Direktor tasdig''i kerak');
-select zz.chk('W11 Direktor shu qatorni tasdiqlaydi', zz.as('U_DIR', $q$select public.payroll_approve_line('2098-03__staff__IQX-T2', null)->>'ok'$q$), '^true$');
-select zz.chk('W12 Direktor tasdig''idan keyin maosh beriladi (Moliya menejeri)',
-  zz.as('U_FM', $q$insert into public.salary_payments (id, "teacherId", month, gross, net, paid, date) values ('w_sp2', 'IQX-T2', '2098-03', 1000000, 1000000, 1000000, '2098-03-28') returning id$q$),
+  '^ERR 23514 .*Direktor tasdiqlamagan');
+select zz.chk('W11 Direktor shu qatorni, keyin butun vedomostni tasdiqlaydi', zz.as('U_DIR', $q$select public.payroll_approve_line('2098-03__staff__IQX-T2', null)->>'ok'$q$) || ' | ' || zz.as('U_DIR', $q$select public.payroll_decide('2098-03', true, null)->>'status'$q$), '^true \| approved$');
+select zz.chk('W12 Direktor tasdig''idan keyin maoshni kassir beradi',
+  zz.as('U_KS', $q$insert into public.salary_payments (id, "teacherId", month, gross, net, paid, date) values ('w_sp2', 'IQX-T2', '2098-03', 1000000, 1000000, 1000000, '2098-03-28') returning id$q$),
   '^w_sp2$');
 delete from app.fin_clock;
 

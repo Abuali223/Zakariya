@@ -36,7 +36,7 @@ const allErrs = [];
     const printed = async () => pg.evaluate(() => [...document.querySelectorAll('iframe')].map(f => { try { return f.contentDocument.body.innerText.replace(/\s+/g, ' '); } catch (e) { return ''; } }));
     const toasts = async () => pg.evaluate(() => [...document.querySelectorAll('.toast')].map(e => e.textContent).join(' | '));
     // «Buxgalteriya»: tugmalar darhol chiziladi, ishlovchilari ma'lumot yuklangach ulanadi — «Yuklanmoqda…» ketguncha kutiladi
-    const acReady = async () => { await tab('accounting'); await pg.waitForSelector('#ac-paysal', { timeout: 30000 });
+    const acReady = async () => { await tab('accounting'); await pg.waitForSelector('#ac-add', { state: 'attached', timeout: 30000 });
       await pg.waitForFunction(() => { const x = document.querySelector('#ac-body'); return x && !x.querySelector('.loading'); }, null, { timeout: 30000 }); };
     return { ctx, pg, dialogs, tab, kassaReady, modalGone, printed, toasts, acReady };
   }
@@ -125,8 +125,7 @@ const allErrs = [];
     const m = await login(ids.R_MOL); await m.kassaReady();
     await m.pg.waitForSelector(`[data-appr="${advId}"]`); await m.pg.click(`[data-appr="${advId}"]`); await m.pg.waitForFunction(id => !document.querySelector(`[data-appr="${id}"]`), advId, { timeout: 15000 });
     await m.pg.click(`[data-appr="${expId}"]`); await m.pg.waitForFunction(id => !document.querySelector(`[data-appr="${id}"]`), expId, { timeout: 15000 });
-    ok('moliya menejeri: maosh oynasida faqat «karta» usuli (naqd — kassir)', await (async () => { await m.acReady(); await m.pg.click('#ac-paysal'); await m.pg.waitForSelector('#sp-method', { timeout: 30000 });
-      const v = await m.pg.$$eval('#sp-method option', o => o.map(x => x.value).join(',')); await m.pg.click('#m-cancel').catch(() => {}); return v === 'card'; })());
+    ok('moliya menejeri: maosh bermaydi — «Maosh berish» tugmasi yo‘q (oylikni kassir tarqatadi; reliz 66)', await (async () => { await m.acReady(); return !!(await m.pg.$('#ac-add')) && !(await m.pg.$('#ac-paysal')); })());
     await m.ctx.close();
     // ---------------- 5) Kassir: pulni beradi — avans, xarajat, qaytarish
     const k = kas; await k.kassaReady();

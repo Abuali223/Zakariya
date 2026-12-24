@@ -600,14 +600,14 @@ begin
 end $$;
 revoke all on function app.kassa_act_post(text, text, date) from public, anon, authenticated;
 
--- Hujjat + qatorlari + chop etishlar soni (javob uchun). printsOrig — asl nusxa chiqarilganlari (asl va «qayta asl»; g9: asl nusxani faqat
---   kassa operatori yoki Direktor chiqaradi — kassa-day.sql kassa_print_mark): sahifa «avval chop etilgan» oynasini shunga qarab ko'rsatadi.
+-- Hujjat + qatorlari + chop etishlar soni (javob uchun). printsOrig — kassa operatori yoki Direktor
+--   chiqarganlari (cash_prints."byOp"). Asl / nusxa — sanadan (kassa-day.sql kassa_print_mark, egasi 2026-12-24).
 create or replace function app.kassa_doc_json(p_id text) returns jsonb
 language sql stable security definer set search_path = public, app, pg_temp as $$
   select to_jsonb(c) || jsonb_build_object('lines', coalesce((
            select jsonb_agg(to_jsonb(l) - 'docId' order by l."lineNo") from public.cash_doc_lines l where l."docId" = c.id), '[]'::jsonb),
            'prints', (select count(*) from public.cash_prints x where x."docId" = c.id),   -- necha marta chop etishga yuborilgan
-           'printsOrig', (select count(*) from public.cash_prints x where x."docId" = c.id and x.mode <> 'copy'),
+           'printsOrig', (select count(*) from public.cash_prints x where x."docId" = c.id and coalesce(x."byOp", x.mode <> 'copy')),
            -- F2.13: qayta tasnif dalolatnomalari (kutilayotgan va tasdiqlangan) va amaldagi (tuzatilgan) holat — asl ustunlar o'zgarmaydi
            'fixes', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'status', f.status, 'no', f.no, 'year', f.year, 'actDay', f."actDay")
                                                order by f."requestedAt", f.id)

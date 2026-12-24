@@ -102,9 +102,8 @@ const allErrs = [];
 
   // ---------------- 2) Moliya menejeri: o'zaro hisob usuli yo'q, ro'yxatni ko'radi, bekor qila olmaydi; kassir — funksiya rad etadi
   {
-    const m = await login(ids.R_MOL); await m.salModal();
-    ok('moliya menejeri: maosh oynasida faqat «karta» (o‘zaro hisob — yo‘q)', (await m.pg.$$eval('#sp-method option', o => o.map(x => x.value).join(','))) === 'card' && !(await m.pg.$('#sp-ofs:not([style*="none"])')));
-    await m.pg.click('#m-cancel').catch(() => {});
+    const m = await login(ids.R_MOL); await m.tab('accounting'); await m.pg.waitForSelector('#ac-add', { timeout: 30000 });
+    ok('moliya menejeri: «Maosh berish» tugmasi yo‘q (oylikni kassir tarqatadi; reliz 66)', !(await m.pg.$('#ac-paysal')));
     await m.kassaReady(); await m.pg.waitForSelector('#ks-acts', { timeout: 15000 });
     ok('moliya menejeri: dalolatnomalarni ko‘radi va chop eta oladi, «Bekor» tugmasi yo‘q', !!(await m.pg.$(`#ks-acts [data-print="${docId}"]`)) && !(await m.pg.$('[data-ofsvoid]')));
     await m.pg.waitForSelector('#ks-ctl-card:not([data-stale])', { timeout: 15000 });
@@ -137,9 +136,8 @@ const allErrs = [];
     // bekor qilingan dalolatnoma chop etilsa — «BEKOR QILINGAN»
     const before = (await s.printed()).length;
     await s.pg.click(`#ks-acts [data-print="${docId}"]`); await s.pg.waitForTimeout(1200);
-    if (await s.pg.$('#kp-copy')) { await s.pg.click('#kp-copy'); await s.pg.waitForTimeout(1200); }
     const pr = (await s.printed()).slice(before).find(t => /DALOLATNOMA/.test(t)) || '';
-    ok('bekor qilingan dalolatnoma «BEKOR QILINGAN» va «NUSXA» belgisi bilan chop etiladi', /BEKOR QILINGAN/.test(pr) && /NUSXA/.test(pr) && /sabab: Xato o‘quvchi tanlangan/.test(pr) && !/[\u0400-\u04FF]/.test(pr), pr.slice(0, 500));
+    ok('bekor qilingan dalolatnoma «BEKOR QILINGAN» belgisi bilan chop etiladi', /BEKOR QILINGAN/.test(pr) && /sabab: Xato o‘quvchi tanlangan/.test(pr) && !/[\u0400-\u04FF]/.test(pr), pr.slice(0, 500));
     await s.pg.screenshot({ path: `${OUT}/ofs-void-${UI}-1440.png`, fullPage: true });
     await s.ctx.close();
   }

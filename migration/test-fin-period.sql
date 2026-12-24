@@ -258,8 +258,8 @@ select zz.chk('L2b joriy davr xarajati — avvalgidek; uni yopilgan davrga «ko'
   zz.as('U_FM', $q$with x as (insert into public.expenses (id, date, month, category, amount, note, method) values ('ex_l2', '2027-01-02', '2027-01', 'Boshqa', 1000, 'yanvar', 'bank') returning id) select id from x$q$) || ' | ' ||
   zz.as('U_FM', $q$with x as (update public.expenses set date = '2026-12-31' where id = 'ex_l2' returning id) select count(*)::text from x$q$), '^ex_l2 \| ERR 42501 \[fin:locked\]');
 select zz.chk('L3 maosh to''lovi va avans: yopilgan davr sanasi bilan — rad; joriy sana bilan — yoziladi',
-  zz.as('U_FM', $q$with x as (insert into public.salary_payments (id, "teacherId", "payeeRef", "teacherName", month, paid, date) values ('sp_l1','IQT-T1','teachers:tch1','Sinov','2026-12',1000,'2026-12-31') returning id) select id from x$q$) || ' | ' ||
-  zz.as('U_FM', $q$with x as (insert into public.salary_payments (id, "teacherId", "payeeRef", "teacherName", month, paid, date) values ('sp_l2','IQT-T1','teachers:tch1','Sinov','2026-12',1000,'2027-01-02') returning id) select id from x$q$) || ' | ' ||
+  zz.as('U_KAS', $q$with x as (insert into public.salary_payments (id, "teacherId", "payeeRef", "teacherName", month, paid, date) values ('sp_l1','IQT-T1','teachers:tch1','Sinov','2026-12',1000,'2026-12-31') returning id) select id from x$q$) || ' | ' ||
+  zz.as('U_KAS', $q$with x as (insert into public.salary_payments (id, "teacherId", "payeeRef", "teacherName", month, paid, date) values ('sp_l2','IQT-T1','teachers:tch1','Sinov','2026-12',1000,'2027-01-02') returning id) select id from x$q$) || ' | ' ||
   zz.as('U_FM', $q$with x as (insert into public.staff_advances (id, "teacherId", "payeeRef", "teacherName", amount, month, date) values ('adv_l1','IQX-T1','staff:st1','Sinov',1000,'2027-01','2026-12-31') returning id) select id from x$q$),
   '^ERR 42501 \[fin:locked\] Maosh to‘lovi.* \| sp_l2 \| ERR 42501 \[fin:locked\] Xodim avansi');
 -- Audit 2026-12-15 (KX-1): hisobotlar xarajat va xodim avansini «month» bo'yicha guruhlaydi — qulf faqat «date»ni tekshirardi (sanasiz

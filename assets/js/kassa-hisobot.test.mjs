@@ -286,7 +286,7 @@ test('fin-kassa.js manbasi: kun yopilgach reliz 61 — hisobotlar oynasi, eski s
   assert.match(cb, /if \(reportsOn\(ST\.ov && ST\.ov\.state\)\) \{ openCloseDone\(od\.day, r, iv\.on\); return; \}/);
   assert.ok(cb.indexOf('openCloseDone') < cb.indexOf("confirm('Kassa kitobi varag‘i (KO-4) chop etilsinmi?')") && cb.includes("confirm('Inventarizatsiya dalolatnomasi (INV-16) chop etilsinmi?')"),
     'eski server uchun savollar saqlangan (oynadan keyin, return bilan ajratilgan)');
-  assert.match(KAS, /function openCloseDone\(day, r, invOn\) \{[\s\S]{0,700}\$\('#kcd-ko4'\)\.onclick = \(\) => printBook\(day, \(\) => openCloseDone\(day, r, invOn\)\);[\s\S]{0,200}\$\('#kcd-rp02'\)\.onclick = \(\) => printReport\(day\);/);
+  assert.match(KAS, /function openCloseDone\(day, r, invOn\) \{[\s\S]{0,700}\$\('#kcd-ko4'\)\.onclick = \(\) => printBook\(day\);[\s\S]{0,200}\$\('#kcd-rp02'\)\.onclick = \(\) => printReport\(day\);/);
   assert.match(KAS, /d\.invKind === 'monthly' \|\| d\.invKind === 'yearly'/, 'INV-16 — yopishda belgilangan yoki kun javobidagi oylik / yillik inventarizatsiya');
   // tugmalar: «📄 Kunlik hisobot» — reliz kalitisiz (kassa_day_book bor), «📅 Oylik hisobot» — faqat reliz 61+; kassir, 2-ro'yxat, Direktor
   assert.match(KAS, /if \(started && \(m\.director \|\| m\.list2 \|\| m\.operator\)\) acts\.push\(`<button class="btn ghost2" id="ks-dayrep"/);
@@ -296,7 +296,7 @@ test('fin-kassa.js manbasi: kun yopilgach reliz 61 — hisobotlar oynasi, eski s
   assert.ok(KAS.includes('pm.monthReportHtml(R, printCtx({}, R.desk && R.desk.isTest, null), wm)') && KAS.includes('pm.monthReportSheets(R, printCtx({}, false, null))'));
   assert.ok(KAS.includes("reportFile('oy', (R.desk && R.desk.id) || ST.desk, R.month, named)") && KAS.includes('named = R.masked === false'), 'oylik Excel: ismli — faqat server ruxsat bersa');
   assert.ok(KAS.includes('const named = !!me().director, wb = X.utils.book_new();'), 'kun Excel’i: ismli — faqat Direktor (FD-28)');
-  assert.match(KAS, /const SERVER_VER = 65;/, 'sahifa kutadigan server relizi — 65 (kassir hisobotlari 61-relizdan; 62 — «Q» blankalari; 63 — eski sanali tushum va Z-hisobot tekshiruvini o‘chirish; 64 — Google Sheets’dan import; 65 — iyul va avgust ham)');
+  assert.match(KAS, /const SERVER_VER = 66;/, 'sahifa kutadigan server relizi — 66 (kassir hisobotlari 61-relizdan; 62 — «Q» blankalari; 63 — eski sanali tushum va Z-hisobot tekshiruvini o‘chirish; 64 — Google Sheets’dan import; 65 — iyul va avgust ham; 66 — vedomost tasdiqlash tartibi va hujjatlarni qayta chop etish)');
 });
 
 // ---------------------------------------------------------------- 4) admin.html: «To‘lovlar» → «Hisobot» kartasini chop etish

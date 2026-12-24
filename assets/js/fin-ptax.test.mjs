@@ -13,7 +13,7 @@ test('xulosa va muammo matni', () => {
   assert.equal(ptaxProblem({ code: 'no_rates' }), PTAX_PROB.no_rates);
   assert.equal(ptaxProblem({ code: 'yangi' }), 'yangi');
   // audit 2026-12-15 (A2-F2): vedomostda ushlangan JShDS hisobdan farq qiladi — tushunarli matn (kod emas), nima qilish kerakligi bilan
-  assert.match(ptaxProblem({ code: 'pit_withheld' }), /ushlab qolingan JShDS hisobdan farq qiladi.*qayta ochsin.*qayta yuborsin/);
+  assert.match(ptaxProblem({ code: 'pit_withheld' }), /ushlab qolingan JShDS hisobdan farq qiladi.*qayta ochsin, kassir vedomostni qayta tayyorlasin/);
 });
 
 test('solishtiruv va to‘lov', () => {

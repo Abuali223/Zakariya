@@ -220,6 +220,10 @@ set local iqror.migrating = '1';
 \ir feedback-author.sql
 -- 2026-12-23: Face ID qurilmasiga xodimni admin paneldan qo'shish / o'chirish navbati — faqat server (service_role)
 \ir hik-enroll.sql
+-- 2026-12-24 (egasi): oylik vedomosti tartibi HR → kassir → Moliya menejeri → Direktor → tarqatish (qadamlar jurnali, HR yuborishi, eski
+--   tartibda yuborilgan vedomostlar) va chiqarilgan hujjatlar: 3 kun asl, keyin «nusxa» (hujjatlar reyestri)
+\ir payroll-flow.sql
+\ir doc-prints.sql
 -- YANGI migratsiyalar SHU QATORDAN YUQORIGA qo'shiladi: rls-timing.sql, rls-plpgsql.sql va rls-initplan.sql doim OXIRGI uch fayl (chain.sh tekshiradi).
 \ir rls-timing.sql
 \ir rls-plpgsql.sql

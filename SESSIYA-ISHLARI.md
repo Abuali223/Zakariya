@@ -5163,6 +5163,24 @@ Egasi (2026-12-24): 2026-yil iyul va avgustda to'langan eski tushumlarni ham kir
   Qator izi o'zgarmagan — oldin import qilingan qatorlar takror yozilmaydi.
 - **Sinov:** haqiqiy brauzerda va jonli bazada ochib ko'rilmagan.
 
+## 149) Oylik vedomosti tartibi va hujjatlarni qayta chop etish (reliz 66) — 2026-12-24
+
+Egasi (2026-12-24): vedomost HR'dan buxgalter va kassirga tushadi, kassir hisoblab tayyorlaydi, Moliya menejeri tasdiqlaydi, Direktor imzolab tizimda ham
+tasdiqlaydi, shundan keyin kassir tarqatadi; barcha hujjatlar qayta ko'riladi va chop etiladi; asl nusxa muddati o'tgach — «nusxa».
+
+- **Holatlar** (`payroll-approval.sql`, `payroll-flow.sql`): draft → hr_sent → submitted → fin_ok → approved; returned — sababi bilan. `payroll_hr_send`
+  (HR; Direktor o'rniga ham), `payroll_submit` (kassir), `payroll_decide` (Moliya menejeri, keyin Direktor), `payroll_steps` — kim, qachon, izoh.
+  Bir odam o'zi tayyorlaganini tasdiqlamaydi. `salary_payment_gate` — Direktor tasdig'isiz va vedomostdan ortiq to'lov yozilmaydi.
+- **Ruxsatlar:** kassir — vedomost tayyorlash, karta bilan maosh ham (+); Moliya menejeri — tasdiqlash (+), tayyorlash va maosh to'lash (−); HR — yuborish (+),
+  tasdiqlash va maosh to'lash (−); Direktor — yakuniy tasdiq; buxgalter — ko'rish va chop etish.
+- **O'tish:** eski tartibda yuborilgan, tasdiqlanmagan oy (dekabr) — izoh bilan qaytariladi, qatorlari saqlanadi va suratga olinadi: HR yuboradi, kassir
+  qayta tayyorlaydi. Tasdiqlangan va to'langan oylar, kassa qoldig'i, yopilgan kunlar o'zgarmaydi.
+- **Hujjatlar** (`doc-prints.sql`, `assets/js/fin-docs.js`, «Hujjatlar» bo'limi): chiqarilgan kundan 3 kalendar kun (chiqarilgan kuni bilan) asl nusxa, keyin
+  «NUSXA»; vedomost — tayyorlangan kundan 3 ish kuni (`app.school_days`). Belgi — serverda, sana bo'yicha; har chop etish jurnalda. Qayta tuziladigan
+  hisobotlar (RP, KO-3), o'quvchi profili ma'lumotnomasi va naqdsiz to'lovlar kirmaydi. Muddat o'tishi maosh berishni to'xtatmaydi.
+- **Sinov:** test-payroll-flow.sql, test-doc-prints.sql, fin-docs.test.mjs, brauzerda `e2e-vedomost.cjs` (beshta rol, telefon / planshet / kompyuter).
+  Haqiqiy printer va jonli serverda sinalmagan.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

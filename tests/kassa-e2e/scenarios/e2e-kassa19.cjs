@@ -45,7 +45,7 @@ const allErrs = [];
     const modalTxt = async () => pg.$eval('#modal', e => e.innerText).catch(() => '');
     const modalH = async () => pg.$eval('#modal .modal-h h3', e => e.textContent).catch(() => '');
     const closeAny = async () => { await pg.keyboard.press('Escape').catch(() => {}); await pg.waitForTimeout(200); };
-    const acReady = async sel => { await tab('accounting'); await pg.waitForSelector(sel || '#ac-paysal', { state: 'attached', timeout: 30000 });
+    const acReady = async sel => { await tab('accounting'); await pg.waitForSelector(sel || '#ac-add', { state: 'attached', timeout: 30000 });
       await pg.waitForFunction(() => { const x = document.querySelector('#ac-body'); return x && !x.querySelector('.loading'); }, null, { timeout: 30000 }); await pg.waitForTimeout(300); };
     const openForm = async () => { for (let i = 0; i < 8 && !(await pg.$('#xe-save')); i++) { await pg.$eval('#ac-add', x => x.click()).catch(() => {}); await pg.waitForTimeout(500); }
       await pg.waitForSelector('#xe-save', { timeout: 15000 }); await pg.waitForTimeout(200); };

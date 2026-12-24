@@ -315,6 +315,10 @@ function render(D) {
     rows: [{ id: 'pa', series: 'KO2', no: 1, day: '2026-09-15', month: '2026-09', kind: 'advance', amount: 500000 }, { id: 'pe', series: 'KO1', no: 1, day: '2026-09-20', month: '2026-09', kind: 'advanceReturn', amount: 50000 },
            { id: 'pb', series: 'KO2', no: 2, day: '2026-10-05', month: '2026-09', kind: 'salary', amount: 2000000 }, { id: 'pd', series: 'KO1', no: 2, day: '2026-10-07', month: '2026-09', kind: 'salaryReturn', amount: 100000 }],
     totals: { paid: 2500000, returned: 150000, net: 2350000 }, legacy: { n: 3, sum: 900000 } };
+  const prLines = [{ personId: 'IQX-1', name: D.emp, gross: 3000000, deduction: 100000, subBonus: 0, advance: 500000, carryIn: 0, pit: 288000, payable: 2112000 }];
+  const prSteps = [{ step: 'hr_send', byName: D.emp, at: '2027-01-04T05:00:00Z' }, { step: 'submit', byName: D.emp, at: '2027-01-04T06:00:00Z' }, { step: 'fin_ok', byName: D.emp, at: '2027-01-04T07:00:00Z' }, { step: 'approve', byName: D.emp, at: '2027-01-04T08:00:00Z' }];
+  const prRun = { id: '2026-12', status: 'approved', version: 2, submittedAt: '2027-01-04T06:00:00Z' };
+  const payrolls = [P.payrollHtml(prRun, prLines, Object.assign(ctx(), { steps: prSteps, mark: { mode: 'copy', validUntil: '2027-01-06' } }), W), P.payrollHtml(Object.assign({}, prRun, { status: 'returned' }), prLines, Object.assign(ctx(), { steps: prSteps.slice(0, 1), mark: { draft: true } }), W)];
   const sheets = [P.paySheetHtml(sheet, ctx(), W), P.paySheetHtml(Object.assign({}, sheet, { party: { id: 'teachers:t1', code: 'IQT-1', name: D.emp, kind: 'teacher' }, legacy: { n: 0 } }), ctx(), W)];
   const cover = over => Object.assign({ ok: true, desk: 'main', deskName: D.desk, isTest: false, year: 2026, yearEnded: true, firstDay: '2026-01-05', lastDay: '2026-12-30', days: 240, closedDays: 240,
     openDays: [], sheetFrom: 1, sheetTo: 252, sheets: 252, gaps: [], ko1: { first: 1, last: 3150, count: 3150 }, ko2: { first: 1, last: 812, count: 812 }, complete: true }, over || {});
@@ -323,7 +327,7 @@ function render(D) {
     docHtml: docs,
     journalHtml: [P.journalHtml(journal(), ctx(), W), P.journalHtml(journal({ docs: [], balanced: true, restartAdj: 0, desk: { id: 'main', name: D.desk }, totals: { in: 0, nIn: 0, out: 0, nOut: 0, voids: 0 } }), ctx(), W)],
     matrixHtml: [P.matrixHtml(matrix(), ctx(), W), P.matrixHtml(matrix({ rows: [], restartAdj: 0, balanced: true }), ctx(), W)],
-    bookHtml: books, countHtml: cnt, reportHtml: reports, cpStatementHtml: cps, fixActHtml: fixes, accCardHtml: cards, paySheetHtml: sheets, coverHtml: covers,
+    bookHtml: books, countHtml: cnt, reportHtml: reports, cpStatementHtml: cps, fixActHtml: fixes, accCardHtml: cards, paySheetHtml: sheets, payrollHtml: payrolls, coverHtml: covers,
     certHtml: certs(D),
     monthReportHtml: monthReports(D),
   };
@@ -437,7 +441,7 @@ test('«⚙ Sozlamalar»: chop etish tili tanlanmaydi — o‘zbek lotin, saqlas
   assert.ok(!/id="kx-lang"[^>]*>\s*<option|<select id="kx-lang"/.test(KAS), 'til tanlovi olib tashlangan');
   assert.ok(KAS.includes('Chop etish tili:</b> O‘zbek (lotin) — barcha hujjatlar'));
   assert.match(KAS, /call\('fin_org_set', \{ p: \{[^}]*printLang: 'uz-latn',/);
-  assert.ok(KAS.includes('«NUSXA» chop etish') && KAS.includes('yangi nusxa «NUSXA» belgisi bilan chiqadi') && KAS.includes('«QORALAMA» belgisi bilan (tikilmaydi)'));
+  assert.ok(KAS.includes("'doc_print_info' : 'doc_print_mark'") && !KAS.includes('askReprint') && KAS.includes('«QORALAMA» belgisi bilan (tikilmaydi)'));
   assert.ok(!KAS.includes('«НУСХА» chop etish') && !KAS.includes('«ҚОРАЛАМА» belgisi bilan (tikilmaydi)'));
   assert.ok(ADM.includes('xodim «Oldim» qatoriga imzo qo‘yadi') && !ADM.includes('«Олдим»'));
 });

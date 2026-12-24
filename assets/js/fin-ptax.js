@@ -22,7 +22,7 @@ export const PTAX_PROB = {
   report_late: 'Hisobot muddatdan keyin topshirilgan',
   paid_short: 'Muddatgacha bankdan to‘liq o‘tkazilmagan',
   // audit 2026-12-15 (A2-F2): vedomostda ish haqidan ushlab qolingan JShDS hisobdan farq qiladi (soliq sozlamasi vedomostdan keyin o‘zgargan)
-  pit_withheld: 'Vedomostda ish haqidan ushlab qolingan JShDS hisobdan farq qiladi — soliq sozlamasi vedomost yuborilgandan keyin o‘zgargan: Direktor oyni qayta ochsin, Moliya menejeri vedomostni qayta yuborsin',
+  pit_withheld: 'Vedomostda ish haqidan ushlab qolingan JShDS hisobdan farq qiladi — soliq sozlamasi vedomost yuborilgandan keyin o‘zgargan: Direktor oyni qayta ochsin, kassir vedomostni qayta tayyorlasin',
 };
 const ERR = {
   'fin:ptax_rights': 'Bu amal uchun huquq yo‘q',

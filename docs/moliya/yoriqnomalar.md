@@ -104,7 +104,11 @@ tizim «… so‘m qabul qilinsinmi?» deb so‘raydi — raqamni qayta tekshiri
    turi o‘zgargan bo‘lsa (endi yuridik shaxs hisoblansa) yoki chegara pasaytirilgan bo‘lsa pul berilmaydi: so‘rov o‘zi Direktor
    tasdig‘iga qaytadi (qizil xabar) — Direktor tasdiqlagach pulni bering.
 
-**Maosh.** «Maosh» sahifasida «Maosh berish» → usul «Naqd» → chiqim orderi o‘zi yoziladi. Faqat tasdiqlangan vedomost chegarasida.
+**Oylik vedomosti (reliz 66).** HR ma’lumotni yuborgach: «Xodimlar davomati» → «Oylik hisobot» → oyni tanlang → vedomost kartasida
+hisob-kitobni tekshirib vedomostni tayyorlang va moliya menejeriga yuboring. U tasdiqlagach — Direktor imzolaydi va tizimda tasdiqlaydi.
+Qaytarilsa — sababi kartada: tuzatib qayta yuborasiz (yangi versiya, 3 ish kuni qaytadan).
+**Maosh.** Faqat Direktor tasdiqlagach: vedomost kartasidagi «💵 Oylik tarqatish» (yoki xodim qatoridan) → usul «Naqd» — chiqim orderi o‘zi
+yoziladi, yoki «Karta». Vedomostdagi summadan oshmaydi.
 Naqd maoshni faqat kassir beradi — vedomost bo‘yicha har kimga, o‘zingizga ham (Direktor o‘z maoshini naqd o‘zi olmaydi — uni ham
 kassir beradi). **Ish haqi avansi** — «+ Chiqim so‘rovi» orqali (yuqoridagi uch qadam).
 
@@ -174,8 +178,8 @@ chiqsa — oyna yangilanadi: pulni qayta sanab, yana yuboring (smena topshirishd
 «Q» blankalari»** maydonlariga yozing (soni, summasi, raqamlari): bu pul kassada bor, hisobda hali yo‘q. Kun yopilgach har birini
 «💵 To‘lov» bilan kiriting (izohda — «Q» raqami va pul olingan sana).
 
-**Chop etish.** Orderning va KO-4 varag‘ining asl nusxasini kassir (yoki Direktor) chop etadi; buxgalter yoki moliya menejeri chop
-etsa — doim «NUSXA» (asl nusxa hali chop etilmagan bo‘lib qoladi).
+**Chop etish (reliz 66).** Hujjat chiqarilgan kunidan 3 kun (vedomost — 3 ish kuni) asl nusxa bo‘lib chiqadi, keyin «NUSXA» belgisi bilan — kim
+chop etishidan qat’i nazar. Eski hujjatlar: «Hujjatlar» bo‘limi → sana, tur yoki raqam bo‘yicha toping → «Ko‘rish» / «🖨 Chop etish».
 
 **Oy oxiri** — **«📅 Oylik hisobot»** (RP-23, reliz 61): oyning 1–5 kunlari o‘tgan oyni, keyin joriy oyni ochadi (boshqa oyni tanlash
 mumkin). Oy boshi va oxiridagi qoldiq, kirim va chiqim (KO-3 bilan bir xil), har kun — holati, qoldiqlari, sanash farqi, orderlar soni,
@@ -311,10 +315,11 @@ tasdiqlay oladi. Ikkalasi ham yo‘q kuni oddiy chiqim tasdiqlanmaydi — Direkt
    faqat to‘xtatilgan davr sanasi bilan (orderisiz; usulsiz yozuv naqd hisoblanadi).
    Yangi kontragent qo‘shilganda xuddi shu tur, nom va STIR bilan faol kontragent bo‘lsa, yangisi yaratilmaydi — o‘shasi tanlanadi.
 
-**Maosh.** Vedomostni moliya menejeri tayyorlaydi, HR tasdiqlaydi. Karta orqali to‘lovni moliya menejeri «Maosh berish» → «Karta»
-bilan yozadi (kassa orderisiz); naqd — faqat kassir. Xodim avansni kassaga qaytarsa (kassir — «Xodim qaytargan pul», OP-08),
-vedomost avansni bazadan qaytgani ayirilgan holda oladi — vedomostni qaytimdan keyin tayyorlang (yuborilgan bo‘lsa — HR qaytaradi,
-qayta yuboring); tasdiqlangan oy uchun avans qaytimi qabul qilinmaydi. Berilgan maosh qaytsa (OP-09) — shu oy berilgan summa
+**Maosh (reliz 66).** Tartib: HR ma’lumotni yuboradi → buxgalter ko‘radi, kassir hisoblab vedomost tayyorlaydi → moliya menejeri tasdiqlaydi yoki
+sababi bilan qaytaradi → Direktor imzolaydi va tizimda tasdiqlaydi → kassir tarqatadi (naqd va karta). Moliya menejeri endi vedomost
+tayyorlamaydi va maosh to‘lovini yozmaydi. Xodim avansni kassaga qaytarsa (kassir — «Xodim qaytargan pul», OP-08),
+vedomost avansni bazadan qaytgani ayirilgan holda oladi — vedomostni qaytimdan keyin tayyorlang (yuborilgan bo‘lsa — moliya menejeri
+qaytaradi, kassir qayta yuboradi); tasdiqlangan oy uchun avans qaytimi qabul qilinmaydi. Berilgan maosh qaytsa (OP-09) — shu oy berilgan summa
 kamayadi: qolgani shu oy yana berilishi yoki keyingi oyga qoldiq bo‘lib o‘tishi mumkin.
 
 **Hisobdorlar.** Pul «Hisobdorga avans» bilan beriladi (bu xarajat emas); so‘rovda **avans maqsadini** (taxminiy statiya, masalan «Kanselyariya») ko‘rsatish mumkin — avans hisobotida qator statiyasi shundan taklif qilinadi. Hisobdor belgilangan muddatda — standart 3 ish kuni (shanba, yakshanba va «Bayram / ta’til kunlari» sanalmaydi; Direktor «⚙ Sozlamalar»da o‘zgartiradi) — avans hisobotini (qog‘oz, `shakllar.md` Sh-1) cheklari bilan topshiradi; qaytim — «+ Kirim» → «Hisobdordan qaytim». Buxgalter (yoki moliya menejeri) hisobotni tekshiradi va **«Kassa» → «Avans hisoboti»**ga kiritadi: hisobdorni tanlaydi (oynada uning yopilmagan avanslari va maqsadi ko‘rinadi), har chek — bitta qator (statiya, summa, chek raqami va sanasi); cheklarni telefonda suratga olib yoki skanerlab **«Cheklar surati»**ga biriktirish mumkin (rasm — JPEG, PNG yoki PDF, har biri 5 MB gacha, 20 tagacha; qog‘oz cheklar baribir buxgalteriyaga topshiriladi), «Tasdiqqa yuborish». Hisobot **tasdiq kutadi**: uni kirituvchidan boshqa 2-ro‘yxat xodimi (buxgalter / Moliya menejeri) yoki Direktor «Kassa» → so‘rovlar jadvalida yoki «Tasdiqlash» bo‘limida qog‘ozdagi hisobot va cheklar (surati — «📎» tugmasi) bilan solishtirib tasdiqlaydi — shunda hisobot o‘tkaziladi («Avans hisoboti № A-…»), xarajat «Buxgalteriya»ga ko‘chadi, hisobdordagi qoldiq kamayadi; hujjat chop etilib qog‘oz hisobotga qo‘shiladi (unda kim kiritgani va kim tasdiqlagani yoziladi). Xato bo‘lsa — tasdiqlovchi rad etadi (sababi bilan) yoki kirituvchi bekor qiladi. Bir hisobdorda bir vaqtda bitta tasdiq kutayotgan hisobot bo‘ladi. Hisobot kiritilgandan keyin hisobdorga yangi avans berilgan yoki undan qaytim olingan bo‘lsa, tasdiq rad etiladi — hisobot bekor qilinib, qayta kiritiladi. Hisobdorning o‘zi (hisobi xodim kartasiga bog‘langan buxgalter yoki moliya menejeri) o‘z hisobotini kiritmaydi, tasdiqlamaydi va bekor qilmaydi. Statiya — kassa xarajati (EX), asosiy vosita (OP-18, Dt 0820) yoki sotish uchun tovar (OP-24, Dt 2910); yetkazib beruvchiga qarz (OP-17) avans hisoboti bilan yopilmaydi — u kassa «Xarajat» orderi yoki bank orqali to‘lanadi.
@@ -441,11 +446,14 @@ ertalab, birinchi kassa kuni ochilishidan oldin (`ishga-tushirish.md`, 4-bo‘li
 hujjati yozmaydi). Oldindan: kassa hisoblarini, HR menejer hisobini
 va o‘zingiznikini 30-dekabrgacha xodim kartasiga bog‘lang (kartada F.I.Sh. to‘liq; HR menejer va moliya menejeri hisobini — vedomost
 yuborilishidan oldin, aks holda ularning o‘z maosh qatori sizning tasdig‘ingizni talab qilmaydi); 2 ta takroriy maosh ID — xodim
-kartasida «Yangi noyob ID berish» (aks holda vedomost HR’ga yuborilmaydi); buxgalterga «Buxgalter» roli — yashirin o‘rnatishdan
+kartasida «Yangi noyob ID berish» (aks holda vedomost yuborilmaydi); buxgalterga «Buxgalter» roli — yashirin o‘rnatishdan
 keyin; kassirga (G‘aznachi lavozimidagi xodim) — «Kassir» roli, o‘rinbosarga — qo‘shimcha «Kassir» roli («Foydalanuvchilar» →
 «➕ Lavozim»); «G‘aznachi» rolini kassa xodimiga bermang (asosiy rol — «Kassir»; F2.9 yangilanishidan keyin «G‘aznachi» huquqlari ham
 kassirnikiga teng): hozir shu roldagi hisob naqd bilan ishlasa — «Tahrirlash»da rolini «Kassir»ga almashtiring; «Bayram / ta’til kunlari»ga yanvar bayram va ta’til kunlari; «Xabarnomalar» → «📊 Direktorga kunlik hisobot»: kunlar — Du–Ju,
 soat — kassa yopilgandan keyin (standart 19:00).
+
+**Oylik vedomosti (reliz 66).** Moliya menejeri tasdiqlagach vedomost «Tasdiqlash» bo‘limida va vedomost kartasida ko‘rinadi: qog‘ozini chop etib
+imzolang, so‘ng tizimda ham «Tasdiqlash»ni bosing — usiz kassir oylik tarqata olmaydi. Xato bo‘lsa sababi bilan qaytaring.
 
 **Xodim kartasi ↔ login va o‘z maoshi (16-noyabr haftasidagi yangilanish).** Bu paragraf yangilanish kuni beriladi (o‘qitishni
 kutmaydi). Xodim kartasining login hisobiga bog‘lanishini faqat siz o‘zgartirasiz («Foydalanuvchilar» → «Tahrirlash»); HR menejer bu bog‘lanishni o‘zgartira olmaydi va o‘zi bog‘langan kartani

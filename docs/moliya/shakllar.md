@@ -15,13 +15,16 @@ chop etilishi mumkin — mazmuni o‘zgarmasin.
 | **Naqdsiz dalolatnoma** (boshlang‘ich qoldiq; qayta ishga tushirish; kamomad bo‘yicha qaror; o‘zaro hisob) | Direktor amali bilan | 2 | rahbar, bosh buxgalter; kamomad xodim zimmasiga qo‘yilganda (4730) — javobgar shaxs («Tanishdim, roziman» qatori), qaror so‘z bilan; boshlang‘ich qoldiq / qayta ishga tushirishda — sanagan komissiya a’zolari (tizimga kiritilgan tarkib bo‘yicha); o‘zaro hisobda — xodim | buxgalteriyada |
 | **Kunlik hisobot** (RP-02) | kun yopilgach (ichki hisobot): reliz 61 dan — kun yopilishi bilan «✅ Kun yopildi — hisobotlar tayyor» oynasidan (KO-4, INV-16 va kun Excel’i bilan birga); istalgan o‘tgan kun — «📄 Kunlik hisobot» | 1 | — | moliya menejerida |
 | **Kassirning oylik hisoboti** (RP-23, reliz 61) | oy oxirida (oyning 1–5 kunlari «📅 Oylik hisobot» o‘tgan oyni ochadi); oy davomida — oraliq nusxa «QORALAMA» belgisi bilan. Oy boshi va oxiridagi qoldiq, kirim / chiqim (KO-3 bilan bir manba), har kun (holat, qoldiqlar, sanash farqi, orderlar soni, Z-hisobot, kassir), statiya va operatsiya bo‘yicha, ogohlantirishlar; Excel — Direktorda ismli, boshqalarda ismsiz (FD-28) | 1 | kassir; tekshirdi — bosh buxgalter | moliya menejerida (oylik kassa hujjatlari bilan) |
+| **Oylik maosh vedomosti** (reliz 66) | kassir tayyorlagach («Xodimlar davomati» → «Oylik hisobot» → vedomost kartasi → «🖨 Chop etish») | 1 | HR menejer, kassir, bosh buxgalter, moliya menejeri, Direktor; pul olgan xodim — o‘z qatorida | buxgalteriyada |
 
-Belgilar: raqamli hujjat (order, KO-4 varag‘i, «D-», «O‘H-», «A-» dalolatnomalari) qayta chop etilganda — «NUSXA» (kassani sanash
-dalolatnomasi raqamli hujjat emas — chop etish jurnaliga yozilmaydi, qayta chop etilgani belgisiz; imzolangani jildda); kun qayta ochilib yopilgan bo‘lsa — «ALMASHTIRILDI» (avvalgi varaq bekor qilinib
+Belgilar (reliz 66; egasi, 2026-12-24): har hujjat chiqarilgan kunidan **3 kun** (chiqarilgan kuni bilan: 24-dekabrdagi — 26-dekabr oxirigacha)
+necha marta va kim chop etishidan qat’i nazar **asl nusxa** bo‘lib chiqadi, keyin — **«NUSXA»**. Oylik vedomostida muddat — tayyorlangan kundan
+**3 ish kuni** (Du–Ju, «Bayram / ta’til kunlari» sanalmaydi). Sanani server hisoblaydi. Qamrov: orderlar va dalolatnomalar, KO-4, sanash va qayta
+tasnif dalolatnomalari, xarajat / maosh / avans varaqalari, oylik vedomosti, moliya ma’lumotnomalari; hisobotlar (RP-02, RP-23, KO-3 …) har gal
+qaytadan tuziladi — belgisiz. Hammasi «Hujjatlar» bo‘limida qayta ochiladi va chop etiladi. Kun qayta ochilib yopilgan bo‘lsa — «ALMASHTIRILDI» (avvalgi varaq bekor qilinib
 saqlanadi); bekor qilingan hujjatda — «BEKOR QILINGAN»; yopilmagan kun varag‘ida — «QORALAMA»; sinov kassasida — «SINOV».
 Bekor qilingan order yirtib tashlanmaydi — jildda o‘z raqami o‘rnida saqlanadi.
-Asl nusxani (order, KO-4 varag‘i) faqat kassir yoki Direktor chop etadi; boshqa rollar (buxgalter, moliya menejeri) chop etganda doim
-«NUSXA» chiqadi va asl nusxa hali chop etilmagan hisoblanadi. «Chop etdi» qatorida — xodim kartasidagi ism (login / e-mail emas).
+«Chop etdi» qatorida — xodim kartasidagi ism (login / e-mail emas).
 Rahbar va bosh buxgalter imzo qatori: «⚙ Sozlamalar»dagi ro‘yxatda shu lavozimda bitta faol shaxs bo‘lsa — uning F.I.Sh.; bir nechta
 bo‘lsa — hujjatni tasdiqlagan foydalanuvchi, agar hisobi ulardan biriga bog‘langan bo‘lsa; aks holda bo‘sh (qo‘lda yoziladi).
 Qayta ishga tushirish dalolatnomasi o‘z sarlavhasi bilan chiqadi (boshlang‘ich qoldiq dalolatnomasidan farqli).

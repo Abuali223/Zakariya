@@ -167,12 +167,15 @@ const allErrs = [];
     await s.pg.waitForTimeout(1500);
     const p4 = await s.printed();
     ok('kassa kitobi chop etildi: 2 nusxa, varaq 1, bekor qilingan hujjat belgilangan, sonlar so‘z bilan', p4.some(t => /KASSA DAFTARI VARAG‘I/.test(t) && /KASSIR HISOBOTI/.test(t) && /Varaq 1/.test(t) && /bekor qilingan/.test(t) && /2 \(ikki\) ta kirim va 1 \(bir\) ta chiqim/.test(t) && /To‘qqiz yuz ellik ming so‘m/.test(t) && !/[\u0400-\u04FF]/.test(t)), p4.map(t => t.slice(0, 200)));
-    // qayta chop etish (kassa operatori): avval chop etilgani haqida ogohlantirish, «NUSXA» (g9: 2-ro'yxatda bu oyna yo'q — 5-bo'lim)
-    await s.kassaReady(); await s.pg.waitForSelector(`[data-book="${today}"]`, { timeout: 15000 }); await s.pg.click(`[data-book="${today}"]`);
-    await s.pg.waitForSelector('#kp-copy', { timeout: 15000 });
-    ok('qayta chop etish (kassir): avval chop etilgani haqida ogohlantirish, «asl nusxa» va «NUSXA» tanlovi', /avval chop etishga yuborilgan: 1 marta/.test(await s.pg.$eval('#modal', e => e.textContent)) && !!(await s.pg.$('#kp-orig')));
-    await s.pg.click('#kp-copy'); await s.modalGone(); await s.pg.waitForTimeout(1500);
-    ok('kassir qayta chop etgan varaq «NUSXA» belgisi bilan', (await s.printed()).some(t => /NUSXA/.test(t) && /KASSA DAFTARI VARAG‘I/.test(t)), (await s.printed()).map(t => t.slice(0, 160)));
+    // qayta chop etish (reliz 66): kun yopilganidan 3 kun ichida — yana asl nusxa (tanlov oynasi yo'q); muddat o'tgach — «NUSXA» (belgini server qo'yadi)
+    const bookId = q(`select id from public.cash_days where desk='main' and day='${today}'`);
+    const reBook = async () => { await s.kassaReady(); await s.pg.waitForSelector(`[data-book="${today}"]`, { timeout: 15000 }); const n0 = (await s.printed()).length; await s.pg.click(`[data-book="${today}"]`);
+      await s.pg.waitForFunction(n => [...document.querySelectorAll('iframe')].slice(n).some(f => { try { return /KASSIR HISOBOTI/.test(f.contentDocument.body.innerText); } catch (e) { return false; } }), n0, { timeout: 15000 }).catch(() => {});
+      return (await s.printed()).slice(n0).join(' || '); };
+    const again1 = await reBook();
+    ok('qayta chop etish (kassir), 3 kun ichida: tanlov oynasisiz, asl nusxa («NUSXA» yo‘q)', /KASSA DAFTARI VARAG‘I/.test(again1) && !/NUSXA/.test(again1) && !(await s.pg.$('#kp-copy')) && !(await s.pg.$('#kp-orig')), again1.slice(0, 200));
+    const again2 = await E.aged('book', bookId, 3, reBook);
+    ok('3 kun o‘tgach qayta chop etilgan varaq «NUSXA» belgisi bilan', /NUSXA/.test(again2) && /KASSA DAFTARI VARAG‘I/.test(again2), again2.slice(0, 200));
     ok('yopilgan kunda «+ Kirim» → server rad etadi (kun yopilgan)', await (async () => {
       await s.pg.click('#ks-in'); await s.pg.waitForSelector('#kf-op'); await s.pg.selectOption('#kf-op', 'in_other'); await s.pg.waitForSelector('#kf-ptype');
       await s.pg.selectOption('#kf-ptype', 'other'); await s.pg.fill('#kf-po', 'Sinov Kech'); await s.pg.selectOption('[data-art="0"]', 'IN-06'); await s.pg.fill('#kf-amt', '1 000');
@@ -188,7 +191,7 @@ const allErrs = [];
     await s.ctx.close();
   }
 
-  // ------------------------------------------------------------ 5) Moliya menejeri: tekshirish, kun varag'i, qayta chop etish («NUSXA»)
+  // ------------------------------------------------------------ 5) Moliya menejeri: tekshirish, kun varag'i, qayta chop etish
   {
     const s = await login(ids.R_MOL);
     await s.kassaReady();
@@ -199,15 +202,15 @@ const allErrs = [];
     await s.pg.waitForSelector('#kdv-book', { timeout: 15000 });
     const dv = await s.pg.$eval('#modal', e => e.textContent);
     ok('kun varag‘i oynasi: 3 hujjat, sanash va jurnal', /Hujjatlar \(3 ta\)/.test(dv) && /Kun yopish sanashi/.test(dv) && /Kun jurnali/.test(dv), dv.slice(0, 300));
-    // g9: asl nusxani faqat kassa operatori yoki Direktor chiqaradi — moliya menejeri (2-ro'yxat) chop etgani doim «NUSXA», tanlov oynasisiz
+    // reliz 66: belgi — faqat sana bo'yicha, kim chop etishidan qat'i nazar: 3 kun ichida moliya menejeri ham asl nusxa chiqaradi, tanlov oynasisiz
     await s.pg.click('#kdv-book');
     // chop etish varag'i paydo bo'lguncha (tanlov oynasi bo'lsa — u chop etishdan OLDIN chiqardi; pastda yo'qligi tekshiriladi)
-    await s.pg.waitForFunction(() => [...document.querySelectorAll('iframe')].some(f => { try { const x = f.contentDocument.body.innerText; return /NUSXA/.test(x) && /KASSIR HISOBOTI/.test(x); } catch (e) { return false; } }), null, { timeout: 15000 }).catch(() => {});
+    await s.pg.waitForFunction(() => [...document.querySelectorAll('iframe')].some(f => { try { const x = f.contentDocument.body.innerText; return /KASSIR HISOBOTI/.test(x); } catch (e) { return false; } }), null, { timeout: 15000 }).catch(() => {});
     const p5 = await s.printed();
     const molLbl = q(`select app.kassa_user_label(u.name, u."staffRefType", u."staffRefId", u.id) from public.users u where u.id = '${ids.R_MOL}'`);   // tekshiruvchi — bazadan
     const verRx = new RegExp('Buxgalter\\s*' + molLbl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    ok('moliya menejeri chop etadi: tanlov oynasisiz darhol «NUSXA», tekshiruvchi ismi bilan', !!molLbl && !(await s.pg.$('#kp-copy')) && !(await s.pg.$('#kp-orig')) && p5.some(t => /NUSXA/.test(t) && /KASSIR HISOBOTI/.test(t) && verRx.test(t) && !/[\u0400-\u04FF]/.test(t)), [molLbl, p5.map(t => t.slice(-200))]);
-    ok('chop etish jurnali: varaq — original (kassir), copy (kassir), copy (moliya menejeri)', q(`select string_agg(mode || '/' || case when "byUid" = '${ids.R_KAS}' then 'kas' when "byUid" = '${ids.R_MOL}' then 'mol' else '?' end, ',' order by at) from public.cash_prints where kind='book'`) === 'original/kas,copy/kas,copy/mol', q(`select string_agg(mode, ',' order by at) from public.cash_prints where kind='book'`));
+    ok('moliya menejeri chop etadi: tanlov oynasisiz, 3 kun ichida asl nusxa, tekshiruvchi ismi bilan', !!molLbl && !(await s.pg.$('#kp-copy')) && !(await s.pg.$('#kp-orig')) && p5.some(t => !/NUSXA/.test(t) && /KASSIR HISOBOTI/.test(t) && verRx.test(t) && !/[\u0400-\u04FF]/.test(t)), [molLbl, p5.map(t => t.slice(-200))]);
+    ok('chop etish jurnali: varaq — original, original, copy (kassir), original (moliya menejeri)', q(`select string_agg(mode || '/' || case when "byUid" = '${ids.R_KAS}' then 'kas' when "byUid" = '${ids.R_MOL}' then 'mol' else '?' end, ',' order by at) from public.cash_prints where kind='book'`) === 'original/kas,original/kas,copy/kas,original/mol', q(`select string_agg(mode, ',' order by at) from public.cash_prints where kind='book'`));
     await s.pg.waitForSelector('#kdv-book', { timeout: 10000 });   // kun varag'i oynasi ochiq qoladi
     // sanash dalolatnomasi
     await s.pg.click('[data-cprint]'); await s.pg.waitForTimeout(1200);

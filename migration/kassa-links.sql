@@ -347,7 +347,7 @@ declare
 begin
   -- Avval ruxsat (begona rolga holat haqida hech narsa oshkor qilinmaydi), keyin ma'lumot tekshiruvi.
   if not (app.kassa_operator() or app.is_admin() or app.is_finance_mgr()) then
-    raise exception 'Ruxsat yo''q: maosh to''lovini kassir (naqd) yoki Moliya menejeri (karta) yozadi' using errcode = '42501', hint = 'kassa:cash_role';
+    raise exception 'Ruxsat yo''q: maosh to''lovini kassir yozadi (naqd ham, karta ham)' using errcode = '42501', hint = 'kassa:cash_role';
   end if;
   if p is null or jsonb_typeof(p) <> 'object' then raise exception 'Ma''lumot yuborilmagan' using errcode = '22023', hint = 'kassa:bad_input'; end if;
   v_method := coalesce(p ->> 'method', '');
@@ -359,8 +359,11 @@ begin
       raise exception 'Ruxsat yo''q: naqd maoshni kassir (favqulodda — Direktor) beradi' using errcode = '42501', hint = 'kassa:cash_role';
     end if;
   elsif v_method = 'card' then
-    if not (app.is_admin() or app.is_finance_mgr()) then
-      raise exception 'Ruxsat yo''q: karta orqali to''lovni Moliya menejeri yoki Direktor yozadi' using errcode = '42501';
+    -- egasi, 2026-12-24: oylikni kassir tarqatadi — karta orqali ham (favqulodda — Direktor). Vedomost tasdig'i yoqilmagan bazada karta
+    --   to'lovini Moliya menejeri ham yozadi (avvalgidek); o'tish oyidan keyin — app.salary_payment_gate ham kassirni talab qiladi.
+    if not (app.kassa_operator() or app.is_admin()
+            or (app.is_finance_mgr() and not exists (select 1 from public.config c where c.id = 'finance' and nullif(btrim(coalesce(c."payrollApprovalFrom", '')), '') is not null))) then
+      raise exception 'Ruxsat yo''q: karta orqali maoshni ham kassir (favqulodda — Direktor) yozadi' using errcode = '42501', hint = 'kassa:cash_role';
     end if;
   else
     raise exception 'To''lov usuli noto''g''ri (naqd / karta)' using errcode = '22023', hint = 'kassa:bad_input';
@@ -393,7 +396,7 @@ begin
   --   Vedomost tasdig'i yoqilmagan oyda kassir naqd maosh bermaydi (pastda — kassa:payroll_gate): xabar shuni ham aytadi.
   if v_method = 'cash' and app.is_admin() and v_ref = any(app.kassa_user_cards(v_uid)) then
     raise exception 'Bu maosh sizga (bog''langan xodim kartangizga) beriladi — Direktor o''ziga naqd maoshni o''zi bermaydi: pulni kassir beradi (FD-48)%',
-      case when v_gate_off then format('. %s oy maoshi HR tasdiqlagan vedomostsiz (o''tish oyidan oldin) — bunday oyda kassir naqd maosh bermaydi: maoshingizni karta orqali yozing', v_month)
+      case when v_gate_off then format('. %s oy maoshi tasdiqlangan vedomostsiz (o''tish oyidan oldin) — bunday oyda kassir naqd maosh bermaydi: maoshingizni karta orqali yozing', v_month)
            else '' end
       using errcode = '42501', hint = 'kassa:self_recipient';
   end if;
