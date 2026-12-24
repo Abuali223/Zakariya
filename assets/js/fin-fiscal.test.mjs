@@ -44,3 +44,10 @@ test('ro‘yxat tartibi va chek raqami', () => {
   assert.deepEqual(fiscalNoCheck('UZ-0001/2'), { no: 'UZ-0001/2' });
   assert.ok(fiscalNoCheck('').err); assert.ok(fiscalNoCheck('№ 5').err); assert.ok(fiscalNoCheck('x'.repeat(41)).err);
 });
+
+test('reliz 63: Z-hisobot tekshiruvi o‘chirilgan kunlar — «yopilgan» deyilmaydi', () => {
+  const r = fiscalSummary({ gaps: 0, terminal: { days: 3, off: 2 } });
+  assert.equal(r.tone, 'warn'); assert.match(r.text, /2 kunda terminal tushumi tekshirilmagan/);
+  assert.equal(fiscalSummary({ gaps: 1, terminal: { off: 2 } }).tone, 'bad');
+  assert.match(fiscalTermLine({ days: 3, count: 3, amount: 10, ok: 1, noZ: 0, diff: 0, off: 2 }), /2 kunda tekshiruv o‘chirilgan/);
+});

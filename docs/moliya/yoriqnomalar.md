@@ -146,6 +146,10 @@ farq bo‘lsa tizim shu kunga kamomad yoki ortiqcha hujjatini o‘zi yozadi — 
 kunlik hisobotni moliya menejeriga topshiring. Kunni **kassa egasi** (kun
 kartasidagi kassir) yopadi; boshqa kassir uning o‘rniga yopsa — kamida 2 kishilik komissiya bilan (yoki avval smena topshiriladi).
 
+**Z-hisobot tekshiruvi vaqtincha o‘chirilgan bo‘lsa** (reliz 63; Direktor: Kassa → «⚙️ Kassa sozlamalari» → «Z-hisobot tekshirilsin» belgisi):
+«Kunni yopish»da Z-hisobot so‘ralmaydi, «Z» tugmasi chiqmaydi, solishtiruv bo‘lmaydi. Pul sanash, KO-4 va kunlik hisobot — avvalgidek;
+naqd to‘lovda **fiskal chek raqami baribir majburiy**. Hisobotlarda bunday kun «tekshirilmagan» deb yoziladi.
+
 **Kun yopilgach — hisobotlar tayyor** (reliz 61). «Sanab yopish»dan keyin darhol **«✅ Kun yopildi — hisobotlar tayyor»** oynasi
 ochiladi: kun yakuni (kun boshi, kirim, chiqim, kun oxiri, sanalgan, tizim hisoblagan farq, Z-hisobot) va tugmalar — **«🖨 Kassa kitobi
 varag‘i (KO-4)»** (2 nusxa), **«🖨 Kunlik hisobot (RP-02)»**, inventarizatsiya o‘tkazilgan bo‘lsa — **«🖨 Inventarizatsiya
@@ -263,6 +267,9 @@ tasdiqlay oladi. Ikkalasi ham yo‘q kuni oddiy chiqim tasdiqlanmaydi — Direkt
    ogohlantirish chiqadi — qog‘ozdagi Z bilan solishtiring: kassir xato yozgan bo‘lsa, u «Z» tugmasi bilan tuzatadi; haqiqiy farq
    bo‘lsa (masalan, chek urilgan, lekin order bekor qilingan) — sababini izohga yozib tekshirasiz. Kun yopilgandan keyin kiritilgan
    yoki tuzatilgan Z nazorat ro‘yxatida alohida ko‘rinadi — u ham qog‘ozdagi Z bilan solishtiriladi (farq yashirilgan bo‘lishi mumkin).
+   Direktor tekshiruvni vaqtincha o‘chirgan kunlarda (reliz 63) bu ogohlantirish chiqmaydi va Z uchun izoh talab qilinmaydi; nazorat
+   ro‘yxatida «tekshiruv vaqtincha o‘chirilgan» deb turadi. Qayta yoqilganda tekshiruv shu kundan (bugungi kun yopilgan bo‘lsa — ertadan)
+   boshlanadi; o‘chirilgan davrda yopilgan kunlar «tekshirilmagan» bo‘lib qoladi, orqaga qarab talab qilinmaydi.
    Kech kirim orderi (oflayn chek) pul olingandan keyin yopilgan birinchi kunning Z i bilan solishtiriladi (odatda — pul olingan kun).
    Server ishlamagan kunda («Q» blankalari bilan yopilgan) Z farqi «+», «Q» yozuvlari kiritilgan kunda — xuddi shuncha «−»: «Q»
    blankalarini kiritilgan orderlar bilan solishtiring va ikkala kunda izohga «Q» raqamlarini yozing.

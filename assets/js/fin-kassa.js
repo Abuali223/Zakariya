@@ -13,7 +13,7 @@
 // =====================================================================
 let C = null;                                   // admin.html bergan yordamchilar (ctx)
 const ST = { desk: 'main', ov: null, refs: null, people: null, students: null, checks: null };
-const SERVER_VER = 62;                           // shu sahifa kutadigan server relizi (migration/fin-version.sql: app.kassa_version) — birga oshiriladi
+const SERVER_VER = 63;                           // shu sahifa kutadigan server relizi (migration/fin-version.sql: app.kassa_version) — birga oshiriladi
 const NOMINALS = [200000, 100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
 const PARTY_LBL = { student: 'O‘quvchi (to‘lovchi)', employee: 'Xodim', counterparty: 'Kontragent', bank: 'Bank', founder: 'Ta’sischi', other: 'Boshqa (yoziladi)' };
 const CP_KIND = { supplier: 'Yetkazib beruvchi', org: 'Tashkilot', person: 'Jismoniy shaxs', bank: 'Bank', founder: 'Ta’sischi', other: 'Boshqa' };
@@ -570,7 +570,7 @@ function draw() {
       <td data-label="Kun oxiri" style="text-align:right"><b>${esc(som(closed ? d.closing : d.balance))}</b></td>
       <td data-label="Farq" style="text-align:right">${closed ? (num(d.diff) === 0 ? '—' : `<span style="color:${num(d.diff) < 0 ? '#B42318' : '#B54708'};font-weight:700">${num(d.diff) > 0 ? '+' : ''}${esc(som(d.diff))}</span>`) : ''}${(d.handoverDiffs || []).filter(x => num(x)).length ? `<div class="small" style="color:#B54708">smenada ${esc((d.handoverDiffs || []).filter(x => num(x)).map(sgnS).join(', '))}</div>` : ''}</td>
       <td data-label="Holat"><div>${dayChip(d.status)}<div class="small muted">${closed ? 'yopdi: ' + esc(d.closedByName || nameOf(d.closedBy)) : 'kassir: ' + esc(d.cashierName || nameOf(d.cashierUid))}${d.status === 'verified' ? '<br>tekshirdi: ' + esc(d.verifiedByName || nameOf(d.verifiedBy)) : ''}</div>${closed && pendingText(d.pendingOpen) ? `<div class="small" data-pend="${esc(d.day)}" style="color:#B54708">hali o‘tkazilmagan: ${esc(pendingText(d.pendingOpen))}</div>` : ''}${zt ? `<div class="small" data-zst="${esc(d.day)}" style="${zBad ? (d.status === 'closed' ? 'color:#B42318;font-weight:700' : 'color:#B54708') : 'color:var(--muted)'}">Z: ${esc(zt)}</div>` : ''}${closed && d.invKind ? `<div class="small" data-inv="${esc(d.day)}" style="color:#157347;font-weight:700">INV-16: ${d.invKind === 'yearly' ? 'yillik' : 'oylik'} komissiya inventarizatsiyasi</div>` : ''}</div></td>
-      <td data-label="" style="white-space:nowrap"><button class="btn sm" data-view="${esc(d.day)}" title="Kun hujjatlari, sanashlar, jurnal">Ko‘rish</button> <button class="btn sm" data-book="${esc(d.day)}" title="Kassa kitobi varag‘i (KO-4)">🖨 KO-4</button>${d.status === 'closed' && zOp ? ` <button class="btn sm" data-zrep="${esc(d.day)}" title="Onlayn kassa Z-hisobotini kiritish / tuzatish">Z</button>` : ''}${d.status === 'closed' && (m.list2 || m.director) ? ` <button class="btn sm gold" data-verify="${esc(d.day)}">Tekshirish</button>` : ''}${d.status === 'closed' && m.director && d.id === lastId ? ` <button class="btn sm danger" data-reopen="${esc(d.day)}">Qayta ochish</button>` : ''}</td></tr>`;
+      <td data-label="" style="white-space:nowrap"><button class="btn sm" data-view="${esc(d.day)}" title="Kun hujjatlari, sanashlar, jurnal">Ko‘rish</button> <button class="btn sm" data-book="${esc(d.day)}" title="Kassa kitobi varag‘i (KO-4)">🖨 KO-4</button>${d.status === 'closed' && zOp && !(d.z && d.z.off) ? ` <button class="btn sm" data-zrep="${esc(d.day)}" title="Onlayn kassa Z-hisobotini kiritish / tuzatish">Z</button>` : ''}${d.status === 'closed' && (m.list2 || m.director) ? ` <button class="btn sm gold" data-verify="${esc(d.day)}">Tekshirish</button>` : ''}${d.status === 'closed' && m.director && d.id === lastId ? ` <button class="btn sm danger" data-reopen="${esc(d.day)}">Qayta ochish</button>` : ''}</td></tr>`;
   }).join('');
   const daysHtml = days.length ? `<div class="card" style="padding:14px 18px"><b>Kassa kunlari</b><div class="small muted" style="margin:2px 0 8px">Kun oxiri = kun boshi + kirim − chiqim. Kun faqat pul sanalgach yopiladi; farq shu kunning hujjati bo‘lib yoziladi.${days.length >= 31 ? ' Ro‘yxatda — oxirgi 31 kun; oldingi kunlar hisoboti — «📄 Kunlik hisobot».' : ''}</div>
     <div class="tablewrap"><table><thead><tr><th>Kun</th><th style="text-align:right">Kun boshi</th><th style="text-align:right">Kirim</th><th style="text-align:right">Chiqim</th><th style="text-align:right">Kun oxiri</th><th style="text-align:right">Farq</th><th>Holat</th><th></th></tr></thead><tbody>${dayRows}</tbody></table></div></div>` : '';
@@ -1207,6 +1207,9 @@ function countBind(expected, ob, po) {
 // ---- onlayn kassa (NKM) Z-hisoboti (F1.26): Z dagi SOTUV jamlari yoziladi; tizim fiskal chekli kirim orderlari va terminal
 //   to'lovlari bilan solishtiradi (kutilgan summa oldindan ko'rsatilmaydi — kassir Z dagi raqamni yozadi).
 const sgnSom = v => num(v) === 0 ? som(0) : `${num(v) > 0 ? '+' : '−'}${som(Math.abs(num(v)))}`;   // g9: farq 0 — «0 so‘m» («−0» emas)
+// Reliz 63 (egasi, 2026-12-24): tekshiruv vaqtincha o'chirilgan kun — server «applies: false, off: true» beradi: Z so'ralmaydi, solishtirilmaydi,
+//   «mos» ham deyilmaydi. Hozirgi holat — kassa_state / kassa_checks «zCheck» ({on, from}); o'chirish va yoqish — «Kassa sozlamalari» (Direktor).
+export const zOffText = zc => zc && zc.on === false ? `vaqtincha o‘chirilgan${zc.from ? ` (${dmy(zc.from)} kunidan)` : ''}` : '';
 export function zText(z) {   // kun javobidagi «z» → qisqa holat matni ('' — ko'rsatiladigan narsa yo'q)
   if (!z || !z.applies) return '';
   if (!z.recorded) return z.needed ? 'kiritilmagan' : '';
@@ -1317,7 +1320,7 @@ async function openCloseForm() {
   if (C.flushOutbox) { try { await C.flushOutbox(); } catch (_) { /* internet yo'q — navbatda qolganlari e'lon qilinadi */ } await reload().catch(() => {}); }
   const od = ST.ov && ST.ov.state.openDay, m = me(); if (!od) return;
   const ob = deskOutbox(ST.desk, C.outboxCash ? C.outboxCash() : null);
-  const isTest = !!(ST.ov.state.desk && ST.ov.state.desk.isTest), oz = od.z || {}, late = String(od.day) < String(ST.ov.state.today || '');
+  const isTest = !!(ST.ov.state.desk && ST.ov.state.desk.isTest), oz = od.z || {}, noZ = isTest || !!oz.off, late = String(od.day) < String(ST.ov.state.today || '');
   // sec-2: kassa egasi (kun kassiri) bo'lmagan kassir, Direktor, Moliya menejeri — kassir o'rniga: komissiya (server ham tekshiradi)
   const needC = needCommission(od, m);
   const instead = needC && od.cashierUid ? `<div class="small" style="margin-top:8px;background:#FEF3E2;color:#B54708;border-radius:10px;padding:8px 10px;font-weight:600">Kassa egasi — ${esc(od.cashierName || nameOf(od.cashierUid))}. Uning o‘rniga yopilmoqda: komissiya (kamida 2 kishi) dalolatnomani imzolaydi; kamomad bo‘lsa, javobgarni Direktor tanlaydi.</div>` : '';
@@ -1327,7 +1330,7 @@ async function openCloseForm() {
   const invHtml = invOk ? invBlock('kc', false, `${String(od.day).slice(5, 7) === '12' ? 'Yillik' : 'Oylik'} komissiya inventarizatsiyasi (INV-16)`,
     (invDay ? 'Bugun — oyning oxirgi ish kuni: kun komissiya ishtirokida sanab yopiladi. ' : '') + 'Har oyning oxirgi ish kuni kassadagi pul va qat’iy hisobdagi blankalar doimiy komissiya ishtirokida sanaladi (rais — direktor, a’zolar — bosh buxgalter, moliya menejeri; kassir ishtirok etadi). Dekabrda — yillik. Dalolatnoma INV-16 shaklida chop etiladi.') : '';
   $('#modal').innerHTML = `<div class="modal-h"><h3>Kunni yopish — ${esc(dmy(od.day))}</h3><button class="x" id="m-x">×</button></div>
-    <div class="modal-b">${countFields(num(od.balance), ob, { paper: true, late, po: od.pendingOpen })}${instead}${invHtml}<div id="kc-comm"${needC ? '' : ' style="display:none"'}>${commissionFields()}</div>${isTest ? '' : zFields(oz)}
+    <div class="modal-b">${countFields(num(od.balance), ob, { paper: true, late, po: od.pendingOpen })}${instead}${invHtml}<div id="kc-comm"${needC ? '' : ' style="display:none"'}>${commissionFields()}</div>${noZ ? '' : zFields(oz)}
       <div class="small muted" style="margin-top:8px">Yopilgach bu kunga hujjat yozilmaydi (faqat Direktor qayta ochadi). Kassa kitobi varag‘ini 2 nusxada chop eting va imzolang.</div></div>
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Bekor</button><button type="button" class="btn gold" id="kc-save">Sanab yopish</button></div>`;
   C.openModal(); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;
@@ -1346,7 +1349,7 @@ async function openCloseForm() {
     if (iv.on) { p.inv = true; if (iv.blanks) p.blanks = iv.blanks; }
     const zr = zRead(); if (zr.err) { C.toast(zr.err, true); return; }
     if (zr.z) p.z = zr.z;
-    else if (!isTest && oz.needed && !confirm('Onlayn kassa Z-hisoboti kiritilmadi.\n\nKun yopiladi, lekin nazorat ro‘yxatida ko‘rinadi va kunni tekshirishda izoh talab qilinadi. Z-hisobotni keyin «Z» tugmasi bilan kiritish mumkin.\n\nDavom etilsinmi?')) return;
+    else if (!noZ && oz.needed && !confirm('Onlayn kassa Z-hisoboti kiritilmadi.\n\nKun yopiladi, lekin nazorat ro‘yxatida ko‘rinadi va kunni tekshirishda izoh talab qilinadi. Z-hisobotni keyin «Z» tugmasi bilan kiritish mumkin.\n\nDavom etilsinmi?')) return;
     const qs = v.paper ? v.paper.sum : 0, d = v.counted - num(od.balance) - v.pending - v.handSum - qs;   // g7v-3: server ham shunday hisoblaydi
     if (!confirm(`Kun yopilsinmi? ${dmy(od.day)}\n\nSanalgan: ${som(v.counted)}\nHisobda: ${som(od.balance)}${v.pending ? `\nQurilma navbatida (hali o‘tkazilmagan): ${som(v.pending)} (${v.pendingCount} ta)` : ''}${v.handSum ? `\nSmena topshirishda e’lon qilingan, hali kelmagan: ${som(v.handSum)} (${v.handCount} ta)` : ''}${v.handLeft ? `\nSanalgan pulga sig‘magan smena yozuvlari (ayirilmaydi): ${som(v.handLeftSum)} (${v.handLeft} ta)` : ''}${qs ? `\n«Q» blankalari: ${som(qs)} (${v.paper.count} ta, № ${v.paper.nos})` : ''}${v.drop.length ? `\nNavbatdan o‘chiriladi (qayta kiritilgan / pul qaytarilgan): ${v.drop.length} ta` : ''}\n${d === 0 ? 'Farq yo‘q.' : (d < 0 ? 'KAMOMAD: ' + som(-d) : 'ORTIQCHA: ' + som(d))}${p.z ? '\n' + zSummary(p.z) : ''}${invLine(iv)}`)) return;
     $('#kc-save').disabled = true;
@@ -1515,6 +1518,7 @@ function openSettings() {
   const depOk = Number((ST.ov && ST.ov.state && ST.ov.state.version) || 0) >= 16;      // inkassatsiya jadvali — server 16-reliz va undan keyin
   const advOk = Number((ST.ov && ST.ov.state && ST.ov.state.version) || 0) >= 25;      // F2.6b: avans hisoboti muddati va bloklash
   const guardOk = Number((ST.ov && ST.ov.state && ST.ov.state.version) || 0) >= 26;    // F2.9: to'g'ridan-to'g'ri yozuv detektori va qulfi
+  const zcOk = Number((ST.ov && ST.ov.state && ST.ov.state.version) || 0) >= 63, zc = (ST.ov && ST.ov.state && ST.ov.state.zCheck) || {}, zOn = zc.on !== false;   // reliz 63: Z-hisobot tekshiruvi
   const v = k => esc(o[k] == null ? '' : String(o[k]));
   const nv = k => esc(num(o[k]) ? String(num(o[k])).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : '');
   // Chop etish tili tanlanmaydi (egasi, 2026-12-18: «barchasi lotin harflarida chop etilishi kerak») — faqat ma'lumot qatori; saqlashda
@@ -1535,6 +1539,9 @@ function openSettings() {
       <div class="small muted" style="margin-top:4px">Yuridik shaxslar bilan hisob-kitob asosan bank orqali (yoki hisobdor shaxs — avans hisoboti bilan); chegarani buxgalter hisob siyosatida tasdiqlaydi.</div>
       ${advOk ? `<div class="grid2">${lbl('Avans hisoboti muddati (maktab ish kunlari, 1–30)', `<input id="kx-advdays" type="number" inputmode="numeric" min="1" max="30" step="1" value="${esc(String(num(ex.advDays) || 3))}" style="${FLD}">`)}${lbl('Muddati o‘tganda', `<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="kx-advblock" style="${CHK}"${ex.advBlock === true ? ' checked' : ''}> yangi avans berilmasin (bloklash)</label>`)}</div>
       <div class="small muted" style="margin-top:4px">Hisobdor avans olgan kundan keyin shu muddatda avans hisobotini topshiradi (FD-14: 3 ish kuni; dam olish va «Bayram / ta’til kunlari» sanalmaydi). Bloklash yoqilsa — muddati o‘tgan avansi bor xodimga yangi «Hisobdorga avans» so‘rovi ham, pul berish ham rad etiladi; o‘chiq bo‘lsa — faqat ogohlantirish (nazorat ro‘yxati, RP-07).</div>` : ''}
+      ${zcOk ? `<div class="small" style="font-weight:700;margin-top:16px">Onlayn kassa Z-hisoboti</div>
+      <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="kx-zcheck" style="${CHK}"${zOn ? ' checked' : ''}> Z-hisobot tekshirilsin</label>
+      <div class="small muted" style="margin-top:4px" id="kx-zhint">${zOn ? 'Kunni yopishda Z-hisobot so‘raladi va tizim bilan solishtiriladi.' : `Tekshiruv ${esc(zOffText(zc))}.`} O‘chirilsa — kunni yopish, tekshirish va nazorat ro‘yxatida Z-hisobot so‘ralmaydi; hisobotlarda «tekshirilmagan» deb chiqadi. Fiskal chek raqami baribir kiritiladi.</div>` : ''}
       ${guardOk ? `<div class="small" style="font-weight:700;margin-top:16px">To‘g‘ridan-to‘g‘ri yozuvlar — to‘lov, faktura to‘lovi, avans, xarajat</div>
       <div class="small muted" style="margin-top:4px" id="kx-guard">Detektor holati yuklanmoqda…</div>
       <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="kx-dguard" style="${CHK}"${ex.directGuard ? ' checked' : ' disabled'}> Yopish (qulf): bu jadvallarga faqat tizim funksiyalari yozadi</label>` : ''}
@@ -1593,6 +1600,10 @@ function openSettings() {
     if (dg !== !!ex.directGuard && !confirm(dg
       ? 'To‘g‘ridan-to‘g‘ri yozuv yopilsinmi?\n\nShundan keyin to‘lov yozuvi, faktura to‘lovi, avans va hujjatsiz xarajatni faqat tizim funksiyalari yozadi (eski sahifa va qo‘lda yozuv rad etiladi). Kerak bo‘lsa shu yerdan qayta ochiladi.'
       : 'Qulf ochilsinmi (orqaga qaytarish)?\n\nTo‘g‘ridan-to‘g‘ri yozuvlar yana qabul qilinadi va detektor jurnaliga yoziladi.')) return;
+    const zNew = zcOk && $('#kx-zcheck') ? !!$('#kx-zcheck').checked : zOn;
+    if (zNew !== zOn && !confirm(zNew
+      ? 'Z-hisobot tekshiruvi yoqilsinmi?\n\nBugungi kundan (bugungi kun yopilgan bo‘lsa — ertadan) Z-hisobot yana so‘raladi va solishtiriladi. O‘chirilgan paytdagi kunlar «tekshirilmagan» bo‘lib qoladi, ularga orqaga qarab talab qo‘yilmaydi. Tekshiruv bugun o‘chirilgan bo‘lsa — o‘chirish butunlay bekor bo‘ladi.'
+      : 'Z-hisobot tekshiruvi vaqtincha o‘chirilsinmi?\n\nHali tekshirilmagan kunlardan boshlab Z-hisobot so‘ralmaydi va solishtirilmaydi, hisobotlarda «tekshirilmagan» deb chiqadi. Avval kiritilgan Z-hisobotlar va tekshirilgan kunlar o‘zgarmaydi. Istalgan payt shu yerdan qayta yoqiladi.')) return;
     // ui-5: kelgan sanani bo'shatish / surish — kassani to'xtatish (alohida, oqibatlari yozilgan tasdiq); to'xtatilgan kassada — qayta
     //   ishga tushirish kuni. Holat — asosiy kassaniki (sahifada sinov kassasi tanlangan bo'lishi mumkin); server baribir tekshiradi.
     if (live !== (o.kassaGoLive || null)) {
@@ -1611,7 +1622,8 @@ function openSettings() {
         // F2.6b: avans hisoboti muddati va bloklash (server 25-reliz va undan keyin)
         ...(advOk ? { advDays, advBlock: !!$('#kx-advblock').checked } : {}),
         // F2.9: qulf — faqat o'zgarganda (yoqish «7 kun 0 yozuv» sharti bilan — server tekshiradi; 26-relizdan oldingi serverga yuborilmaydi)
-        ...(guardOk && dg !== !!ex.directGuard ? { directGuard: dg } : {}) } });
+        ...(guardOk && dg !== !!ex.directGuard ? { directGuard: dg } : {}),
+        ...(zNew !== zOn ? { zCheck: zNew } : {}) } });   // reliz 63: faqat o'zgarganda
       await loadRefs(true); C.closeModal(); C.toast('Sozlamalar saqlandi ✓'); await reload(); if (C.onChange) C.onChange(); }
     catch (e) { $('#kx-save').disabled = false; C.toast(errText(e), true); }
   };
@@ -1716,7 +1728,7 @@ export function monthCheckRows(mc) {
         : mc.ended ? `oxirgi kun (${dmy(it.lastDay)}) oddiy yopilgan${(it.invDays || []).length ? `; inventarizatsiya: ${days(it.invDays)}` : ''}` : 'oyning oxirgi ish kunida o‘tkaziladi'; break;
       case 'shortages': case 'unmatched': case 'refunds': case 'advPending': v = n ? `${n} ta · ${som(it.sum)}` : 'yo‘q'; break;
       case 'fixes': v = n ? `${n} ta` : 'yo‘q'; break;
-      case 'z': v = n ? `${n} ta kun: ${days(it.days)}` : 'mos'; break;
+      case 'z': v = [n ? `${n} ta kun: ${days(it.days)}` : num(it.off) ? '' : 'mos', num(it.off) ? `tekshiruv o‘chirilgan: ${num(it.off)} ta kun` : ''].filter(Boolean).join('; '); break;
       case 'advances': v = n ? `${n} kishi · ${som(it.sum)} (${dmy(it.asOf)} holatiga)` : 'yo‘q'; break;
       case 'limit': v = !num(it.cashLimit) ? 'limit belgilanmagan' : n ? `${n} ta kun: ${days(it.days)}` : 'oshmagan'; break;
       case 'payroll': v = `vedomost — ${RUN_ST[it.run] || it.run || '—'}${n ? `; to‘lanmagan: ${n} kishi · ${som(it.sum)}` : '; to‘lanmagan qoldiq yo‘q'}`; break;
@@ -2251,10 +2263,10 @@ export function controlRows(c) {
   add('staleRefunds', 'Kechikkan qaytarishlar', num(c.staleRefunds) ? 'bad' : 'ok', num(c.staleRefunds) ? cnt(c.staleRefunds) : 'yo‘q', 'Direktor tasdiqlagan qaytarish 1 kundan ortiq berilmagan');
   add('fiscal', 'Fiskal cheksiz kirimlar', num(c.fiscalExempt30) ? 'warn' : 'ok', num(c.fiscalExempt30) ? cnt(c.fiscalExempt30) : 'yo‘q', 'Direktor istisnosi bilan o‘tkazilgan');
   if (!c.isTest) {
-    const zr = c.zreport || [];
-    add('zreport', 'Onlayn kassa Z-hisoboti', zr.length ? 'bad' : 'ok',
-      zr.length ? zr.slice(0, 6).map(x => `${dmy(x.day)}: ${zText(Object.assign({ applies: true, needed: true, ok: false }, x))}`).join('; ') + (zr.length > 6 ? ' …' : '') : 'tekshirilmagan kunlarda mos',
-      'Kun yopishda Z dagi naqd va karta sotuvi kiritiladi; tizim fiskal chekli kirim orderlari va terminal to‘lovlari bilan solishtiradi. Farq bo‘lsa — buxgalter izoh bilan tekshiradi');
+    const zr = c.zreport || [], zOff = zOffText(c.zCheck);
+    add('zreport', 'Onlayn kassa Z-hisoboti', zr.length ? 'bad' : zOff ? 'info' : 'ok',
+      zr.length ? zr.slice(0, 6).map(x => `${dmy(x.day)}: ${zText(Object.assign({ applies: true, needed: true, ok: false }, x))}`).join('; ') + (zr.length > 6 ? ' …' : '') : zOff ? 'tekshiruv ' + zOff : 'tekshirilmagan kunlarda mos',
+      zOff ? 'Kunni yopish va tekshirishda Z-hisobot so‘ralmaydi, tizim bilan solishtirilmaydi. Direktor «Kassa sozlamalari»da qayta yoqadi' : 'Kun yopishda Z dagi naqd va karta sotuvi kiritiladi; tizim fiskal chekli kirim orderlari va terminal to‘lovlari bilan solishtiradi. Farq bo‘lsa — buxgalter izoh bilan tekshiradi');
     // crit-4: Z-hisobot kun yopilgandan keyin kiritilgan / tuzatilgan kunlar (kim, necha marta) — kunni o'sha xodim tekshira olmaydi
     const zc = c.zChanged30 || [];
     add('zChanged', 'Z-hisobot kun yopilgandan keyin o‘zgartirilgan', zc.length ? 'warn' : 'ok',
@@ -2445,6 +2457,9 @@ async function openDayView(day) {
     if (closed) { const zt = zText(z); if (zt) zp.push(esc(zt));
       if (z.recorded && !z.missing) zp.push(`tizimda: naqd ${esc(som(z.expCash))} (${esc(String(num(z.nCash)))} chek), karta ${esc(som(z.expCard))} (${esc(String(num(z.nCard)))} ta)`); }
     else if (z.missing) zp.push(esc(zText(z)));
+  } else if (z.off && closed) {   // tekshiruv o'chirilgan kun: kiritilgan bo'lsa — raqamlari, lekin solishtirilmagan
+    if (z.recorded && !z.missing) zp.push(`№ ${esc(z.no)} · naqd ${esc(som(z.cash))} · karta ${esc(som(z.card))}`);
+    zp.push('tekshirilmagan (tekshiruv vaqtincha o‘chirilgan)');
   }
   const zLine = zp.length ? `<div class="small" id="kdv-z" style="margin-top:8px${closed && z.ok === false ? ';color:#B42318;font-weight:700' : ''}">Onlayn kassa Z-hisoboti: ${zp.join(' — ')}</div>` : '';
   $('#modal').innerHTML = `<div class="modal-h"><h3>Kassa kuni — ${esc(dmy(day))}</h3><button class="x" id="m-x">×</button></div>

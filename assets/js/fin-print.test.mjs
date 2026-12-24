@@ -929,3 +929,13 @@ test('F2.12: kitob to‘liq emas — «ҚОРАЛАМА» va sabablar (yil tugam
   assert.ok(e.includes('СИНОВ') && e.includes('Варақлар йўқ') && e.includes('бу йилда ёпилган касса куни йўқ') && e.includes('Кирим касса ордерлари йўқ'));
   assert.ok(e.includes('Ушбу касса китобида 0 (ноль) варақ'), e.slice(0, 600));
 });
+
+test('RP-02, reliz 63: Z-hisobot tekshiruvi o‘chirilgan kun — «tekshirilmagan» (lotin va rus), «mos» yo‘q; kiritilgan raqam ko‘rinadi', () => {
+  const mk = z => { const b = mkDay(); b.day.z = Object.assign({ applies: false, off: true, needed: false, recorded: false }, z); return b; };
+  let t = text(reportHtml(mk({}), ctx({ rules }), W));
+  assert.ok(t.includes('Z-hisobot tekshirilmagan: tekshiruv vaqtincha o‘chirilgan.') && !t.includes('Z-hisobot kiritilmagan') && !/ mos( |$)/.test(t.split('Z-hisobot tekshirilmagan')[1].slice(0, 120)), t);
+  t = text(reportHtml(mk({ recorded: true, no: 'Z-2', cash: 390000, card: 0 }), ctx({ rules }), W));
+  assert.ok(t.includes('Z-2') && t.includes('390 000=00') && t.includes('tekshirilmagan'), t);
+  t = text(reportHtml(mk({}), ctx({ rules, lang: 'ru' }), W));
+  assert.ok(t.includes('Z-отчёт не проверялся: проверка временно отключена.'), t);
+});

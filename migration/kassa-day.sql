@@ -399,6 +399,50 @@ revoke all on function app.kassa_z_day(text, date, boolean, timestamptz) from pu
 --   qo'shiladi, oxirgisi amalda); kutilgan summalar va farq har safar hujjatlardan hisoblanadi (qayta ochilgan kunda ham to'g'ri).
 --   Kiritilmagan yoki mos kelmagan Z kunni yopishga to'sqinlik qilmaydi: nazorat ro'yxatida ko'rinadi, kunni tekshirishda izoh
 --   talab qilinadi. Sinov kassasida Z-hisobot yuritilmaydi (karta to'lovlari asosiy kassaga tegishli).
+-- Tekshiruvni vaqtincha o'chirish (egasi, 2026-12-24; reliz 63). fin_org.extra.zOff —
+--   o'chirilgan davrlar: [{from, to, at, day}] — from kuni kiradi, to kuni kirmaydi (null — hozir ham o'chiq), at / day — qachon
+--   o'chirilgani. Faqat Direktor: fin_org_set({zCheck}); har o'zgarish audit jurnalida (fin_org «extra»). O'chirilgan kunda Z so'ralmaydi,
+--   solishtirilmaydi va «mos» ham deyilmaydi (off: true); kun qayta yoqilgandan keyin ham shunday qoladi. Kiritilgan Z yozuvlari o'zgarmaydi.
+--   O'chirishdan oldin tekshirilgan kun natijasi saqlanadi (p_verified < at).
+create or replace function app.kassa_z_off(p_day date, p_verified timestamptz default null) returns boolean
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select exists (select 1 from public.fin_org o cross join lateral jsonb_array_elements(coalesce(o.extra -> 'zOff', '[]'::jsonb)) x
+                  where o.id = 'main' and p_day >= (x ->> 'from')::date and (x ->> 'to' is null or p_day < (x ->> 'to')::date)
+                    and (p_verified is null or p_verified >= (x ->> 'at')::timestamptz))
+$$;
+revoke all on function app.kassa_z_off(date, timestamptz) from public, anon, authenticated;
+
+-- Hozirgi holat (sahifaga): on — tekshiruv yoqilgan; from — o'chirilgan bo'lsa, qaysi kundan.
+create or replace function app.kassa_z_check() returns jsonb
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select jsonb_build_object('on', x is null, 'from', x ->> 'from')
+    from (select (select e from public.fin_org o cross join lateral jsonb_array_elements(coalesce(o.extra -> 'zOff', '[]'::jsonb)) e
+                   where o.id = 'main' and e ->> 'to' is null limit 1) as x) q
+$$;
+revoke all on function app.kassa_z_check() from public, anon, authenticated;
+
+-- Yangi davrlar ro'yxati (fin_org_set yozadi). O'chirish — hali tekshirilmagan eng eski kundan (yo'q bo'lsa — bugundan). Yoqish — bugundan;
+--   bugungi kun allaqachon yopilgan bo'lsa — ertadan (kassir yopgan kunga orqaga qarab talab qo'yilmaydi). O'chirilgan kunning o'zida
+--   qayta yoqilsa — davr olib tashlanadi (adashib bosilgan bo'lsa iz faqat audit jurnalida qoladi). Holat o'zgarmasa — ro'yxat o'zgarmaydi.
+create or replace function app.kassa_z_switch(p_list jsonb, p_on boolean) returns jsonb
+language plpgsql stable security definer set search_path = public, app, pg_temp as $$
+declare v_list jsonb := coalesce(p_list, '[]'::jsonb); v_last jsonb; v_off boolean; v_today date := app.fin_today(); v_from date;
+begin
+  v_last := v_list -> -1;
+  v_off := v_last is not null and v_last ->> 'to' is null;
+  if p_on <> v_off then return v_list; end if;
+  if not p_on then
+    select least(min(d.day), v_today) into v_from from public.cash_days d join public.cash_desks k on k.id = d.desk
+     where d.status <> 'verified' and not coalesce(k."isTest", false);
+    return v_list || jsonb_build_array(jsonb_build_object('from', coalesce(v_from, v_today), 'to', null, 'at', now(), 'day', v_today));
+  end if;
+  if (v_last ->> 'day')::date = v_today then return v_list - (jsonb_array_length(v_list) - 1); end if;
+  return jsonb_set(v_list, array[(jsonb_array_length(v_list) - 1)::text, 'to'], to_jsonb(
+    v_today + case when exists (select 1 from public.cash_days d join public.cash_desks k on k.id = d.desk
+                                 where d.day = v_today and d.status <> 'open' and not coalesce(k."isTest", false)) then 1 else 0 end));
+end $$;
+revoke all on function app.kassa_z_switch(jsonb, boolean) from public, anon, authenticated;
+
 create or replace function app.kassa_z_state(p_day_id text) returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
 declare
@@ -408,6 +452,15 @@ begin
   select * into v_d from public.cash_days d where d.id = p_day_id;
   if not found then return null; end if;
   if coalesce((select k."isTest" from public.cash_desks k where k.id = v_d.desk), false) then return jsonb_build_object('applies', false); end if;
+  -- tekshiruv vaqtincha o'chirilgan kun (reliz 63): faqat kiritilgan faktlar — kutilgan summa, farq va «mos» yo'q
+  if app.kassa_z_off(v_d.day, case when v_d.status = 'verified' then v_d."verifiedAt" end) then
+    select * into v_e from public.cash_day_events e where e."dayId" = v_d.id and e.kind = 'zreport' order by e.at desc, e.id desc limit 1;
+    v_rec := v_e.id is not null;
+    v_miss := v_rec and coalesce((v_e.data ->> 'missing')::boolean, false);
+    return jsonb_build_object('applies', false, 'off', true, 'needed', false, 'recorded', v_rec, 'missing', v_miss, 'no', v_e.data ->> 'no',
+      'reason', v_e.reason, 'cash', case when not v_miss then (v_e.data ->> 'cash')::numeric end,
+      'card', case when not v_miss then (v_e.data ->> 'card')::numeric end, 'byUid', v_e."byUid", 'at', v_e.at);
+  end if;
   -- kech orderning Z kuni olingan kundan oldin emas (arzon filtr: olingan kun ≤ shu kun ≤ order kuni)
   select coalesce(sum(c.amount), 0), count(*) into v_cash, v_ncash from public.cash_docs c
    where c.desk = v_d.desk and c.form = 'KO1' and c.status = 'posted' and c."fiscalNo" is not null and c."businessDay" >= v_d.day
@@ -1631,6 +1684,7 @@ begin
                                           'limitHint', app.kassa_limit_hint(v_desk, dc.days))
                   from app.kassa_deposit_cfg() dc),
     't1', v_o.t1, 'l1', v_o.l1, 'kassaGoLive', v_o."kassaGoLive", 'printLang', v_o."printLang", 'lockedThrough', v_o."lockedThrough",
+    'zCheck', app.kassa_z_check(),   -- reliz 63: Z-hisobot tekshiruvi yoqilganmi; o'chirilgan bo'lsa — qaysi kundan
     'counters', (select coalesce(jsonb_object_agg(k.series, k."lastNo"), '{}'::jsonb) from public.doc_counters k
                   where k.desk = v_desk and k.year = extract(year from v_today)::int),
     -- kindConfirm — kontragent turini tasdiqlay oladi (buxgalter, Direktor; sec-3); cards — bog'langan xodim kartalari (sec-1: o'ziga beriladigan
@@ -2026,7 +2080,11 @@ begin
                                                   'missing', j -> 'z' -> 'missing', 'reason', j -> 'z' -> 'reason', 'no', j -> 'z' -> 'no',
                                                   'cash', j -> 'z' -> 'cash', 'card', j -> 'z' -> 'card', 'expCash', j -> 'z' -> 'expCash',
                                                   'expCard', j -> 'z' -> 'expCard', 'diffCash', j -> 'z' -> 'diffCash', 'diffCard', j -> 'z' -> 'diffCard',
-                                                  'ok', j -> 'z' -> 'ok')) end)
+                                                  'ok', j -> 'z' -> 'ok'))
+                                           -- reliz 63: tekshiruv o'chirilgan kun — faqat kiritilgani va «off» belgisi
+                                           when coalesce((j -> 'z' ->> 'off')::boolean, false)
+                                           then jsonb_strip_nulls(jsonb_build_object('off', true, 'recorded', j -> 'z' -> 'recorded', 'missing', j -> 'z' -> 'missing',
+                                                  'reason', j -> 'z' -> 'reason', 'no', j -> 'z' -> 'no', 'cash', j -> 'z' -> 'cash', 'card', j -> 'z' -> 'card')) end)
                                order by d.day)
                         from public.cash_days d cross join lateral (select app.kassa_day_json(d.id) as j) jj
                        where d.desk = v_desk and d.day between v_from and v_to), '[]'::jsonb),
@@ -2303,8 +2361,11 @@ begin
     select coalesce(jsonb_agg(d.day order by d.day), '[]'::jsonb) into v_days
       from public.cash_days d where d.desk = v_desk and d.status <> 'open' and d.day between v_from and v_to
        and coalesce((app.kassa_z_state(d.id) ->> 'ok')::boolean, true) = false;
-    v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'z', 'n', jsonb_array_length(v_days), 'days', v_days,
-      'level', case when jsonb_array_length(v_days) = 0 then 'ok' else 'warn' end));
+    -- off (reliz 63): tekshiruv vaqtincha o'chirilgan yopilgan kunlar soni — to'siq emas, lekin «joyida» ham deyilmaydi
+    select count(*) into v_n from public.cash_days d where d.desk = v_desk and d.status <> 'open' and d.day between v_from and v_to
+       and app.kassa_z_off(d.day, case when d.status = 'verified' then d."verifiedAt" end);
+    v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'z', 'n', jsonb_array_length(v_days), 'days', v_days, 'off', v_n,
+      'level', case when jsonb_array_length(v_days) > 0 then 'warn' when v_n > 0 then 'info' else 'ok' end));
   end if;
   -- oy oxirida muddati o'tgan avans hisobotlari (soni va summasi — ismsiz)
   v_items := v_items || jsonb_build_array((select jsonb_build_object('code', 'advances', 'n', (x ->> 'n')::int, 'sum', (x ->> 'sum')::numeric, 'asOf', v_asof,
@@ -2663,6 +2724,7 @@ begin
                                         and (jsonb_array_length(d."pendingRefs") > 0 or d."paperCount" > 0
                                              or exists (select 1 from public.cash_counts n where n."dayId" = d.id and n.kind = 'handover' and jsonb_array_length(n."pendingRefs") > 0))) x
                               where ((x.p ->> 'n')::int > 0 and x.day <= v_today - 2) or ((x.p ->> 'paperCount')::int > 0 and x.status = 'closed')), '[]'::jsonb),
+    'zCheck', app.kassa_z_check(),   -- reliz 63: tekshiruv vaqtincha o'chirilgan bo'lsa — «mos» emas, «o'chirilgan» ko'rsatiladi
     -- onlayn kassa Z-hisoboti (F1.26): yopilgan, hali tekshirilmagan kunlarda — kiritilmagan, «yo'q» yoki tizim bilan mos emas
     'zreport', case when v_test then '[]'::jsonb else
                  coalesce((select jsonb_agg(jsonb_build_object('day', x.day, 'recorded', (x.z ->> 'recorded')::boolean, 'missing', (x.z ->> 'missing')::boolean,
@@ -2679,6 +2741,7 @@ begin
                                         from public.cash_days d
                                         join public.cash_day_events e on e."dayId" = d.id and e.kind = 'zreport' and e.data ->> 'afterClose' = 'true'
                                        where d.desk = v_desk and (d.status = 'closed' or d.day >= v_today - 30)
+                                         and not app.kassa_z_off(d.day, case when d.status = 'verified' then d."verifiedAt" end)
                                        group by d.id, d.day, d.status) x
                                 left join public.users u on u.id = x.by_uid), '[]'::jsonb) end,
     'limit', jsonb_build_object('cashLimit', coalesce(v_limit, 0), 'set', coalesce(v_limit, 0) > 0, 'balance', v_bal,

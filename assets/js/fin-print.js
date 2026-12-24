@@ -694,7 +694,7 @@ export function daysSheet(p, ctx) {
   const H = ru ? ['Дата', 'Состояние', 'Остаток на начало', 'Приход', 'Расход', 'Остаток на конец', 'Пересчитано', 'Разница', 'Разница при приёме-передаче смены', 'Документов', 'Аннулировано', 'Переоткрыт', 'Z-отчёт №', 'Z: наличные', 'Z: карты', 'Z: сверка']
                : ['Sana', 'Holat', 'Kun boshi', 'Kirim', 'Chiqim', 'Kun oxiri', 'Sanalgan', 'Farq', 'Smena topshirishdagi farq', 'Hujjatlar', 'Bekor qilingan', 'Qayta ochilgan', 'Z-hisobot №', 'Z: naqd', 'Z: karta', 'Z: solishtirish'];
   const n2 = v => String(Math.round(num(v) * 100) / 100).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  const zState = z => !z ? '' : z.missing ? (ru ? 'нет: ' : 'yo‘q: ') + (z.reason || '')
+  const zState = z => !z ? '' : z.off ? (ru ? 'не проверялся (проверка временно отключена)' : 'tekshirilmagan (tekshiruv vaqtincha o‘chirilgan)') : z.missing ? (ru ? 'нет: ' : 'yo‘q: ') + (z.reason || '')
     : !z.recorded ? (z.needed ? (ru ? 'не введён' : 'kiritilmagan') : '')
     : z.ok === true ? (ru ? 'совпадает' : 'mos') : z.ok === false ? (ru ? `расхождение: наличные ${n2(z.diffCash)}, карты ${n2(z.diffCard)}` : `farq: naqd ${n2(z.diffCash)}, karta ${n2(z.diffCard)}`) : '';
   const rows = [[xlOrgName(o, ru)], [ru ? 'КАССОВЫЕ ДНИ (итоги КО-4, пересчёт, Z-отчёт)' : 'KASSA KUNLARI (KO-4 jamlari, sanash, Z-hisobot)'],
@@ -1029,7 +1029,7 @@ const R = {
     limitOver: 'KUN OXIRIDAGI QOLDIQ LIMITDAN OSHGAN — ortiqchasi bankka topshiriladi',
     cashier: 'Kassir', checked: 'Tekshirdi', draft: 'QORALAMA', test: 'SINOV', printed: 'chop etildi', day: 'Kun',
     zSec: 'Onlayn kassa (NKM) Z-hisoboti', zNo: 'Z-hisobot №', zZ: 'Z-hisobotda', zSys: 'Tizimda', zDiff: 'Farq', zCash: 'Naqd', zCard: 'Bank kartasi',
-    zChecks: n => `${n} chek`, zPcs: n => `${n} ta`, zOk: 'mos', zNone: 'Z-hisobot kiritilmagan', zMissing: 'Z-hisobot yo‘q', zOpen: 'kun yopilgach solishtiriladi',
+    zChecks: n => `${n} chek`, zPcs: n => `${n} ta`, zOk: 'mos', zNone: 'Z-hisobot kiritilmagan', zMissing: 'Z-hisobot yo‘q', zOpen: 'kun yopilgach solishtiriladi', zOff: 'Z-hisobot tekshirilmagan: tekshiruv vaqtincha o‘chirilgan',
     zNote: 'Tizimda: naqd — fiskal chekli kirim orderlari, karta — terminal to‘lovlari.',
   },
   ru: {
@@ -1053,7 +1053,7 @@ const R = {
     limitOver: 'ОСТАТОК НА КОНЕЦ ДНЯ ПРЕВЫШАЕТ ЛИМИТ — излишек сдаётся в банк',
     cashier: 'Кассир', checked: 'Проверил', draft: 'ЧЕРНОВИК', test: 'ТЕСТ', printed: 'напечатано', day: 'День',
     zSec: 'Z-отчёт онлайн-ККМ', zNo: 'Z-отчёт №', zZ: 'В Z-отчёте', zSys: 'В системе', zDiff: 'Расхождение', zCash: 'Наличные', zCard: 'Банковские карты',
-    zChecks: n => `чеков: ${n}`, zPcs: n => `операций: ${n}`, zOk: 'совпадает', zNone: 'Z-отчёт не введён', zMissing: 'Z-отчёта нет', zOpen: 'сверка — после закрытия дня',
+    zChecks: n => `чеков: ${n}`, zPcs: n => `операций: ${n}`, zOk: 'совпадает', zNone: 'Z-отчёт не введён', zMissing: 'Z-отчёта нет', zOpen: 'сверка — после закрытия дня', zOff: 'Z-отчёт не проверялся: проверка временно отключена',
     zNote: 'В системе: наличные — приходные ордера с фискальным чеком, карты — платежи через терминал.',
   },
 };
@@ -1181,6 +1181,8 @@ export function reportHtml(book, ctx, W) {
       zSec = `<p class="warn">${esc(z.missing ? r.zMissing : r.zNone)}${z.missing && z.reason ? ': ' + esc(z.reason) : ''}.</p>`
         + (closed ? `<p>${esc(r.zSys)}: ${esc(r.zCash)} ${m(z.expCash)} (${esc(r.zChecks(num(z.nCash)))}), ${esc(r.zCard)} ${m(z.expCard)} (${esc(r.zPcs(num(z.nCard)))}).</p>` : '');
     }
+  } else if (z.off && !ctx.isTest && closed) {   // reliz 63: solishtirilmagan — «mos» deyilmaydi
+    zSec = `<p>${esc(r.zOff)}.${z.recorded && !z.missing ? ` ${esc(r.zNo)} ${esc(z.no || '')}: ${esc(r.zCash)} ${m(z.cash)}, ${esc(r.zCard)} ${m(z.card)}.` : ''}</p>`;
   }
 
   // 9) kutilayotganlar, 10) limit
@@ -1585,7 +1587,7 @@ const MR = {
   byArt: 'Statiya bo‘yicha', code: 'Kod', art: 'Statiya', docs: 'Hujjat', inn: 'Kirim', out: 'Chiqim', transfer: 'ichki o‘tkazma', noArt: '(statiyasiz)',
   byOp: 'Operatsiya bo‘yicha', op: 'Operatsiya', cnt: 'Soni',
   warn: 'Ogohlantirishlar', warnNone: 'Ogohlantirish yo‘q.',
-  z: { ok: 'mos', none: 'kiritilmagan', miss: 'yo‘q', diff: 'farq', na: '–', open: 'kiritilgan' },
+  z: { ok: 'mos', none: 'kiritilmagan', miss: 'yo‘q', diff: 'farq', na: '–', open: 'kiritilgan', off: 'tekshirilmagan' },
   cashier: 'Kassir', chief: 'Tekshirdi: bosh buxgalter', draft: 'QORALAMA', test: 'SINOV', printed: 'chop etildi', id: 'Hisobot',
   src: 'Manba — kassa kunlari (KO-4 jamlari) va o‘tkazilgan kirim / chiqim orderlari (KO-3 bilan bir manba); statiya — amaldagi (qayta tasnif dalolatnomasidan keyingi).',
   fd28: 'Ismsiz nusxa (FD-28): kassir ismlari chiqmaydi; to‘liq nusxa — Direktorda',
@@ -1595,6 +1597,7 @@ const mrDays = xs => (xs || []).map(dmy).filter(Boolean).join(', ');
 // Kun qatoridagi Z-hisobot holati (qisqa matn): kerak bo'lmagan / sinov kassasi — «–»
 function mrZ(d) {
   const z = (d && d.z) || {};
+  if (z.off) return d.status === 'open' ? MR.z.na : MR.z.off;   // reliz 63: tekshiruv vaqtincha o'chirilgan kun
   if (!z.applies) return MR.z.na;
   if (z.missing) return MR.z.miss;
   if (!z.recorded) return d.status !== 'open' && z.needed ? MR.z.none : MR.z.na;

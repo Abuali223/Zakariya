@@ -125,6 +125,7 @@ begin
   --   audit 2026-12-15 (A8-F8): Z yo'q yoki farqli kun shu kunning HAMMA terminal to'lovi chek raqami yoki Direktor istisnosi bilan
   --   belgilangan bo'lsa yopilgan (marked — «Har naqd/POS fiskal yoki belgilangan»); kassa kuni ochilmagan kundagi terminal to'lovi —
   --   Z yo'q kun (ilgari hech qayerda ko'rinmasdi). Z holati (noZ / diff) o'zgarmaydi — u fakt; bo'shliqqa belgilanmagan kunlar kiradi.
+  --   Reliz 63: Z-hisobot tekshiruvi vaqtincha o'chirilgan kun — alohida holat «off»: mos ham, bo'shliq ham emas.
   with t as (select x.day, count(*) n, sum(x.amount) amt, count(m.kind) nm
                from app.fin_receipts(p_from, v_to) x left join public.fin_fiscal_marks m on m."paymentId" = x.id
               where x.amount > 0 and x.provider = 'terminal' group by x.day),
@@ -132,14 +133,15 @@ begin
               where d.day between p_from and v_to and not coalesce(k."isTest", false)),
        dz as (select t.day, t.n, t.amt, t.nm, max((z.s ->> 'card')::numeric) zcard,
                      coalesce(bool_or((z.s ->> 'recorded')::boolean and not (z.s ->> 'missing')::boolean and (z.s ->> 'diffCard')::numeric = 0), false) zok,
-                     coalesce(bool_or((z.s ->> 'recorded')::boolean and not (z.s ->> 'missing')::boolean), false) zrec
+                     coalesce(bool_or((z.s ->> 'recorded')::boolean and not (z.s ->> 'missing')::boolean), false) zrec,
+                     coalesce(bool_or((z.s ->> 'off')::boolean), max(z.day) is null and app.kassa_z_off(t.day)) zoff
                 from t left join z on z.day = t.day group by t.day, t.n, t.amt, t.nm),
-       ds as (select dz.*, case when zok then 'ok' when zrec then 'diff' else 'noZ' end st from dz)
+       ds as (select dz.*, case when zoff then 'off' when zok then 'ok' when zrec then 'diff' else 'noZ' end st from dz)
   select jsonb_build_object('days', count(*), 'amount', coalesce(sum(amt), 0), 'count', coalesce(sum(n), 0),
-           'ok', count(*) filter (where st = 'ok'), 'noZ', count(*) filter (where st = 'noZ'), 'diff', count(*) filter (where st = 'diff'),
-           'marked', count(*) filter (where st <> 'ok' and nm = n),
+           'ok', count(*) filter (where st = 'ok'), 'noZ', count(*) filter (where st = 'noZ'), 'diff', count(*) filter (where st = 'diff'), 'off', count(*) filter (where st = 'off'),
+           'marked', count(*) filter (where st not in ('ok', 'off') and nm = n),
            'badDays', coalesce(jsonb_agg(jsonb_build_object('day', day, 'card', amt, 'z', zcard, 'state', st, 'n', n, 'open', n - nm, 'marked', nm = n)
-                                         order by day) filter (where st <> 'ok'), '[]'::jsonb))
+                                         order by day) filter (where st not in ('ok', 'off')), '[]'::jsonb))
     into v_term from ds;
   -- onlayn kanallar
   with r as (select x.id, x.provider ch, x.amount, x.day, x."studentId" from app.fin_receipts(p_from, v_to) x

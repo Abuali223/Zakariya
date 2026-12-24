@@ -215,12 +215,14 @@ end $$;
 --   directGuard (extra; F2.9, «Huquqlar II»): pul jadvallariga to'g'ridan-to'g'ri yozuv QULFI (true — detektor yozuvni rad etadi;
 --   false / kalit yo'q — faqat jurnalga yozadi). Yoqish — «7 kun 0 yozuv» sharti bilan (fin-guard.sql: app.fin_guard_check);
 --   o'chirish (orqaga qaytarish) — doim. guardSince (extra) — detektor o'rnatilgan kun, faqat fin-guard.sql qo'yadi.
+--   zCheck (egasi, 2026-12-24; reliz 63): onlayn kassa Z-hisoboti tekshiruvi — false: vaqtincha o'chirish, true: qayta yoqish. Saqlanishi —
+--   zOff (extra): o'chirilgan davrlar ro'yxati; hisobi va qo'llanishi — kassa-day.sql: app.kassa_z_switch, app.kassa_z_off.
 --   kassaGoLive o'zgarsa — kassa-day.sql: app.kassa_golive_guard (modulning shu qismi o'rnatilgan bo'lsa): ishlagan kassada kelgan sanani
 --   bo'shatish / surish — kassani TO'XTATISH (ochiq kun va pul berilmagan so'rovlar bo'lmasa; sana bo'sh saqlanadi), to'xtatilgan kassada —
 --   faqat qayta ishga tushirish kuniga (ishga-tushirish §9; ui-5). O'zgarish kun jurnaliga yoziladi.
 create or replace function public.fin_org_set(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
-declare k text; v_num numeric; r public.fin_org%rowtype; v_live date; v_rec jsonb; v_new date;
+declare k text; v_num numeric; r public.fin_org%rowtype; v_live date; v_rec jsonb; v_new date; v_zoff jsonb;
 begin
   if not app.is_admin() then raise exception 'Ruxsat yo''q: faqat Direktor' using errcode = '42501'; end if;
   if p is null or jsonb_typeof(p) <> 'object' then raise exception 'fin_org_set: obyekt kerak' using errcode = '22023'; end if;
@@ -259,6 +261,8 @@ begin
       if jsonb_typeof(p -> k) is distinct from 'boolean' then raise exception 'fin_org_set: advBlock — true yoki false' using errcode = '22023'; end if;
     elsif k = 'directGuard' then
       if jsonb_typeof(p -> k) is distinct from 'boolean' then raise exception 'fin_org_set: directGuard — true yoki false' using errcode = '22023'; end if;
+    elsif k = 'zCheck' then
+      if jsonb_typeof(p -> k) is distinct from 'boolean' then raise exception 'fin_org_set: zCheck — true yoki false' using errcode = '22023'; end if;
     else
       raise exception 'fin_org_set: noma''lum maydon %', k using errcode = '22023';
     end if;
@@ -275,6 +279,12 @@ begin
       raise exception 'fin_org_set: to''g''ridan-to''g''ri yozuv detektori o''rnatilmagan' using errcode = 'P0001', hint = 'fin:guard_missing';
     end if;
     execute 'select app.fin_guard_check()';
+  end if;
+  if p ? 'zCheck' then
+    if to_regprocedure('app.kassa_z_switch(jsonb,boolean)') is null then
+      raise exception 'fin_org_set: kassa moduli o''rnatilmagan' using errcode = 'P0001';
+    end if;
+    execute 'select app.kassa_z_switch($1, $2)' into v_zoff using r.extra -> 'zOff', (p ->> 'zCheck')::boolean;
   end if;
   update public.fin_org set
     "nameUz"      = case when p ? 'nameUz' then coalesce(p ->> 'nameUz', '') else "nameUz" end,
@@ -294,7 +304,8 @@ begin
                     || case when p ? 'advDays' then jsonb_build_object('advDays', (p ->> 'advDays')::int) else '{}'::jsonb end
                     || case when p ? 'cardDays' then jsonb_build_object('cardDays', (p ->> 'cardDays')::int) else '{}'::jsonb end
                     || case when p ? 'advBlock' then jsonb_build_object('advBlock', (p ->> 'advBlock')::boolean) else '{}'::jsonb end
-                    || case when p ? 'directGuard' then jsonb_build_object('directGuard', (p ->> 'directGuard')::boolean) else '{}'::jsonb end,
+                    || case when p ? 'directGuard' then jsonb_build_object('directGuard', (p ->> 'directGuard')::boolean) else '{}'::jsonb end
+                    || case when p ? 'zCheck' then jsonb_build_object('zOff', v_zoff) else '{}'::jsonb end,
     "updatedAt"   = now(), "updatedBy" = app.uid()
   where id = 'main';
   -- Ishga tushadigan kun bugungi yoki o'tgan kunga qo'yilsa: shu kundan beri kassa orderisiz naqd yozuv (o'quv to'lovi, xarajat,
