@@ -36,7 +36,7 @@ test('blok bitta; uchala bo‘lim sinf tanlanmaganda umumiy ko‘rinishni chizad
   //   O'chiq (standart) — menyuda yo'q, rollar avvalgidek, eski manzil «Uy vazifalari»ga; yoqilgan — o'qituvchi / O'IBDO' «Uy vazifalari»dan oldin.
   assert.equal((ADM.match(/function (renderGrades|gradesOverview)\(/g) || []).length, 2);
   assert.match(ADM, /\.\.\.\(SESSION\.gradesOn\?\[\{k:'grades'/, 'menyu bandi faqat modul yoqilganda');
-  assert.match(ADM, /teacher:\['homework','monitoring','profile'\], zavuch:\['homework','monitoring',/, 'ROLE_TABS o‘zgarmagan');
+  assert.match(ADM, /teacher:\['homework','chat','monitoring','profile'\], zavuch:\['homework','monitoring',/, 'ROLE_TABS o‘zgarmagan');
   assert.match(ADM, /if\(SESSION\.gradesOn && \['teacher','zavuch'\]\.includes\(SESSION\.role\) && !base\.includes\('grades'\)\)/);
   assert.match(ADM, /if\(tab==='grades'\) return SESSION\.gradesOn \? renderGrades\(\) : renderHomework\(\);/, 'o‘chiq — eski manzil «Uy vazifalari»ga');
   assert.match(ADM, /gradesOn=!!\(ac\.exists\(\) && \(ac\.data\(\)\|\|\{\}\)\.gradesEnabled===true\)/, 'faqat aniq true yoqadi');

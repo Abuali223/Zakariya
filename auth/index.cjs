@@ -696,6 +696,12 @@ function startServer() {
   let HIK;
   try { HIK = require('./hik-admin.cjs').makeHikAdmin({ sb, verifyUser, hikCfg: CFG.hik || {} }); if (HIK.mode !== 'off') console.log('hik: Face ID boshqaruvi yoqilgan (' + (HIK.mode === 'direct' ? 'to‘g‘ridan-to‘g‘ri' : 'maktab agenti orqali') + ')'); }
   catch (e) { console.error('hik-admin yuklanmadi:', e && e.message); const off = async () => ({ ok: false, error: 'Face ID xizmati vaqtincha ishlamaydi (server jurnalini tekshiring).' }); HIK = { status: off, enroll: off, remove: off, agentNext: off, agentDone: off }; }
+  // «Chat» tozalashi (egasi, 2026-12-24): 30-iyun tugagach chat xabarlari va fayllari o'chadi (chat-cleanup.cjs, baza qoidasi — migration/chat.sql).
+  //   Modul yuklanmasa ham auth ishlayveradi. O'chirib turish: config.json → chatCleanup: false.
+  if (CFG.chatCleanup !== false) {
+    try { require('./chat-cleanup.cjs').makeChatCleanup({ sb }).start(); }
+    catch (e) { console.error('chat-cleanup yuklanmadi:', e && e.message); }
+  }
   const tgOff = async () => ({ ok: false, error: 'Telegram bot hali ulanmagan (Sozlamalar → Telegram bot).' });
   const tgRoute = (name, off) => body => (TGS.bot ? TGS.bot[name](body) : off(body));
   const ROUTES = {

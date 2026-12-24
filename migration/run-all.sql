@@ -224,6 +224,8 @@ set local iqror.migrating = '1';
 --   tartibda yuborilgan vedomostlar) va chiqarilgan hujjatlar: 3 kun asl, keyin «nusxa» (hujjatlar reyestri)
 \ir payroll-flow.sql
 \ir doc-prints.sql
+-- 2026-12-24 (egasi): chat — o'qituvchi va o'quvchi, har sinf × fan alohida; fayllar; har 30-iyunda tozalanadi (auth/chat-cleanup.cjs)
+\ir chat.sql
 -- YANGI migratsiyalar SHU QATORDAN YUQORIGA qo'shiladi: rls-timing.sql, rls-plpgsql.sql va rls-initplan.sql doim OXIRGI uch fayl (chain.sh tekshiradi).
 \ir rls-timing.sql
 \ir rls-plpgsql.sql

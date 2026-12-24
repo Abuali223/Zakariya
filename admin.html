@@ -1525,7 +1525,7 @@ let SESSION = { role:'', isAdmin:false, assignedClasses:[], assignedSubjects:[],
 const ROLE_LABEL = { director:'Direktor', admin:'Ma‘muriyat rahbari', admin_head:'Ma‘muriyat rahbari', zavuch:'O‘IBDO‘', kurator:'Kurator', teacher:'O‘qituvchi', hr:'HR', finance_mgr:'Moliya menejeri', accountant:'Buxgalter', marketing_mgr:'Marketing menejeri', sales:'Sotuvchi', reception:'Qabulxona xodimi', treasurer:'G‘aznachi', kassir:'Kassir', nurse:'Hamshira', facilities:'Xo‘jalik xodimi', head_chef:'Bosh oshpaz', kitchen:'Oshxona xodimi', cleaner:'Tozalov xodimi', guard:'Qorovul', security:'Xavfsizlik xodimi', parent:'Ota-ona', student:'O‘quvchi' };
 // Har bir xodim roli ko'radigan tab(lar) (Direktor — superuser, hammasi).
 // Ma'muriyat rahbari (admin/admin_head): qabul (arz-shikoyat/kasal keyingi paketlarда qo'shiladi).
-const ROLE_TABS = { kurator:['attendance','profile'], teacher:['homework','monitoring','profile'], zavuch:['homework','monitoring','exams','olympiads','announce','profile','archive'],
+const ROLE_TABS = { kurator:['attendance','profile'], teacher:['homework','chat','monitoring','profile'], zavuch:['homework','monitoring','exams','olympiads','announce','profile','archive'],
   hr:['teachers','staff','staffatt','hrrecruit'], admin:['enrollments','feedback','canteen'], admin_head:['enrollments','feedback','canteen'],
   reception:['enrollments','students','archive'],   // Qabulxona xodimi: arizalar (qabul) + o'quvchilar ro'yxati + arxiv (ma'lumotnoma beradi)
   finance_mgr:['payments','finance','planfact','accounting','pricetable','staffatt','notify'], treasurer:['payments','staffatt'], kassir:['payments','students','staffatt'], marketing_mgr:['marketing','enrollments'], nurse:['medical','sick'],
@@ -1727,7 +1727,7 @@ function navRebuild(){
   const ab=nav.querySelector(`button[data-tab="${tab}"]`), grp=ab&&ab.closest('.nav-grp');
   nav.querySelectorAll('.nav-grp').forEach(el=>el.classList.toggle('has-on', el===grp));
   v2NavAfterOpen(tab);
-  setTabBadge('enrollments', BADGES.enrollments||0); setTabBadge('applications', BADGES.applications||0); setTabBadge('hrrecruit', BADGES.hrrecruit||0);
+  setTabBadge('enrollments', BADGES.enrollments||0); setTabBadge('applications', BADGES.applications||0); setTabBadge('hrrecruit', BADGES.hrrecruit||0); setTabBadge('chat', BADGES.chat||0);
 }
 // Modullarga beriladigan yordamchilar (modul admin.html ichki funksiyalarini shu orqali ishlatadi).
 function finCtx(){ return { $, esc, toast, rpc, fmtSom, openModal, closeModal, printHTML, SESSION, finMod, qrDataUrl,   // qrDataUrl — F2.12: patta QR
@@ -1763,6 +1763,31 @@ async function renderDocs(){
   $('#view').innerHTML='<div class="page-head"><h2>Hujjatlar</h2></div><div class="card"><div class="loading">Yuklanmoqda…</div></div>';
   try{ const m=await finMod('fin-docs'); if(g!==VIEW_GEN) return; await m.renderDocs(finCtx()); }
   catch(e){ if(g===VIEW_GEN) $('#view').innerHTML=`<div class="page-head"><h2>Hujjatlar</h2></div><div class="card"><div class="empty">Bo‘limni yuklab bo‘lmadi: ${esc(String((e&&(e.message||e.code))||e||''))}</div></div>`; }
+}
+// «Chat» (egasi, 2026-12-24): o'qituvchi — o'ziga biriktirilgan sinf va fan bo'yicha o'quvchilar bilan; Direktor — hammasini o'qiydi,
+//   shikoyatlar va sozlamalar. Kim nimani ko'rishi serverda (migration/chat.sql); ekran — assets/js/chat.js (kabinet bilan bitta).
+let CHAT_UI=null, CHAT_TIMER=null, CHAT_KEEP={};   // CHAT_KEEP — yozilayotgan matn bo'lim almashganda ham qoladi (chiqishda tozalanadi)
+function chatTabOk(){ return !!bootUid && (SESSION.isAdmin || SESSION.role==='teacher'); }
+function chatBadge(n){ BADGES.chat=Number(n)||0; setTabBadge('chat', BADGES.chat); }
+function chatStop(){ if(CHAT_UI){ try{ CHAT_UI.stop(); }catch(e){} CHAT_UI=null; } }
+async function chatPoll(){
+  if(!chatTabOk() || document.hidden || currentTab==='chat') return;   // bo'lim ochiq bo'lsa sonni uning o'zi yangilaydi
+  const uid=bootUid;
+  try{ const r=await rpc('chat_rooms',{}); if(uid!==bootUid || !r) return;
+    chatBadge(SESSION.isAdmin ? r.reports : (r.rooms||[]).reduce((a,x)=>a+(Number(x.unread)||0),0)); }catch(e){}
+}
+function chatWatch(){ BADGES.chat=0; if(CHAT_TIMER){ clearInterval(CHAT_TIMER); CHAT_TIMER=null; } if(!chatTabOk()) return; chatPoll(); CHAT_TIMER=setInterval(chatPoll, 120000); }
+async function renderChat(){
+  const g=VIEW_GEN;
+  $('#view').innerHTML='<div class="page-head"><h2>Chat</h2></div><div id="chat-host"><div class="card"><div class="loading">Yuklanmoqda…</div></div></div>';
+  try{ const m=await finMod('chat'); if(g!==VIEW_GEN) return;
+    const sm=()=>import("https://www.gstatic.com/firebasejs/10.12.5/firebase-storage.js?v=2");
+    CHAT_UI=m.mountChat({ host:$('#chat-host'), rpc, lang:'uz', mode:'staff', admin:SESSION.isAdmin, toast, keep:CHAT_KEEP, onUnread:chatBadge,
+      put:async(path, blob, type)=>{ const x=await sm(); await x.uploadBytesNoOverwrite(x.ref(x.getStorage(app,'chat'), path), blob, { contentType:type }); },
+      url:async(path)=>{ const x=await sm(); return x.getSignedURL(x.ref(x.getStorage(app,'chat'), path), 300); },
+      // «Uy vazifalari» bo'limiga ham (renderHomework bilan bir xil yozuv) — bu yozuv 30-iyundagi chat tozalashida o'chmaydi
+      addHomework:(h)=>addDoc(collection(db,'homework'),{ classKey:h.classKey, subject:h.subject, text:h.text, dueDate:h.dueDate, createdAt:serverTimestamp() }) });
+  }catch(e){ if(g===VIEW_GEN) $('#view').innerHTML=`<div class="page-head"><h2>Chat</h2></div><div class="card"><div class="empty">Bo‘limni yuklab bo‘lmadi: ${esc(String((e&&(e.message||e.code))||e||''))}</div></div>`; }
 }
 // Maoshni ko'ra oladimi: direktor/HR/moliya/kassir. Boshqalar yo'q. RLS ham shu qoidани majburlaydi.
 function canSeeSalary(){
@@ -1959,7 +1984,7 @@ onAuthStateChanged(auth, async user=>{
   if(user && user.isAnonymous) user=null;
   // Chiqish / seans tugashi (boshqa varaqda chiqish ham): ochilgan ota-ona raqamlari va joriy bo'lim tozalanadi — umumiy kompyuterda
   //   keyingi odam ularni kirish oynasi ortida (DevTools) ko'rmasin; kech kelgan javob ham chizilmaydi (VIEW_GEN).
-  if(!user){ bootUid=null; try{ VIEW_GEN++; }catch(e){} try{ SALES_OPEN.clear(); SALES_OPEN_UID=''; }catch(e){} try{ const v=$('#view'); if(v) v.innerHTML=''; }catch(e){} show('login'); return; }
+  if(!user){ bootUid=null; try{ VIEW_GEN++; }catch(e){} try{ chatStop(); if(CHAT_TIMER){ clearInterval(CHAT_TIMER); CHAT_TIMER=null; } CHAT_KEEP={}; }catch(e){} try{ SALES_OPEN.clear(); SALES_OPEN_UID=''; }catch(e){} try{ const v=$('#view'); if(v) v.innerHTML=''; }catch(e){} show('login'); return; }
   if(bootUid===user.uid) return;
   bootUid=user.uid;
   const tok = await user.getIdTokenResult().catch(()=>null);
@@ -2176,6 +2201,7 @@ function buildTabs(){
     {k:'profile', icon:mi('M240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T720-80H240Zm280-520v-200H240v640h480v-440H520ZM360-280h240v-80H360v80Zm0-160h140v-80H360v80Zm-120 320v-640 640Z'), t:'Xarakteristika'},
     {k:'timetable', icon:mi('M200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Zm0-480h560v-80H200v80Zm0 0v-80 80Z'), t:'Dars jadvali'},
     {k:'homework', icon:mi('M240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T720-80H240Zm280-520v-200H240v640h480v-440H520ZM320-280h320v-80H320v80Zm0-160h320v-80H320v80Z'), t:'Uy vazifalari'},
+    {k:'chat', icon:mi('M240-400h320v-80H240v80Zm0-120h480v-80H240v80Zm0-120h480v-80H240v80ZM80-80v-720q0-33 23.5-56.5T160-880h640q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H240L80-80Zm126-240h594v-480H160v525l46-45Zm-46 0v-480 480Z'), t:'Chat'},   // o'qituvchi ↔ o'quvchilar (chat.js; migration/chat.sql)
     {k:'exams', icon:mi('M200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Zm0-480h560v-80H200v80Zm280 240 120-60-120-60v120Z'), t:'Imtihon jadvali'},
     {k:'olympiads', icon:mi('M480-320q83 0 141.5-58.5T680-520v-200H280v200q0 83 58.5 141.5T480-320Zm0 80q-117 0-198.5-81.5T200-520v-280h560v280q0 117-81.5 198.5T480-240Zm-160 160v-80h320v80H320ZM160-620v-120h80q-17 0-28.5 11.5T200-700v80h-40Zm640 0v-80q0-17-11.5-28.5T760-740h80v120h-80ZM480-540Z'), t:'Olimpiada'},
     {k:'settings', icon:mi('m370-80-16-128q-13-5-24.5-12T307-235l-119 50L78-375l103-78q-1-7-1-13.5v-27q0-6.5 1-13.5L78-585l110-190 119 50q11-8 23-15t24-12l16-128h220l16 128q13 5 24.5 12t22.5 15l119-50 110 190-103 78q1 7 1 13.5v27q0 6.5-2 13.5l103 78-110 190-118-50q-11 8-23 15t-24 12L590-80H370Zm110-260q58 0 99-41t41-99q0-58-41-99t-99-41q-59 0-99.5 41T342-480q0 58 40.5 99t99.5 41Z'), t:'Sozlamalar'},
@@ -2242,7 +2268,7 @@ const NAV_TOP = ['approvals'];   // doim eng yuqorida, guruhsiz (navbatda kutayo
 const NAV_GROUPS = [
   { g:'boshqaruv', t:'Boshqaruv',            icon:'dashboard',  keys:['dashboard','weekly','changelog'] },
   { g:'qabul',     t:'O‘quvchilar',          icon:'students',   keys:['enrollments','students','archive','classes','marketing','sales','feedback'] },
-  { g:'talim',     t:'O‘quv jarayoni',       icon:'grades',     keys:['attendance','grades','homework','monitoring','profile','timetable','exams','olympiads','announce'] },
+  { g:'talim',     t:'O‘quv jarayoni',       icon:'grades',     keys:['attendance','grades','homework','chat','monitoring','profile','timetable','exams','olympiads','announce'] },
   { g:'xodimlar',  t:'Xodimlar',             icon:'staff',      keys:['teachers','staff','staffatt','applications','hrrecruit'] },
   { g:'moliya',    t:'Moliya',               icon:'finance',    keys:['payments','kassa','docs','finance','accounting','planfact','pricetable'] },
   { g:'xizmat',    t:'Xizmatlar',            icon:'medical',    keys:['medical','sick','canteen','bus','checkins'] },
@@ -2387,6 +2413,7 @@ function openTab(tab){
   const v=$('#view'); if(v){ v.classList.remove('view-enter'); void v.offsetWidth; v.classList.add('view-enter'); }
   // Tez almashganda ESKI bo'limning kech tugagan renderi endi yo'q elementga yozib TypeError otardi (jonli tekshiruvda
   //   «Imtihonlar»da ko'rindi) — eski ko'rinish xatosi jim o'tadi; JORIY bo'lim xatosi avvalgidek konsolda ko'rinadi.
+  chatStop();   // «Chat» ochiq edi — so'rovlari to'xtaydi
   const g=VIEW_GEN, p=renderTab(tab);
   if(p && typeof p.catch==='function') p.catch(e=>{ if(g===VIEW_GEN) console.error(e); });
   return p;
@@ -2411,6 +2438,7 @@ function renderTab(tab){
   if(tab==='profile') return renderProfile();
   if(tab==='timetable') return renderTimetable();
   if(tab==='homework') return renderHomework();
+  if(tab==='chat') return renderChat();
   if(tab==='settings') return renderSettings();
   if(tab==='users') return renderUsers();
   if(tab==='enrollments') return renderEnrollments();
@@ -2442,7 +2470,7 @@ function renderTab(tab){
 }
 
 /* ---- Bildirishnoma belgilari (yangi arizalar) — real vaqt ---- */
-const BADGES = { enrollments:0, applications:0, hrrecruit:0 };
+const BADGES = { enrollments:0, applications:0, hrrecruit:0, chat:0 };
 let badgeUnsub = [];
 function setTabBadge(tabKey, n){
   document.querySelectorAll(`#tabs button[data-tab="${tabKey}"]`).forEach(b=>{
@@ -2465,6 +2493,7 @@ function updateBell(){
 function enrollSeenAt(){ try{ return Number(localStorage.getItem('iqror-enroll-seen'))||0; }catch(e){ return 0; } }
 function markEnrollSeen(){ try{ localStorage.setItem('iqror-enroll-seen', String(Date.now())); }catch(e){} BADGES.enrollments=0; setTabBadge('enrollments',0); updateBell(); }
 function watchBadges(){
+  chatWatch();
   badgeUnsub.forEach(u=>{ try{u();}catch(e){} }); badgeUnsub=[];
   if(!SESSION.isAdmin){ if($('#btn-bell')) $('#btn-bell').style.display='none'; return; }
   // Qabul arizalari (enrollments) — faqat ko'rilmagan (yangi kelgan) lar hisobda

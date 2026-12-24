@@ -288,6 +288,12 @@ oynada o‘quvchi, telefon, qarz, oylar va SMS matnini ko‘rib tasdiqlaydi, key
   `.editors`). Eskiz shablonlari ro‘yxati (60 s kesh) bilan har matn bir nechta har xil namuna qiymat bilan solishtiriladi
   (`payments/eskiz-template.cjs` — worker va «Eslatma» shu qoida bilan yig‘adi). Eskiz kaliti yo‘q / o‘qilmasa — `fit:null`.
 
+## Chat tozalashi — `chat-cleanup.cjs`
+- Auth xizmati ichida har soatda ishlaydi: 30-iyun tugagach (1-iyul 00:00, Toshkent) undan oldingi chat xabarlari va `chat` bucket fayllari
+  o‘chiriladi; xizmat o‘sha paytda o‘chiq bo‘lsa — keyingi yoqilishida. Qoida bazada: `migration/chat.sql` → `chat_purge_paths`, `chat_purge_commit`.
+- Ko‘rish (hech narsa o‘chirmaydi): `node chat-cleanup.cjs --dry`. O‘chirib turish: `config.json` → `"chatCleanup": false`.
+- Sinov: `node auth/chat-cleanup.test.cjs`, `migration/test-chat.sql`.
+
 ## Telegram bot (D4) — `telegram-bot.cjs`, `tg-daily.cjs`, `tg-setup.cjs`
 Ota-onaga xabar Telegram orqali — **raqami maktabdagi o‘quvchi kartasidagi raqam bilan bir xilligi tasdiqlangandan keyin**.
 - **Ulanish:** kabinet «📨 Telegram» → «Telegramni ulash» → bir martalik havola (`t.me/<bot>?start=<token>`, 10 daqiqa; bazada

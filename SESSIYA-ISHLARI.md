@@ -5181,6 +5181,28 @@ tasdiqlaydi, shundan keyin kassir tarqatadi; barcha hujjatlar qayta ko'riladi va
 - **Sinov:** test-payroll-flow.sql, test-doc-prints.sql, fin-docs.test.mjs, brauzerda `e2e-vedomost.cjs` (beshta rol, telefon / planshet / kompyuter).
   Haqiqiy printer va jonli serverda sinalmagan.
 
+## 150) «Chat»: o'qituvchi va o'quvchilar yozishmasi (reliz 67) — 2026-12-24
+
+Egasi (2026-12-24): saytda o'qituvchi va o'quvchilar chati; o'qituvchi uy vazifasini matn, PDF, rasm yoki video qilib yuboradi; sinflar aralashmaydi —
+o'qituvchi faqat o'z fani va sinflariga, o'quvchi faqat o'z o'qituvchisiga yozadi; serverni to'ldirmasligi uchun har 30-iyunda avtomatik tozalanadi;
+Direktor hamma chatni ko'ra oladi («Ha, ko'rsin»).
+
+- **Qoidalar bazada** (`chat.sql`): xona = sinf × fan. «Butun sinf» — faqat shu fan o'qituvchisi yozadi, sinf o'qiydi; o'quvchi ↔ o'qituvchi yozishmasi —
+  sinfdoshlarga ko'rinmaydi. Huquq `assignedClasses` × `assignedSubjects` va bog'langan o'quvchining hozirgi sinfidan. chat_* jadvallariga REST yopiq,
+  hammasi `chat_*` funksiyalari orqali; fayllar — yopiq `chat` bucket, imzolangan 5 daqiqalik havola. Ortiqcha sinf × fan juftligini Direktor
+  «Chat → Sozlamalar»da o'chiradi (`chat_off`).
+- **Ekranlar** (`assets/js/chat.js`, panel va kabinet bitta moduldan): o'qituvchi — «Chat» bo'limi, xabarni «Uy vazifalari»ga ham qo'shish; o'quvchi va
+  ota-ona — kabinetda «O'qituvchilar bilan chat»; Direktor — suhbatlar (faqat o'qish), shikoyatlar, sozlamalar. Chatda «Direktor o'qiy oladi» yozuvi turadi.
+- **Chegaralar** (Direktor o'zgartiradi): rasm 5 MB (yuborishda kichraytiriladi), PDF 10, video 20 MB (faqat o'qituvchi); kuniga o'qituvchi 100 MB, o'quvchi
+  15 MB va 60 xabar; chat jami 10 GB — to'lsa faqat matn. 1 MB = 1 000 000 bayt (nginx 20m ga sig'adi).
+- **Tozalash** (`auth/chat-cleanup.cjs`, auth xizmati ichida, har soatda): 1-iyul 00:00 (Toshkent) dan oldingi chat xabarlari va fayllari o'chadi; server
+  o'chiq bo'lgan bo'lsa — yoqilgach. 15 kun oldin ekranda ogohlantirish. Yuborilmay qolgan fayl — 24 soatdan, yashirilgan xabar fayli — 30 kundan keyin.
+  «Uy vazifalari», baho, davomat, moliyaga tegmaydi. Ko'rish: `node auth/chat-cleanup.cjs --dry`; o'chirib turish: config.json `chatCleanup: false`.
+  Birinchi haqiqiy tozalash — 2027-yil 30-iyundan 1-iyulga o'tar kechasi.
+- **Serverda tekshirish** (faqat o'qish): `df -h` (kamida 15 GB bo'sh joy), nginx `client_max_body_size` va Storage `FILE_SIZE_LIMIT` ≥ 20 MB, auth xizmati logi.
+- **Sinov:** test-chat.sql 63, chat-cleanup.test.cjs 12, chat.test.mjs 7; ekranlar jsdom + lokal PG16 da besh rolda. Haqiqiy brauzer, telefon va jonli
+  Storage'da sinalmagan.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
