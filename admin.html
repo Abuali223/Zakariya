@@ -1775,7 +1775,7 @@ async function chatPoll(){
   if(!chatTabOk() || document.hidden || currentTab==='chat') return;   // bo'lim ochiq bo'lsa sonni uning o'zi yangilaydi
   const uid=bootUid;
   try{ const r=await rpc('chat_rooms',{}); if(uid!==bootUid || !r) return;
-    chatBadge(SESSION.isAdmin ? r.reports : (r.rooms||[]).reduce((a,x)=>a+(Number(x.unread)||0),0)); }catch(e){}
+    chatBadge(SESSION.isAdmin ? r.reports : (r.rooms||[]).reduce((a,x)=>a+(Number(x.unread)||0)+(Number(x.unreadClass)||0),0)); }catch(e){}
 }
 function chatWatch(){ BADGES.chat=0; if(CHAT_TIMER){ clearInterval(CHAT_TIMER); CHAT_TIMER=null; } if(!chatTabOk()) return; chatPoll(); CHAT_TIMER=setInterval(chatPoll, 120000); }
 async function renderChat(){

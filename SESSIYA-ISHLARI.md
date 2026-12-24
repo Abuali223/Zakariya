@@ -5187,7 +5187,7 @@ Egasi (2026-12-24): saytda o'qituvchi va o'quvchilar chati; o'qituvchi uy vazifa
 o'qituvchi faqat o'z fani va sinflariga, o'quvchi faqat o'z o'qituvchisiga yozadi; serverni to'ldirmasligi uchun har 30-iyunda avtomatik tozalanadi;
 Direktor hamma chatni ko'ra oladi («Ha, ko'rsin»).
 
-- **Qoidalar bazada** (`chat.sql`): xona = sinf × fan. «Butun sinf» — faqat shu fan o'qituvchisi yozadi, sinf o'qiydi; o'quvchi ↔ o'qituvchi yozishmasi —
+- **Qoidalar bazada** (`chat.sql`): xona = sinf × fan. «Butun sinf» — faqat shu fan o'qituvchisi yozadi, sinf o'qiydi (reliz 69 dan — «Umumiy chat», o'quvchilar ham yozadi, §152); o'quvchi ↔ o'qituvchi yozishmasi —
   sinfdoshlarga ko'rinmaydi. Huquq `assignedClasses` × `assignedSubjects` va bog'langan o'quvchining hozirgi sinfidan. chat_* jadvallariga REST yopiq,
   hammasi `chat_*` funksiyalari orqali; fayllar — yopiq `chat` bucket, imzolangan 5 daqiqalik havola. Ortiqcha sinf × fan juftligini Direktor
   «Chat → Sozlamalar»da o'chiradi (`chat_off`).
@@ -5218,6 +5218,23 @@ Egasi (2026-12-24): «Maktab hujjatlarini yuklab olishda PDF shaklida ham yuklab
   Keng jadval — yotiq A4, kichikroq harf, sig'masa ustunlar qismlarga bo'linadi; sarlavha har sahifada. Kirill matn lotinga o'giriladi (PRINT-LATIN).
 - **Baza va server o'zgarmadi** (migratsiya yo'q); `SERVER_VER` avvalgidek 66.
 - **Sinov:** `assets/js/fin-pdf.test.mjs` 7; `e2e-pdf.cjs` 59 (Chromium, kompyuter va 390 px). Haqiqiy telefonda va jonli saytda sinalmagan.
+
+## 152) Chat ichida «Umumiy chat» va «Maxsus chat» (reliz 69) — 2026-12-25
+
+Egasi (2026-12-25): «Chatni o'zida ham umumiy chat yoki maxsus chat bo'lish kerak»; «O'quvchilar ham yozsin»; «O'quvchi asosan ota-ona telefonidan
+foydalanib kiradi. Shuning uchun shu kabinetdan yoza olsin».
+
+- **Ikki bo'lim** har sinf × fan ichida, panel va kabinetda bir xil: «Umumiy chat» — butun sinf ko'radi; «Maxsus chat» — o'qituvchi va bitta o'quvchi,
+  sinfdoshlari ko'rmaydi. Ro'yxatda ham, ochiq suhbat tepasida ham ikki tugma, o'qilmagan soni alohida. Eski «Butun sinf» xabarlari — umumiyda,
+  shaxsiylari — maxsusda (yozuvlar ko'chirilmagan, o'sha qatorlar).
+- **Umumiyga kim yozadi** — `chat_settings."classWrite"`: `family` (standart: o'qituvchi, o'quvchi va ota-ona hisobi) / `student` / `teacher`; Direktor
+  «Chat → Sozlamalar»da o'zgartiradi. Ota-ona hisobi yozishi uchun `parentMode` ham `write` bo'lishi kerak: migratsiya Direktor tanlovini o'zgartirmaydi.
+- **Farzand nomi:** ota-ona hisobidan umumiyga yozilganda xabar kabinetda tanlangan farzand nomi va «ota-ona hisobi» belgisi bilan chiqadi
+  (`chat_send` ning yangi `p_as` argumenti; bazada tekshiriladi: o'z farzandi va shu sinfdan). Eski imzo o'chiriladi.
+- O'zgarmadi: uy vazifasini faqat o'qituvchi beradi; kunlik chegaralar, shikoyat, yashirish, Direktor o'qishi, 30-iyun tozalashi umumiyda ham ishlaydi.
+- **Migratsiya:** `chat.sql` (ustun `classWrite`, `chat_send` / `chat_rooms` / `chat_settings_set`). `SERVER_VER` avvalgidek 66, auth xizmati o'zgarmadi.
+- **Sinov:** test-chat.sql 76, chat.test.mjs 8; eski (reliz 68) bazani xabar va fayli bilan ikki marta yangilash — yozuvlar o'zgarmadi; ekranlar jsdom + lokal
+  PG16 da o'qituvchi, o'quvchi, ikki farzandli ota-ona va Direktor bilan. Haqiqiy brauzer va telefonda sinalmagan.
 
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).

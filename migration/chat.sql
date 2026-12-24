@@ -9,8 +9,12 @@ do $iqror_guard$ begin raise exception 'iqror: chat.sql ALOHIDA ishga tushirilma
 --   (ALOHIDA ishga tushirilmaydi — faqat butun zanjir ichida: bash deploy.sh yoki migration/chain.sh | psql)
 --
 -- Xona = sinf ("classKey") × fan (subject). Xonada ikki xil yozishma:
---   "studentId" is null — «Butun sinf»: faqat shu fan o'qituvchisi yozadi (uy vazifasi, material), sinfning o'quvchilari o'qiydi;
---   "studentId" = X     — o'quvchi X bilan shu fan o'qituvchisi orasidagi shaxsiy savol-javob; sinfdoshlari KO'RMAYDI.
+--   "studentId" is null — «Umumiy chat»: sinfning hammasi o'qiydi. Kim yozadi — sozlama ("classWrite"): teacher — faqat shu fan o'qituvchisi;
+--                         student — o'quvchi hisoblari ham; family — ota-ona hisoblari ham (standart; egasi, 2026-12-25: «O'quvchilar ham yozsin»,
+--                         «O'quvchi asosan ota-ona telefonidan foydalanib kiradi. Shuning uchun shu kabinetdan yoza olsin»).
+--                         Ota-ona hisobidan yozilgan xabar tanlangan farzand nomi va «ota-ona hisobi» belgisi bilan chiqadi ("parentMode" = write bo'lsa).
+--                         Uy vazifasini har doim faqat o'qituvchi beradi;
+--   "studentId" = X     — «Maxsus chat»: o'quvchi X bilan shu fan o'qituvchisi orasidagi yozishma; sinfdoshlari KO'RMAYDI.
 -- Kim (app.chat_acc):
 --   * o'qituvchi — shu sinf VA shu fan o'ziga biriktirilgan bo'lsa (users."assignedClasses" / "assignedSubjects" — baho, uy vazifasi bilan
 --     bir xil). Biriktirish «sinflar × fanlar» bo'lgani uchun ortiqcha juftlik chiqishi mumkin (5-B da rus tili, 6-A da adabiyot o'tadigan
@@ -45,6 +49,8 @@ create table if not exists public.chat_settings (
   "updatedAt"    timestamptz not null default now(),
   "updatedBy"    text
 );
+-- Umumiy chatga kim yozadi (2026-12-25). Alohida qo'shiladi: jonli bazada jadval va «main» qatori allaqachon bor.
+alter table public.chat_settings add column if not exists "classWrite" text not null default 'family' check ("classWrite" in ('teacher', 'student', 'family'));
 insert into public.chat_settings (id) values ('main') on conflict (id) do nothing;
 
 create table if not exists public.chat_messages (
@@ -52,7 +58,7 @@ create table if not exists public.chat_messages (
   seq          bigint generated always as identity unique,
   "classKey"   text not null,
   subject      text not null,
-  "studentId"  text,                                      -- null — «Butun sinf»
+  "studentId"  text,                                      -- null — «Umumiy chat»
   kind         text not null default 'msg' check (kind in ('msg', 'homework')),
   body         text not null default '' check (length(body) <= 4000),
   "dueDate"    text check ("dueDate" is null or "dueDate" ~ '^\d{4}-\d{2}-\d{2}$'),
@@ -88,7 +94,7 @@ create table if not exists public.chat_reads (
   uid         text not null,
   "classKey"  text not null,
   subject     text not null,
-  "studentId" text not null default '',                   -- '' — «Butun sinf»
+  "studentId" text not null default '',                   -- '' — «Umumiy chat»
   seq         bigint not null default 0,
   "readAt"    timestamptz not null default now(),
   primary key (uid, "classKey", subject, "studentId")
@@ -184,7 +190,7 @@ language sql stable security definer set search_path = public, app, pg_temp as $
   select app.uid() is not null and exists (select 1 from app.chat_teachers(p_ck, p_subj) t where t.uid = app.uid())
 $$;
 
--- O'qish huquqi: 'admin' | 'teacher' | 'student' | 'parent' | null. p_sid null — «Butun sinf».
+-- O'qish huquqi: 'admin' | 'teacher' | 'student' | 'parent' | null. p_sid null — «Umumiy chat».
 create or replace function app.chat_acc(p_ck text, p_subj text, p_sid text) returns text
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
 declare c public.chat_settings := app.chat_cfg(); v_role text;
@@ -201,7 +207,7 @@ begin
   return null;
 end $$;
 
--- Yozish huquqi — o'qishdan tor: Direktor yozmaydi; «Butun sinf»ga faqat o'qituvchi; o'qituvchisi yo'q fanga o'quvchi yozmaydi;
+-- Yozish huquqi — o'qishdan tor: Direktor yozmaydi; «Umumiy chat»ga — sozlama bo'yicha ("classWrite"); o'qituvchisi yo'q fanga o'quvchi yozmaydi;
 --   o'qituvchi faqat hozir shu sinfda o'qiyotgan o'quvchiga yozadi. Xato matni bilan to'xtaydi, aks holda rolni qaytaradi.
 create or replace function app.chat_acc_write(p_ck text, p_subj text, p_sid text) returns text
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
@@ -215,7 +221,8 @@ begin
     end if;
     return v;
   end if;
-  if p_sid is null then raise exception 'Butun sinfga faqat o''qituvchi yozadi' using errcode = '42501'; end if;
+  if p_sid is null and c."classWrite" = 'teacher' then raise exception 'Umumiy chatga faqat o''qituvchi yozadi' using errcode = '42501'; end if;
+  if p_sid is null and v = 'parent' and c."classWrite" <> 'family' then raise exception 'Umumiy chatni ota-ona hisobi faqat o''qiydi' using errcode = '42501'; end if;
   if v = 'parent' and c."parentMode" <> 'write' then raise exception 'Ota-ona hisobidan faqat o''qish mumkin' using errcode = '42501'; end if;
   if not exists (select 1 from app.chat_teachers(p_ck, p_subj)) then
     raise exception 'Bu fanga hozir o''qituvchi biriktirilmagan' using errcode = '42501';
@@ -328,8 +335,10 @@ end $$;
 
 -- ---------- 4) Xabarlar ----------
 -- p_id — mijoz bergan uuid: javob yo'qolib qayta yuborilsa ikkinchi xabar chiqmaydi.
+-- p_as — umumiy chatda qaysi farzand nomidan (ota-ona kabinetida tanlangan o'quvchi); shu sinfda o'qiydigan o'z farzandi bo'lishi shart.
+drop function if exists public.chat_send(uuid, text, text, text, text, text, text, uuid[]);   -- 2026-12-25 gacha: p_as siz (ikki nusxa qolsa PostgREST chalkashadi)
 create or replace function public.chat_send(p_id uuid, p_class text, p_subject text, p_student text, p_body text,
-                                            p_kind text default 'msg', p_due text default null, p_files uuid[] default null) returns jsonb
+                                            p_kind text default 'msg', p_due text default null, p_files uuid[] default null, p_as text default null) returns jsonb
 language plpgsql volatile security definer set search_path = public, app, pg_temp as $$
 declare c public.chat_settings := app.chat_cfg(); v_sid text := nullif(p_student, ''); v_acc text; v_body text := btrim(coalesce(p_body, ''), E' \n\r\t');
         v_kind text := coalesce(nullif(p_kind, ''), 'msg'); v_due text := nullif(p_due, ''); v_name text; v_n int; v_max int; f public.chat_files; o record;
@@ -360,7 +369,10 @@ begin
   if v_acc = 'teacher' then
     select coalesce(nullif(btrim(u.name), ''), 'O''qituvchi') into v_name from public.users u where u.id = app.uid();
   else
-    select k.name into v_name from app.chat_my_kids() k where k.sid = v_sid limit 1;
+    -- umumiy chatda — tanlangan farzand; tanlanmagan (eski sahifa) va bir sinfda ikki farzandi bo'lsa — ikkalasining ismi
+    select string_agg(k.name, ', ' order by k.name, k.sid) into v_name from app.chat_my_kids() k
+     where k.ck = p_class and (coalesce(v_sid, nullif(p_as, '')) is null or k.sid = coalesce(v_sid, p_as));
+    if v_name is null then raise exception 'Bu o''quvchi shu sinfda emas yoki sizga bog''lanmagan' using errcode = '42501'; end if;
   end if;
   insert into public.chat_messages (id, "classKey", subject, "studentId", kind, body, "dueDate", "authorUid", "authorName", "authorRole")
     values (p_id, p_class, p_subject, v_sid, v_kind, v_body, v_due, app.uid(), coalesce(v_name, ''), v_acc) returning * into m;
@@ -437,8 +449,9 @@ begin
     select u.role into v_role from public.users u where u.id = app.uid();
     select coalesce(jsonb_agg(x.j order by x.o, x.a, x.b, x.d), '[]'::jsonb) into v from (
       select 1 o, k.ck a, s.subj b, '' d, jsonb_build_object('as', 'teacher', 'classKey', k.ck, 'subject', s.subj,
+               'unreadClass', app.chat_unread(k.ck, s.subj, null),
                'unread', (select coalesce(sum(app.chat_unread(k.ck, s.subj, t.sid)), 0) from (select distinct m."studentId" sid from public.chat_messages m
-                            where m."classKey" = k.ck and m.subject = s.subj) t)) j
+                            where m."classKey" = k.ck and m.subject = s.subj and m."studentId" is not null) t)) j
         from public.users u
         cross join lateral jsonb_array_elements_text(case when jsonb_typeof(u."assignedClasses") = 'array' then u."assignedClasses" else '[]' end) k(ck)
         cross join lateral jsonb_array_elements_text(case when jsonb_typeof(u."assignedSubjects") = 'array' then u."assignedSubjects" else '[]' end) s(subj)
@@ -458,7 +471,7 @@ begin
           select m.subject from public.chat_messages m where m."classKey" = k.ck and (m."studentId" is null or m."studentId" = k.sid)) s(subj)
        where v_role = 'student' or c."parentMode" <> 'off') x;
   end if;
-  return jsonb_build_object('enabled', c.enabled, 'rooms', v, 'purgeOn', to_char(v_end, 'YYYY-MM-DD'), 'warn', v_end - v_today < c."warnDays",
+  return jsonb_build_object('enabled', c.enabled, 'classWrite', c."classWrite", 'parentMode', c."parentMode", 'rooms', v, 'purgeOn', to_char(v_end, 'YYYY-MM-DD'), 'warn', v_end - v_today < c."warnDays",
     'limits', jsonb_build_object('imageMb', c."imageMb", 'pdfMb', c."pdfMb", 'videoMb', c."videoMb", 'familyVideo', c."familyVideo"))
     || case when v_adm then jsonb_build_object('reports', (select count(*) from public.chat_reports where "doneAt" is null)) else '{}'::jsonb end;
 end $$;
@@ -499,8 +512,8 @@ begin
   if v_acc is null or v_acc = 'admin' or m."deletedAt" is not null then raise exception 'Bu xabar sizga ko''rinmaydi' using errcode = '42501'; end if;
   if m."authorUid" = app.uid() then raise exception 'O''z xabaringizga shikoyat qilib bo''lmaydi' using errcode = '22023'; end if;
   if v_acc = 'teacher' then select u.name into v_name from public.users u where u.id = app.uid();
-  else select k.name || case when v_acc = 'parent' then ' (ota-ona hisobi)' else '' end into v_name from app.chat_my_kids() k
-        where k.ck = m."classKey" and (m."studentId" is null or k.sid = m."studentId") limit 1; end if;
+  else select string_agg(k.name, ', ' order by k.name, k.sid) || case when v_acc = 'parent' then ' (ota-ona hisobi)' else '' end into v_name from app.chat_my_kids() k
+        where k.ck = m."classKey" and (m."studentId" is null or k.sid = m."studentId"); end if;
   insert into public.chat_reports ("messageId", "byUid", "byName", reason) values (p_id, app.uid(), coalesce(v_name, ''), left(btrim(coalesce(p_reason, '')), 500))
     on conflict ("messageId", "byUid") do nothing;
 end $$;
@@ -544,6 +557,7 @@ begin
     update public.chat_settings set
       enabled         = coalesce((p ->> 'enabled')::boolean, enabled),
       "parentMode"    = coalesce(p ->> 'parentMode', "parentMode"),
+      "classWrite"    = coalesce(p ->> 'classWrite', "classWrite"),
       "familyVideo"   = coalesce((p ->> 'familyVideo')::boolean, "familyVideo"),
       "imageMb"       = coalesce((p ->> 'imageMb')::int, "imageMb"),
       "pdfMb"         = coalesce((p ->> 'pdfMb')::int, "pdfMb"),
@@ -627,7 +641,7 @@ begin
     execute 'revoke all on function ' || f || ' from public, anon';
     execute 'grant execute on function ' || f || ' to authenticated, service_role';
   end loop;
-  foreach f in array array['public.chat_upload(text, text, text, text, text, bigint)', 'public.chat_send(uuid, text, text, text, text, text, text, uuid[])',
+  foreach f in array array['public.chat_upload(text, text, text, text, text, bigint)', 'public.chat_send(uuid, text, text, text, text, text, text, uuid[], text)',
       'public.chat_list(text, text, text, bigint, int)', 'public.chat_rooms()', 'public.chat_threads(text, text)', 'public.chat_hide(uuid)',
       'public.chat_report(uuid, text)', 'public.chat_reports_list()', 'public.chat_report_done(uuid)', 'public.chat_admin()',
       'public.chat_settings_set(jsonb)', 'public.chat_off_set(text, text, text, boolean)'] loop

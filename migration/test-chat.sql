@@ -1,6 +1,6 @@
 -- =====================================================================
 -- test-chat.sql — chat.sql sinovi (egasi, 2026-12-24): sinf × fan xonalari, shaxsiy yozishma, fayl yo'li va storage policy, chegaralar,
---   shikoyat, yashirish, Direktor o'qishi, ota-ona rejimi va 30-iyun tozalashi (faqat chat ma'lumoti o'chadi).
+--   umumiy chat (kim yozadi), shikoyat, yashirish, Direktor o'qishi, ota-ona rejimi va 30-iyun tozalashi (faqat chat ma'lumoti o'chadi).
 --   Har chaqiruv haqiqiy rol bilan (anon yoki authenticated + JWT sub) — GRANT va RLS haqiqiy.
 --   Migratsiya EMAS (run-all.sql'da yo'q). FAQAT BO'SH sinov bazasida, kanonik zanjirdan keyin:
 --     bash migration/chain.sh --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-chat.sql
@@ -25,7 +25,7 @@ insert into public.users (id, name, email, role, status) values
   ('U_S1','O''quvchi 1','s1@example.org','student','active'), ('U_S2','O''quvchi 2','s2@example.org','student','active'),
   ('U_S3','O''quvchi 3','s3@example.org','student','active'), ('U_P1','Ota-ona 1','p1@example.org','parent','active'),
   ('U_NEW','Bog''lanmagan','n@example.org','student','active'), ('U_PEN','Kutilayotgan','pen@example.org','student','active'),
-  ('U_ARX','Arxiv','arx@example.org','student','active')
+  ('U_ARX','Arxiv','arx@example.org','student','active'), ('U_P2','Ota-ona 2','p2@example.org','parent','active')
 on conflict (id) do update set role = excluded.role, status = excluded.status, name = excluded.name;
 update public.users set "assignedClasses" = '["uz-5-B","uz-6-A"]', "assignedSubjects" = '["Rus tili","Adabiyot"]' where id = 'U_RUS';   -- 5-B rus tili, 6-A adabiyot
 update public.users set "assignedClasses" = '["uz-5-B"]', "assignedSubjects" = '["Matematika"]' where id = 'U_MAT';
@@ -38,7 +38,8 @@ insert into public.students (id, "studentId", name, grade, "classLetter", lang, 
   ('IQ-0601','IQ-0601','Bola Olti',6,'A','uz','',null), ('IQ-0599','IQ-0599','Bola Chiqqan',5,'B','uz','chiqdi','2026-01-10');
 insert into public.child_claims (id, uid, "studentId", code, status) values
   ('c1','U_S1','IQ-0501','A','active'), ('c2','U_S2','IQ-0502','B','active'), ('c3','U_S3','IQ-0601','C','active'),
-  ('c4','U_P1','IQ-0501','A','active'), ('c5','U_PEN','IQ-0501','A','pending'), ('c6','U_ARX','IQ-0599','D','active');
+  ('c4','U_P1','IQ-0501','A','active'), ('c5','U_PEN','IQ-0501','A','pending'), ('c6','U_ARX','IQ-0599','D','active'),
+  ('c7','U_P2','IQ-0501','A','active'), ('c8','U_P2','IQ-0502','B','active');   -- bir sinfda ikki farzand
 insert into public.homework (id, "classKey", subject, text, "dueDate") values ('hw1','uz-5-B','Rus tili','Sinov','2026-12-02');
 insert into public.homework_marks (id, "homeworkId", "studentId", status) values ('x','hw1','IQ-0501','done');
 set local iqror.migrating = '';
@@ -64,9 +65,9 @@ create or replace function zz.q(p_q text) returns text language plpgsql as $$
 declare r text; begin execute p_q into r; return coalesce(r, '<null>'); end $$;
 create or replace function zz.id(p text) returns uuid language sql immutable as $$ select md5(p)::uuid $$;
 -- yuborish: 'ok' yoki xato
-create or replace function zz.send(p_uid text, p_key text, p_ck text, p_subj text, p_sid text, p_body text, p_kind text default 'msg', p_files uuid[] default null) returns text language sql as $$
-  select zz.as(p_uid, format('select case when (public.chat_send(%L, %L, %L, %L, %L, %L, %L, %L::uuid[]))->>''id'' is not null then ''ok'' end',
-    zz.id(p_key), p_ck, p_subj, p_sid, p_body, p_kind, case when p_kind = 'homework' then '2026-12-30' end, p_files)) $$;
+create or replace function zz.send(p_uid text, p_key text, p_ck text, p_subj text, p_sid text, p_body text, p_kind text default 'msg', p_files uuid[] default null, p_as text default null) returns text language sql as $$
+  select zz.as(p_uid, format('select case when (public.chat_send(%L, %L, %L, %L, %L, %L, %L, %L::uuid[], %L))->>''id'' is not null then ''ok'' end',
+    zz.id(p_key), p_ck, p_subj, p_sid, p_body, p_kind, case when p_kind = 'homework' then '2026-12-30' end, p_files, p_as)) $$;
 create or replace function zz.list(p_uid text, p_ck text, p_subj text, p_sid text) returns text language sql as $$
   select zz.as(p_uid, format('select (r->>''as'') || ''/'' || (r->>''canWrite'') || '':'' || coalesce((select string_agg(coalesce(i->>''body'', ''-''), ''|'' order by (i->>''seq'')::int) from jsonb_array_elements(r->''items'') i), '''') from public.chat_list(%L, %L, %L) r', p_ck, p_subj, p_sid)) $$;
 -- fayl: joy so'rash -> storage'ga (chaqiruvchi nomidan) yozish. zz.f da id va yo'l
@@ -94,7 +95,8 @@ select zz.chk('A02 matematika o''qituvchisi rus tili chatiga yoza olmaydi', zz.s
 select zz.chk('A03 matematika o''qituvchisi 6-A matematikasiga (biriktirilmagan sinf) yoza olmaydi', zz.send('U_MAT','a3','uz-6-A','Matematika',null,'x'), '^ERR 42501');
 select zz.chk('A04 o''quvchi o''z rus tili o''qituvchisiga savol beradi', zz.send('U_S1','a4','uz-5-B','Rus tili','IQ-0501','BIR-SAVOL'), '^ok$');
 select zz.chk('A05 o''qituvchi javob beradi', zz.send('U_RUS','a5','uz-5-B','Rus tili','IQ-0501','JAVOB'), '^ok$');
-select zz.chk('A06 o''quvchi butun sinfga yoza olmaydi', zz.send('U_S1','a6','uz-5-B','Rus tili',null,'x'), '^ERR 42501 Butun sinfga faqat');
+select zz.chk('A06 o''quvchi umumiy chatga yozadi (standart); boshqa sinf va o''qituvchisi yo''q fan — yo''q',
+  zz.send('U_S1','a6','uz-5-B','Rus tili',null,'BIR-UMUMIY') || '|' || zz.send('U_S3','a6b','uz-5-B','Rus tili',null,'x') || '|' || zz.send('U_S1','a6c','uz-5-B','Fizika',null,'x'), '^ok\|ERR 42501 Bu chat sizga[^|]*\|ERR 42501.*biriktirilmagan$');
 select zz.chk('A07 o''quvchi sinfdoshi nomidan / yozishmasiga yoza olmaydi', zz.send('U_S1','a7','uz-5-B','Rus tili','IQ-0502','x'), '^ERR 42501');
 select zz.chk('A08 6-A o''quvchisi 5-B chatiga yoza olmaydi (o''z raqami bilan ham)', zz.send('U_S3','a8','uz-5-B','Rus tili','IQ-0601','x'), '^ERR 42501');
 select zz.chk('A09 o''quvchi o''qituvchisi yo''q fanga yoza olmaydi (Fizika; bloklangan o''qituvchi — Kimyo)',
@@ -112,11 +114,11 @@ select zz.chk('A15 o''quvchi uy vazifasi turida yubora olmaydi', zz.send('U_S1',
 select zz.chk('A16 bo''sh va 4000 dan uzun xabar', zz.send('U_S1','b13','uz-5-B','Rus tili','IQ-0501','  ') || '|' || zz.send('U_S1','b14','uz-5-B','Rus tili','IQ-0501',repeat('a',4001)), '^ERR 22023 Xabar bo''sh\|ERR 22023 Xabar juda uzun');
 select zz.chk('A17 qayta yuborilgan (bir xil raqam) — bitta xabar; birovning raqami — xato',
   zz.send('U_S1','a4','uz-5-B','Rus tili','IQ-0501','BIR-SAVOL') || '|' || zz.q($q$select count(*)::text from public.chat_messages where body = 'BIR-SAVOL'$q$) || '|' || zz.send('U_S2','a4','uz-5-B','Rus tili','IQ-0502','x'), '^ok\|1\|ERR 23505');
-select zz.chk('A18 muallif nomi va roli serverdan', zz.q($q$select string_agg("authorName" || '/' || "authorRole", ',' order by seq) from public.chat_messages$q$), '^Rus Ustoz/teacher,Bola Bir/student,Rus Ustoz/teacher$');
+select zz.chk('A18 muallif nomi va roli serverdan', zz.q($q$select string_agg("authorName" || '/' || "authorRole", ',' order by seq) from public.chat_messages$q$), '^Rus Ustoz/teacher,Bola Bir/student,Rus Ustoz/teacher,Bola Bir/student$');
 
 -- ===== B. O'qish =====
 select zz.send('U_S2','c1','uz-5-B','Rus tili','IQ-0502','IKKI-SAVOL'), zz.send('U_MAT','c2','uz-5-B','Matematika',null,'MAT-VAZIFA'), zz.send('U_RUS','c3','uz-6-A','Adabiyot',null,'OLTI-A') \g /dev/null
-select zz.chk('B01 o''quvchi: butun sinf va o''z yozishmasi', zz.list('U_S1','uz-5-B','Rus tili',null) || ' ' || zz.list('U_S1','uz-5-B','Rus tili','IQ-0501'), '^student/false:RUS-VAZIFA student/true:BIR-SAVOL\|JAVOB$');
+select zz.chk('B01 o''quvchi: umumiy chat va o''z maxsus chati', zz.list('U_S1','uz-5-B','Rus tili',null) || ' ' || zz.list('U_S1','uz-5-B','Rus tili','IQ-0501'), '^student/true:RUS-VAZIFA\|BIR-UMUMIY student/true:BIR-SAVOL\|JAVOB$');
 select zz.chk('B02 o''quvchi sinfdoshining savolini ko''rmaydi', zz.list('U_S1','uz-5-B','Rus tili','IQ-0502'), '^ERR 42501');
 select zz.chk('B03 boshqa sinf o''quvchisi hech narsasini ko''rmaydi', zz.list('U_S3','uz-5-B','Rus tili',null) || '|' || zz.list('U_S3','uz-5-B','Rus tili','IQ-0501'), '^ERR 42501[^|]*\|ERR 42501');
 select zz.chk('B04 boshqa fan o''qituvchisi ko''rmaydi', zz.list('U_MAT','uz-5-B','Rus tili',null) || '|' || zz.list('U_MAT','uz-5-B','Rus tili','IQ-0501'), '^ERR 42501[^|]*\|ERR 42501');
@@ -159,7 +161,7 @@ select zz.chk('D03 shaxsiy yozishma rasmi: sinfdosh ko''rmaydi',
 select zz.chk('D04 so''ralmagan yo''lga, birovning yo''liga, yuborilgan faylning yo''liga yuklab bo''lmaydi',
   zz.put('U_S1','2026/uz-5-B/rus_tili/sinf/x.pdf','application/pdf',10) || '|' || zz.put('U_S2', zz.pt('img'),'image/jpeg',10) || '|' || zz.put('U_S1', zz.pt('img'),'image/jpeg',10) || '|' || zz.put(null, 'x.pdf','application/pdf',10), '^(ERR 42501[^|]*(\||$)){4}$');
 select zz.chk('D05 boshqa sinf / fan / yozishma uchun joy so''rab bo''lmaydi',
-  zz.up('U_S3','n1','uz-5-B','Rus tili','IQ-0501','image/png',10) || '|' || zz.up('U_MAT','n2','uz-5-B','Rus tili',null,'image/png',10) || '|' || zz.up('U_S1','n3','uz-5-B','Rus tili',null,'image/png',10) || '|' || zz.up('U_DIR','n4','uz-5-B','Rus tili',null,'image/png',10), '^(ERR 42501[^|]*(\||$)){4}$');
+  zz.up('U_S3','n1','uz-5-B','Rus tili','IQ-0501','image/png',10) || '|' || zz.up('U_MAT','n2','uz-5-B','Rus tili',null,'image/png',10) || '|' || zz.up('U_S3','n3','uz-5-B','Rus tili',null,'image/png',10) || '|' || zz.up('U_DIR','n4','uz-5-B','Rus tili',null,'image/png',10), '^(ERR 42501[^|]*(\||$)){4}$');
 select zz.up('U_S1','mv','uz-5-B','Rus tili','IQ-0501','image/png',100), zz.put('U_S1', zz.pt('mv'), 'image/png', 100) \g /dev/null
 select zz.chk('D06 bir chat uchun yuklangan fayl boshqa chatga yoki boshqa odam xabariga qo''shilmaydi',
   zz.send('U_S1','d6','uz-5-B','Matematika','IQ-0501','x','msg', zz.fid('mv')) || '|' || zz.send('U_RUS','d6b','uz-5-B','Rus tili','IQ-0501','x','msg', zz.fid('mv')) || '|' || zz.q($q$select count(*)::text from public.chat_messages where body = 'x'$q$), '^ERR 42501 Fayl[^|]*\|ERR 42501 Fayl[^|]*\|0$');
@@ -201,10 +203,46 @@ select zz.chk('F04 sozlamani faqat Direktor; noto''g''ri qiymat', zz.as('U_RUS',
 select zz.chk('F05 chat o''chirilsa — hamma uchun yopiq, Direktor o''qiydi', zz.as('U_DIR', $q$select public.chat_settings_set('{"enabled":false}')->>'enabled'$q$) || '|' || zz.list('U_RUS','uz-5-B','Rus tili',null) || '|' || zz.send('U_S1','f5','uz-5-B','Rus tili','IQ-0501','x') || '|' || left(zz.list('U_DIR','uz-5-B','Rus tili',null), 5), '^false\|ERR 42501[^|]*\|ERR 42501[^|]*\|admin$');
 select zz.as('U_DIR', $q$select public.chat_settings_set('{"enabled":true,"parentMode":"write"}')::text$q$) \g /dev/null
 
+-- ===== U. Umumiy chat (egasi, 2026-12-25: «O'quvchilar ham yozsin»; ota-ona kabinetidan ham) =====
+create or replace function zz.un(p_uid text, p_subj text) returns text language sql as $$   -- umumiy/maxsus o'qilmaganlar (5-B)
+  select zz.as(p_uid, format('select (r->>''unreadClass'') || ''/'' || (r->>''unread'') from jsonb_array_elements(public.chat_rooms()->''rooms'') r where r->>''classKey'' = ''uz-5-B'' and r->>''subject'' = %L limit 1', p_subj)) $$;
+select zz.chk('U01 sinfdoshi va o''qituvchi umumiy xabarni ko''radi (ismi bilan), Direktor ham; maxsus yozishma umumiy ro''yxatga chiqmaydi',
+  zz.as('U_S2', $q$select string_agg((i->>'name') || '/' || (i->>'role') || '/' || (i->>'mine'), ',') from jsonb_array_elements(public.chat_list('uz-5-B','Rus tili')->'items') i where i->>'body' = 'BIR-UMUMIY'$q$)
+  || '|' || (zz.list('U_RUS','uz-5-B','Rus tili',null) ~ 'BIR-UMUMIY')::text || '|' || (zz.list('U_DIR','uz-5-B','Rus tili',null) ~ '^admin/false:.*BIR-UMUMIY')::text || '|' || (zz.list('U_S2','uz-5-B','Rus tili',null) ~ 'SAVOL|JAVOB|OTA|rasm')::text,
+  '^Bola Bir/student/false\|true\|true\|false$');
+select zz.chk('U02 begona sinf, boshqa fan o''qituvchisi, kurator, kassir umumiy chatni ko''rmaydi', (select string_agg(left(zz.list(u,'uz-5-B','Rus tili',null), 9), '|') from unnest(array['U_S3','U_MAT','U_KUR','U_KAS',null]) u), '^(ERR 42501(\||$)){5}$');
+select zz.chk('U03 uy vazifasi turida — umumiy chatda ham faqat o''qituvchi', zz.send('U_S1','u3','uz-5-B','Rus tili',null,'x','homework'), '^ERR 42501 Uy vazifasini');
+select zz.chk('U04 ota-ona hisobi umumiy chatga ham yozadi (standart) — farzandi nomi va «ota-ona» belgisi bilan',
+  zz.q('select "classWrite" from public.chat_settings') || '|' || left(zz.list('U_P1','uz-5-B','Rus tili',null), 11) || '|' || zz.send('U_P1','u4','uz-5-B','Rus tili',null,'OTA-UMUMIY') || '|' || zz.as('U_S2', $q$select (i->>'name') || '/' || (i->>'role') from jsonb_array_elements(public.chat_list('uz-5-B','Rus tili')->'items') i where i->>'body' = 'OTA-UMUMIY'$q$), '^family\|parent/true\|ok\|Bola Bir/parent$');
+select zz.chk('U04b bir sinfda ikki farzand: xabar tanlangan farzand nomidan; tanlanmasa — ikkalasi; begona yoki boshqa sinfdagi bola nomidan — yo''q',
+  zz.send('U_P2','u5b','uz-5-B','Rus tili',null,'P2-A','msg',null,'IQ-0502') || '|' || zz.send('U_P2','u5c','uz-5-B','Rus tili',null,'P2-B') || '|' || zz.send('U_P2','u5d','uz-5-B','Rus tili',null,'x','msg',null,'IQ-0601') || '|' || zz.send('U_P1','u5e','uz-5-B','Rus tili',null,'x','msg',null,'IQ-0502') || '|' ||
+  zz.q($q$select string_agg("authorName", ';' order by seq) from public.chat_messages where body like 'P2-_'$q$), '^ok\|ok\|ERR 42501 Bu o''quvchi[^|]*\|ERR 42501 Bu o''quvchi[^|]*\|Bola Ikki;Bola Bir, Bola Ikki$');
+select zz.chk('U05 «o''qituvchi va o''quvchilar» rejimi: ota-ona hisobi umumiyni faqat o''qiydi, maxsusga yozadi',
+  zz.as('U_DIR', $q$select public.chat_settings_set('{"classWrite":"student"}')->>'classWrite'$q$) || '|' || left(zz.list('U_P1','uz-5-B','Rus tili',null), 12) || '|' || zz.send('U_P1','u5','uz-5-B','Rus tili',null,'x') || '|' || zz.up('U_P1','u4f','uz-5-B','Rus tili',null,'image/png',10) || '|' || zz.send('U_P1','u5f','uz-5-B','Rus tili','IQ-0501','OTA-2'), '^student\|parent/false\|ERR 42501 Umumiy chatni ota-ona[^|]*\|ERR 42501[^|]*\|ok$');
+select zz.chk('U06 ota-ona rejimi «faqat o''qish» umumiy chatdan ustun',
+  zz.as('U_DIR', $q$select public.chat_settings_set('{"parentMode":"read","classWrite":"family"}')->>'parentMode'$q$) || '|' || zz.send('U_P1','u6','uz-5-B','Rus tili',null,'x') || '|' || zz.send('U_S1','u6b','uz-5-B','Rus tili',null,'BIR-YANA'), '^read\|ERR 42501 Ota-ona[^|]*\|ok$');
+select zz.chk('U07 «faqat o''qituvchi» rejimi: o''quvchi umumiyga yozmaydi (o''qiydi), maxsusga yozadi; o''qituvchi yozadi',
+  zz.as('U_DIR', $q$select public.chat_settings_set('{"classWrite":"teacher","parentMode":"write"}')->>'classWrite'$q$) || '|' || zz.send('U_S1','u7','uz-5-B','Rus tili',null,'x') || '|' || zz.up('U_S1','u7f','uz-5-B','Rus tili',null,'image/png',10) || '|' || left(zz.list('U_S1','uz-5-B','Rus tili',null), 13)
+  || '|' || zz.send('U_S1','u7b','uz-5-B','Rus tili','IQ-0501','BIR-MAXSUS') || '|' || zz.send('U_RUS','u7c','uz-5-B','Rus tili',null,'ELON') || '|' || zz.as('U_S1', $q$select public.chat_rooms()->>'classWrite'$q$), '^teacher\|ERR 42501 Umumiy chatga faqat[^|]*\|ERR 42501[^|]*\|student/false\|ok\|ok\|teacher$');
+select zz.chk('U08 sozlama: faqat Direktor, faqat ma''lum qiymatlar', zz.as('U_RUS', $q$select public.chat_settings_set('{"classWrite":"student"}')::text$q$) || '|' || zz.as('U_DIR', $q$select public.chat_settings_set('{"classWrite":"hamma"}')::text$q$) || '|' || zz.as('U_DIR', $q$select public.chat_settings_set('{"classWrite":"family"}')->>'classWrite'$q$), '^ERR 42501[^|]*\|ERR 22023[^|]*\|family$');
+select zz.list('U_RUS','uz-5-B','Rus tili',null), zz.list('U_RUS','uz-5-B','Rus tili','IQ-0501'), zz.list('U_RUS','uz-5-B','Rus tili','IQ-0502'), zz.list('U_S2','uz-5-B','Rus tili',null), zz.list('U_S2','uz-5-B','Rus tili','IQ-0502') \g /dev/null
+select zz.chk('U09 o''qilmaganlar umumiy va maxsusda alohida; ikki marta sanalmaydi; ochgach 0',
+  zz.un('U_RUS','Rus tili') || ' ' || zz.send('U_S1','u9','uz-5-B','Rus tili',null,'U9-A') || zz.send('U_S1','u9b','uz-5-B','Rus tili',null,'U9-B') || zz.send('U_S1','u9c','uz-5-B','Rus tili','IQ-0501','U9-C') || ' ' || zz.un('U_RUS','Rus tili') || ' ' || zz.un('U_S2','Rus tili') || ' ' || zz.un('U_S1','Rus tili')
+  || ' ' || left(zz.list('U_RUS','uz-5-B','Rus tili',null), 12) || ' ' || zz.un('U_RUS','Rus tili'), '^0/0 okokok 2/1 2/0 0/0 teacher/true 0/1$');
+select zz.chk('U10 o''quvchi umumiy chatga rasm yuboradi: sinf ochadi, begona sinf — yo''q; video — yo''q',
+  zz.up('U_S1','ug','uz-5-B','Rus tili',null,'image/jpeg',1000) || '|' || zz.put('U_S1', zz.pt('ug'), 'image/jpeg', 900) || '|' || zz.send('U_S1','u10','uz-5-B','Rus tili',null,'','msg', zz.fid('ug')) || '|' || (select string_agg(zz.see(u, zz.pt('ug')), '' order by n) from unnest(array['U_S2','U_RUS','U_DIR','U_P1','U_S3','U_MAT',null]) with ordinality x(u, n))
+  || '|' || zz.up('U_S1','uv','uz-5-B','Rus tili',null,'video/mp4',10), '^ok\|1\|ok\|1111000\|ERR 22023 Videoni');
+select zz.chk('U11 shikoyat va yashirish umumiy chatda ham: sinfdoshi o''chira olmaydi, shikoyat qiladi; Direktor yashirgach sinfga ko''rinmaydi',
+  zz.as('U_S2', format('select public.chat_hide(%L)::text', zz.id('u9'))) || '|' || zz.as('U_S2', format('select public.chat_report(%L, %L)::text', zz.id('u9'), 'haqorat')) || '|' || zz.as('U_S3', format('select public.chat_report(%L)::text', zz.id('u9'))) || '|' || zz.as('U_P2', format('select public.chat_report(%L)::text', zz.id('u9'))) || '|' ||
+  zz.as('U_DIR', $q$select string_agg((r->>'by') || ':' || (r->>'author') || ':' || (r->>'body') || ':' || coalesce(r->>'studentId','umumiy'), ';' order by r->>'by') from jsonb_array_elements(public.chat_reports_list()) r$q$) || '|' ||
+  zz.as('U_DIR', format('select public.chat_hide(%L)::text', zz.id('u9'))) || '|' || (zz.list('U_S2','uz-5-B','Rus tili',null) ~ 'U9-A')::text || '|' || (zz.list('U_DIR','uz-5-B','Rus tili',null) ~ 'U9-A')::text,
+  '^ERR 42501[^|]*\|(<null>)?\|ERR 42501[^|]*\|(<null>)?\|Bola Bir, Bola Ikki \(ota-ona hisobi\):Bola Bir:U9-A:umumiy;Bola Ikki:Bola Bir:U9-A:umumiy\|(<null>)?\|false\|true$');
+select zz.chk('U12 kunlik chegara umumiy va maxsus uchun birga', zz.as('U_DIR', $q$select public.chat_settings_set('{"familyDayMsgs":1}')->>'familyDayMsgs'$q$) || '|' || zz.send('U_S1','u12','uz-5-B','Rus tili',null,'x') || '|' || zz.as('U_DIR', $q$select public.chat_settings_set('{"familyDayMsgs":60}')->>'familyDayMsgs'$q$), '^1\|ERR 54000 Bugun juda[^|]*\|60$');
+
 -- ===== G. Sinf almashsa =====
 update public.students set "classLetter" = 'A', grade = 6 where id = 'IQ-0502';
 select zz.chk('G01 boshqa sinfga o''tgan o''quvchi eski sinf chatini ko''rmaydi, yangisini ko''radi; o''qituvchi eski yozishmani o''qiydi, yozmaydi',
-  zz.list('U_S2','uz-5-B','Rus tili',null) || '|' || zz.list('U_S2','uz-5-B','Rus tili','IQ-0502') || '|' || zz.list('U_S2','uz-6-A','Adabiyot',null) || '|' || zz.list('U_RUS','uz-5-B','Rus tili','IQ-0502'), '^ERR 42501[^|]*\|ERR 42501[^|]*\|student/false:OLTI-A\|teacher/false:IKKI-SAVOL$');
+  zz.list('U_S2','uz-5-B','Rus tili',null) || '|' || zz.list('U_S2','uz-5-B','Rus tili','IQ-0502') || '|' || zz.list('U_S2','uz-6-A','Adabiyot',null) || '|' || zz.list('U_RUS','uz-5-B','Rus tili','IQ-0502'), '^ERR 42501[^|]*\|ERR 42501[^|]*\|student/true:OLTI-A\|teacher/false:IKKI-SAVOL$');
 
 -- ===== H. 30-iyun tozalashi =====
 create or replace function zz.sys(p_q text) returns text language plpgsql as $$   -- service_role (PostgREST'dagidek)
@@ -233,7 +271,7 @@ select set_config('zz.now', '2027-08-12 10:00:00', true) \g /dev/null
 select zz.chk('H03 kech yoqilgan server: muddati o''tgan fayllar va yetim fayl ro''yxatda, boshqa bucket — yo''q',
   zz.sys($q$select (p @> to_jsonb(array['yetim.pdf'])) || '/' || (p::text like '%notes/%') || '/' || (jsonb_array_length(p) >= 3) from (select public.chat_purge_paths()->'paths' p) x$q$), '^true/false/true$');
 select zz.chk('H04 fayl hali o''chmagan bo''lsa uning xabari ham qoladi (keyingi safar qayta)',
-  zz.sys($q$select (r->>'left') from public.chat_purge_commit() r$q$) || '|' || zz.q($q$select count(*)::text from public.chat_messages m where exists (select 1 from public.chat_files f where f."messageId" = m.id)$q$), '^2\|2$');
+  zz.sys($q$select (r->>'left') from public.chat_purge_commit() r$q$) || '|' || zz.q($q$select count(*)::text from public.chat_messages m where exists (select 1 from public.chat_files f where f."messageId" = m.id)$q$), '^3\|3$');
 delete from storage.objects o where o.bucket_id = 'chat' and (select public.chat_purge_paths()->'paths') ? o.name;   -- Storage API ishi
 select zz.chk('H05 keyin hammasi o''chadi, 1-iyuldan keyingi xabar qoladi', zz.sys($q$select (r->>'left') from public.chat_purge_commit() r$q$) || '|' || zz.q($q$select string_agg(body, ',') from public.chat_messages$q$)
   || '|' || zz.q($q$select count(*)::text from public.chat_files where "messageId" is not null$q$) || '|' || zz.q($q$select count(*)::text from public.chat_reports$q$), '^0\|YANGI-YIL\|0\|0$');
@@ -249,7 +287,7 @@ select zz.chk('H08 yuborilmay qolgan fayl 24 soatdan, yashirilgan xabar fayli 30
 
 select 'XATO  ' || name || E'\n      olindi: ' || got || E'\n      kutildi: ' || pat from zz.res where not ok order by n;
 select 'test-chat: ' || count(*) filter (where ok) || ' / ' || count(*) from zz.res;
-\set kutilgan 63
+\set kutilgan 76
 do $$ begin if exists (select 1 from zz.res where not ok) then raise exception 'test-chat: XATO bor'; end if; end $$;
 select count(*) = :kutilgan as soni from zz.res \gset
 \if :soni

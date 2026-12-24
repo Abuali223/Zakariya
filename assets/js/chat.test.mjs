@@ -62,3 +62,11 @@ test('ulanish: panel va kabinet bitta moduldan, chiqishda to‘xtaydi, bucket yo
   for (const s of [A, K]) assert.match(s, /uploadBytesNoOverwrite\(x\.ref\(x\.getStorage\(app,'chat'\)/);
   assert.match(Q, /values \('chat', 'chat', false,/); assert.match(read('migration/run-all.sql'), /\\ir doc-prints\.sql\s+[^\n]*\n(?:--[^\n]*\n)*\\ir chat\.sql/);
 });
+
+test('ikki bo‘lim: umumiy va maxsus; umumiyga ota-ona hisobidan ham yoziladi, farzand nomi bilan', () => {
+  const C = read('assets/js/chat.js'), A = read('admin.html'), Q = read('migration/chat.sql');
+  for (const x of ["gen: 'Umumiy chat'", "priv: 'Maxsus chat'", "gen: 'Общий чат'", "priv: 'Личный чат'"]) assert.ok(C.includes(x), x);
+  assert.match(C, /fam && !c\.studentId \? \{ p_as: c\.asId \|\| null \} : \{\}/); assert.match(C, /data-s="classWrite"/);
+  assert.match(Q, /"classWrite" text not null default 'family'/); assert.match(Q, /drop function if exists public\.chat_send\(uuid, text, text, text, text, text, text, uuid\[\]\);/);
+  assert.match(A, /Number\(x\.unread\)\|\|0\)\+\(Number\(x\.unreadClass\)\|\|0\)/, 'menyu belgisi umumiyni ham sanaydi');
+});
