@@ -239,6 +239,69 @@ select zz.chk('U11 shikoyat va yashirish umumiy chatda ham: sinfdoshi o''chira o
   '^ERR 42501[^|]*\|(<null>)?\|ERR 42501[^|]*\|(<null>)?\|Bola Bir, Bola Ikki \(ota-ona hisobi\):Bola Bir:U9-A:umumiy;Bola Ikki:Bola Bir:U9-A:umumiy\|(<null>)?\|false\|true$');
 select zz.chk('U12 kunlik chegara umumiy va maxsus uchun birga', zz.as('U_DIR', $q$select public.chat_settings_set('{"familyDayMsgs":1}')->>'familyDayMsgs'$q$) || '|' || zz.send('U_S1','u12','uz-5-B','Rus tili',null,'x') || '|' || zz.as('U_DIR', $q$select public.chat_settings_set('{"familyDayMsgs":60}')->>'familyDayMsgs'$q$), '^1\|ERR 54000 Bugun juda[^|]*\|60$');
 
+-- ===== K. Xodimning o'z farzandi (egasi, 2026-12-25: «O'qituvchi biriktirilsa ham kabinetda biriktirilmagan chiqyapti» — kabinet Direktor hisobida) =====
+set local iqror.migrating = '1';
+insert into public.users (id, name, email, role, status) values ('U_DK','Direktor Ota','dk@example.org','director','active'), ('U_TK','Ustoz Ona','tk@example.org','teacher','active')
+  on conflict (id) do update set role = excluded.role, status = excluded.status, name = excluded.name;
+update public.users set "assignedClasses" = '["uz-5-B"]', "assignedSubjects" = '["Tarix"]' where id = 'U_TK';
+insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus") values
+  ('IQ-0503','IQ-0503','Bola Dir',5,'B','uz',''), ('IQ-0504','IQ-0504','Bola Ust',5,'B','uz',''), ('IQ-0703','IQ-0703','Bola Yetti',7,'A','ru','');
+insert into public.child_claims (id, uid, "studentId", code, status) values ('k1','U_DK','IQ-0503','K','active'), ('k2','U_TK','IQ-0504','L','active'), ('k3','U_DK','IQ-0703','M','active');
+set local iqror.migrating = '';
+create or replace function zz.fr(p_uid text, p_fam boolean) returns text language sql as $$   -- xonalar: kim/sinf/fan/farzand
+  select zz.as(p_uid, format('select coalesce(string_agg(concat_ws(''/'', r->>''as'', r->>''classKey'', r->>''subject'', r->>''studentId''), '','' order by r->>''as'', r->>''subject''), ''yoq'') from jsonb_array_elements(public.chat_rooms(p_family => %L)->''rooms'') r', p_fam)) $$;
+create or replace function zz.fs(p_uid text, p_key text, p_ck text, p_subj text, p_sid text, p_body text, p_as text default null, p_files uuid[] default null, p_kind text default 'msg') returns text language sql as $$
+  select zz.as(p_uid, format('select case when (public.chat_send(%L, %L, %L, %L, %L, %L, null, %L::uuid[], %L, true))->>''id'' is not null then ''ok'' end', zz.id(p_key), p_ck, p_subj, p_sid, p_body, p_kind, p_files, p_as)) $$;
+create or replace function zz.fl(p_uid text, p_ck text, p_subj text, p_sid text, p_fam boolean default true) returns text language sql as $$   -- kim/yozadi: matn(m = meniki)
+  select zz.as(p_uid, format('select (r->>''as'') || ''/'' || (r->>''canWrite'') || '':'' || coalesce((select string_agg(coalesce(i->>''body'', ''-'') || case when (i->>''mine'')::boolean then ''(m)'' else '''' end, ''|'' order by (i->>''seq'')::int) from jsonb_array_elements(r->''items'') i where i->>''body'' like ''K-%%'' or i->>''body'' is null), '''') from public.chat_list(%L, %L, %L, null, 100, %L) r', p_ck, p_subj, p_sid, p_fam)) $$;
+select zz.chk('K01 Direktor: panelda — yozishmasi bor xonalar (admin), kabinetda — o''z farzandining fanlari (ota-ona), xabar hali yo''q bo''lsa ham',
+  (zz.fr('U_DK',false) ~ '^admin/')::text || '|' || (zz.fr('U_DK',false) ~ 'parent|IQ-0503|Tarix')::text || '|' || zz.fr('U_DK',true),
+  '^true\|false\|parent/uz-5-B/Adabiyot/IQ-0503,parent/uz-5-B/Matematika/IQ-0503,parent/uz-5-B/Rus tili/IQ-0503,parent/uz-5-B/Tarix/IQ-0503$');
+select zz.chk('K02 Direktor kabinetdan ikkala bo''limga farzandi nomidan yozadi va «ota-ona» belgisi bilan chiqadi; o''qituvchi va (umumiyni) sinfdosh ko''radi',
+  zz.fs('U_DK','k2a','uz-5-B','Tarix',null,'K-UMUM','IQ-0503') || '|' || zz.fs('U_DK','k2b','uz-5-B','Tarix','IQ-0503','K-MAXSUS') || '|' || zz.q($q$select string_agg("authorName" || '/' || "authorRole", ',' order by seq) from public.chat_messages where body like 'K-%'$q$)
+  || '|' || zz.fl('U_DK','uz-5-B','Tarix',null) || '|' || zz.fl('U_DK','uz-5-B','Tarix','IQ-0503') || '|' || zz.fl('U_TK','uz-5-B','Tarix','IQ-0503',false) || '|' || zz.fl('U_S1','uz-5-B','Tarix',null) || '|' || zz.fl('U_S1','uz-5-B','Tarix','IQ-0503'),
+  '^ok\|ok\|Bola Dir/parent,Bola Dir/parent\|parent/true:K-UMUM\(m\)\|parent/true:K-MAXSUS\(m\)\|teacher/true:K-MAXSUS\|student/true:K-UMUM\|ERR 42501');
+select zz.chk('K03 bu yo''l Direktorga birovning chatini ochmaydi: begona bola, boshqa sinf, begona bola nomi, uy vazifasi — yo''q; panelda ham yozmaydi',
+  zz.fs('U_DK','k3a','uz-5-B','Rus tili','IQ-0501','x') || '|' || zz.fs('U_DK','k3b','uz-6-A','Adabiyot',null,'x') || '|' || zz.fs('U_DK','k3c','uz-5-B','Rus tili',null,'x','IQ-0501') || '|' || zz.fs('U_DK','k3d','uz-5-B','Rus tili',null,'x','IQ-0503',null,'homework')
+  || '|' || zz.fl('U_DK','uz-5-B','Rus tili','IQ-0501') || '|' || zz.fl('U_DK','uz-6-A','Adabiyot',null) || '|' || zz.send('U_DK','k3e','uz-5-B','Tarix','IQ-0503','x') || '|' || zz.send('U_DK','k3f','uz-5-B','Tarix',null,'x'),
+  '^(ERR 42501[^|]*\|){6}ERR 42501 Direktor chatni faqat o''qiydi\|ERR 42501 Direktor chatni faqat o''qiydi$');
+select zz.chk('K04 farzandi bog''lanmagan Direktor va o''qituvchi kabinet yo''li bilan hech narsa o''qimaydi va yozmaydi',
+  zz.fr('U_DIR',true) || '|' || zz.fl('U_DIR','uz-5-B','Tarix',null) || '|' || zz.fs('U_DIR','k4','uz-5-B','Tarix',null,'x') || '|' || zz.fr('U_MAT',true) || '|' || zz.fl('U_MAT','uz-5-B','Matematika',null) || '|' || zz.fs('U_MAT','k4b','uz-5-B','Matematika',null,'x'),
+  '^yoq\|ERR 42501[^|]*\|ERR 42501[^|]*\|yoq\|ERR 42501[^|]*\|ERR 42501');
+select zz.chk('K05 o''qituvchi-ota-ona o''z fani va sinfida: kabinetda ota-ona, panelda o''qituvchi; ikkala tomonda «meniki» aralashmaydi',
+  zz.fr('U_TK',true) || '|' || zz.fs('U_TK','k5a','uz-5-B','Tarix','IQ-0504','K-ONA') || '|' || zz.send('U_TK','k5b','uz-5-B','Tarix','IQ-0504','K-USTOZ') || '|' || zz.fl('U_TK','uz-5-B','Tarix','IQ-0504') || '|' || zz.fl('U_TK','uz-5-B','Tarix','IQ-0504',false)
+  || '|' || zz.q($q$select string_agg("authorName" || '/' || "authorRole", ',' order by seq) from public.chat_messages where body in ('K-ONA','K-USTOZ')$q$) || '|' || zz.fl('U_TK','uz-5-B','Tarix','IQ-0503'),
+  '^parent/uz-5-B/Adabiyot/IQ-0504,parent/uz-5-B/Matematika/IQ-0504,parent/uz-5-B/Rus tili/IQ-0504,parent/uz-5-B/Tarix/IQ-0504\|ok\|ok\|parent/true:K-ONA\(m\)\|K-USTOZ\|teacher/true:K-ONA\|K-USTOZ\(m\)\|Bola Ust/parent,Ustoz Ona/teacher\|ERR 42501');
+create or replace function zz.fu(p_uid text, p_key text, p_sid text) returns text language plpgsql as $$
+declare r text;
+begin
+  r := zz.as(p_uid, format('select public.chat_upload(%L, %L, %L, %L, %L, %L, true)::text', 'uz-5-B', 'Tarix', p_sid, 'daftar.x', 'image/jpeg', 1000));
+  if r like 'ERR%' then return r; end if;
+  insert into zz.f values (p_key, (r::jsonb ->> 'id')::uuid, r::jsonb ->> 'path'); return 'ok';
+end $$;
+select zz.chk('K06 Direktor kabinetdan rasm yuboradi (o''z farzandi yozishmasiga); begona bolaga joy berilmaydi; panel yo''li bilan ham yo''q',
+  zz.fu('U_DK','kf','IQ-0503') || '|' || zz.put('U_DK', zz.pt('kf'), 'image/jpeg', 900) || '|' || zz.fs('U_DK','k6','uz-5-B','Tarix','IQ-0503','K-RASM',null, zz.fid('kf')) || '|' || (select string_agg(zz.see(u, zz.pt('kf')), '' order by n) from unnest(array['U_DK','U_TK','U_S1','U_P1','U_MAT']) with ordinality x(u, n))
+  || '|' || zz.fu('U_DK','kf2','IQ-0501') || '|' || zz.up('U_DK','kf3','uz-5-B','Tarix','IQ-0503','image/jpeg',10), '^ok\|1\|ok\|11000\|ERR 42501[^|]*\|ERR 42501 Direktor');
+select zz.chk('K07 ota-ona rejimi Direktorning kabinetiga ham amal qiladi (faqat o''qish, yopiq); chat o''chirilsa — yopiq',
+  zz.as('U_DIR', $q$select public.chat_settings_set('{"parentMode":"read"}')->>'parentMode'$q$) || '|' || left(zz.fl('U_DK','uz-5-B','Tarix','IQ-0503'), 13) || '|' || zz.fs('U_DK','k7','uz-5-B','Tarix','IQ-0503','x') || '|' ||
+  zz.as('U_DIR', $q$select public.chat_settings_set('{"parentMode":"off"}')->>'parentMode'$q$) || '|' || zz.fr('U_DK',true) || '|' || zz.fl('U_DK','uz-5-B','Tarix','IQ-0503') || '|' ||
+  zz.as('U_DIR', $q$select public.chat_settings_set('{"parentMode":"write","enabled":false}')->>'enabled'$q$) || '|' || zz.fr('U_DK',true) || '|' || zz.fl('U_DK','uz-5-B','Tarix','IQ-0503') || '|' || zz.as('U_DIR', $q$select public.chat_settings_set('{"enabled":true}')->>'enabled'$q$),
+  '^read\|parent/false:\|ERR 42501 Ota-ona[^|]*\|off\|yoq\|ERR 42501[^|]*\|false\|yoq\|ERR 42501[^|]*\|true$');
+select zz.chk('K08 kabinetda o''z xabarini o''chiradi, birovnikini — yo''q; shikoyat farzand nomidan',
+  zz.as('U_DK', format('select public.chat_hide(%L, true)::text', zz.id('k5a'))) || '|' || zz.as('U_DK', format('select public.chat_hide(%L, true)::text', zz.id('u7c'))) || '|' || zz.as('U_DK', format('select public.chat_hide(%L, true)::text', zz.id('k2a')))
+  || '|' || zz.q(format('select "deletedByRole" from public.chat_messages where id = %L', zz.id('k2a'))) || '|' || zz.as('U_DK', format('select public.chat_report(%L, %L, true)::text', zz.id('u7c'), 'sinov')) || '|' || zz.as('U_DK', format('select public.chat_report(%L, %L)::text', zz.id('u7c'), 'sinov'))
+  || '|' || zz.q(format('select "byName" from public.chat_reports where "messageId" = %L', zz.id('u7c'))), '^ERR 42501[^|]*\|ERR 42501[^|]*\|(<null>)?\|parent\|(<null>)?\|ERR 42501[^|]*\|Bola Dir \(ota-ona hisobi\)$');
+select zz.chk('K09 xona chiqmasa sababi ko''rinadi: farzandlar va sinfi (o''qituvchisi yo''q 7-A ham); panel javobida bu yo''q',
+  zz.as('U_DK', $q$select string_agg((k->>'studentId') || '=' || (k->>'classKey'), ',') from jsonb_array_elements(public.chat_rooms(true)->'kids') k$q$) || '|' || zz.as('U_DK', $q$select (public.chat_rooms() ? 'kids')::text$q$), '^IQ-0503=uz-5-B,IQ-0703=ru-7-A\|false$');
+select zz.chk('K10 o''qituvchi-ota-onaning kunlik xabar chegarasi ikki tomonda alohida',
+  zz.as('U_DIR', $q$select public.chat_settings_set('{"familyDayMsgs":2}')->>'familyDayMsgs'$q$) || '|' || zz.send('U_TK','k10a','uz-5-B','Tarix',null,'x') || '|' || zz.fs('U_TK','k10b','uz-5-B','Rus tili','IQ-0504','x') || '|' || zz.fs('U_TK','k10c','uz-5-B','Rus tili','IQ-0504','x')
+  || '|' || zz.send('U_TK','k10d','uz-5-B','Tarix',null,'x') || '|' || zz.as('U_DIR', $q$select public.chat_settings_set('{"familyDayMsgs":60}')->>'familyDayMsgs'$q$), '^2\|ok\|ok\|ERR 54000[^|]*\|ok\|60$');
+select zz.chk('K11 har funksiyaning bitta nusxasi (eskisi qolsa PostgREST chalkashadi); parametrsiz (eski sahifa) chaqiruv ham ishlaydi; anon — yopiq',
+  zz.q($q$select string_agg(p.proname || cnt, ',' order by p.proname) from (select proname, count(*) from pg_proc where proname in ('chat_acc','chat_acc_write','chat_rooms','chat_list','chat_send','chat_upload','chat_hide','chat_report') group by 1) p(proname, cnt)$q$)
+  || '|' || zz.as('U_P1', $q$select (jsonb_array_length(public.chat_rooms()->'rooms') > 0)::text$q$) || '|' || zz.as(null, 'select public.chat_rooms(true)::text'), '^chat_acc1,chat_acc_write1,chat_hide1,chat_list1,chat_report1,chat_rooms1,chat_send1,chat_upload1\|true\|ERR 42501 permission');
+
+delete from storage.objects where name = zz.pt('kf'); delete from public.chat_files where path = zz.pt('kf');   -- H bo'limi fayllarni sanaydi
+
 -- ===== G. Sinf almashsa =====
 update public.students set "classLetter" = 'A', grade = 6 where id = 'IQ-0502';
 select zz.chk('G01 boshqa sinfga o''tgan o''quvchi eski sinf chatini ko''rmaydi, yangisini ko''radi; o''qituvchi eski yozishmani o''qiydi, yozmaydi',
@@ -287,7 +350,7 @@ select zz.chk('H08 yuborilmay qolgan fayl 24 soatdan, yashirilgan xabar fayli 30
 
 select 'XATO  ' || name || E'\n      olindi: ' || got || E'\n      kutildi: ' || pat from zz.res where not ok order by n;
 select 'test-chat: ' || count(*) filter (where ok) || ' / ' || count(*) from zz.res;
-\set kutilgan 76
+\set kutilgan 87
 do $$ begin if exists (select 1 from zz.res where not ok) then raise exception 'test-chat: XATO bor'; end if; end $$;
 select count(*) = :kutilgan as soni from zz.res \gset
 \if :soni

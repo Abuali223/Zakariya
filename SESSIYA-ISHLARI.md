@@ -5236,6 +5236,25 @@ foydalanib kiradi. Shuning uchun shu kabinetdan yoza olsin».
 - **Sinov:** test-chat.sql 76, chat.test.mjs 8; eski (reliz 68) bazani xabar va fayli bilan ikki marta yangilash — yozuvlar o'zgarmadi; ekranlar jsdom + lokal
   PG16 da o'qituvchi, o'quvchi, ikki farzandli ota-ona va Direktor bilan. Haqiqiy brauzer va telefonda sinalmagan.
 
+## 153) Kabinet: chat tepada, to'lov va baholar yig'ilgan, Direktor ham ota-ona (reliz 70) — 2026-12-25
+
+Egasi (2026-12-25): «Kabinetda chat bo'limi yo'q. To'lovlar va o'qituvchiga baholar bo'limi cho'zilib ketgan. Bularni bitta bosish bilan ochiladigan
+qilish kerak»; «O'qituvchi biriktirilsa ham kabinetda biriktirilmagan chiqyapti» (kabinet Direktor hisobidan ochilgan).
+
+- **Sabab (sinovda isbotlangan):** `chat_rooms` Direktorga faqat panel ro'yxatini (xabari bor suhbatlar) berardi, farzandining fanlarini bermasdi — kabinet buni
+  «o'qituvchi biriktirilmagan» deb ko'rsatardi. O'z sinfida dars beradigan o'qituvchi-ota-ona esa kabinetda o'qituvchi bo'lib chiqardi.
+- **Oila ko'rinishi:** `chat_rooms`, `chat_list`, `chat_send`, `chat_upload`, `chat_hide`, `chat_report` ga ixtiyoriy `p_family` (standart false). Kabinet uni doim
+  yuboradi: xodimlik roli hisobga olinmaydi, faqat `child_claims` dagi faol farzand. Panelda Direktor avvalgidek faqat o'qiydi. Eski imzolar o'chiriladi.
+- **Chat kartasi** farzandlar ostida, doim turadi: yopiq holda yangi xabar soni, bir bosishda «Umumiy chat | Maxsus chat» va fanlar. Yuklanmasa — sababi va «Qayta
+  urinish». Xona bo'lmasa — rost sababi (sinf nomi bilan / farzand bog'lanmagan / ota-onalarga yopiq). Yopiq turganda xabar o'qilgan bo'lib qolmaydi.
+- **To'lovlar va Ustozlarga baho** yopiq turadi. To'lovning yopiq qatorida joriy oy holati, qarz va avans (`kabPaySum`, hisobi kartalar bilan bir xil); o'qib
+  bo'lmasa xato ochiq ko'rinadi. Ochiq-yopiqlik qayta chizilganda va farzand almashganda saqlanadi. To'lov ma'lumoti va mantiqi o'zgarmadi.
+- **Chatda o'qituvchi bo'lib chiqish sharti** (xona ko'rinmasa tekshirish): biriktirish saqlangan; o'quvchining sinfi va tili shu sinf; o'qituvchi hisobi faol va
+  roli o'qituvchi (faqat kurator — yetmaydi); `chat_off` da bu juftlik yo'q.
+- **Migratsiya:** `chat.sql` (faqat funksiyalar; jadval va ma'lumot o'zgarmadi). `SERVER_VER` avvalgidek 66, auth xizmati o'zgarmadi.
+- **Sinov:** test-chat.sql 87; kabinet-yigma.test.mjs 8; reliz 69 bazasi ustiga ikki marta; haqiqiy Chromium'da 390 / 360 / 1280 px, chat lokal PG16 dagi haqiqiy
+  funksiyalar bilan. Haqiqiy telefonda va jonli serverda sinalmagan.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

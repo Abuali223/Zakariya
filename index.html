@@ -350,6 +350,34 @@
   .kab-att-card{margin-top:16px;background:var(--white);border:1px solid var(--border);border-radius:16px;padding:22px}
   .kab-att-card .subs-l{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:14px}
   .kab-att-card .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+  /* Yig'iladigan bo'lim: chat, to'lovlar, ustozlarga baho — bitta bosishda ochiladi (kabFold) */
+  .kab-fold{padding:0;overflow:hidden}
+  .kab-fh{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:16px 22px;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+  #kab-chat:not(:empty){margin-bottom:16px}
+  .kab-fh:focus-visible{outline-offset:-3px}
+  .kab-ft{flex:1;min-width:0}
+  .kab-fold .kab-ft .subs-l{display:block;margin:0}
+  .kab-fs{display:flex;flex-wrap:wrap;gap:6px 8px;margin-top:7px;font-size:14px;line-height:1.35;color:var(--muted)}
+  .kab-fs .kp{border-radius:10px;padding:4px 10px;font-weight:600;font-size:13.5px;background:var(--bg);color:var(--muted)}
+  .kab-fs .kp.ok{background:#E4F5EC;color:#1d6b3d}
+  .kab-fs .kp.wait{background:#FEF3C7;color:#8A3A0B}
+  .kab-fs .kp.bad{background:#FDECEC;color:#B42318}
+  .kab-fv{flex:0 0 auto;width:12px;height:12px;border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;transform:translateY(-3px) rotate(45deg);transition:transform .18s;opacity:.65}
+  .kab-fh[aria-expanded="true"] .kab-fv{transform:translateY(3px) rotate(-135deg)}
+  .kab-fb{padding:0 22px 22px}
+  .kab-fb[hidden]{display:none}
+  @media(prefers-reduced-motion:reduce){.kab-fv{transition:none}}
+  .kab-fold[data-fold="chat"]{border-color:var(--teal)}
+  .kab-fold[data-fold="chat"] .kab-fh{background:var(--teal);color:#fff}
+  .kab-fold[data-fold="chat"] .kab-fh:focus-visible{outline-color:#fff}
+  .kab-fold[data-fold="chat"] .kab-ft b{display:block;font-size:17px;line-height:1.25}
+  .kab-fold[data-fold="chat"] .kab-fs{color:rgba(255,255,255,.88);margin-top:3px}
+  .kab-fold[data-fold="chat"] .kab-fb{padding-top:14px}
+  .kab-chat-n{flex:0 0 auto;min-width:28px;padding:4px 9px;border-radius:99px;background:#fff;color:#B42318;font-weight:700;font-size:14px;text-align:center}
+  .kab-chat-n[hidden]{display:none}
+  .kab-chat-bad{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .kab-chat-bad button{border:1px solid var(--teal);background:#fff;color:var(--teal);border-radius:10px;padding:10px 16px;min-height:44px;font:inherit;font-weight:600;cursor:pointer}
+  @media(max-width:560px){.kab-fh{padding:14px 16px}.kab-fb{padding:0 16px 16px}.kab-fold[data-fold="chat"] .kab-fb{padding:12px 10px 10px}}
   .kab-att-card .metrics .m{background:var(--bg);border-radius:10px;padding:12px;text-align:center}
   .kab-att-card .metrics .m b{font-family:var(--serif);font-weight:700;font-size:20px;color:var(--teal);display:block}
   .kab-att-card .metrics .m span{font-size:11.5px;color:var(--muted);margin-top:2px;display:block}
@@ -899,7 +927,7 @@ const T = {
     kab_pf_title:"Choraklik xarakteristika",kab_pf_general:"Umumiy xarakteristika",kab_pf_subjects:"Fan o‘qituvchilari izohi",kab_pf_note:"Sinf rahbari va fan o‘qituvchilari tomonidan to‘ldiriladi.",
     kab_dl:"📄 Rasmiy profilni yuklab olish",kab_dl_hint:"Farzandingizning to‘liq rasmiy profili (PDF) — QR orqali tekshiriladi.",kab_dl_wait:"Tayyorlanmoqda…",kab_dl_left:"Farzandingiz maktabdan chiqqan — rasmiy profil (ma’lumotnoma) kabinetdan berilmaydi. Kerakli ma’lumotnomani maktab ma’muriyatidan oling.",kab_dl_noqr:"Tekshirish kodi (QR) olinmadi — hujjat QR'siz chiqadi. Internetni tekshirib, keyinroq qayta yuklab oling.",
     fb_title:"Murojaat: arz-shikoyat yoki e‘tirof",fb_hint:"Fikringiz to‘g‘ridan-to‘g‘ri maktab ma‘muriyatiga boradi. Ismingiz ko‘rinadi.",fb_type_shikoyat:"Shikoyat",fb_type_etirof:"E‘tirof (minnatdorchilik)",fb_type_taklif:"Taklif",fb_ph:"Murojaatingizni yozing…",fb_send:"Yuborish",fb_sent:"Yuborildi ✓ Rahmat!",fb_err:"Yuborilmadi. Qayta urining.",fb_empty:"Iltimos, matn yozing.",fb_mine:"Sizning murojaatlaringiz",fb_none:"Hozircha murojaat yo‘q.",fb_st_new:"Yangi",fb_st_read:"Ko‘rildi",fb_st_resolved:"Hal qilindi",fb_reply:"Ma‘muriyat javobi:",
-    rate_title:"Ustozlarga baho",rate_hint:"Har bir ustozga 1–5 yulduz qo‘ying. Sizdan bitta ovoz — istalgan vaqt o‘zgartirsangiz bo‘ladi.",rate_g5:"Reyting qo‘yish 5-sinfdan boshlab mumkin.",rate_thanks:"Rahmat! Bahoyingiz qabul qilindi.",rate_err:"Saqlanmadi. Qayta urining.",
+    rate_title:"Ustozlarga baho",rate_hint:"Har bir ustozga 1–5 yulduz qo‘ying. Sizdan bitta ovoz — istalgan vaqt o‘zgartirsangiz bo‘ladi.",rate_sum0:"{n} ta ustoz. Baho qo‘yish uchun oching",rate_sum:"{k} / {n} ustozga baho qo‘ygansiz",rate_g5:"Reyting qo‘yish 5-sinfdan boshlab mumkin.",rate_thanks:"Rahmat! Bahoyingiz qabul qilindi.",rate_err:"Saqlanmadi. Qayta urining.",
     exam_title:"📅 Imtihon jadvali",exam_loading:"Yuklanmoqda…",exam_none:"Hozircha imtihon rejalashtirilmagan.",
     kab_pay_title:"To‘lovlar",kab_pay_loading:"To‘lovlar yuklanmoqda…",kab_pay_none:"Hozircha to‘lov hisob-fakturasi yo‘q.",kab_pay_paid:"To‘landi",kab_pay_soon:"To‘lov tez orada ulanadi",kab_pay_note:"Tugmani bosib Click yoki Uzum ilovasi orqali to‘lang. To‘lov qabul qilingach, holat avtomatik «To‘landi» bo‘ladi.",som:"so‘m",
     kab_tt_title:"Dars jadvali",kab_tt_loading:"Jadval yuklanmoqda…",kab_tt_none:"Dars jadvali hali kiritilmagan.",kab_tt_room:"xona",
@@ -907,7 +935,7 @@ const T = {
     kab_gr_title:"Baholar",kab_gr_loading:"Baholar yuklanmoqda…",kab_gr_none:"Hozircha baho kiritilmagan.",
     kab_gr_avg:"O‘rtacha",kab_gr_subjects:"Fanlar",kab_gr_quarters:"Choraklar",
     kab_gr_subject:"Fan",kab_gr_year:"Yillik",kab_gr_dynamics:"O‘sish dinamikasi (chorak o‘rtachasi)",
-    kab_chat_title:"O‘qituvchilar bilan chat",kab_chat_new:"Chatda yangi xabar",
+    kab_chat_title:"O‘qituvchilar bilan chat",kab_chat_new:"Yangi xabar",kab_chat_sub:"Umumiy chat va Maxsus chat",kab_chat_load:"Yuklanmoqda…",kab_chat_bad:"Chat yuklanmadi.",kab_chat_bad2:"Internetni tekshirib, qayta urinib ko‘ring.",kab_chat_retry:"Qayta urinish",
     kab_hw_title:"Uy vazifalari",kab_hw_loading:"Vazifalar yuklanmoqda…",kab_hw_none:"Hozircha uy vazifasi yo‘q.",
     kab_hw_done:"Bajardi",kab_hw_notdone:"Bajarmadi",kab_hw_unmarked:"Tekshirilmagan",kab_hw_rate:"Bajarilish",
     kab_hw_note:"O‘qituvchi har vazifani tekshirib «Bajardi» yoki «Bajarmadi» deb belgilaydi. Maktabda baho qo‘yilmaydi — ball faqat monitoringda.",
@@ -1006,7 +1034,7 @@ const T = {
     kab_pf_title:"Четвертная характеристика",kab_pf_general:"Общая характеристика",kab_pf_subjects:"Отзывы учителей-предметников",kab_pf_note:"Заполняется классным руководителем и учителями-предметниками.",
     kab_dl:"📄 Скачать официальный профиль",kab_dl_hint:"Полный официальный профиль ребёнка (PDF) — проверяется по QR.",kab_dl_wait:"Готовится…",kab_dl_left:"Ребёнок выбыл из школы — официальный профиль (справка) в кабинете не выдаётся. Нужную справку получите в администрации школы.",kab_dl_noqr:"Не удалось получить код проверки (QR) — документ выйдет без QR. Проверьте интернет и скачайте позже ещё раз.",
     fb_title:"Обращение: жалоба или благодарность",fb_hint:"Ваше сообщение направляется напрямую администрации школы. Ваше имя будет видно.",fb_type_shikoyat:"Жалоба",fb_type_etirof:"Благодарность",fb_type_taklif:"Предложение",fb_ph:"Напишите ваше обращение…",fb_send:"Отправить",fb_sent:"Отправлено ✓ Спасибо!",fb_err:"Не отправлено. Попробуйте ещё раз.",fb_empty:"Пожалуйста, напишите текст.",fb_mine:"Ваши обращения",fb_none:"Пока нет обращений.",fb_st_new:"Новое",fb_st_read:"Просмотрено",fb_st_resolved:"Решено",fb_reply:"Ответ администрации:",
-    rate_title:"Оценка учителей",rate_hint:"Поставьте каждому учителю 1–5 звёзд. Один голос от вас — можно изменить в любое время.",rate_g5:"Оценивать можно с 5 класса.",rate_thanks:"Спасибо! Ваша оценка принята.",rate_err:"Не сохранено. Попробуйте ещё раз.",
+    rate_title:"Оценка учителей",rate_hint:"Поставьте каждому учителю 1–5 звёзд. Один голос от вас — можно изменить в любое время.",rate_sum0:"Учителей: {n}. Откройте, чтобы поставить оценку",rate_sum:"Вы оценили {k} из {n} учителей",rate_g5:"Оценивать можно с 5 класса.",rate_thanks:"Спасибо! Ваша оценка принята.",rate_err:"Не сохранено. Попробуйте ещё раз.",
     exam_title:"📅 Расписание экзаменов",exam_loading:"Загрузка…",exam_none:"Экзамены пока не запланированы.",
     kab_pay_title:"Оплаты",kab_pay_loading:"Загрузка оплат…",kab_pay_none:"Пока нет счетов на оплату.",kab_pay_paid:"Оплачено",kab_pay_soon:"Оплата скоро будет подключена",kab_pay_note:"Нажмите кнопку и оплатите через приложение Click или Uzum. После оплаты статус автоматически станет «Оплачено».",som:"сум",
     kab_tt_title:"Расписание",kab_tt_loading:"Загрузка расписания…",kab_tt_none:"Расписание пока не внесено.",kab_tt_room:"каб.",
@@ -1014,7 +1042,7 @@ const T = {
     kab_gr_title:"Оценки",kab_gr_loading:"Загрузка оценок…",kab_gr_none:"Оценки пока не внесены.",
     kab_gr_avg:"Средний",kab_gr_subjects:"Предметы",kab_gr_quarters:"Четверти",
     kab_gr_subject:"Предмет",kab_gr_year:"Год",kab_gr_dynamics:"Динамика роста (среднее за четверть)",
-    kab_chat_title:"Чат с учителями",kab_chat_new:"Новые сообщения в чате",
+    kab_chat_title:"Чат с учителями",kab_chat_new:"Новые сообщения",kab_chat_sub:"Общий чат и личный чат",kab_chat_load:"Загрузка…",kab_chat_bad:"Чат не загрузился.",kab_chat_bad2:"Проверьте интернет и попробуйте ещё раз.",kab_chat_retry:"Повторить",
     kab_hw_title:"Домашние задания",kab_hw_loading:"Загрузка заданий…",kab_hw_none:"Домашних заданий пока нет.",
     kab_hw_done:"Выполнил",kab_hw_notdone:"Не выполнил",kab_hw_unmarked:"Не проверено",kab_hw_rate:"Выполнение",
     kab_hw_note:"Учитель проверяет каждое задание и отмечает «Выполнил» или «Не выполнил». Оценки в школе не ставятся — баллы только в мониторинге.",
@@ -1409,11 +1437,11 @@ function renderKabinet(){
   }).join('');
   const s = findStudent(active);
   // Maktabdan chiqqan farzand (s.left — arxiv qoidasi, toChild): rasmiy profil tugmasi o'rnida aniq xabar (A7-07; server ham rad etadi).
-  const detail = s ? (studentCardHTML(s)+`<div class="kab-main"><div id="kab-ann"></div><div id="kab-chat-new"></div><div id="kab-menu"></div><div id="kab-tg"></div><div class="kab-att-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">${s.left?`<div id="kab-dl-left" class="small" style="color:#B45309">${esc(t.kab_dl_left)}</div>`:`<div class="small" style="color:var(--muted)">${esc(t.kab_dl_hint)}</div><button id="kab-dl-btn" class="btn" style="background:var(--brand,#1F9982);color:#fff;border:none;padding:10px 16px;border-radius:10px;font-weight:600;cursor:pointer">${esc(t.kab_dl)}</button>`}</div><div id="kab-profile"></div><div id="kab-tsummary"></div><div id="kab-invoices"></div><div id="kab-health"></div><div id="kab-att"></div><div id="kab-grades"></div><div id="kab-monitoring"></div><div id="kab-timetable"></div><div id="kab-exams"></div><div id="kab-chat"></div><div id="kab-homework"></div><div id="kab-rating"></div><div id="kab-feedback"></div></div>`)
+  const detail = s ? (studentCardHTML(s)+`<div class="kab-main"><div id="kab-ann"></div><div id="kab-menu"></div><div id="kab-tg"></div><div class="kab-att-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">${s.left?`<div id="kab-dl-left" class="small" style="color:#B45309">${esc(t.kab_dl_left)}</div>`:`<div class="small" style="color:var(--muted)">${esc(t.kab_dl_hint)}</div><button id="kab-dl-btn" class="btn" style="background:var(--brand,#1F9982);color:#fff;border:none;padding:10px 16px;border-radius:10px;font-weight:600;cursor:pointer">${esc(t.kab_dl)}</button>`}</div><div id="kab-profile"></div><div id="kab-tsummary"></div><div id="kab-invoices"></div><div id="kab-health"></div><div id="kab-att"></div><div id="kab-grades"></div><div id="kab-monitoring"></div><div id="kab-timetable"></div><div id="kab-exams"></div><div id="kab-homework"></div><div id="kab-rating"></div><div id="kab-feedback"></div></div>`)
     : `<div class="cls-empty" style="margin-top:16px">${esc(t.kab_missing)} <b>${esc(active)}</b></div>`;
   host.innerHTML = `<div class="kab-children"><div class="kab-children-l">${esc(t.kab_children)} <span class="kab-cnt">${childIds.length}</span></div>
       <div class="kab-chips">${chips}${pendChips}</div>${addForm}</div>
-    <div id="kab-bus"></div>
+    ${s?'<div id="kab-chat"></div>':''}<div id="kab-bus"></div>
     <div id="kab-detail"${s?' class="kab-2col"':''}>${detail}</div>`;
   renderKabBus();
   host.querySelectorAll('[data-sel]').forEach(b=>b.onclick=async()=>{ if(b.dataset.sel===active) return; try{ await A.setActiveChild(b.dataset.sel); }catch(e){} renderKabinet(); });
@@ -1448,22 +1476,46 @@ function busAgo(updatedAt){
   const m=Math.floor(s/60); if(m<60) return m+' daqiqa oldin';
   const h=Math.floor(m/60); return h+' soat oldin';
 }
+// Yig'iladigan bo'lim (egasi, 2026-12-25: «Bularni bitta bosish bilan ochiladigan qilish kerak»): sarlavhasi bosilsa ochiladi / yopiladi, yopiq
+//   turganda ham eng kerakli narsa bitta qatorda ko'rinadi (sum — HTML, chaqiruvchi ekranlaydi). Ochiq-yopiqlik SHU o'zgaruvchida: kabinet yoki
+//   bo'lim qayta chizilganda yopilib qolmaydi; boshqa hisob kirsa — hammasi yopiq.
+let _kabOpen={ who:'' };
+function kabOpen(){ const A=window.IqrorAuth, u=A&&A.getUser&&A.getUser(), who=String((u&&u.uid)||''); if(_kabOpen.who!==who) _kabOpen={ who }; return _kabOpen; }
+function kabFold(key, head, sum, body, extra){
+  const on=!!kabOpen()[key];
+  return `<div class="kab-att-card kab-fold" data-fold="${key}"><button type="button" class="kab-fh" aria-expanded="${on}" aria-controls="kab-fb-${key}"><span class="kab-ft">${head}<span class="kab-fs">${sum}</span></span>${extra||''}<span class="kab-fv" aria-hidden="true"></span></button><div class="kab-fb" id="kab-fb-${key}"${on?'':' hidden'}>${body}</div></div>`;
+}
+function kabFoldToggle(btn){
+  const card=btn.closest('[data-fold]'), body=card&&card.querySelector('.kab-fb'); if(!body) return;
+  const on=btn.getAttribute('aria-expanded')!=='true';
+  kabOpen()[card.dataset.fold]=on; btn.setAttribute('aria-expanded', String(on)); body.hidden=!on;
+  if(on && card.dataset.fold==='chat' && _chatUI) _chatUI.refresh();
+}
+document.addEventListener('click', e=>{ const b=e.target&&e.target.closest&&e.target.closest('.kab-fh'); if(b) kabFoldToggle(b); });
+
 // 💬 Chat (egasi, 2026-12-24): o'quvchi / ota-ona o'z sinfining fan o'qituvchilariga savol beradi, sinfga berilgan vazifalarni ko'radi.
-//   Ekran — assets/js/chat.js (panel bilan bitta); kim kimga yozishi serverda (migration/chat.sql). Serverda chat yo'q bo'lsa — karta chiqmaydi.
-let _chatUI=null, _chatKeep={ who:'' };   // _chatKeep — kabinet qayta chizilganda yozilayotgan matn yo'qolmasin (boshqa farzand / hisob — yangisi)
+//   Ekran — assets/js/chat.js (panel bilan bitta); kim kimga yozishi serverda (migration/chat.sql).
+//   Karta kabinet tepasida, farzandlar ostida DOIM turadi (egasi, 2026-12-25: «Kabinetda chat bo'limi ham ko'rinsin»): yangi xabar soni kartada;
+//   yuklanmasa — jim yo'qolmaydi, sababi va «Qayta urinish» chiqadi. Faqat maktabdan chiqqan farzandda yo'q (server ham bermaydi).
+let _chatUI=null, _chatKeep={ who:'' }, _chatTry=0;   // _chatKeep — kabinet qayta chizilganda yozilayotgan matn yo'qolmasin (boshqa farzand / hisob — yangisi)
 function stopKabChat(){ if(_chatUI){ try{ _chatUI.stop(); }catch(e){} _chatUI=null; } }
 async function renderKabChat(s){
   stopKabChat();
-  const t=T[lang], box=$("#kab-chat"), FB=window.IqrorFB, A=window.IqrorAuth, u=A&&A.getUser&&A.getUser(); if(!box || s.left || !u || !(FB&&FB.chat)) return;
+  const t=T[lang], box=$("#kab-chat"), FB=window.IqrorFB, A=window.IqrorAuth, u=A&&A.getUser&&A.getUser(); if(!box || s.left || !u) return;
   const who=u.uid+'|'+s.id; if(_chatKeep.who!==who) _chatKeep={ who };
-  const api=await FB.chat(); if($("#kab-chat")!==box || !api) return;
-  let m=null; try{ await api.rpc('chat_rooms',{}); }catch(e){ if(/PGRST202|42883/.test(String((e&&e.code)||''))) return; }   // boshqa xato (tarmoq) — kartada yoziladi
-  try{ m=await import('./assets/js/chat.js'); }catch(e){ m=null; }
-  if($("#kab-chat")!==box || !m) return;
-  box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_chat_title)}</div><div id="kab-chat-host"></div></div>`;
-  _chatUI=m.mountChat({ host:$("#kab-chat-host"), rpc:api.rpc, put:api.put, url:api.url, lang, mode:'family', studentId:s.id, keep:_chatKeep, toast:(x,bad)=>{ if(bad) alert(x); },
-    onUnread:n=>{ const b=$("#kab-chat-new"); if(!b) return; b.innerHTML=n>0?`<button type="button" class="kab-att-card" style="width:100%;text-align:left;font:inherit;font-weight:600;cursor:pointer;color:var(--teal)">💬 ${esc(t.kab_chat_new)}: ${n}</button>`:'';
-      const x=b.querySelector('button'); if(x) x.onclick=()=>box.scrollIntoView({ behavior:'smooth', block:'start' }); } });
+  const fail=why=>{ if($("#kab-chat")!==box) return; stopKabChat();
+    box.innerHTML=`<div class="kab-att-card kab-chat-bad" role="status"><div><b>💬 ${esc(t.kab_chat_title)}</b><div class="small" style="color:#B42318;margin-top:4px">${esc(t.kab_chat_bad)} ${esc(why||t.kab_chat_bad2)}</div></div><button type="button">${esc(t.kab_chat_retry)}</button></div>`;
+    box.querySelector('button').onclick=()=>{ _chatTry++; renderKabChat(s); }; };
+  box.innerHTML=kabFold('chat', `<b>💬 ${esc(t.kab_chat_title)}</b>`, esc(t.kab_chat_load), '<div id="kab-chat-host"></div>', '<span class="kab-chat-n" hidden></span>');
+  let api=null, m=null;
+  try{ api=FB&&FB.chat ? await FB.chat() : null; if(api) m=await import('./assets/js/chat.js'+(_chatTry?'?r='+_chatTry:'')); }catch(e){ m=null; }   // ?r= — yuklanmay qolgan modulni brauzer eslab qolmasin
+  if($("#kab-chat")!==box) return;
+  if(!api || !m) return fail();
+  const sub=box.querySelector('.kab-fs'), cnt=box.querySelector('.kab-chat-n'); let base=t.kab_chat_sub, n=0;
+  const head=()=>{ sub.textContent=n>0?`${t.kab_chat_new}: ${n}`:base; cnt.hidden=!(n>0); cnt.textContent=n>99?'99+':String(n); };
+  _chatUI=m.mountChat({ host:box.querySelector('#kab-chat-host'), rpc:api.rpc, put:api.put, url:api.url, lang, mode:'family', studentId:s.id, keep:_chatKeep, toast:(x,bad)=>{ if(bad) alert(x); },
+    visible:()=>!!kabOpen().chat, onUnread:k=>{ n=Number(k)||0; head(); },
+    onInfo:i=>{ if(i.err) return fail(i.err); base=i.rooms?t.kab_chat_sub:i.why; head(); } });
 }
 async function renderKabBus(){
   const box=$("#kab-bus"), FB=window.IqrorFB;
@@ -1553,9 +1605,9 @@ async function renderKabRating(s){
       return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eef2ef">
         <div><b style="font-size:14px">${esc(tc.name||'')}</b> <span class="small" style="color:var(--muted)">${esc((lang==='ru'?tc.sru:tc.suz)||'')}</span></div>
         <div class="rate-cell" data-ti="${i}" style="white-space:nowrap">${starRow(cur)}${cur?` <span class="small" style="color:#1F9982;font-weight:700">✓</span>`:''}</div></div>`; }).join('');
-    box.innerHTML=`<div class="kab-att-card"><div class="subs-l">⭐ ${esc(t.rate_title)}</div>
-      <div class="small" style="color:var(--muted);margin:2px 0 8px">${esc(t.rate_hint)}</div>
-      <div id="kab-rate-msg" class="small" style="display:none;margin-bottom:6px"></div>${rows}</div>`;
+    const done=teachers.filter(tc=>Number(mine[tc.id])>0).length;
+    box.innerHTML=kabFold('rate', `<span class="subs-l">⭐ ${esc(t.rate_title)}</span>`, esc((done?t.rate_sum:t.rate_sum0).replace('{k}',done).replace('{n}',teachers.length)), `<div class="small" style="color:var(--muted);margin:2px 0 8px">${esc(t.rate_hint)}</div>
+      <div id="kab-rate-msg" class="small" style="display:none;margin-bottom:6px"></div>${rows}`);
     box.querySelectorAll('.rate-cell').forEach(cell=>{ const tc=teachers[Number(cell.dataset.ti)]; if(!tc) return;
       cell.querySelectorAll('.rate-star').forEach(btn=>btn.onclick=async()=>{ const n=Number(btn.dataset.n);
         const ok=await window.IqrorFB.submitRating({teacherId:tc.id, stars:n, raterRole, studentId:(s&&s.id)||''});
@@ -1786,7 +1838,8 @@ async function renderKabTeacherSummary(studentId){
 }
 async function renderKabInvoices(studentId){
   const t=T[lang], box=$("#kab-invoices"); if(!box || !(window.IqrorFB&&window.IqrorFB.getInvoices)) return;
-  box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_pay_title)}</div><div class="cls-empty" style="margin:0;padding:16px">${esc(t.kab_pay_loading)}</div></div>`;
+  const payHead=`<span class="subs-l">${esc(t.kab_pay_title)}</span>`;
+  box.innerHTML=kabFold('pay', payHead, esc(t.kab_pay_loading), `<div class="cls-empty" style="margin:0;padding:16px">${esc(t.kab_pay_loading)}</div>`);
   const [invs, cfg, credit] = await Promise.all([ window.IqrorFB.getInvoices(studentId), window.IqrorFB.getPayConfig(), (window.IqrorFB.getCredit?window.IqrorFB.getCredit(studentId):0) ]);
   if($("#kab-invoices")!==box) return;
   // FAIL-CLOSED: getInvoices XATOДА null qaytaradi ([] = haqiqatan bo'sh). null bo'lsa "qarz yo'q" deb
@@ -1799,7 +1852,8 @@ async function renderKabInvoices(studentId){
   const isRu=lang==='ru';
   const cr=Number(credit)||0;   // AVANS (ortiqcha to'lov) — public[3]
   const avansHtml = cr>0 ? `<div class="inv-card paid" style="border-color:#bfe4cc"><div class="inv-top"><div class="inv-period"><span class="inv-cal">💰</span><div><div class="inv-mo">${isRu?'Аванс':'Avans'}</div><div class="inv-sub">${isRu?'в счёт будущих оплат':'keyingi to‘lovlarga'}</div></div></div><span class="inv-badge paid">✓</span></div><div class="inv-body"><div class="inv-amt-l">${isRu?'Остаток аванса':'Avans qoldig‘i'}</div><div class="inv-amt" style="color:#137a5f">${fmt(cr)} <small>${esc(t.som)}</small></div></div></div>` : '';
-  if(!list.length){ box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_pay_title)}</div>${avansHtml?`<div class="inv-list">${avansHtml}</div>`:`<div class="cls-empty" style="margin:0;padding:16px">${esc(t.kab_pay_none)}</div>`}</div>`; return; }
+  if(!list.length){ box.innerHTML=avansHtml ? kabFold('pay', payHead, `<span class="kp ok">${isRu?'Аванс':'Avans'}: ${fmt(cr)} ${esc(t.som)}</span>`, `<div class="inv-list">${avansHtml}</div>`)
+      : `<div class="kab-att-card"><div class="subs-l">${esc(t.kab_pay_title)}</div><div class="cls-empty" style="margin:0;padding:16px">${esc(t.kab_pay_none)}</div></div>`; return; }
   const MO=isRu?['','Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь']
               :['','Yanvar','Fevral','Mart','Aprel','May','Iyun','Iyul','Avgust','Sentabr','Oktabr','Noyabr','Dekabr'];
   const moLabel=m=>{ const p=String(m||'').split('-'); if(p.length>=2){ const mm=parseInt(p[1],10); return (MO[mm]||p[1])+' '+p[0]; } return m||''; };
@@ -1839,8 +1893,28 @@ async function renderKabInvoices(studentId){
       <div class="inv-body"><div class="inv-amt-l">${paid?(isRu?'Сумма':'Summa'):partial?(isRu?'Осталось оплатить':'To‘lovga qoldi'):(isRu?'Сумма к оплате':'To‘lov summasi')}</div><div class="inv-amt">${fmt(paid?amt:rem)} <small>${esc(t.som)}</small></div>${paidNote}${dueNote}${sickNote}${actions}</div>
     </div>`;
   }).join('');
-  box.innerHTML=`<div class="kab-att-card"><div class="subs-l">${esc(t.kab_pay_title)}</div><div class="inv-list">${avansHtml}${cards}</div>
-    <p class="small muted" style="margin:14px 0 0;padding:0 2px">${esc(t.kab_pay_note)}</p></div>`;
+  box.innerHTML=kabFold('pay', payHead, kabPaySum(list, cr, { isRu, fmt, moLabel, som:t.som, tday:new Date(Date.now()+5*3600e3).toISOString().slice(0,10) }), `<div class="inv-list">${avansHtml}${cards}</div>
+    <p class="small muted" style="margin:14px 0 0;padding:0 2px">${esc(t.kab_pay_note)}</p>`);
+}
+// Yopiq turgan «To'lovlar» qatori: joriy oy holati va qarz (to'lanmagan oy hech qachon yashirin qolmasin). Faqat KO'RSATISH — hisob-kitob
+//   yuqoridagi kartalar bilan bir xil: muddat — oyning 10-sanasi, qolgani = summa − to'langan (kabinet-yigma.test.mjs ikkalasini solishtiradi).
+function kabPaySum(list, credit, o){
+  const { isRu, fmt, moLabel, som, tday }=o, cur=tday.slice(0,7), late=Number(tday.slice(8,10))>10;
+  const mo=i=>{ const m=String(i.month||'').slice(0,7); return /^\d{4}-(0[1-9]|1[0-2])$/.test(m)?m:''; };
+  const rem=i=>Math.max(0,(Number(i.amount)||0)-(Number(i.paidAmount)||0)), sum=a=>a.reduce((x,i)=>x+rem(i),0);
+  const pill=(k,x)=>`<span class="kp ${k}">${esc(x)}</span>`, money=n=>`${fmt(n)} ${som}`, out=[];
+  const now=list.filter(i=>mo(i)===cur), open=list.filter(i=>i.status!=='paid'), nowOpen=now.filter(i=>i.status!=='paid');
+  if(!now.length) out.push(pill('', `${moLabel(cur)}: ${isRu?'счёта пока нет':'hisob hali yo‘q'}`));
+  else if(!nowOpen.length) out.push(pill('ok', `${moLabel(cur)}: ✓ ${isRu?'оплачено':'to‘landi'}`));
+  else { const part=nowOpen.some(i=>Number(i.paidAmount)>0), x=money(sum(nowOpen));
+    out.push(late ? pill('bad', `${moLabel(cur)}: ${isRu?`осталось ${x}, срок прошёл`:`${x} qoldi, muddati o‘tgan`}`)
+                  : pill('wait', `${moLabel(cur)}: ${part?(isRu?`осталось ${x}`:`${x} qoldi`):(isRu?`к оплате ${x}`:`${x} to‘lanadi`)}, ${isRu?`до 10.${cur.slice(5)}`:`10.${cur.slice(5)} gacha`}`)); }
+  const names=a=>a.length===1&&a[0].month?moLabel(a[0].month):`${a.length} ${isRu?'мес.':'oy'}`;
+  const debt=open.filter(i=>mo(i)&&mo(i)<cur&&rem(i)>0), wait=open.filter(i=>mo(i)!==cur&&!(mo(i)&&mo(i)<cur)&&rem(i)>0);
+  if(debt.length) out.push(pill('bad', `${isRu?'Долг':'Qarz'}: ${names(debt)}, ${money(sum(debt))}`));
+  if(wait.length) out.push(pill('wait', `${isRu?'Ожидает оплаты':'To‘lov kutilmoqda'}: ${names(wait)}, ${money(sum(wait))}`));
+  if(credit>0) out.push(pill('ok', `${isRu?'Аванс':'Avans'}: ${money(credit)}`));
+  return out.join('');
 }
 // Kasal kunlar va hamshira (D1): ma'lumotnoma holati (kutilmoqda / tasdiqlandi / rad etildi + sabab), hamshiraga murojaatlar
 //   (sana, shikoyat, chora) va sog'liq kartasi (allergiya, dori). Ma'lumot bo'lmasa — bo'lim ko'rsatilmaydi.

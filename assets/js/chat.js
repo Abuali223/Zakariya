@@ -6,6 +6,8 @@
 //     Ochiq suhbat tepasida ham shu ikki tugma turadi. Umumiyga kim yozishi — sozlama (chat_rooms.classWrite).
 //   mountChat(ctx) -> { stop, refresh }.  ctx: { host, rpc(fn,p), put(path,blob,type), url(path) -> imzolangan havola, lang:'uz'|'ru',
 //     mode:'staff'|'family', studentId (family), admin (Direktor), toast(t,bad), onUnread(n), addHomework({classKey,subject,text,dueDate}),
+//     visible() — ixtiyoriy: ekran ko'rinib turibdimi (yig'ilgan bo'limda ochiq suhbat o'qilmaydi va «o'qildi» bo'lib qolmaydi),
+//     onInfo({ err, rooms, why }) — ixtiyoriy: ro'yxat yuklangach / yuklanmagach (kabinet kartasining bitta qatori uchun; why — xona yo'qligining sababi),
 //     keep:{} — sahifa ko'rinishi qayta chizilganda yozilayotgan matn va ochiq suhbat saqlanadigan joy (chiqishda chaqiruvchi yangilaydi) }.
 //   HUQUQNI BU FAYL HAL QILMAYDI: kim qaysi chatni ko'rishi va yozishi — serverda (migration/chat.sql); bu yerda faqat ko'rinish.
 //   Fayl: rasm brauzerda kichraytiriladi (1600 px, JPEG — joylashuv va qurilma ma'lumoti ham o'chadi), PDF va video — o'zicha, chegara bilan.
@@ -76,24 +78,24 @@ const uuid = () => { if (globalThis.crypto && crypto.randomUUID) return crypto.r
 // ---------------------------------------------------------------- matnlar
 const TXT = {
   uz: { title: 'Chat', loading: 'Yuklanmoqda…', back: '‹ Orqaga', gen: 'Umumiy chat', genSub: { teacher: 'Butun sinf ko‘radi, faqat o‘qituvchi yozadi', student: 'Butun sinf ko‘radi, o‘quvchilar ham yozadi', family: 'Butun sinf ko‘radi va yozadi' },
-    priv: 'Maxsus chat', privSub: 'Faqat siz va o‘qituvchi ko‘radi (Direktor ham o‘qiy oladi)', privSubT: 'Bitta o‘quvchi bilan, sinfdoshlari ko‘rmaydi', genWarn: 'Bu yerga yozganingizni butun sinf ko‘radi.', genAsk: 'Savol, uy vazifasi va e’lonlar shu yerda.', notice: 'Direktor barcha yozishmalarni o‘qiy oladi.', noTeacher: 'O‘qituvchi biriktirilmagan', noRoomsF: 'Farzandning sinfiga hali fan o‘qituvchisi biriktirilmagan.', noRoomsT: 'Sizga hali sinf va fan biriktirilmagan. Direktorga ayting.',
+    priv: 'Maxsus chat', privSub: 'Faqat siz va o‘qituvchi ko‘radi (Direktor ham o‘qiy oladi)', privSubT: 'Bitta o‘quvchi bilan, sinfdoshlari ko‘rmaydi', genWarn: 'Bu yerga yozganingizni butun sinf ko‘radi.', genAsk: 'Savol, uy vazifasi va e’lonlar shu yerda.', notice: 'Direktor barcha yozishmalarni o‘qiy oladi.', noTeacher: 'O‘qituvchi biriktirilmagan', noRoomsF: 'Farzandning sinfiga hali fan o‘qituvchisi biriktirilmagan.', noRoomsK: '{c} sinfiga hozircha fan o‘qituvchisi biriktirilmagan. Sinf noto‘g‘ri bo‘lsa yoki o‘qituvchi bor bo‘lsa, maktabga ayting.', noKid: 'Farzand hozir hech bir sinfda ko‘rinmayapti. Maktabga ayting.', parOff: 'Maktab ota-onalar uchun chatni hozircha yopgan.', noRoomsT: 'Sizga hali sinf va fan biriktirilmagan. Direktorga ayting.',
     noRoomsA: 'Hali yozishma yo‘q.', empty: 'Hali xabar yo‘q.', emptyAsk: 'Tushunmagan mavzuni yozing, daftaringiz rasmini ham yuborishingiz mumkin.', older: 'Oldingi xabarlar', ph: 'Xabar yozing…', send: 'Yuborish', attach: 'Fayl qo‘shish', hw: 'Uy vazifasi', due: 'Topshirish', hwSec: '«Uy vazifalari» bo‘limiga ham qo‘shilsin',
     hwSecFail: 'Xabar yuborildi, lekin «Uy vazifalari» bo‘limiga qo‘shilmadi. O‘sha bo‘limda qo‘lda kiriting.', hwFile: 'Vazifa chatdagi faylda', readOnlyClass: 'Umumiy chatga faqat o‘qituvchi yozadi. Savolingizni «Maxsus chat»da yozing.', readOnlyPar: 'Umumiy chatga o‘qituvchi va o‘quvchilar yozadi. Savolingizni «Maxsus chat»da yozing.', readOnly: 'Bu yozishmani faqat o‘qish mumkin.', readAdmin: 'Direktor: faqat o‘qish.',
     del: 'O‘chirish', delQ: 'Xabar o‘chirilsinmi?', hide: 'Yashirish', hideQ: 'Xabar hammadan yashirilsinmi? Sizga ko‘rinib turadi.', report: 'Shikoyat', reportQ: 'Nima bo‘ldi? Shikoyat Direktorga boradi:', reported: 'Shikoyat yuborildi', deleted: 'Xabar o‘chirilgan', deletedAdm: 'Direktor yashirgan', parent: 'ota-ona hisobi', teacher: 'o‘qituvchi',
     today: 'Bugun', yesterday: 'Kecha', open: 'Ochish', show: 'Ko‘rish', left: 'sinfda emas', search: 'O‘quvchini qidirish…', pupils: 'O‘quvchilar', me: 'Siz', sending: 'Yuborilmoqda…', prep: 'Fayl tayyorlanmoqda…', parentNote: n => `Xabar ${n ? n + ' nomidan, ' : ''}«ota-ona hisobi» belgisi bilan boradi.`,
     purgeNote: d => `Xabar va fayllar ${d} kuni oxirida o‘chiriladi.`, purgeWarn: d => `${d} kuni oxirida chatdagi barcha xabar va fayllar o‘chiriladi. Kerakli fayllarni hozir saqlab oling.`,
     badType: 'Faqat rasm (JPG, PNG, WEBP), PDF yoki video (MP4, MOV, WEBM).', emptyFile: 'Fayl bo‘sh.', noVideo: 'Videoni faqat o‘qituvchi yuboradi.', tooBig: n => `Fayl juda katta: ko‘pi bilan ${n} MB.`, videoHint: 'Uzun videoni YouTube’ga qo‘yib, havolasini yuboring.', max5: 'Bitta xabarga ko‘pi bilan 5 ta fayl.', badImg: 'Rasmni o‘qib bo‘lmadi.', srvBig: 'Server bu hajmdagi faylni qabul qilmadi. Kichikroq fayl yuboring.',
-    notReady: 'Chat bu serverda hali yoqilmagan.', offline: 'Internet yo‘q. Matn saqlanib turibdi, qayta yuboring.', relogin: 'Seans tugagan. Chiqib, qayta kiring.', limit: 'Bugungi chegara tugadi.', denied: 'Bu chat sizga biriktirilmagan.', fail: 'Bajarilmadi. Qayta urinib ko‘ring.', off: 'Chat hozir o‘chirilgan.', fileFail: 'Faylni ochib bo‘lmadi: ',
+    notReady: 'Chat bu serverda hali yoqilmagan.', offline: 'Internet yo‘q. Matn saqlanib turibdi, qayta yuboring.', offlineLoad: 'Internetni tekshiring.', relogin: 'Seans tugagan. Chiqib, qayta kiring.', limit: 'Bugungi chegara tugadi.', denied: 'Bu chat sizga biriktirilmagan.', fail: 'Bajarilmadi. Qayta urinib ko‘ring.', off: 'Chat hozir o‘chirilgan.', fileFail: 'Faylni ochib bo‘lmadi: ',
     tabTalk: 'Suhbatlar', tabRep: 'Shikoyatlar', tabSet: 'Sozlamalar', noRep: 'Shikoyat yo‘q.', done: 'Ko‘rib chiqildi', toTalk: 'Suhbatni ochish', msgs: 'xabar', wrote: 'yozgan' },
   ru: { title: 'Чат', loading: 'Загрузка…', back: '‹ Назад', gen: 'Общий чат', genSub: { teacher: 'Видит весь класс, пишет только учитель', student: 'Видит весь класс, ученики тоже пишут', family: 'Видит и пишет весь класс' },
-    priv: 'Личный чат', privSub: 'Видите только вы и учитель (директор тоже может читать)', privSubT: 'С одним учеником, одноклассники не видят', genWarn: 'Всё, что вы здесь напишете, увидит весь класс.', genAsk: 'Здесь вопросы, домашние задания и объявления.', notice: 'Директор может читать всю переписку.', noTeacher: 'Учитель не назначен', noRoomsF: 'Классу ребёнка пока не назначены учителя-предметники.', noRoomsT: 'Вам пока не назначены класс и предмет. Сообщите директору.',
+    priv: 'Личный чат', privSub: 'Видите только вы и учитель (директор тоже может читать)', privSubT: 'С одним учеником, одноклассники не видят', genWarn: 'Всё, что вы здесь напишете, увидит весь класс.', genAsk: 'Здесь вопросы, домашние задания и объявления.', notice: 'Директор может читать всю переписку.', noTeacher: 'Учитель не назначен', noRoomsF: 'Классу ребёнка пока не назначены учителя-предметники.', noRoomsK: 'Классу {c} пока не назначен учитель-предметник. Если класс указан неверно или учитель есть, сообщите школе.', noKid: 'Ребёнок сейчас не числится ни в одном классе. Сообщите школе.', parOff: 'Школа пока закрыла чат для родителей.', noRoomsT: 'Вам пока не назначены класс и предмет. Сообщите директору.',
     noRoomsA: 'Переписки пока нет.', empty: 'Сообщений пока нет.', emptyAsk: 'Напишите, какая тема непонятна. Можно отправить и фото тетради.', older: 'Предыдущие сообщения', ph: 'Напишите сообщение…', send: 'Отправить', attach: 'Добавить файл', hw: 'Домашнее задание', due: 'Сдать до', hwSec: 'Добавить и в раздел «Домашние задания»',
     hwSecFail: 'Сообщение отправлено, но в раздел «Домашние задания» не добавлено.', hwFile: 'Задание в файле в чате', readOnlyClass: 'В общий чат пишет только учитель. Свой вопрос задайте в «Личном чате».', readOnlyPar: 'В общий чат пишут учитель и ученики. Свой вопрос задайте в «Личном чате».', readOnly: 'Эту переписку можно только читать.', readAdmin: 'Директор: только чтение.',
     del: 'Удалить', delQ: 'Удалить сообщение?', hide: 'Скрыть', hideQ: 'Скрыть сообщение от всех? Вы его будете видеть.', report: 'Пожаловаться', reportQ: 'Что случилось? Жалобу получит директор:', reported: 'Жалоба отправлена', deleted: 'Сообщение удалено', deletedAdm: 'Скрыто директором', parent: 'аккаунт родителя', teacher: 'учитель',
     today: 'Сегодня', yesterday: 'Вчера', open: 'Открыть', show: 'Показать', left: 'не в классе', search: 'Найти ученика…', pupils: 'Ученики', me: 'Вы', sending: 'Отправка…', prep: 'Подготовка файла…', parentNote: n => `Сообщение уйдёт ${n ? 'от имени: ' + n + ', ' : ''}с пометкой «аккаунт родителя».`,
     purgeNote: d => `Сообщения и файлы удаляются в конце дня ${d}.`, purgeWarn: d => `В конце дня ${d} все сообщения и файлы чата будут удалены. Сохраните нужные файлы сейчас.`,
     badType: 'Только фото (JPG, PNG, WEBP), PDF или видео (MP4, MOV, WEBM).', emptyFile: 'Файл пустой.', noVideo: 'Видео отправляет только учитель.', tooBig: n => `Файл слишком большой: не больше ${n} МБ.`, videoHint: 'Длинное видео загрузите на YouTube и отправьте ссылку.', max5: 'Не больше 5 файлов в сообщении.', badImg: 'Не удалось прочитать фото.', srvBig: 'Сервер не принял файл такого размера. Отправьте файл поменьше.',
-    notReady: 'Чат на этом сервере ещё не включён.', offline: 'Нет интернета. Текст сохранён, отправьте ещё раз.', relogin: 'Сеанс закончился. Выйдите и войдите снова.', limit: 'Лимит на сегодня исчерпан.', denied: 'У вас нет доступа к этому чату.', fail: 'Не получилось. Попробуйте ещё раз.', off: 'Чат сейчас отключён.', fileFail: 'Не удалось открыть файл: ',
+    notReady: 'Чат на этом сервере ещё не включён.', offline: 'Нет интернета. Текст сохранён, отправьте ещё раз.', offlineLoad: 'Проверьте интернет.', relogin: 'Сеанс закончился. Выйдите и войдите снова.', limit: 'Лимит на сегодня исчерпан.', denied: 'У вас нет доступа к этому чату.', fail: 'Не получилось. Попробуйте ещё раз.', off: 'Чат сейчас отключён.', fileFail: 'Не удалось открыть файл: ',
     tabTalk: 'Переписка', tabRep: 'Жалобы', tabSet: 'Настройки', noRep: 'Жалоб нет.', done: 'Рассмотрено', toTalk: 'Открыть переписку', msgs: 'сообщ.', wrote: 'написал(а)' },
 };
 
@@ -114,9 +116,10 @@ const CSS = `.icx{container-type:inline-size;font-size:15px;line-height:1.45}
 .icx .i-h{padding:12px 16px 4px;font-weight:700;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.icx .i-h span{font-weight:400;font-size:12.5px;color:var(--muted)}
 .icx .i-part{padding:12px 16px 4px 28px;border-top:1px solid var(--border-2)}.icx .i-part b{display:block;font-size:15px}.icx .i-part span{display:block;font-size:12.5px;color:var(--muted)}
 .icx .i-ic{flex:0 0 auto;font-size:18px;line-height:1}
-.icx .i-seg{display:flex;gap:6px;padding:8px 14px;border-bottom:1px solid var(--border);background:#fff}
-.icx .i-seg button{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--border);background:#fff;border-radius:10px;padding:8px 6px;font-weight:600;font-size:14px;color:var(--ink);min-height:44px}
-.icx .i-seg button.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.icx .i-seg,.icx .i-parts{display:flex;gap:6px;padding:8px 14px;border-bottom:1px solid var(--border);background:#fff}
+.icx .i-pnote{padding:10px 16px;font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--border-2)}
+.icx .i-seg button,.icx .i-parts button{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--border);background:#fff;border-radius:10px;padding:8px 6px;font-weight:600;font-size:14px;color:var(--ink);min-height:44px}
+.icx .i-seg button.on,.icx .i-parts button.on{background:var(--teal);border-color:var(--teal);color:#fff}
 .icx .i-bd{background:var(--bad,#C0392B);color:#fff;border-radius:999px;min-width:20px;padding:1px 7px;font-size:12px;font-weight:700;text-align:center;flex:0 0 auto}
 .icx .i-empty{padding:22px 16px;text-align:center;color:var(--muted)}
 .icx .i-find{margin:10px 16px;width:calc(100% - 32px);padding:10px 12px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:16px;box-sizing:border-box}
@@ -176,9 +179,14 @@ export function mountChat(ctx) {
   const say = (m, bad) => { try { ctx.toast ? ctx.toast(m, bad) : (bad && alert(m)); } catch (e) { /* oyna yo'q */ } };
   const E = e => errMsg(e, lang);
   const alive = () => !S.dead && host.isConnected;
+  const shown = () => { try { return !ctx.visible || !!ctx.visible(); } catch (e) { return true; } };
   const roomKey = r => [r.classKey, r.subject, r.studentId || ''].join('\u0001');
-  const args = c => ({ p_class: c.classKey, p_subject: c.subject, p_student: c.studentId || null });
+  const famP = fam ? { p_family: true } : {};      // kabinet: xodim (Direktor, o'qituvchi) ham o'z farzandi chatida — ota-ona
+  const args = c => ({ p_class: c.classKey, p_subject: c.subject, p_student: c.studentId || null, ...famP });
   const draft = () => { const k = roomKey(S.cur); return S.drafts[k] || (S.drafts[k] = { text: '', files: [], hw: false, due: '', sec: true, id: uuid(), busy: '', err: '', paint: null }); };
+  // Xona chiqmasa — rost sababi: sozlama yopiq / o'quvchi bog'lanmagan yoki sinfi yo'q / shu (nomi yozilgan) sinfga fan o'qituvchisi ulanmagan.
+  const noRoomsTxt = () => { if (S.st.parentMode === 'off') return T.parOff; const ks = S.st.kids; if (!Array.isArray(ks)) return T.noRoomsF;
+    const k = ks.find(x => !ctx.studentId || x.studentId === ctx.studentId); return k ? T.noRoomsK.split('{c}').join(classLbl(k.classKey, lang)) : T.noKid; };
   const badge = n => n > 0 ? `<span class="i-bd" aria-label="${n}">${n > 99 ? '99+' : n}</span>` : '';
   const genSub = () => T.genSub[(S.st && S.st.classWrite) || 'teacher'] || T.genSub.teacher;
   const rowBtn = (attrs, t, sub, n, on, ic) => `<button type="button" class="i-row${on ? ' on' : ''}" ${attrs}>${ic ? `<span class="i-ic" aria-hidden="true">${ic}</span>` : ''}<span class="t"><b>${esc(t)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span>${badge(n)}<span class="go" aria-hidden="true">›</span></button>`;
@@ -189,12 +197,14 @@ export function mountChat(ctx) {
   // ---- ro'yxat ----
   const rooms = () => ((S.st && S.st.rooms) || []).filter(r => !fam || !ctx.studentId || r.studentId === ctx.studentId);
   async function loadRooms(quiet) {
-    try { S.st = await ctx.rpc('chat_rooms', {}); S.err = ''; }
-    catch (e) { S.err = E(e); if (quiet && S.st) return; }
+    try { S.st = await ctx.rpc('chat_rooms', { ...famP }); S.err = ''; }
+    catch (e) { const x = E(e); S.err = x === T.offline ? T.offlineLoad : x; if (quiet && S.st) return; }
+    if (!alive()) return;
+    if (ctx.onInfo) ctx.onInfo({ err: S.st ? '' : S.err, rooms: rooms().length, why: !S.st || rooms().length ? '' : S.st.enabled ? noRoomsTxt() : T.off });
     if (!alive()) return;
     if (ctx.onUnread && S.st) ctx.onUnread(adm ? Number(S.st.reports) || 0 : sumUnread(rooms()));
     if (S.openRoom && !fam) await loadThreads(S.openRoom, true);
-    if (!alive()) return; const first = !q('.i-head'); paintList(quiet); if (first && S.cur && !S.chat) loadChat();
+    if (!alive()) return; const first = !q('.i-head'); paintList(quiet); if (first && S.cur && !S.chat && shown()) loadChat();
   }
   async function loadThreads(key, quiet) {
     const [classKey, subject] = key.split('\u0001');
@@ -203,11 +213,20 @@ export function mountChat(ctx) {
   }
   function listHtml() {
     const rs = rooms(), cur = S.cur ? roomKey(S.cur) : '';
-    if (!rs.length) return `<div class="i-empty">${esc(!S.st.enabled && !adm ? T.off : fam ? T.noRoomsF : adm ? T.noRoomsA : T.noRoomsT)}</div>`;
+    if (!rs.length) return `<div class="i-empty">${esc(!S.st.enabled && !adm ? T.off : fam ? noRoomsTxt() : adm ? T.noRoomsA : T.noRoomsT)}</div>`;
+    if (fam) return famHtml(rs, cur);
     return rs.map((r, i) => { const k = r.classKey + '\u0001' + r.subject, open = S.openRoom === k;
-      const who = (r.teachers || []).join(', ') || T.noTeacher, sub = fam ? who : adm ? `${who} · ${r.count} ${T.msgs}` : '';
-      const inner = !open ? '' : fam ? rowBtn(`data-fam="${i}" data-w="gen"`, T.gen, genSub(), r.unreadClass, cur === roomKey({ ...r, studentId: '' }), '👥') + rowBtn(`data-fam="${i}" data-w="priv"`, T.priv, T.privSub, r.unread, cur === roomKey(r), '👤') : threadsHtml(k, cur, r);
-      return `${rowBtn(`data-room="${i}" aria-expanded="${open}"`, fam ? r.subject : `${classLbl(r.classKey, lang)} · ${r.subject}`, sub, adm ? r.reports : (Number(r.unread) || 0) + (Number(r.unreadClass) || 0), false)}${open ? `<div class="i-sub">${inner}</div>` : ''}`; }).join('');
+      const sub = adm ? `${(r.teachers || []).join(', ') || T.noTeacher} · ${r.count} ${T.msgs}` : '';
+      const inner = !open ? '' : threadsHtml(k, cur, r);
+      return `${rowBtn(`data-room="${i}" aria-expanded="${open}"`, `${classLbl(r.classKey, lang)} · ${r.subject}`, sub, adm ? r.reports : (Number(r.unread) || 0) + (Number(r.unreadClass) || 0), false)}${open ? `<div class="i-sub">${inner}</div>` : ''}`; }).join('');
+  }
+  // Kabinet: tepada «Umumiy chat | Maxsus chat», ostida fanlar — bitta bosishda shu bo'limdagi suhbat (egasi, 2026-12-25). Tanlov keep'da.
+  function famHtml(rs, cur) {
+    const n = k => rs.reduce((a, r) => a + (Number(r[k]) || 0), 0), nG = n('unreadClass'), nP = n('unread');
+    if (!keep.part) keep.part = !nG && nP ? 'priv' : 'gen';
+    const priv = keep.part === 'priv';
+    return `<div class="i-parts" role="group" aria-label="${esc(T.title)}">${[['gen', '👥', T.gen, nG], ['priv', '👤', T.priv, nP]].map(([k, ic, l, c]) => `<button type="button" data-part="${k}" aria-pressed="${keep.part === k}" class="${keep.part === k ? 'on' : ''}"><span aria-hidden="true">${ic}</span><span>${esc(l)}</span>${badge(c)}</button>`).join('')}</div>
+      <div class="i-pnote">${esc(priv ? T.privSub : genSub())}</div>${rs.map((r, i) => rowBtn(`data-fam="${i}"`, r.subject, (r.teachers || []).join(', ') || T.noTeacher, priv ? r.unread : r.unreadClass, cur === roomKey(priv ? r : { ...r, studentId: '' }))).join('')}`;
   }
   function threadsHtml(k, cur, room) {
     const [classKey, subject] = k.split('\u0001'), th = S.threads[k];
@@ -239,10 +258,11 @@ export function mountChat(ctx) {
     const el = q('.i-l'), html = listHtml(), foc = doc.activeElement && doc.activeElement.classList && doc.activeElement.classList.contains('i-find');
     if (quiet && el.dataset.sig === html) return;
     const top = el.scrollTop; el.innerHTML = html; el.dataset.sig = html; el.scrollTop = top;
-    qa('[data-fam]').forEach(b => { b.onclick = () => openFam(rooms()[Number(b.dataset.fam)], b.dataset.w === 'priv'); });
+    qa('[data-fam]').forEach(b => { b.onclick = () => openFam(rooms()[Number(b.dataset.fam)], keep.part === 'priv'); });
+    qa('[data-part]').forEach(b => { b.onclick = () => { keep.part = b.dataset.part; paintList(); }; });
     qa('[data-room]').forEach(b => { b.onclick = async () => { const r = rooms()[Number(b.dataset.room)], k = r.classKey + '\u0001' + r.subject;
       if (S.openRoom === k) { S.openRoom = keep.openRoom = ''; paintList(); return; }
-      S.openRoom = keep.openRoom = k; S.find = ''; paintList(); if (fam) return; await loadThreads(k); if (alive()) paintList(); }; });
+      S.openRoom = keep.openRoom = k; S.find = ''; paintList(); await loadThreads(k); if (alive()) paintList(); }; });
     qa('[data-th]').forEach(b => { b.onclick = () => { const [classKey, subject] = S.openRoom.split('\u0001'), t = b.dataset.th === '' ? null : S.threads[S.openRoom][Number(b.dataset.th)];
       if (!t) return openGen(classKey, subject);
       openChat({ classKey, subject, studentId: t.studentId, title: t.name, sub: `${classLbl(classKey, lang)} · ${subject}` }); }; });
@@ -252,7 +272,7 @@ export function mountChat(ctx) {
   // ---- suhbat ----
   // Kabinet: shu fan bo'yicha maxsus yoki umumiy chat. asId — umumiyda qaysi farzand nomidan yoziladi (hisobda bir necha farzand bo'lishi mumkin).
   function openFam(r, priv) {
-    const who = (r.teachers || []).join(', ');
+    const who = (r.teachers || []).join(', '); keep.part = priv ? 'priv' : 'gen';
     openChat({ classKey: r.classKey, subject: r.subject, studentId: priv ? r.studentId : '', asId: r.studentId, asName: r.studentName || '', title: r.subject, sub: priv ? [who, T.privSub].filter(Boolean).join(' · ') : `${classLbl(r.classKey, lang)} · ${genSub()}` });
   }
   const openGen = (classKey, subject) => openChat({ classKey, subject, studentId: '', title: `${classLbl(classKey, lang)} · ${subject}`, sub: genSub() });
@@ -340,8 +360,8 @@ export function mountChat(ctx) {
     if (S.io) S.io.disconnect();
     S.io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { S.io.unobserve(x.target); load(x.target); } }), { root: el, rootMargin: '200px' }) : null;
     qa('[data-img]').forEach(b => { b.onclick = () => (b.dataset.kept ? openFile(b.dataset.img) : load(b)); if (!b.dataset.kept) { S.io ? S.io.observe(b) : load(b); } });
-    qa('[data-hide]').forEach(b => { b.onclick = async () => { if (!confirm(adm ? T.hideQ : T.delQ)) return; b.disabled = true; try { await ctx.rpc('chat_hide', { p_id: b.dataset.hide }); await loadChat(); if (adm) loadRooms(true); } catch (e) { b.disabled = false; say(E(e), true); } }; });
-    qa('[data-rep]').forEach(b => { b.onclick = async () => { const r = prompt(T.reportQ, ''); if (r === null) return; b.disabled = true; try { await ctx.rpc('chat_report', { p_id: b.dataset.rep, p_reason: r.slice(0, 500) }); say(T.reported); await loadChat(); } catch (e) { b.disabled = false; say(E(e), true); } }; });
+    qa('[data-hide]').forEach(b => { b.onclick = async () => { if (!confirm(adm ? T.hideQ : T.delQ)) return; b.disabled = true; try { await ctx.rpc('chat_hide', { p_id: b.dataset.hide, ...famP }); await loadChat(); if (adm) loadRooms(true); } catch (e) { b.disabled = false; say(E(e), true); } }; });
+    qa('[data-rep]').forEach(b => { b.onclick = async () => { const r = prompt(T.reportQ, ''); if (r === null) return; b.disabled = true; try { await ctx.rpc('chat_report', { p_id: b.dataset.rep, p_reason: r.slice(0, 500), ...famP }); say(T.reported); await loadChat(); } catch (e) { b.disabled = false; say(E(e), true); } }; });
   }
 
   // ---- yozish maydoni ----
@@ -452,9 +472,11 @@ export function mountChat(ctx) {
 
   // ---- yangilanib turish: faqat sahifa ko'rinib turganda ----
   let n = 0;
-  const tick = setInterval(() => { if (!alive()) return stop(); if (doc.hidden || S.tab !== 'talk') return; n++; if (S.cur && S.chat) loadChat(true); if (n % 5 === 0) loadRooms(true); }, ctx.pollMs || 12000);
+  const tick = setInterval(() => { if (!alive()) return stop(); if (doc.hidden || S.tab !== 'talk') return; n++; if (S.cur && S.chat && shown()) loadChat(true); if (n % 5 === 0) loadRooms(true); }, ctx.pollMs || 12000);
   if (tick.unref) tick.unref();
   function stop() { S.dead = true; clearInterval(tick); if (S.io) S.io.disconnect(); }
   loadRooms();
-  return { stop, refresh: () => loadRooms(true) };
+  // Yig'ilgan bo'lim qayta ochilganda chaqiriladi: ro'yxat va ochiq suhbat yangilanadi, suhbat oxirgi xabarda turadi.
+  function refresh() { loadRooms(true); if (!S.st || !S.cur || !shown() || !q('.i-list')) return; const l = q('.i-list'); l.scrollTop = l.scrollHeight; loadChat(!!S.chat); }
+  return { stop, refresh };
 }
