@@ -205,7 +205,7 @@ set local iqror.migrating = '1';
 \ir homework-marks.sql
 -- R10-8 (audit 2026-12-17): Direktor bosh sahifasi moliya jamlari serverda (public.dash_fin_totals) — butun faktura / to'lov tarixi yuklanmaydi
 \ir dash-totals.sql
--- 2026-12-24: eski sanali tushum (2026-09-01 … 2026-12-29) — kassa hujjatisiz, faqat Direktor
+-- 2026-12-24: eski sanali tushum (2026-07-01 … 2026-12-29) — kassa hujjatisiz, faqat Direktor
 \ir old-pay.sql
 -- F2.9 (moliya rejasi «Huquqlar II»): pul jadvallariga to'g'ridan-to'g'ri yozuv detektori / qulfi va pul funksiyalari bayrog'i —
 --   zanjirning OXIRIDA (rls-* fayllaridan oldin): detektor triggerlari barcha pul jadvallari yaratilgandan keyin qo'yiladi.

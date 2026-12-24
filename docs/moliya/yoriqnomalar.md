@@ -223,7 +223,7 @@ berilmaydi — buxgalter kassirni nazorat qiladi). To‘rt bo‘lim ochiladi:
 - **«Buxgalteriya»** (faqat ko‘rish) — kirim, chiqim, xarajatlar ro‘yxati va toifalari, xodim avanslari, berilgan maosh, **oylik
   vedomost** (holati va qatorlari), A4 oylik hisobot.
 
-**Eski sanali tushum** (reliz 63; Moliya menejeri va Direktor): Google Sheets’da kirim qilingan, saytga kiritilmay qolgan to‘lov (01.09 –
+**Eski sanali tushum** (reliz 63; Moliya menejeri va Direktor): Google Sheets’da kirim qilingan, saytga kiritilmay qolgan to‘lov (01.07 –
 29.12.2026) «To‘lovlar» → **«🕘 Eski sanali tushum»** oynasidan haqiqiy sanasi bilan kiritiladi. Kirim orderi yozilmaydi, kassa qoldig‘i va
 kassa kitobi o‘zgarmaydi; o‘quvchining qarzi va o‘sha kunning tushumi o‘zgaradi. Hali sanalmagan pul bu yerda kiritilmaydi. Xato yozuvni
 faqat Direktor bekor qiladi. Boshlang‘ich qoldiq (31.12) tuzilgach oyna yopiladi — kiritishni 4-yanvargacha tugating.

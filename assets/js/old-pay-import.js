@@ -20,8 +20,8 @@ export const dayDiff = (a, b) => Math.round((ms(a) - ms(b)) / DAY);
 const isoOk = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? `${y}-${p2(m)}-${p2(d)}` : ''; };
 const dmy = d => String(d || '').split('-').reverse().join('.');
 const monIdx = s => Number(s.slice(0, 4)) * 12 + Number(s.slice(5, 7));
-// O'quv yili: avgust–dekabr — boshlangan yil, yanvar–iyul — keyingi yil
-const yearOf = (m, y0) => (m >= 8 ? y0 : y0 + 1);
+// Jadval yili: iyul–dekabr — boshlangan yil (iyul va avgustda yangi o'quv yiliga oldindan to'lanadi), yanvar–iyun — keyingi yil
+const yearOf = (m, y0) => (m >= 7 ? y0 : y0 + 1);
 
 // ---------- Ism ----------
 const CYR = { а: 'a', б: 'b', в: 'v', г: 'g', ғ: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', қ: 'q', л: 'l', м: 'm', н: 'n', о: 'o', ў: 'o', п: 'p', р: 'r',
@@ -76,7 +76,7 @@ export function parseDates(cell, month, y0) {
   if (isDate) {   // haqiqiy sana katagi: Google AQSh tartibida o'qigan bo'lishi mumkin («07.12» → 12-iyul)
     const t = cell.t === 'd' ? new Date(cell.v) : new Date(Date.UTC(1899, 11, 30) + Math.floor(cell.v) * DAY);
     const d = t.toISOString().slice(0, 10), m = Number(d.slice(5, 7)), k = Number(d.slice(8, 10)), sw = k <= 12 && k !== m ? isoOk(yearOf(k, y0), k, m) : '';
-    const a = near(d, 1), b = !!sw && near(sw, 1);
+    const a = near(d, 1), b = !!sw && near(sw, k === 7 || k === 8 ? 2 : 1);   // iyul–avgust — oldindan to'lov bo'lishi mumkin: ikkalasi ham ehtimol — odam tasdiqlaydi
     if (a && !b) return { list: [{ d, sure: true }], rest: '' };
     if (b && !a) return { list: [{ d: sw, sure: false }], rest: '' };
     return { list: a || near(d, 2) ? [{ d, sure: !b && near(d, 2) }] : [], rest: a ? '' : d };
@@ -120,14 +120,20 @@ const colL = i => { let s = ''; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s
 // wb — SheetJS kitobi; cfg: { from, to } (saytdagi oraliq). → { items, sheets: [{ name, month, n, sum }], problems: [matn] }
 export function parseBook(wb, cfg) {
   const items = [], sheets = [], problems = [], seen = new Map(), y0 = Number(String(cfg.from).slice(0, 4));
-  const mFrom = monIdx(cfg.from), mTo = monIdx(cfg.to);
-  for (const name of (wb && wb.SheetNames) || []) {
+  const mFrom = monIdx(cfg.from), mTo = monIdx(cfg.to), names = (wb && wb.SheetNames) || [];
+  const open = name => { const ws = wb.Sheets[name], ref = /^[A-Z]+\d+:([A-Z]+)(\d+)$/.exec((ws && ws['!ref']) || ''); if (!ref) return null;
+    const nCol = [...ref[1]].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0), nRow = Number(ref[2]), at = (i, r) => (i == null ? undefined : ws[colL(i) + r]);
+    for (let r = 1; r <= Math.min(nRow, 10); r++) { const c = headerCols(Array.from({ length: nCol }, (_, i) => txt(at(i, r)))); if (c.name != null && PAYCOLS.some(k => c[k] != null)) return { hr: r, c, nRow, at }; }
+    return { hr: 0, c: {}, nRow, at }; };
+  // O'tgan o'quv yili jadvali (iyul – avgust shu yilniki, sentyabr – dekabr esa o'tgan yilniki): fevral–iyun varaqlari to'lgan bo'ladi —
+  //   shu yil jadvalida ular hali bo'sh. Bunday faylda yili yozilmagan sentyabr–dekabr varag'i shu yilniki deb olinmaydi.
+  const lastYear = names.some(n => { const m = sheetMonth(n), S = m >= 2 && m <= 6 ? open(n) : null; if (!S || !S.hr) return false;
+    for (let r = S.hr + 1; r <= S.nRow; r++) if (txt(S.at(S.c.name, r)) && PAYCOLS.some(k => cellParts(S.at(S.c[k], r)).parts.length)) return true; return false; });
+  for (const name of names) {
     const month = sheetMonth(name); if (!month) continue;
     const mi = monIdx(`${yearOf(month, y0)}-${p2(month)}`); if (mi < mFrom || mi > mTo) continue;
-    const ws = wb.Sheets[name], ref = /^[A-Z]+\d+:([A-Z]+)(\d+)$/.exec((ws && ws['!ref']) || ''); if (!ref) continue;
-    const nCol = [...ref[1]].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0), nRow = Number(ref[2]), at = (i, r) => (i == null ? undefined : ws[colL(i) + r]);
-    let hr = 0, c = {};
-    for (let r = 1; r <= Math.min(nRow, 10); r++) { const q = headerCols(Array.from({ length: nCol }, (_, i) => txt(at(i, r)))); if (q.name != null && PAYCOLS.some(k => q[k] != null)) { hr = r; c = q; break; } }
+    const S = open(name); if (!S) continue;
+    const { hr, c, nRow, at } = S;
     if (!hr) { problems.push(`«${name}» varag‘ida ustunlar topilmadi (Student Name, Paid - Cash …) — o‘qilmadi`); continue; }
     const miss = PAYCOLS.filter(k => c[k] == null); if (miss.length) problems.push(`«${name}»: ${miss.map(k => METHOD_LBL[k]).join(', ')} ustuni topilmadi`);
     if (c.date == null) problems.push(`«${name}»: «Payment Date» ustuni topilmadi — sanalarni o‘zingiz kiritasiz`);
@@ -148,6 +154,7 @@ export function parseBook(wb, cfg) {
       });
     }
     if (years.bad > years.ok) { problems.push(`«${name}»: sanalar boshqa yilniki (${y0} emas) — varaq o‘qilmadi. Shu o‘quv yili jadvalini tanlang`); continue; }
+    if (lastYear && month >= 9 && own.length && !years.ok) { problems.push(`«${name}»: fayl o‘tgan o‘quv yilinikiga o‘xshaydi va sanalarda yil yozilmagan — varaq o‘qilmadi`); continue; }
     if (minus) problems.push(`«${name}»: ${minus} ta minus summa (qaytarish) import qilinmaydi`);
     if (bad) problems.push(`«${name}»: ${bad} ta katakdagi summa o‘qilmadi — ularni qo‘lda kiriting`);
     for (const it of own) {
@@ -156,7 +163,7 @@ export function parseBook(wb, cfg) {
     }
     sheets.push({ name, month, n: own.length, sum: own.reduce((a, x) => a + x.amount, 0) });
   }
-  if (!sheets.length && !problems.length) problems.push('Faylda «Sentyabr tushum», «Oktyabr tushum» kabi varaqlar topilmadi');
+  if (!sheets.length && !problems.length) problems.push('Faylda «Iyul tushum», «Sentyabr tushum» kabi varaqlar topilmadi');
   return { items, sheets, problems };
 }
 

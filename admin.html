@@ -15600,8 +15600,9 @@ async function pmCoveredMonths(sid, amount){
 // ESKI SANALI TUSHUM (egasi, 2026-12-24; server — migration/old-pay.sql): Google Sheets'da kirim qilingan, saytga kiritilmay qolgan o'quv
 //   to'lovlari haqiqiy sanasi bilan kiritiladi. Kassa hujjati yozilmaydi, kassa qoldig'i va kassa kitobi o'zgarmaydi.
 //   Kiritish — Direktor va Moliya menejeri; bekor qilish — faqat Direktor (server ham shunday tekshiradi).
-//   Qurilma navbati (outbox) ishlatilmaydi: internet kerak. Sana oralig'ini server tekshiradi (app.fin_old_pay_range).
-const OLD_PAY = { from:'2026-09-01', to:'2026-12-29', since:'2026-12-23T19:00:00Z', hide:'2027-02-01' };
+//   Qurilma navbati (outbox) ishlatilmaydi: internet kerak. Sana oralig'ini server tekshiradi (app.fin_old_pay_range):
+//   01.07 dan — iyul va avgustda oldindan to'langanlar ham kiritiladi (reliz 65).
+const OLD_PAY = { from:'2026-07-01', to:'2026-12-29', since:'2026-12-23T19:00:00Z', hide:'2027-02-01' };
 function oldPayOk(){ return tkDay(new Date())<OLD_PAY.hide && (SESSION.isAdmin || SESSION.role==='finance_mgr'); }
 function openOldPay(reload){
   const list=(cache.students||[]), fld='padding:10px 12px;border:1px solid var(--border);border-radius:10px;font:inherit;width:100%';
@@ -15655,8 +15656,8 @@ function openOldPay(reload){
     const ps=pays.filter(p=>isCashPay(p) && payDay(p)>=OLD_PAY.from).sort((a,b)=>String(payDay(a)).localeCompare(String(payDay(b))));
     const ms=act.filter(i=>String(i.month||'')>=OLD_PAY.from.slice(0,7)).sort((a,b)=>String(a.month).localeCompare(String(b.month)));
     el.innerHTML=`<div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px"><b>${esc(nm)}</b> <span class="muted">· ${esc(sid)} · qarz: ${fmtSom(debt)}${cr>0?` · avans: ${fmtSom(cr)}`:''}</span>
-      <div style="margin-top:6px">${ms.map(i=>{ const q=(Number(i.amount)||0)-paid(i); return `<span class="chip" style="margin:0 4px 4px 0">${esc(fmtMonthUz(i.month))}: ${q>0?`${fmtSom(q)} qolgan`:'to‘langan'}</span>`; }).join('')||'<span class="muted">Sentabrdan beri hisob-faktura yo‘q</span>'}</div>
-      <div style="margin-top:4px;font-weight:700">Saytda bor to‘lovlar (sentabrdan):</div>
+      <div style="margin-top:6px">${ms.map(i=>{ const q=(Number(i.amount)||0)-paid(i); return `<span class="chip" style="margin:0 4px 4px 0">${esc(fmtMonthUz(i.month))}: ${q>0?`${fmtSom(q)} qolgan`:'to‘langan'}</span>`; }).join('')||'<span class="muted">Iyuldan beri hisob-faktura yo‘q</span>'}</div>
+      <div style="margin-top:4px;font-weight:700">Saytda bor to‘lovlar (iyuldan):</div>
       ${ps.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;border-top:1px solid var(--border-2)"><span>${esc(dmy(payDay(p)))} · ${esc(PROV_LBL[p.provider]||p.provider||'')} · <b>${fmtSom(p.amount)}</b>${isOld(p)?' · eski sanali':''}</span>${isOld(p)&&SESSION.isAdmin?`<button type="button" class="btn sm ghost2" data-opv="${esc(p._id)}">Bekor qilish</button>`:''}</div>`).join('')||'<div class="muted">Yo‘q</div>'}</div>`;
     el.querySelectorAll('[data-opv]').forEach(b=>b.onclick=()=>{ const p=ps.find(x=>x._id===b.dataset.opv); if(p) voidPay(p, nm, ()=>{ drawStu(); drawAll(); }); }); };
   const nameBy=id=>((list.find(x=>String(x.studentId||x._id)===String(id))||{}).name)||id;

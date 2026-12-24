@@ -1,6 +1,6 @@
 -- =====================================================================
 -- test-old-pay.sql — ESKI SANALI TUSHUM (old-pay.sql: fin_old_pay_add / fin_old_pay_void, Google Sheets importi) sinovi:
---   Google Sheets'da qolgan o'quv to'lovi haqiqiy sanasi (2026-09-01 … 2026-12-29) bilan kiritiladi, KASSA esa o'zgarmaydi —
+--   Google Sheets'da qolgan o'quv to'lovi haqiqiy sanasi (2026-07-01 … 2026-12-29) bilan kiritiladi, KASSA esa o'zgarmaydi —
 --   qoldiq, hujjatlar, raqamlar, kunlar, kassa kitobi, Z holati, moslik, tekshiruvlar oldin / keyin AYNAN bir xil.
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-old-pay.sql
@@ -66,7 +66,7 @@ begin
   return query select 'raqamlar', coalesce((select jsonb_agg(to_jsonb(x) order by to_jsonb(x)::text)::text from public.doc_counters x), '-');
   return query select 'stol', coalesce((select jsonb_agg(to_jsonb(x) order by x.id)::text from public.cash_desks x), '-');
   return query select 'moslik', app.kassa_reconcile(null, null)::text;
-  return query select 'hujjatsiz naqd', app.kassa_cash_rows('2026-09-01', '2026-12-31', null)::text;
+  return query select 'hujjatsiz naqd', app.kassa_cash_rows('2026-07-01', '2026-12-31', null)::text;
   return query select 'tekshiruvlar', zz.as('U_DIR', $q$select (public.kassa_checks('main') - 'at' - 'serverTime')::text$q$);
   return query select 'jurnal', zz.as('U_DIR', $q$select public.kassa_journal('main', '2026-12-01', '2026-12-24')::text$q$);
   return query select 'matritsa', zz.as('U_DIR', $q$select public.kassa_matrix('main', '2026-12')::text$q$);
@@ -127,14 +127,14 @@ select zz.put('days0', (select string_agg(id || '=' || app.pay_rday("createdAt",
 -- ---------- (B) Kim va qaysi sana ----------
 select zz.chk('B1 kassir rad', zz.old('U_KAS', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05'), '^ERR 42501 \[fin:old_pay_role\]');
 select zz.chk('B2 Moliya menejeri: huquqi bor (chegara sana unga ham amal qiladi); g''aznachi, HR, bloklangan menejer — rad',
-  zz.old('U_FM', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-08-31') || zz.old('U_TRE', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05')
+  zz.old('U_FM', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-06-30') || zz.old('U_TRE', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05')
   || zz.old('U_HR', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05') || zz.old('U_FMX', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05'),
   '^ERR 22023 \[fin:old_pay_date\].*ERR 42501 \[fin:old_pay_role\].*ERR 42501 \[fin:old_pay_role\].*ERR 42501 \[fin:old_pay_role\]');
 select zz.chk('B3 buxgalter va o''qituvchi rad', zz.old('U_ACC', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05') || zz.old('U_TCH', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05'),
   '^ERR 42501 \[fin:old_pay_role\].*ERR 42501 \[fin:old_pay_role\]');
 select zz.chk('B4 anon funksiyani chaqira olmaydi', zz.old(null, 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05') || zz.void(null, 'man_old_tb1', 'sinov'),
   '^ERR 42501 \[\] permission denied.*ERR 42501 \[\] permission denied');
-select zz.chk('B5 31.08 rad', zz.old('U_DIR', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-08-31'), '^ERR 22023 \[fin:old_pay_date\]');
+select zz.chk('B5 30.06 rad', zz.old('U_DIR', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-06-30'), '^ERR 22023 \[fin:old_pay_date\]');
 select zz.chk('B6 bugun (24.12) rad — oddiy yo''l', zz.old('U_DIR', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-12-24'), '^ERR 22023 \[fin:old_pay_date\]');
 select zz.chk('B7 kelgusi kun va yo''q sana rad', zz.old('U_DIR', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-12-28') || zz.old('U_DIR', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-09-31')
   || zz.old('U_DIR', 'man_old_tb1', 'T-1', 100000, 'cash', ''), '^ERR 22023 \[fin:old_pay_date\].*ERR 22023 \[fin:old_pay_date\].*ERR 22023 \[fin:old_pay_date\]');
@@ -181,7 +181,7 @@ select zz.chk('C9 oddiy to''lovlarning kunlari o''zgarmadi',
 select zz.chk('D1 kassa qoldig''i avvalgidek 6 000 000', trim_scale(app.kassa_desk_balance('main'))::text, '^6000000$');
 select zz.chk('D2 kassaning 22 bo''limi (qoldiq, hujjat, raqam, kun, kitob, Z, moslik, jurnal, oy hisoboti …) aynan avvalgidek', zz.kdiff(), '^22 ta bo''lim, farq: yo''q$');
 select zz.chk('D3 to''xtatish / qayta ishga tushirishda «hujjatsiz naqd» bo''lib chiqmaydi',
-  app.kassa_cash_rows('2026-09-01', '2026-12-31', null)::text, '^{"n": 0, "in": 0, "out": 0, "items": \[\]}$');
+  app.kassa_cash_rows('2026-07-01', '2026-12-31', null)::text, '^{"n": 0, "in": 0, "out": 0, "items": \[\]}$');
 
 -- ---------- (E) Takror ----------
 select zz.chk('E1 shu so''rov qayta yuborilsa — ikkinchi yozuv yo''q', zz.old('U_DIR', 'man_old_tc1', 'T-1', 1000000, 'cash', '2026-09-01') || (select count(*) from public.payments where id like 'man_old%'), '"dup": true.*6$');
@@ -258,10 +258,10 @@ select zz.put('site', zz.as('U_FM', 'select public.fin_old_pay_site()::text'));
 select zz.chk('I2 o''qish: tushumlar, biriktirilmagan Click ham, qarz / avans, kassa ishlagan kunlar', (select concat_ws(' ', j ->> 'ok', j ->> 'closed', j ->> 'from', j ->> 'to',
     j -> 'pays' @> '[["click_777", "", "2026-10-07", 333000, "click", false]]', j -> 'pays' @> '[["man_n1_0001", "T-3", "2026-12-17", 700000, "cash", false]]',
     (select count(*) from jsonb_array_elements(j -> 'pays') x where x ->> 0 = 'man_old_tf1'), j #>> '{debts,T-4}', j -> 'kassaDays' @> '["2026-12-17","2026-12-18"]', j -> 'kassaDays' @> '["2026-12-10"]') from (select zz.js(zz.get('site')) j) q),
-  '^true false 2026-09-01 2026-12-23 t t 0 \[4000000, 0\] t f$');
+  '^true false 2026-07-01 2026-12-23 t t 0 \[4000000, 0\] t f$');
 select zz.put('I3', zz.imp('U_FM', 'imp_test01',
   zz.row('a1', 'T-4', 600000, 'cash', '2026-09-05'), zz.row('a2', 'T-4', 600000, 'cash', '2026-09-20'), zz.row('a3', 'T-5', 1200000, 'click', '2026-10-06'),
-  zz.row('a4', 'T-5', 100000, 'cash', '2026-08-15'), zz.row('a5', 'T-99', 100000, 'cash', '2026-10-15'), zz.row('a6', 'T-5', 100000, 'payme', '2026-10-15'),
+  zz.row('a4', 'T-5', 100000, 'cash', '2026-06-30'), zz.row('a5', 'T-99', 100000, 'cash', '2026-10-15'), zz.row('a6', 'T-5', 100000, 'payme', '2026-10-15'),
   zz.row('a7', 'T-5', 250000, 'cash', '2026-12-18'), jsonb_build_object('h', 'xx', 'sid', 'T-5')));
 select zz.chk('I3 bo''laklar (bir oyda ikki bir xil summa) va Click yozildi; yaroqsiz qatorlar rad, qolganiga xalaqit bermaydi',
   (select string_agg(coalesce(x ->> 'ok', '?') || coalesce(':' || (x ->> 'hint'), ''), ' ' order by array_position(array[zz.h('a1'),zz.h('a2'),zz.h('a3'),zz.h('a4'),zz.h('a5'),zz.h('a6'),zz.h('a7'),'xx'], x ->> 'h'))
@@ -300,6 +300,34 @@ set local session_replication_role = replica;
 update public.student_credit set credit = 0 where id = 'T-4';
 set local session_replication_role = origin;
 select zz.chk('I16 bekor bo''lmaydigan yozuv qolganlariga xalaqit bermaydi va cheksiz takrorlanmaydi', zz.bvoid('U_DIR', 'imp_test06'), '"done": 1, "left": 0, .*"failed": \[\{"id": "man_old_i.*avans');
+
+-- ---------- (J) Iyul va avgust (reliz 65): yangi o'quv yiliga yozda oldindan to'langanlar ----------
+set local session_replication_role = replica;
+insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "order", pauses) values
+  ('s6','T-6','Sinov F',5,'A','uz','',6,'[]'), ('s7','T-7','Sinov G',5,'A','uz','',7,'[]');
+insert into public.invoices (id, "studentId", "studentName", month, amount, "paidAmount", status)
+  select 'i' || s || m, 'T-' || s, 'Sinov', '2026-' || m, 1000000, 0, 'pending' from generate_series(6, 7) s, unnest(array['09','10','11','12']) m
+  union all select 'i705', 'T-7', 'Sinov', '2026-05', 1000000, 400000, 'partial';
+set local session_replication_role = origin;
+truncate zz.k0; insert into zz.k0 select * from zz.kassa();
+create or replace function zz.mx(p_kind text, p_year int, p_m text) returns numeric language sql as $$   -- RP-09: shu oydagi o'quv to'lovlari (IN-01, hamma usul)
+  select trim_scale(coalesce(sum((a.v -> ((select g.n - 1 from jsonb_array_elements_text(q.j -> 'months') with ordinality g(m, n) where g.m = p_m)::int))::text::numeric), 0))
+    from (select zz.js(zz.as('U_DIR', format('select public.fin_matrix(%L, %s)::text', p_kind, p_year))) j) q, jsonb_array_elements(q.j -> 'rows') r, jsonb_each(r -> 'm') a(k, v)
+   where r ->> 'dir' = 'in' and r ->> 'articleId' = 'IN-01' $$;
+select zz.put('mx0', concat_ws(' ', zz.mx('school', 2025, '2026-07'), zz.mx('school', 2025, '2026-08'), zz.mx('school', 2026, '2026-09')));
+select zz.put('J1', zz.old('U_FM', 'man_old_tj1', 'T-6', 700000, 'cash', '2026-07-01') || zz.old('U_FM', 'man_old_tj2', 'T-6', 500000, 'terminal', '2026-08-31')
+  || zz.imp('U_FM', 'imp_test08', zz.row('j3', 'T-7', 900000, 'cash', '2026-07-16'), zz.row('j4', 'T-7', 250000, 'bank', '2026-08-14'), zz.row('j5', 'T-7', 10000, 'bank', '2026-06-30')));
+select zz.chk('J1 iyul va avgust qabul qilinadi (oynada ham, importda ham), 30.06 — rad', zz.get('J1'), '"day": "2026-07-01".*"day": "2026-08-31".*"day": "2026-07-16".*"day": "2026-08-14".*fin:old_pay_date');
+select zz.chk('J2 qarz: eng eski to''lanmagan oydan — yozgi oyda faktura bo''lmasa sentyabrga; eski qarz bo''lsa avval o''sha yopiladi', zz.inv('T-6') || ' | ' || zz.inv('T-7'),
+  '^2026-09=1000000/paid 2026-10=200000/partial 2026-11=0/pending .* \| 2026-05=1000000/paid 2026-09=550000/partial 2026-10=0/pending');
+select zz.chk('J3 tushum hisoboti — pul tushgan kunda; sentyabrga qo''shilmaydi', zz.rcp('2026-07-01', '2026-08-31') || ' | ' || (zz.rcp('2026-09-01', '2026-09-30') ~ 'tj'),
+  '^2026-07-01:man_old_tj1:cash=700000 2026-07-16:man_old_i[a-z0-9]+:cash=900000 2026-08-14:man_old_i[a-z0-9]+:bank=250000 2026-08-31:man_old_tj2:terminal=500000 \| false$');
+select zz.chk('J4 RP-09: 2025/2026 ning «yozgi ta''til» ustunlarida; 2026/2027 sentyabri o''zgarmaydi',
+  zz.get('mx0') || ' > ' || concat_ws(' ', zz.mx('school', 2025, '2026-07'), zz.mx('school', 2025, '2026-08'), zz.mx('school', 2026, '2026-09'), zz.mx('calendar', 2026, '2026-07')), '^0 0 ([0-9]+) > 1600000 750000 \1 1600000$');
+select zz.chk('J5 KASSA O''ZGARMADI: 22 bo''lim aynan avvalgidek, yozgi oy «hujjatsiz naqd»i yo''q', zz.kdiff() || app.kassa_cash_rows('2026-07-01', '2026-08-31', null)::text, '^22 ta bo''lim, farq: yo''q{"n": 0');
+select zz.chk('J6 takror: shu oyda shu summa — ogohlantiradi', zz.old('U_DIR', 'man_old_tj6', 'T-6', 700000, 'bank', '2026-07-20'), '"reason": "dup"');
+select zz.chk('J7 bekor qilinsa faktura aynan qaytadi', zz.void('U_DIR', 'man_old_tj2', 'xato') || zz.void('U_DIR', 'man_old_tj1', 'xato') || zz.bvoid('U_DIR', 'imp_test08') || zz.inv('T-6') || ' | ' || zz.inv('T-7'),
+  '"done": 2.*2026-09=0/pending 2026-10=0/pending .* \| 2026-05=400000/partial 2026-09=0/pending');
 
 -- ---------- (G) Yanvar boshi: 29.12 gacha ochiq; davr qulfi ----------
 select zz.clock('2027-01-02 10:00+05');

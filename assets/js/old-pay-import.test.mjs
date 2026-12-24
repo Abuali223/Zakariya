@@ -2,7 +2,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import vm from 'node:vm';
 import * as M from './old-pay-import.js';
 const ctx = {}; ctx.window = ctx; ctx.self = ctx; vm.createContext(ctx); vm.runInContext(fs.readFileSync(new URL('../../vendor/xlsx/xlsx.mini.min.js', import.meta.url), 'utf8'), ctx);
-const X = ctx.XLSX, CFG = { from: '2026-09-01', to: '2026-12-23' };
+const X = ctx.XLSX, CFG = { from: '2026-07-01', to: '2026-12-23' };
 const HEAD = [' Student ID', 'Student Name', 'Class / Grade', 'Paid - Cash', 'Paid - POS', 'Paid - Click', 'Paid - Uzum', 'Paid - Bank Transfer', 'Total Paid', 'Payment Date', 'Receipt No / Notes'];
 // qator: [id, ism, sinf, naqd, pos, click, uzum, bank, sana, izoh]; summa {f:'1+2'} — formula. Kitob haqiqiy .xlsx baytlari orqali o'tkaziladi.
 function book(sheets) {
@@ -33,6 +33,16 @@ test('ustunsiz varaq va boshqa yil jadvali o‘qilmaydi', () => {
   const b = M.parseBook(book({ 'Oktyabr tushum': [A({ cash: 1 }, '05.10.2024'), A({ cash: 2 }, '06.10.2024')] }), CFG); assert.equal(b.items.length, 0); assert.match(b.problems[0], /boshqa yil/);
   assert.match(M.parseBook(book({ Boshqa: [] }), CFG).problems[0], /topilmadi/);
 });
+test('iyul va avgustda oldindan to‘langanlar: sentyabr varag‘ida ham, o‘tgan yil jadvalining o‘z varag‘ida ham', () => {
+  const b = rows => M.parseBook(book(rows), CFG), it = x => x.items.map(i => [i.m, i.date, i.dateSure]);
+  assert.deepEqual(it(b({ 'Sentyabr tushum': [A({ cash: 1 }, '16.07.2026'), A({ cash: 2 }, '14.08.26'), A({ pos: { f: '3+4' } }, '21.07.2026, 04.08.26')] })), [[9, '2026-07-16', true], [9, '2026-08-14', true], [9, '2026-07-21', true], [9, '2026-08-04', true]]);
+  const P = [A({ cash: 9 }, '05.03.2026')], old = b({ 'Mart tushum': P, 'Iyul tushum': [A({ cash: 1 }, '16.07.2026')], 'Avgust tushum': [A({ cash: 2 }, '14.08')], 'Sentyabr tushum': [A({ cash: 3 }, '05.09')] });
+  assert.deepEqual(it(old), [[7, '2026-07-16', true], [8, '2026-08-14', true]]); assert.equal(old.items[0].ym, '2026-07'); assert.match(old.problems[0], /«Sentyabr tushum»: fayl o‘tgan o‘quv yili/);
+  assert.equal(b({ 'Mart tushum': P, 'Sentyabr tushum': [A({ cash: 3 }, '05.09.2025')] }).items.length, 0, 'yili yozilgan o‘tgan yil varag‘i');
+  assert.equal(b({ 'Mart tushum': P, 'Sentyabr tushum': [A({ cash: 3 }, '05.09.2026')] }).items.length, 1, 'bitta faylda butun kalendar yili');
+  assert.equal(b({ 'Yanvar tushum': P, 'Sentyabr tushum': [A({ cash: 3 }, '05.09')] }).items.length, 1, 'yanvar boshida shu yil jadvali');
+  assert.equal(b({ 'Iyun tushum': [A({ cash: 1 }, '16.06.2026')] }).items.length, 0, 'iyun — oraliqdan oldin');
+});
 test('summa kataklari', () => {
   const p = c => M.cellParts(c);
   assert.deepEqual(p({ t: 'n', v: 2900000, f: '960000+1940000' }).parts, [960000, 1940000]); assert.deepEqual(p({ t: 's', v: '1 200 000 so‘m' }).parts, [1200000]);
@@ -46,6 +56,7 @@ test('sana matnlari', () => {
   assert.equal(d('05.10.2025'), '10-05?'); assert.equal(d('05.03.2026'), '03-05?'); assert.equal(d('31.02.2026'), ''); assert.equal(d('keldi'), ''); assert.equal(d(29.0926, 9), '09-29'); assert.equal(d(8, 9), '');
   const serial = iso => Math.round(Date.parse(iso) / 864e5) + 25569;
   assert.equal(d(serial('2026-10-05')), '10-05'); assert.equal(d(serial('2026-07-12'), 12), '12-07?');
+  assert.equal(d(serial('2026-09-07'), 9), '09-07?', '07.09 yoki 09.07 (iyul) — odam tasdiqlaydi'); assert.equal(d(serial('2026-09-17'), 9), '09-17'); assert.equal(d('16.07.2026', 9), '07-16');
   assert.equal(M.parseDates({ t: 's', v: '05.10.26 va 7' }, 10, 2026).list[0].sure, false);
 });
 test('qismlar va sanalar', () => {
@@ -79,7 +90,7 @@ test('bitta sayt to‘lovi bitta qatorga; bo‘lib/birga yozilganlar', () => {
 test('sana, oraliq, qarz, kassa kuni, takror qator', () => {
   const r = rec([A({ cash: 100 }, '')])[0]; assert.equal(r.st, 'ask'); assert.equal(r.block, true);
   const h = r.it.h, c = rec([A({ cash: 100 }, '')], [], {}, new Map([[h, { date: '2026-10-09' }]]))[0]; assert.equal(c.st, 'new'); assert.equal(c.date, '2026-10-09');
-  assert.equal(rec([A({ cash: 100 }, '15.08.2026')])[0].st, 'out');
+  assert.equal(rec([A({ cash: 100 }, '15.08.2026')])[0].st, 'new', 'avgust ham ochiq'); assert.equal(rec([A({ cash: 100 }, '15.08.2026')], [], { from: '2026-09-01' })[0].st, 'out', 'davr qulfi keyinroq bo‘lsa');
   assert.equal(rec([A({ cash: 100 }, '24.12.2026')])[0].st, 'out');
   const o = rec([A({ cash: 100 }, '05.10.2026')], [], { debts: { 'IQ-9001': [50, 0] } })[0]; assert.equal(o.st, 'ask'); assert.equal(o.block, false); assert.match(o.why[0], /avans/);
   assert.match(rec([A({ cash: 100 }, '05.10.2026')], [], { kassaDays: ['2026-10-05'] })[0].why[0], /kassa/i);

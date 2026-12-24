@@ -5149,6 +5149,20 @@ Egasi (2026-12-24): «Eski tushumlarni Google Sheets'dan import qilish imkoni bo
 - **Kassa o'zgarmaydi.** Click usuli faqat importda; bunday qator Click kabineti solishtiruviga kirmaydi (`fin-recon.sql`).
 - **Sinov:** test-old-pay.sql I bo'limi, old-pay-import.test.mjs (ma'lumotlar to'qima). Haqiqiy brauzerda ochib ko'rilmagan.
 
+## 148) Eski sanali tushum: iyul va avgust ham (reliz 65) — 2026-12-24
+
+Egasi (2026-12-24): 2026-yil iyul va avgustda to'langan eski tushumlarni ham kiritish mumkin bo'lsin.
+
+- **Oraliq:** 01.07.2026 … 29.12.2026 (avval 01.09 dan) — `app.fin_old_pay_range()` va admin.html `OLD_PAY`; qo'lda kiritish va import bir xil.
+- **Qarz:** qoida o'zgarmagan — pul eng eski to'lanmagan fakturadan boshlab yopadi, ortig'i avans. Iyul-avgustda faktura bo'lmagani uchun bunday
+  to'lov odatda sentyabrni yopadi; o'tgan o'quv yilidan qarz qolgan bo'lsa — avval o'shani.
+- **Hisobot:** tushum pul tushgan oyda (iyul / avgust) turadi. RP-09 «o'quv yili» rejimida u 2025/2026 ning «Yozgi ta'til» ustunlarida,
+  «kalendar» rejimida 2026-iyul / avgustda. Sentyabr tushumi o'zgarmaydi.
+- **Kassa o'zgarmaydi** (test-old-pay.sql J bo'limi: 22 bo'lim aynan avvalgidek).
+- **Import:** iyul-avgust sanalari 2026-yil deb o'qiladi; o'tgan o'quv yili faylidagi yilsiz sentyabr-dekabr varaqlari o'qilmaydi (xabar chiqadi).
+  Qator izi o'zgarmagan — oldin import qilingan qatorlar takror yozilmaydi.
+- **Sinov:** haqiqiy brauzerda va jonli bazada ochib ko'rilmagan.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

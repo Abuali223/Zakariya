@@ -6,12 +6,13 @@ do $iqror_guard$ begin raise exception 'iqror: old-pay.sql ALOHIDA ishga tushiri
 \endif
 -- =====================================================================
 -- old-pay.sql — ESKI SANALI TUSHUM (2026-12-24): Google Sheets'da kirim qilingan, lekin saytga kiritilmay qolgan o'quv to'lovlarini
---   HAQIQIY SANASI bilan (2026-09-01 … 2026-12-29) kiritish — KASSAGA TA'SIR QILMASDAN (kassa qoldig'i allaqachon sanab chiqilgan).
+--   HAQIQIY SANASI bilan (2026-07-01 … 2026-12-29) kiritish — KASSAGA TA'SIR QILMASDAN (kassa qoldig'i allaqachon sanab chiqilgan).
 --   Oddiy yo'l (record_manual_payment) o'zgarmaydi: u sanani faqat 31 kun orqaga qabul qiladi, naqdga esa kirim orderi yozadi.
 --     public.fin_old_pay_add(jsonb)          — yozuv qo'shish (Direktor va Moliya menejeri — egasi, 2026-12-24);
 --     public.fin_old_pay_void(text, text)    — adashib kiritilgan yozuvni bekor qilish (faqat Direktor);
 --       kim kiritgani — raw.byUid va o'zgarishlar jurnalida;
---     app.fin_old_pay_range()                — ochiq sana oralig'i (o'zgartirish kerak bo'lsa — faqat shu yerda);
+--     app.fin_old_pay_range()                — ochiq sana oralig'i: 01.07 dan — iyul va avgustda oldindan to'langanlar ham (reliz 65, egasi,
+--       2026-12-24; avval 01.09 dan). O'zgartirilsa — shu yerda va admin.html OLD_PAY da;
 --     Google Sheets'dan import (reliz 64; oyna — assets/js/old-pay-import.js, fayl faqat brauzerda o'qiladi, serverga tasdiqlangan
 --     qatorlar keladi):
 --     public.fin_old_pay_site()              — solishtirish uchun saytdagi tushumlar, qarz / avans, kassa ishlagan kunlar (faqat o'qish);
@@ -30,7 +31,7 @@ do $iqror_guard$ begin raise exception 'iqror: old-pay.sql ALOHIDA ishga tushiri
 -- =====================================================================
 
 create or replace function app.fin_old_pay_range() returns daterange
-language sql immutable set search_path = public, app, pg_temp as $$ select daterange(date '2026-09-01', date '2026-12-29', '[]') $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select daterange(date '2026-07-01', date '2026-12-29', '[]') $$;
 revoke all on function app.fin_old_pay_range() from public, anon, authenticated;
 
 -- p: payId (man_old_…), sid, amount, method (cash / bank / terminal / uzum), date (YYYY-MM-DD), note, period, payerName, confirmDup (true — takror
@@ -195,7 +196,7 @@ revoke all on function public.fin_old_pay_void(text, text) from public, anon;
 grant execute on function public.fin_old_pay_void(text, text) to authenticated;
 
 -- ===== GOOGLE SHEETS'DAN IMPORT (egasi, 2026-12-24) =====
--- Solishtirish uchun o'qish: sentabrdan beri saytdagi tushumlar (biriktirilmaganlari ham; bo'lingan to'lovning ulushlari — alohida qator),
+-- Solishtirish uchun o'qish: ochiq oraliqdagi (va undan 31 kun oldingi) saytdagi tushumlar (biriktirilmaganlari ham; bo'lingan to'lovning ulushlari — alohida qator),
 --   o'quvchilarning joriy qarzi / avansi, kassa ishlagan kunlar (naqd qator belgilanadi), importdan bekor qilingan yozuvlar.
 create or replace function public.fin_old_pay_site() returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
