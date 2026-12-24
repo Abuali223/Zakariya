@@ -72,6 +72,13 @@ create or replace function zz.on(p jsonb, p_ch text) returns text language sql a
                    'prov=' || (p #>> array['online', p_ch, 'provider']), 'rec=' || (p #>> array['online', p_ch, 'receipt']),
                    'ex=' || (p #>> array['online', p_ch, 'exempt']), 'open=' || (p #>> array['online', p_ch, 'open'])) $$;
 
+create or replace function zz.put_off(p_list text) returns text language plpgsql as $$ begin
+  set local session_replication_role = replica;
+  update public.fin_org set extra = coalesce(extra, '{}'::jsonb) || jsonb_build_object('zOff', p_list::jsonb);
+  set local session_replication_role = origin;
+  return '';
+end $$;
+
 -- ---------- Urug' ----------
 set local session_replication_role = replica;
 insert into public.users (id, email, name, role, status, "extraRoles") values
@@ -195,6 +202,12 @@ select zz.chk('E1 kassa kuni ochilmagan kundagi terminal to''lovi — Z yo''q ku
   || ' | ' || coalesce((select coalesce(x ->> 'kind', 'open') from jsonb_array_elements(zz.s() -> 'payments') x where x ->> 'id' = 'zp_t4'), '-')
   || ' | ' || (zz.js(zz.mk('{"paymentId":"zp_t4","receiptNo":"7778"}')) ->> 'kind') || ' ' || (zz.s() #>> '{terminal,marked}'),
   '^1 \| 4 2 1 650000 \| open \| receipt 2$');
+
+-- reliz 63: Z-hisobot tekshiruvi vaqtincha o'chirilgan kun — alohida holat: mos ham, bo'shliq ham emas
+select zz.put_off('[{"from":"2027-02-09","to":"2027-02-11","at":"2027-02-01T10:00:00+05:00"}]');
+select zz.chk('F1 terminal: tekshiruv o''chirilgan 2 kun (09, 10-fevral) — «off»: mos kunlar soni o''zgarmaydi, bu kunlar ochiq holatda ham emas',
+  (select concat_ws(' ', t ->> 'days', t ->> 'ok', t ->> 'off', t ->> 'diff', t ->> 'noZ', (select string_agg(b ->> 'day', ',') from jsonb_array_elements(t -> 'badDays') b)) from (select zz.s() -> 'terminal' t) x),
+  '^4 1 2 0 1 2027-02-13$');
 
 -- ---------- Natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else E'\n   got: ' || coalesce(got, '<null>') || E'\n   pat: ' || pat end

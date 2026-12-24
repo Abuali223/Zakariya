@@ -94,7 +94,8 @@ create or replace function zz.rcp(p_from date, p_to date) returns text language 
 set local session_replication_role = replica;
 insert into public.users (id, email, role, status, "extraRoles") values
   ('U_DIR','d@x','director','active','[]'), ('U_FM','f@x','finance_mgr','active','[]'), ('U_KAS','k@x','kassir','active','[]'),
-  ('U_ACC','a@x','accountant','active','[]'), ('U_TCH','t@x','teacher','active','[]')
+  ('U_ACC','a@x','accountant','active','[]'), ('U_TCH','t@x','teacher','active','[]'), ('U_TRE','g@x','treasurer','active','[]'),
+  ('U_HR','h@x','hr','active','[]'), ('U_FMX','fx@x','finance_mgr','blocked','[]')
 on conflict (id) do update set role = excluded.role, status = excluded.status, email = excluded.email;
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "order", pauses) values
   ('s1','T-1','Sinov A',5,'A','uz','',1,'[]'), ('s2','T-2','Sinov B',5,'A','uz','',2,'[]'), ('s3','T-3','Sinov C',5,'A','uz','',3,'[]');
@@ -125,7 +126,10 @@ select zz.put('days0', (select string_agg(id || '=' || app.pay_rday("createdAt",
 
 -- ---------- (B) Kim va qaysi sana ----------
 select zz.chk('B1 kassir rad', zz.old('U_KAS', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05'), '^ERR 42501 \[fin:old_pay_role\]');
-select zz.chk('B2 Moliya menejeri rad', zz.old('U_FM', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05'), '^ERR 42501 \[fin:old_pay_role\]');
+select zz.chk('B2 Moliya menejeri: huquqi bor (chegara sana unga ham amal qiladi); g''aznachi, HR, bloklangan menejer — rad',
+  zz.old('U_FM', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-08-31') || zz.old('U_TRE', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05')
+  || zz.old('U_HR', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05') || zz.old('U_FMX', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05'),
+  '^ERR 22023 \[fin:old_pay_date\].*ERR 42501 \[fin:old_pay_role\].*ERR 42501 \[fin:old_pay_role\].*ERR 42501 \[fin:old_pay_role\]');
 select zz.chk('B3 buxgalter va o''qituvchi rad', zz.old('U_ACC', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05') || zz.old('U_TCH', 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05'),
   '^ERR 42501 \[fin:old_pay_role\].*ERR 42501 \[fin:old_pay_role\]');
 select zz.chk('B4 anon funksiyani chaqira olmaydi', zz.old(null, 'man_old_tb1', 'T-1', 100000, 'cash', '2026-10-05') || zz.void(null, 'man_old_tb1', 'sinov'),
@@ -150,7 +154,7 @@ select zz.chk('C1 01.09 naqd 1 000 000 — sentyabr yopildi', zz.get('C1') || ' 
   '"day": "2026-09-01".*2026-09=1000000/paid 2026-10=0/pending');
 select zz.put('C2', zz.old('U_DIR', 'man_old_tc2', 's1', 1500000, 'bank', '2026-10-31'));
 select zz.put('C3', zz.old('U_DIR', 'man_old_tc3', 'T-1', 600000, 'terminal', '2026-12-17'));
-select zz.put('C4', zz.old('U_DIR', 'man_old_tc4', 'T-2', 4300000, 'cash', '2026-12-18'));
+select zz.put('C4', zz.old('U_FM', 'man_old_tc4', 'T-2', 4300000, 'cash', '2026-12-18'));
 select zz.put('C5', zz.old('U_DIR', 'man_old_tc5', 'T-1', 100000, 'uzum', '2026-12-20'));
 select zz.put('C6', zz.old('U_DIR', 'man_old_tc6', 'T-1', 250000, 'cash', '2026-12-23'));
 select zz.chk('C2 hammasi qabul qilindi (kassa ishlagan 17, 18.12 kunlari ham)',
@@ -165,6 +169,10 @@ select zz.chk('C6 har to''lovning taqsimoti bor va yig''indisi teng; kassa hujja
   (select count(*) || ':' || bool_and(s = p.amount) || ':' || count("cashDocId") from public.payments p
      cross join lateral (select sum("fromCash") s from public.payment_allocations a where a."paymentId" = p.id) q where p.id like 'man_old%'), '^6:true:0$');
 select zz.chk('C7 kim va qachon kiritgani qoladi', (select raw ->> 'byUid' || ':' || (raw ->> 'backfill') || ':' || ("createdAt" > "receivedAt") from public.payments where id = 'man_old_tc1'), '^U_DIR:true:true$');
+select zz.chk('C7b Moliya menejeri kiritgani o''z nomi bilan (yozuvda va o''zgarishlar jurnalida); oddiy yo''l unga ham yopiqligicha',
+  (select raw ->> 'byUid' from public.payments where id = 'man_old_tc4') || ':'
+  || (select bool_or(a::text ~ 'U_FM')::text from public.change_log a where a.tbl = 'payments' and a::text ~ 'man_old_tc4') || ' '
+  || zz.pay('U_FM', 'man_c7b_0001', 'T-1', 1000, 'cash', '', '2026-12-10', null), '^U_FM:true ERR ');
 select zz.chk('C8 ota-onaga «to''lov qabul qilindi» xabari ketmaydi', (select count(*)::text from public.notify_queue where id like 'pay__man_old%' and status = 'pending'), '^0$');
 select zz.chk('C9 oddiy to''lovlarning kunlari o''zgarmadi',
   ((select string_agg(id || '=' || app.pay_rday("createdAt", "receivedAt", raw), ' ' order by id) from public.payments where id not like 'man_old%') = zz.get('days0'))::text, '^true$');
@@ -199,6 +207,26 @@ update public.student_credit set credit = 0 where id = 'T-2';
 set local session_replication_role = origin;
 select zz.chk('F6 avans ishlatib bo''lingan — rad, holat o''zgarmaydi', zz.void('U_DIR', 'man_old_tf6', 'xato') || (select status from public.payments where id = 'man_old_tf6'), '^ERR P0001 \[fin:old_pay_moved\].*applied$');
 select zz.chk('F7 kassa hamon o''zgarmagan', zz.kdiff(), '^22 ta bo''lim, farq: yo''q$');
+
+-- ---------- (H) Z-hisobot tekshiruvi o'chirilgan kunlar (kassa_z_off, reliz 63) va to'xtatilgan kassa: bir-biriga ta'sir qilmaydi ----------
+select zz.put('H1', zz.as('U_DIR', $q$select public.fin_org_set('{"zCheck":false}')::text$q$));
+select zz.chk('H1 tekshiruv o''chirildi: yopilgan 17, 18.12 ham «off»', zz.get('H1') || (app.kassa_z_state('cd_main_2026-12-17') ->> 'off') || (app.kassa_z_state('cd_main_2026-12-18') ->> 'off'),
+  '"zOff": \[\{.*"from": "2026-12-17".*truetrue$');
+select zz.put('zoff', (select (extra -> 'zOff')::text from public.fin_org where id = 'main'));
+truncate zz.k0; insert into zz.k0 select * from zz.kassa();
+select zz.chk('H2 Moliya menejeri o''sha kunlarga naqd va terminal kiritadi', zz.old('U_FM', 'man_old_th1', 'T-3', 170000, 'cash', '2026-12-17') || zz.old('U_FM', 'man_old_th2', 'T-3', 180000, 'terminal', '2026-12-18')
+  || zz.old('U_FM', 'man_old_th3', 'T-3', 190000, 'terminal', '2026-12-23'), '"ok": true.*"ok": true.*"ok": true');
+select zz.chk('H3 kassa va Z holati o''zgarmadi; o''chirilgan davrlar ro''yxati ham', zz.kdiff() || ' ' || (zz.get('zoff') = (select (extra -> 'zOff')::text from public.fin_org where id = 'main')), '^22 ta bo''lim, farq: yo''q true$');
+select zz.chk('H4 o''chirilgan kun Z izohisiz tekshiriladi, eski tushum bunga xalaqit bermaydi',
+  (zz.js(zz.as('U_FM', $q$select public.kassa_day_verify('main', '2026-12-17', true)::text$q$)) -> 'day' ->> 'status') || ' ' || zz.rcp('2026-12-17', '2026-12-17'), '^verified .*man_old_th1:cash=170000');
+select zz.chk('H5 tekshiruv yoqildi', zz.as('U_DIR', $q$select public.fin_org_set('{"zCheck":true}')::text$q$), '"zOff": \[');
+select zz.chk('H6 yoqilgan kunda eski tushum kiritilgach ham bugungi Z faqat bugungi pul bilan mos (naqd 100 000, karta 0)', zz.old('U_FM', 'man_old_th4', 'T-3', 210000, 'terminal', '2026-12-22')
+  || (zz.js(zz.as('U_KAS', $q$select public.kassa_day_close('{"desk":"main","day":"2026-12-24","counted":6000000,"z":{"no":"Z-24","cash":100000,"card":0}}')::text$q$)) -> 'day' -> 'z' ->> 'ok'), '"ok": true.*true$');
+select zz.chk('H7 kassa to''xtatildi', zz.as('U_DIR', $q$select public.fin_org_set('{"kassaGoLive":null}')::text$q$) || app.kassa_live(), '"kassaGoLive": null.*false$');
+truncate zz.k0; insert into zz.k0 select * from zz.kassa();
+select zz.chk('H8 to''xtatilgan kassada ham Moliya menejeri kiritadi: kassa ishlagan va ishlamagan kun', zz.old('U_FM', 'man_old_th5', 'T-3', 220000, 'cash', '2026-12-18') || zz.old('U_FM', 'man_old_th6', 'T-3', 230000, 'cash', '2026-11-03'),
+  '"ok": true.*"ok": true');
+select zz.chk('H9 kassa o''zgarmadi; oddiy yo''l shu sana uchun yopiq', zz.kdiff() || ' ' || zz.pay('U_FM', 'man_h9_0001', 'T-3', 1000, 'cash', '', '2026-12-18', null), 'farq: yo''q ERR ');
 
 -- ---------- (G) Yanvar boshi: 29.12 gacha ochiq; davr qulfi ----------
 select zz.clock('2027-01-02 10:00+05');

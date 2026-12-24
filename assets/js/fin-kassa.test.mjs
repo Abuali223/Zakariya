@@ -3,7 +3,7 @@
 //   Ma'lumotlar to'qima.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { controlRows, zText, kpiRows, advArticles, goLiveConfirm, restartStaleTxt, cpIsOrg, cpLabel, cpUnconfirmed, canApproveList2, canPayDoc,
+import { controlRows, zText, zOffText, monthCheckRows, kpiRows, advArticles, goLiveConfirm, restartStaleTxt, cpIsOrg, cpLabel, cpUnconfirmed, canApproveList2, canPayDoc,
   deskHolder, needCommission, handoverRole, diffText, countedAtHandover, canVoidDoc, shortageWhy, outboxRefs, paperRead, countResultText,
   pendingText, handoverRefs, fiscalReq, orgCashParty, amtRead, amtShow, AMT_ERR, AMT_TIYIN, outboxDeclare, deskOutbox, bookCoverWhy, verifyLink,
   canApproveAdv, canApproveDoc, advSplit, advSuggest, advOver, advApproveText, accCardRows,
@@ -880,4 +880,16 @@ test('F2.9 to‘g‘ridan-to‘g‘ri yozuvlar: nazorat qatori (faqat Direktorga
     recent: [{ at: '2027-01-05T09:30:00Z', grp: 'invoices', op: 'UPDATE', tbl: 'invoices', rowId: 'S1__2027-01', via: 'rest', actorName: '<b>X</b>', actorRole: 'director' }] });
   assert.match(h, /<b>1 ta yozuv<\/b>/); assert.match(h, /manbalarni aniqlang/);
   assert.match(h, /<li>05\.01\.2027 14:30 — faktura to‘lovi o‘zgardi \(invoices · S1__2027-01\) · sahifa · &lt;b&gt;X&lt;\/b&gt;<\/li>/);
+});
+
+test('reliz 63: Z-hisobot tekshiruvi vaqtincha o‘chirilgan — «joyida» / «mos» deyilmaydi, holat ko‘rinib turadi', () => {
+  assert.equal(zOffText(null), ''); assert.equal(zOffText({ on: true }), ''); assert.equal(zOffText({ on: false, from: '2027-01-05' }), 'vaqtincha o‘chirilgan (05.01.2027 kunidan)');
+  assert.equal(zText({ applies: false, off: true, recorded: true, no: 'Z-2', cash: 5, card: 0 }), '', 'o‘chirilgan kun — farq ham, «mos» ham emas');
+  const c = Object.assign(clean(), { zCheck: { on: false, from: '2027-01-05' } }), z = by(controlRows(c)).zreport;
+  assert.equal(z.level, 'info'); assert.match(z.value, /o‘chirilgan \(05\.01\.2027 kunidan\)/); assert.ok(!/mos|joyida/.test(z.value), z.value);
+  assert.equal(by(controlRows(Object.assign(clean(), { zCheck: { on: true } }))).zreport.level, 'ok');
+  const mc = it => monthCheckRows({ items: [Object.assign({ code: 'z' }, it)] }).find(r => r.code === 'z' || r.key === 'z').value;
+  assert.equal(mc({ level: 'ok', n: 0, days: [], off: 0 }), 'mos');
+  assert.equal(mc({ level: 'info', n: 0, days: [], off: 2 }), 'tekshiruv o‘chirilgan: 2 ta kun');
+  assert.match(mc({ level: 'warn', n: 1, days: ['2027-01-07'], off: 2 }), /^1 ta kun: .*; tekshiruv o‘chirilgan: 2 ta kun$/);
 });

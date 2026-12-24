@@ -14771,8 +14771,8 @@ async function renderPayments(){
       <label>&nbsp;<button class="btn gold" id="pm-gen" style="width:100%">Hisob-fakturalar yaratish</button></label>
       <label>&nbsp;<button class="btn ghost2" id="pm-recalc" style="width:100%" title="Narx/ball/kasal o‘zgargan bo‘lsa, kutilayotgan (to‘lanmagan) hisoblarni yangilaydi">↻ Qayta hisoblash</button></label>
       <label>&nbsp;<button class="btn danger" id="pm-clear" style="width:100%" title="Shu oyning TO‘LANMAGAN (kutilayotgan) hisob-fakturalarini o‘chiradi — to‘langan/qismanlarga tegmaydi">🗑 To‘lanmaganlarni tozalash</button></label>
-      <label>&nbsp;<button class="btn ghost2" id="pm-audit" style="width:100%" title="Har o‘quvchida real to‘lov = hisob-faktura + avans ekanini tekshiradi (takror hisoblangan avans / nomutanosiblikni topadi)">🔍 Moliya tekshiruvi</button></label>${tkDay(new Date())<OLD_PAY.hide?`
-      <label>&nbsp;<button class="btn ghost2" id="pm-old" style="width:100%" title="Google Sheets’da bor, saytga kiritilmay qolgan to‘lovlar — haqiqiy sanasi bilan; kassa qoldig‘i va kassa kitobi o‘zgarmaydi">🕘 Eski sanali tushum</button></label>`:''}`:''}
+      <label>&nbsp;<button class="btn ghost2" id="pm-audit" style="width:100%" title="Har o‘quvchida real to‘lov = hisob-faktura + avans ekanini tekshiradi (takror hisoblangan avans / nomutanosiblikni topadi)">🔍 Moliya tekshiruvi</button></label>`:''}${oldPayOk()?`
+      <label>&nbsp;<button class="btn ghost2" id="pm-old" style="width:100%" title="Google Sheets’da bor, saytga kiritilmay qolgan to‘lovlar — haqiqiy sanasi bilan; kassa qoldig‘i va kassa kitobi o‘zgarmaydi">🕘 Eski sanali tushum</button></label>`:''}
     </div>${SESSION.isAdmin?`<div class="small" id="pm-lockmsg" style="display:none;margin-top:8px;background:#F2F4F7;color:#475467;border-radius:10px;padding:8px 12px;font-weight:600"></div><div class="small muted" id="pm-genmsg" style="margin-top:8px"></div>`:(accRO()?'':`<div class="small muted" style="margin-top:8px">Hisob-fakturalarni yaratish/qayta hisoblash — administrator vazifasi. Bu yerda to‘lovlarni ko‘rasiz va naqd to‘lovni belgilaysiz.</div>`)}</div>
     <div class="ph-actions" style="margin-bottom:12px">
       <input id="pm-search" class="search-inp" placeholder="${accRO()?'Qidiruv: ism yoki ID…':'Qidiruv: ism, ID yoki telefon…'}" autocomplete="off">
@@ -15598,9 +15598,11 @@ async function pmCoveredMonths(sid, amount){
   }catch(e){ return []; }
 }
 // ESKI SANALI TUSHUM (egasi, 2026-12-24; server — migration/old-pay.sql): Google Sheets'da kirim qilingan, saytga kiritilmay qolgan o'quv
-//   to'lovlari haqiqiy sanasi bilan kiritiladi. Kassa hujjati yozilmaydi, kassa qoldig'i va kassa kitobi o'zgarmaydi. Faqat Direktor.
+//   to'lovlari haqiqiy sanasi bilan kiritiladi. Kassa hujjati yozilmaydi, kassa qoldig'i va kassa kitobi o'zgarmaydi.
+//   Kiritish — Direktor va Moliya menejeri; bekor qilish — faqat Direktor (server ham shunday tekshiradi).
 //   Qurilma navbati (outbox) ishlatilmaydi: internet kerak. Sana oralig'ini server tekshiradi (app.fin_old_pay_range).
 const OLD_PAY = { from:'2026-09-01', to:'2026-12-29', since:'2026-12-23T19:00:00Z', hide:'2027-02-01' };
+function oldPayOk(){ return tkDay(new Date())<OLD_PAY.hide && (SESSION.isAdmin || SESSION.role==='finance_mgr'); }
 function openOldPay(reload){
   const list=(cache.students||[]), fld='padding:10px 12px;border:1px solid var(--border);border-radius:10px;font:inherit;width:100%';
   const dmy=d=>String(d||'').split('-').reverse().join('.');
@@ -15621,7 +15623,7 @@ function openOldPay(reload){
         <label class="small" style="font-weight:700;display:flex;flex-direction:column;gap:6px">To‘lov usuli<select id="op-m" style="${fld};background:#fff"><option value="cash">Naqd</option><option value="bank">Bank o‘tkazmasi</option><option value="terminal">Terminal</option><option value="uzum">Uzum (qo‘lda)</option></select></label>
         <label class="small" style="font-weight:700;display:flex;flex-direction:column;gap:6px">Izoh<input id="op-note" type="text" maxlength="300" placeholder="masalan: Sheets, 214-qator" style="${fld}"></label>
       </div>
-      <div class="small muted" style="margin-top:8px">Sana: ${esc(dmy(lo))} – ${esc(dmy(hi))}. To‘lov eng eski to‘lanmagan oyga tushadi, ortiqchasi avans bo‘ladi. Ota-onaga xabar ketmaydi.</div>
+      <div class="small muted" style="margin-top:8px">Sana: ${esc(dmy(lo))} – ${esc(dmy(hi))}. To‘lov eng eski to‘lanmagan oyga tushadi, ortiqchasi avans bo‘ladi. Ota-onaga xabar ketmaydi.${SESSION.isAdmin?'':' Xato kiritilgan yozuvni Direktor bekor qiladi.'}</div>
       <details id="op-all" style="margin-top:10px"><summary class="small" style="font-weight:700;cursor:pointer">Kiritilgan eski tushumlar</summary><div id="op-allb" style="margin-top:6px"></div></details>
     </div>
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn gold" id="op-save">Kiritish</button></div>`;
@@ -15650,14 +15652,14 @@ function openOldPay(reload){
     el.innerHTML=`<div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px"><b>${esc(nm)}</b> <span class="muted">· ${esc(sid)} · qarz: ${fmtSom(debt)}${cr>0?` · avans: ${fmtSom(cr)}`:''}</span>
       <div style="margin-top:6px">${ms.map(i=>{ const q=(Number(i.amount)||0)-paid(i); return `<span class="chip" style="margin:0 4px 4px 0">${esc(fmtMonthUz(i.month))}: ${q>0?`${fmtSom(q)} qolgan`:'to‘langan'}</span>`; }).join('')||'<span class="muted">Sentabrdan beri hisob-faktura yo‘q</span>'}</div>
       <div style="margin-top:4px;font-weight:700">Saytda bor to‘lovlar (sentabrdan):</div>
-      ${ps.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;border-top:1px solid var(--border-2)"><span>${esc(dmy(payDay(p)))} · ${esc(PROV_LBL[p.provider]||p.provider||'')} · <b>${fmtSom(p.amount)}</b>${isOld(p)?' · eski sanali':''}</span>${isOld(p)?`<button type="button" class="btn sm ghost2" data-opv="${esc(p._id)}">Bekor qilish</button>`:''}</div>`).join('')||'<div class="muted">Yo‘q</div>'}</div>`;
+      ${ps.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;border-top:1px solid var(--border-2)"><span>${esc(dmy(payDay(p)))} · ${esc(PROV_LBL[p.provider]||p.provider||'')} · <b>${fmtSom(p.amount)}</b>${isOld(p)?' · eski sanali':''}</span>${isOld(p)&&SESSION.isAdmin?`<button type="button" class="btn sm ghost2" data-opv="${esc(p._id)}">Bekor qilish</button>`:''}</div>`).join('')||'<div class="muted">Yo‘q</div>'}</div>`;
     el.querySelectorAll('[data-opv]').forEach(b=>b.onclick=()=>{ const p=ps.find(x=>x._id===b.dataset.opv); if(p) voidPay(p, nm, ()=>{ drawStu(); drawAll(); }); }); };
   const nameBy=id=>((list.find(x=>String(x.studentId||x._id)===String(id))||{}).name)||id;
   const drawAll=async()=>{ const el=$('#op-allb'); if(!el || !$('#op-all').open) return; el.innerHTML='<div class="small muted">Yuklanmoqda…</div>';
     try{ const sn=await getDocs(query(collection(db,'payments'), where('createdAt','>=',new Date(OLD_PAY.since))));
       const ps=sn.docs.map(d=>({_id:d.id,...d.data()})).filter(p=>isOld(p) && isCashPay(p)).sort((a,b)=>String(payDay(a)).localeCompare(String(payDay(b))));
       if(!$('#op-allb')) return;
-      el.innerHTML=ps.length?`<div class="small" style="margin-bottom:4px"><b>${ps.length} ta · ${fmtSom(ps.reduce((s,p)=>s+(Number(p.amount)||0),0))}</b></div><div style="max-height:220px;overflow:auto">${ps.map(p=>`<div class="small" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--border-2)"><span>${esc(dmy(payDay(p)))} · ${esc(nameBy(p.studentId))} · ${esc(PROV_LBL[p.provider]||p.provider||'')} · <b>${fmtSom(p.amount)}</b>${p.raw.note?` <span class="muted">· ${esc(p.raw.note)}</span>`:''}</span><button type="button" class="btn sm ghost2" data-opv="${esc(p._id)}">Bekor qilish</button></div>`).join('')}</div>`:'<div class="small muted">Hali yo‘q.</div>';
+      el.innerHTML=ps.length?`<div class="small" style="margin-bottom:4px"><b>${ps.length} ta · ${fmtSom(ps.reduce((s,p)=>s+(Number(p.amount)||0),0))}</b></div><div style="max-height:220px;overflow:auto">${ps.map(p=>`<div class="small" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--border-2)"><span>${esc(dmy(payDay(p)))} · ${esc(nameBy(p.studentId))} · ${esc(PROV_LBL[p.provider]||p.provider||'')} · <b>${fmtSom(p.amount)}</b>${p.raw.note?` <span class="muted">· ${esc(p.raw.note)}</span>`:''}</span>${SESSION.isAdmin?`<button type="button" class="btn sm ghost2" data-opv="${esc(p._id)}">Bekor qilish</button>`:''}</div>`).join('')}</div>`:'<div class="small muted">Hali yo‘q.</div>';
       el.querySelectorAll('[data-opv]').forEach(b=>b.onclick=()=>{ const p=ps.find(x=>x._id===b.dataset.opv); if(p) voidPay(p, nameBy(p.studentId), ()=>{ drawStu(); drawAll(); }); }); }
     catch(e){ el.innerHTML=`<div class="small" style="color:#B42318">O‘qilmadi: ${esc(errMsg(e))}</div>`; } };
   $('#op-all').addEventListener('toggle', drawAll);

@@ -8,8 +8,9 @@ do $iqror_guard$ begin raise exception 'iqror: old-pay.sql ALOHIDA ishga tushiri
 -- old-pay.sql — ESKI SANALI TUSHUM (2026-12-24): Google Sheets'da kirim qilingan, lekin saytga kiritilmay qolgan o'quv to'lovlarini
 --   HAQIQIY SANASI bilan (2026-09-01 … 2026-12-29) kiritish — KASSAGA TA'SIR QILMASDAN (kassa qoldig'i allaqachon sanab chiqilgan).
 --   Oddiy yo'l (record_manual_payment) o'zgarmaydi: u sanani faqat 31 kun orqaga qabul qiladi, naqdga esa kirim orderi yozadi.
---     public.fin_old_pay_add(jsonb)          — yozuv qo'shish (faqat Direktor);
+--     public.fin_old_pay_add(jsonb)          — yozuv qo'shish (Direktor va Moliya menejeri — egasi, 2026-12-24);
 --     public.fin_old_pay_void(text, text)    — adashib kiritilgan yozuvni bekor qilish (faqat Direktor);
+--       kim kiritgani — raw.byUid va o'zgarishlar jurnalida;
 --     app.fin_old_pay_range()                — ochiq sana oralig'i (o'zgartirish kerak bo'lsa — faqat shu yerda).
 --   Kassaga ta'sir qilmasligi nimadan iborat:
 --     • kassa hujjati (KO-1), raqam, kassa kuni va fiskal chek YOZILMAYDI — kassa qoldig'i faqat kassa hujjatlaridan hisoblanadi;
@@ -36,8 +37,8 @@ declare
   v_dtxt text := btrim(coalesce(p ->> 'date', '')); v_rng daterange := app.fin_old_pay_range();
   v_amount numeric; v_day date; v_sid text; v_row record; v_dup jsonb; v_snap jsonb; v_res jsonb; v_cr numeric;
 begin
-  if not app.is_admin() then
-    raise exception 'Ruxsat yo''q: eski sanali tushumni faqat Direktor kiritadi' using errcode = '42501', hint = 'fin:old_pay_role';
+  if not (app.is_admin() or app.is_finance()) then
+    raise exception 'Ruxsat yo''q: eski sanali tushumni faqat Direktor yoki Moliya menejeri kiritadi' using errcode = '42501', hint = 'fin:old_pay_role';
   end if;
   if v_id !~ '^man_old_[A-Za-z0-9_]{3,60}$' then raise exception 'Noto''g''ri yozuv kaliti' using errcode = '22023', hint = 'fin:old_pay_bad'; end if;
   begin v_amount := (p ->> 'amount')::numeric; exception when others then v_amount := null; end;

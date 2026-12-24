@@ -34,6 +34,8 @@ const errText = e => ERR[String((e && e.hint) || '')] || String((e && (e.message
 // ---------------------------------------------------------------- sof funksiyalar
 export function fiscalSummary(s) {
   const g = num(s && s.gaps);
+  const off = num(((s && s.terminal) || {}).off);   // reliz 63: Z-hisobot tekshiruvi vaqtincha o'chirilgan kunlar — «yopilgan» deyilmaydi
+  if (off) return { tone: g ? 'bad' : 'warn', text: `${g ? `${g} ta ochiq holat: chek raqami yoki Z-hisobot kerak` : 'Ochiq holat yo‘q'}; ${off} kunda terminal tushumi tekshirilmagan (Z-hisobot tekshiruvi vaqtincha o‘chirilgan)` };
   return g ? { tone: 'bad', text: `${g} ta ochiq holat: chek raqami yoki Z-hisobot kerak` } : { tone: 'ok', text: 'Hamma terminal va onlayn tushum fiskal chek bilan yopilgan yoki belgilangan' };
 }
 export function fiscalCashLine(c) {
@@ -44,7 +46,7 @@ export function fiscalCashLine(c) {
 export function fiscalTermLine(t) {
   t = t || {};
   if (!num(t.days)) return 'Terminal to‘lovi yo‘q';
-  const bad = [num(t.noZ) ? `${num(t.noZ)} kunda Z-hisobot yo‘q` : '', num(t.diff) ? `${num(t.diff)} kunda Z bilan farq` : ''].filter(Boolean);
+  const bad = [num(t.noZ) ? `${num(t.noZ)} kunda Z-hisobot yo‘q` : '', num(t.diff) ? `${num(t.diff)} kunda Z bilan farq` : '', num(t.off) ? `${num(t.off)} kunda tekshiruv o‘chirilgan` : ''].filter(Boolean);
   // audit 2026-12-15 (A8-F8): Z yo'q / farqli kun hamma to'lovi chek № yoki istisno bilan belgilangan bo'lsa — yopilgan
   return `${num(t.days)} kun, ${num(t.count)} ta to‘lov, ${som(t.amount)}: Z bilan mos ${num(t.ok)} kun` + (bad.length ? `; ${bad.join(', ')}` : '')
     + (num(t.marked) ? `; ${num(t.marked)} kunda hamma to‘lov chek № yoki istisno bilan belgilangan` : '');
@@ -85,7 +87,7 @@ async function load() {
 }
 function draw() {
   const sum = fiscalSummary(S), rows = fiscalRows(S);
-  const tone = sum.tone === 'bad' ? '#991b1b' : '#166534';
+  const tone = sum.tone === 'bad' ? '#991b1b' : sum.tone === 'warn' ? '#92400e' : '#166534';
   const onl = ['click', 'uzum', 'payme'].map(ch => {
     const x = (S.online || {})[ch] || {};
     const sel = S.canCfg ? `<select data-cfg="${ch}" style="${FLD}">${Object.keys(FISCAL_MODE).map(k => `<option value="${k}"${k === (x.mode || '') ? ' selected' : ''}>${esc(FISCAL_MODE[k])}</option>`).join('')}</select>`

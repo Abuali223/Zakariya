@@ -249,8 +249,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --        blankalar belgisi — lotin «Q» (avval «Қ»): kassa xabarlari (kassa-day.sql, fin-period.sql) va izohlar; hisobvaraqlar rejasi
 --        006 izohi (fin-seed.sql — mavjud bazada seed izohi o'zgartirilmagan bo'lsa yangilanadi). Javob tuzilishi o'zgarmadi.
 --   63 — eski sanali tushum (egasi, 2026-12-24): Google Sheets'da qolgan o'quv to'lovlari haqiqiy sanasi (2026-09-01 … 2026-12-29) bilan,
---        kassa hujjatisiz kiritiladi (old-pay.sql: fin_old_pay_add, fin_old_pay_void — faqat Direktor); raw.backfill belgili qatorlar
+--        kassa hujjatisiz kiritiladi (old-pay.sql: fin_old_pay_add — Direktor va Moliya menejeri, fin_old_pay_void — faqat Direktor); raw.backfill belgili qatorlar
 --        kassa mosligi, hujjatsiz naqd ro'yxati, kassa kitobi kanallari va Z solishtiruvida hisobga olinmaydi.
+--   63 — onlayn kassa Z-hisoboti tekshiruvini vaqtincha o'chirish (egasi, 2026-12-24; SESSIYA §145): fin_org_set({zCheck}) — faqat Direktor,
+--        fin_org.extra.zOff (davrlar); app.kassa_z_off, kassa_z_check, kassa_z_switch. O'chirilgan kunlarda Z so'ralmaydi, solishtirilmaydi va
+--        «mos» deyilmaydi (z.off); kassa_state / kassa_checks — zCheck; oy oxiri ro'yxati — «off» soni; fiskal qamrov — alohida «off» holati.
 --   51 — F5.6: muvofiqlik taqvimi va eslatmalar (fin-compliance.sql): CL-21, CL-13, CL-15, CL-25 va §4.12 davriy ishlari, muddat va holat
 --        (bajarildi / taalluqli emas — sabab bilan), oy yopish — bosh kitob qulfidan; fin_cal_marks, fin_cal_state, fin_cal_mark.
 --   50 — F5.5: nazorat hisobotlari (fin-gl-control.sql, RP-21): butunlik (aylanma Dt = Kt, 1-shakl, 4-shakl, hisoblash matritsasi = 270,

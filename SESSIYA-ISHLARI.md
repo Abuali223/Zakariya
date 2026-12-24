@@ -5105,6 +5105,36 @@ kirim-chiqim hisoboti tayyorlay olsin.» **Holat:** jonli zanjir va `admin.html`
   bilan qayta yozildi.
 - **Deploy:** odatdagi full-deploy.sh (reliz 62) — baza zanjiri, sayt va xizmatlar birga.
 
+## 145) Onlayn kassa Z-hisoboti tekshiruvini vaqtincha o'chirish (reliz 63) — 2026-12-24
+
+Egasi (2026-12-24): kassada Z-hisobot bor-yo'qligini hisobga olish vaqtincha o'chirib qo'yilsin, keyin qayta yoqiladi. Alohida
+shoxda tayyorlandi; 146-band bilan birlashtirilib, bitta reliz 63 bo'lib chiqadi (egasi: «Ikkalasini hozir», 2026-12-24).
+
+- **Sozlama:** Kassa → «⚙️ Kassa sozlamalari» → «Z-hisobot tekshirilsin» (standart — yoqilgan). Faqat Direktor: `fin_org_set({zCheck})`,
+  server tekshiradi (true / false). Davrlar `fin_org.extra.zOff` da `[{from, to, at, day}]`; audit jurnaliga o'zi tushadi (extra yoziladi).
+- **O'chirilganda** (`app.kassa_z_off`): eng eski tekshirilmagan kundan boshlab. Kunni yopish va tekshirish Z ni so'ramaydi, izoh talab
+  qilinmaydi; nazorat ro'yxati va oy oxiri ro'yxati to'smaydi. Hech bir ekran va hisobotda «mos» yo'q: «tekshirilmagan» / «vaqtincha o'chirilgan».
+- **Tegilmaydi:** kiritilgan Z yozuvlari (kun jurnali), avval tekshirilgan kunlar natijasi, naqd to'lovdagi fiskal chek raqami, sinov kassasi.
+- **Qayta yoqilganda:** shu kundan; bugungi kun yopilgan bo'lsa — ertadan. O'chirilgan davr kunlari «tekshirilmagan» bo'lib qoladi.
+  O'chirib, o'sha kunning o'zida yoqilsa — davr bekor (hech narsa o'zgarmagandek).
+- **«🧾 Fiskal qamrov»:** terminal kunlari uchun alohida «off» holati — mos ham, bo'shliq ham emas; xulosa «yopilgan» demaydi.
+- **Reliz 63:** fin-version.sql, SERVER_VER, want_ver; barmoq izlari birlashtirilgan zanjirdan qayta yozildi.
+- **Sinov:** yangi test-kassa-z-off.sql (20) va test-fin-fiscal F1; node: fin-kassa, fin-print, fin-fiscal, kassa-hisobot.
+- **Deploydan keyin:** tekshiruv yoqilgan holda keladi — Direktor belgini o'zi olib tashlaydi.
+
+## 146) Eski sanali tushum — kassaga ta'sir qilmasdan (reliz 63) — 2026-12-24
+
+Egasi (2026-12-24): Google Sheets'da kirim qilingan, saytga kiritilmay qolgan tushumlar (sentyabr … 29.12.2026) haqiqiy sanasi bilan
+kiritilsin, lekin kassaga tushum bo'lib ta'sir qilmasin. «Kim kiritadi: moliya menejeri kirita olsin».
+
+- **Oyna:** «To'lovlar» → «🕘 Eski sanali tushum» (Direktor va Moliya menejeri; 2027-02-01 dan yashirinadi). Server: `migration/old-pay.sql` —
+  `fin_old_pay_add` (Direktor, Moliya menejeri), `fin_old_pay_void` (faqat Direktor), oraliq — `app.fin_old_pay_range()`.
+- **Kassa o'zgarmaydi:** kassa hujjati, raqam, kun yozilmaydi; `raw.backfill = true` qatorlar moslik, hujjatsiz naqd ro'yxati, kassa kitobi
+  kanallari va Z solishtiruviga kirmaydi. O'quvchi qarzi / avansi va tushum hisoboti — pul tushgan kunda. Ota-onaga xabar ketmaydi.
+- **Kim kiritgani:** `raw.byUid` va o'zgarishlar jurnali. Oddiy «💵 To'lov» oynasi qoidalari o'zgarmadi (31 kun; kassa ishlamagan kun — Direktor).
+- **Yopilishi:** davr qulfi; boshlang'ich qoldiq (gl_openings) tuzilgach rad etadi — kiritish 4-yanvargacha tugasin.
+- **Sinov:** test-old-pay.sql (Z tekshiruvi o'chirilgan kun va to'xtatilgan kassa bilan birga — H bo'limi).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

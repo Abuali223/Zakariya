@@ -75,6 +75,12 @@ test('RP-23: oy yakuni — oy boshi + kirim − chiqim = oy oxiri, orderlar soni
   const t2 = text(monthReportHtml(REP({ restartAdj: -2000, balanced: false }), ctx(), W));
   assert.ok(t2.includes('Qayta ishga tushirish farqi (texnik dalolatnoma «D-») −2 000=00') && t2.includes('DIQQAT: oy boshi + kirim − chiqim oy oxiriga teng emas'), t2);
 });
+test('RP-23, reliz 63: Z-hisobot tekshiruvi o‘chirilgan kun — «tekshirilmagan», «mos» emas', () => {
+  const r = REP(); r.days[0].z = { applies: false, off: true, needed: false, recorded: true, no: 'Z-0104' }; r.days[1].z = { applies: false, off: true, needed: false, recorded: false };
+  const t = text(monthReportHtml(r, ctx(), W));
+  assert.ok(/3 \/ 3 \/ 1 tekshirilmagan Sinov Kassir/.test(t) && /2 \/ 1 \/ 0 tekshirilmagan Sinov Kassir/.test(t) && !t.includes('— mos'), t);
+});
+
 test('RP-23: kunlar jadvali — har kun qatori (holat, qoldiqlar, sanalgan, farq, smenadagi farq, orderlar, Z, kassir) va jami', () => {
   const t = text(monthReportHtml(REP(), ctx(), W));
   assert.ok(t.includes('Sana Holat Kun boshi Kirim Chiqim Kun oxiri Sanalgan Farq Orderlar K / Ch / bekor Z-hisobot Kassir'), t);
@@ -290,7 +296,7 @@ test('fin-kassa.js manbasi: kun yopilgach reliz 61 — hisobotlar oynasi, eski s
   assert.ok(KAS.includes('pm.monthReportHtml(R, printCtx({}, R.desk && R.desk.isTest, null), wm)') && KAS.includes('pm.monthReportSheets(R, printCtx({}, false, null))'));
   assert.ok(KAS.includes("reportFile('oy', (R.desk && R.desk.id) || ST.desk, R.month, named)") && KAS.includes('named = R.masked === false'), 'oylik Excel: ismli — faqat server ruxsat bersa');
   assert.ok(KAS.includes('const named = !!me().director, wb = X.utils.book_new();'), 'kun Excel’i: ismli — faqat Direktor (FD-28)');
-  assert.match(KAS, /const SERVER_VER = 63;/, 'sahifa kutadigan server relizi — 63 (kassir hisobotlari 61-relizdan; 62 — «Q» blankalari; 63 — eski sanali tushum)');
+  assert.match(KAS, /const SERVER_VER = 63;/, 'sahifa kutadigan server relizi — 63 (kassir hisobotlari 61-relizdan; 62 — «Q» blankalari; 63 — eski sanali tushum va Z-hisobot tekshiruvini o‘chirish)');
 });
 
 // ---------------------------------------------------------------- 4) admin.html: «To‘lovlar» → «Hisobot» kartasini chop etish
