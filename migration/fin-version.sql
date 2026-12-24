@@ -248,6 +248,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --   62 — ekranda ham kirill qolmasin (egasi, 2026-12-21; SESSIYA §144): server ishlamagan paytdagi qo'lda to'ldiriladigan zaxira
 --        blankalar belgisi — lotin «Q» (avval «Қ»): kassa xabarlari (kassa-day.sql, fin-period.sql) va izohlar; hisobvaraqlar rejasi
 --        006 izohi (fin-seed.sql — mavjud bazada seed izohi o'zgartirilmagan bo'lsa yangilanadi). Javob tuzilishi o'zgarmadi.
+--   63 — eski sanali tushum (egasi, 2026-12-24): Google Sheets'da qolgan o'quv to'lovlari haqiqiy sanasi (2026-09-01 … 2026-12-29) bilan,
+--        kassa hujjatisiz kiritiladi (old-pay.sql: fin_old_pay_add, fin_old_pay_void — faqat Direktor); raw.backfill belgili qatorlar
+--        kassa mosligi, hujjatsiz naqd ro'yxati, kassa kitobi kanallari va Z solishtiruvida hisobga olinmaydi.
 --   51 — F5.6: muvofiqlik taqvimi va eslatmalar (fin-compliance.sql): CL-21, CL-13, CL-15, CL-25 va §4.12 davriy ishlari, muddat va holat
 --        (bajarildi / taalluqli emas — sabab bilan), oy yopish — bosh kitob qulfidan; fin_cal_marks, fin_cal_state, fin_cal_mark.
 --   50 — F5.5: nazorat hisobotlari (fin-gl-control.sql, RP-21): butunlik (aylanma Dt = Kt, 1-shakl, 4-shakl, hisoblash matritsasi = 270,
@@ -266,5 +269,5 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 62 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 63 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

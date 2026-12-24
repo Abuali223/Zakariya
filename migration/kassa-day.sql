@@ -417,7 +417,7 @@ begin
   -- terminal to'lovlari (app.fin_receipts bilan bir xil: kassa kuni = pay_rday — F3.1, yakunlangan payt; avval arzon filtr — usul va
   --   tushgan vaqt oralig'i)
   select coalesce(sum(p.amount), 0), count(*) into v_card, v_ncard from public.payments p
-   where p.provider = 'terminal'
+   where p.provider = 'terminal' and coalesce(p.raw ->> 'backfill', '') <> 'true'   -- eski sanali tushum (old-pay.sql) — Z ga kirmaydi
      and coalesce(p."receivedAt", p."createdAt") >= (v_d.day::timestamp at time zone 'Asia/Tashkent')
      and coalesce(p."receivedAt", p."createdAt") <  ((v_d.day + 32)::timestamp at time zone 'Asia/Tashkent')
      and app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
@@ -1750,7 +1750,9 @@ begin
                                              order by z.s desc, z.provider)
                               from (select r.provider, count(*) filter (where r.amount > 0) as n, sum(r.amount) as s,
                                            count(*) filter (where r.amount < 0) as rn, coalesce(sum(r.amount) filter (where r.amount < 0), 0) as rs
-                                      from app.fin_receipts(p_day, p_day) r group by r.provider) z), '[]'::jsonb) end,
+                                      from app.fin_receipts(p_day, p_day) r
+                                     where not exists (select 1 from public.payments o where o.id = r.id and coalesce(o.raw ->> 'backfill', '') = 'true')   -- old-pay.sql
+                                     group by r.provider) z), '[]'::jsonb) end,
     'pending', (select jsonb_build_object(
                   'waiting', count(*) filter (where c.status = 'draft'), 'waitingSum', coalesce(sum(c.amount) filter (where c.status = 'draft'), 0),
                   'toPay', count(*) filter (where c.status = 'approved'), 'toPaySum', coalesce(sum(c.amount) filter (where c.status = 'approved'), 0))

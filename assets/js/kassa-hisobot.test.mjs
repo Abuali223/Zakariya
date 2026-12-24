@@ -290,7 +290,7 @@ test('fin-kassa.js manbasi: kun yopilgach reliz 61 — hisobotlar oynasi, eski s
   assert.ok(KAS.includes('pm.monthReportHtml(R, printCtx({}, R.desk && R.desk.isTest, null), wm)') && KAS.includes('pm.monthReportSheets(R, printCtx({}, false, null))'));
   assert.ok(KAS.includes("reportFile('oy', (R.desk && R.desk.id) || ST.desk, R.month, named)") && KAS.includes('named = R.masked === false'), 'oylik Excel: ismli — faqat server ruxsat bersa');
   assert.ok(KAS.includes('const named = !!me().director, wb = X.utils.book_new();'), 'kun Excel’i: ismli — faqat Direktor (FD-28)');
-  assert.match(KAS, /const SERVER_VER = 62;/, 'sahifa kutadigan server relizi — 62 (kassir hisobotlari 61-relizdan; 62 — «Q» blankalari)');
+  assert.match(KAS, /const SERVER_VER = 63;/, 'sahifa kutadigan server relizi — 63 (kassir hisobotlari 61-relizdan; 62 — «Q» blankalari; 63 — eski sanali tushum)');
 });
 
 // ---------------------------------------------------------------- 4) admin.html: «To‘lovlar» → «Hisobot» kartasini chop etish

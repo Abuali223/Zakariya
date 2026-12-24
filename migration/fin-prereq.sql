@@ -174,6 +174,11 @@ revoke all on function app.fin_today() from public, anon, authenticated;
 create or replace function app.pay_recv_calc(n public.payments, o public.payments) returns timestamptz
 language plpgsql volatile security definer set search_path = public, app, pg_temp as $$
 begin
+  -- Eski sanali tushum (old-pay.sql): faqat o'sha funksiya bayrog'i bilan — pul haqiqatda tushgan kun, 12:00 (Toshkent)
+  if coalesce(current_setting('iqror.pay_backfill', true), '') = '1' and coalesce(n.raw ->> 'backfill', '') = 'true'
+     and o."receivedAt" is null and app.counts_as_receipt(n.id, n.status, n.provider, n.amount) then
+    return ((n.raw ->> 'date')::date + time '12:00') at time zone 'Asia/Tashkent';
+  end if;
   if o.id is null then
     -- tushum holatida yaratilgan — kiritilgan payt (trg_fin_server_ts qo'ygan "createdAt"); aks holda bo'sh. Upsert taklifidagi qator
     --   (mavjud id) — keyingi UPDATE bosqichida quyidagi qoida bilan qayta hisoblanadi.

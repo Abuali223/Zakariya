@@ -1633,7 +1633,8 @@ language sql stable security definer set search_path = public, app, pg_temp as $
     select 'tuition', 1, count(*), coalesce(sum(r.amount), 0)
       from app.fin_receipts(greatest(p_from, coalesce((p_created_from at time zone 'Asia/Tashkent')::date - 32, p_from)), p_to) r
       join public.payments p on p.id = r.id
-     where r.provider = 'cash' and p."cashDocId" is null and (p_created_from is null or p."createdAt" >= p_created_from)
+     where r.provider = 'cash' and p."cashDocId" is null and coalesce(p.raw ->> 'backfill', '') <> 'true'   -- eski sanali tushum (old-pay.sql) — kassaga kirmaydi
+       and (p_created_from is null or p."createdAt" >= p_created_from)
        and (p_created_to is null or p."createdAt" < p_created_to) and (p_skip is null or not p."createdAt" <@ any(p_skip))
     union all
     select 'expense', -1, count(*), coalesce(sum(e.amount), 0) from public.expenses e
@@ -1693,6 +1694,7 @@ begin
   select count(*), coalesce(sum(r.amount), 0) into v_p1p, v_p1ps
     from app.fin_receipts(v_from, v_to) r
    where r.provider = 'cash'
+     and not exists (select 1 from public.payments o where o.id = r.id and coalesce(o.raw ->> 'backfill', '') = 'true')   -- eski sanali tushum (old-pay.sql)
      and not exists (select 1 from public.payments p join public.cash_docs c on c.id = p."cashDocId"
                       where p.id = r.id and c.status = 'posted' and c.op = 'in_tuition' and c.amount = r.amount and c."businessDay" = r.day);
   select count(*) into v_p1d from public.cash_docs c

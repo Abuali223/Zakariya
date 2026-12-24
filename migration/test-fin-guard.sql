@@ -155,7 +155,7 @@ grant execute on function zz.bad_inv(text), zz.bad_pay(text), zz.own_inv(text) t
 select zz.reset();
 
 -- ---------- (F) bayroq ----------
-select zz.chk('F1 pul funksiyalari — kutilgan ro''yxat (29: pul jadvallariga yozadigan barcha definer funksiyalar, F2.9 ning 2 ta va F2.3 ning fin_exp_classify_core)',
+select zz.chk('F1 pul funksiyalari — kutilgan ro''yxat (31: pul jadvallariga yozadigan barcha definer funksiyalar, F2.9 ning 2 ta va F2.3 ning fin_exp_classify_core)',
   (select string_agg(n.nspname || '.' || p.proname || '(' || oidvectortypes(p.proargtypes) || ')', ';' order by n.nspname, p.proname, oidvectortypes(p.proargtypes))
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'app') and p.prokind = 'f' and p.prosecdef
@@ -165,6 +165,7 @@ select zz.chk('F1 pul funksiyalari — kutilgan ro''yxat (29: pul jadvallariga y
     || 'app.reprice_invoice_core(text, numeric, jsonb, boolean);app.tuition_reverse_core(text, text, text);public.add_credit(text, numeric, text, text, text);'
     || 'public.adjust_credit(text, numeric, text, text, numeric);public.apply_payment(text, numeric, text, text);public.apply_to_invoice(text, numeric, text, text);'   -- audit 2026-12-17, R8-5: + p_expected
     || 'public.assign_payment(text, text);public.cancel_invoice(text);public.delete_unpaid_invoice(text);public.fin_exp_save(jsonb);public.fin_exp_void(text, text);'
+    || 'public.fin_old_pay_add(jsonb);public.fin_old_pay_void(text, text);'
     || 'public.fin_pay_cancel(text);public.fin_pay_rev_done(text);public.fin_refund_credit(jsonb);public.kassa_adv_report_void(text, text);'
     || 'public.kassa_fix_decide(text, boolean, text);public.kassa_offset(jsonb);public.reattribute_avans(text, text, numeric, text, text);'
     || 'public.record_manual_payment(text, text, numeric, text, text, text, text, text, timestamp with time zone, jsonb);'

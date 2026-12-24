@@ -14771,7 +14771,8 @@ async function renderPayments(){
       <label>&nbsp;<button class="btn gold" id="pm-gen" style="width:100%">Hisob-fakturalar yaratish</button></label>
       <label>&nbsp;<button class="btn ghost2" id="pm-recalc" style="width:100%" title="Narx/ball/kasal o‘zgargan bo‘lsa, kutilayotgan (to‘lanmagan) hisoblarni yangilaydi">↻ Qayta hisoblash</button></label>
       <label>&nbsp;<button class="btn danger" id="pm-clear" style="width:100%" title="Shu oyning TO‘LANMAGAN (kutilayotgan) hisob-fakturalarini o‘chiradi — to‘langan/qismanlarga tegmaydi">🗑 To‘lanmaganlarni tozalash</button></label>
-      <label>&nbsp;<button class="btn ghost2" id="pm-audit" style="width:100%" title="Har o‘quvchida real to‘lov = hisob-faktura + avans ekanini tekshiradi (takror hisoblangan avans / nomutanosiblikni topadi)">🔍 Moliya tekshiruvi</button></label>`:''}
+      <label>&nbsp;<button class="btn ghost2" id="pm-audit" style="width:100%" title="Har o‘quvchida real to‘lov = hisob-faktura + avans ekanini tekshiradi (takror hisoblangan avans / nomutanosiblikni topadi)">🔍 Moliya tekshiruvi</button></label>${tkDay(new Date())<OLD_PAY.hide?`
+      <label>&nbsp;<button class="btn ghost2" id="pm-old" style="width:100%" title="Google Sheets’da bor, saytga kiritilmay qolgan to‘lovlar — haqiqiy sanasi bilan; kassa qoldig‘i va kassa kitobi o‘zgarmaydi">🕘 Eski sanali tushum</button></label>`:''}`:''}
     </div>${SESSION.isAdmin?`<div class="small" id="pm-lockmsg" style="display:none;margin-top:8px;background:#F2F4F7;color:#475467;border-radius:10px;padding:8px 12px;font-weight:600"></div><div class="small muted" id="pm-genmsg" style="margin-top:8px"></div>`:(accRO()?'':`<div class="small muted" style="margin-top:8px">Hisob-fakturalarni yaratish/qayta hisoblash — administrator vazifasi. Bu yerda to‘lovlarni ko‘rasiz va naqd to‘lovni belgilaysiz.</div>`)}</div>
     <div class="ph-actions" style="margin-bottom:12px">
       <input id="pm-search" class="search-inp" placeholder="${accRO()?'Qidiruv: ism yoki ID…':'Qidiruv: ism, ID yoki telefon…'}" autocomplete="off">
@@ -15218,6 +15219,7 @@ async function renderPayments(){
     }catch(e){ toast('Xatolik: '+errMsg(e),true); }
     delete btn.dataset.busy; btn.disabled=finMonthLocked($('#pm-month').value); btn.textContent='Hisob-fakturalar yaratish';
   });
+  if($('#pm-old')) $('#pm-old').addEventListener('click',()=>openOldPay(load));
   if($('#pm-recalc')) $('#pm-recalc').addEventListener('click',async()=>{
     const month=$('#pm-month').value, amount=Number(($('#pm-amount').value||'').replace(/\D/g,''))||0;
     if(!month){ toast('Oyni tanlang',true); return; }
@@ -15594,6 +15596,101 @@ async function pmCoveredMonths(sid, amount){
       if(inv.month) months.push(inv.month); avail-=Math.min(avail,rem); }
     return months;
   }catch(e){ return []; }
+}
+// ESKI SANALI TUSHUM (egasi, 2026-12-24; server — migration/old-pay.sql): Google Sheets'da kirim qilingan, saytga kiritilmay qolgan o'quv
+//   to'lovlari haqiqiy sanasi bilan kiritiladi. Kassa hujjati yozilmaydi, kassa qoldig'i va kassa kitobi o'zgarmaydi. Faqat Direktor.
+//   Qurilma navbati (outbox) ishlatilmaydi: internet kerak. Sana oralig'ini server tekshiradi (app.fin_old_pay_range).
+const OLD_PAY = { from:'2026-09-01', to:'2026-12-29', since:'2026-12-23T19:00:00Z', hide:'2027-02-01' };
+function openOldPay(reload){
+  const list=(cache.students||[]), fld='padding:10px 12px;border:1px solid var(--border);border-radius:10px;font:inherit;width:100%';
+  const dmy=d=>String(d||'').split('-').reverse().join('.');
+  const yest=new Date(Date.parse(tkDay(new Date())+'T00:00:00Z')-864e5).toISOString().slice(0,10);
+  const lo=[OLD_PAY.from, finLockMin()].sort().pop(), hi=[OLD_PAY.to, yest].sort()[0];
+  let sid='', nm='', debt=null, pid='', pidKey='', saving=false, changed=false, gen=0;
+  $('#modal').innerHTML=`<div class="modal-h"><h3>Eski sanali tushum</h3><button class="x" id="m-x">×</button></div>
+    <div class="modal-b">
+      <div class="small" style="background:#E8F1FD;color:#175CD3;border-radius:10px;padding:10px 12px"><b>Kassaga ta’sir qilmaydi.</b> Kirim orderi yozilmaydi, kassa qoldig‘i va kassa kitobi o‘zgarmaydi. To‘lov o‘quvchining qarziga va tanlangan kunning tushumiga yoziladi. Hozir kassada turgan, hali sanalmagan pulni bu yerda kiritmang — u oddiy «💵 To‘lov» orqali kiritiladi.</div>
+      <label class="small" style="font-weight:700;display:flex;flex-direction:column;gap:6px;margin-top:10px">O‘quvchi<input id="op-search" type="text" placeholder="Ism yoki ID…" autocomplete="off" style="${fld}"></label>
+      <div id="op-list" style="max-height:180px;overflow:auto;margin-top:4px"></div>
+      <div id="op-stu" style="margin-top:8px"></div>
+      <div class="grid2" style="margin-top:8px">
+        <label class="small" style="font-weight:700;display:flex;flex-direction:column;gap:6px">Pul tushgan sana<input id="op-date" type="date" min="${esc(lo)}" max="${esc(hi)}" style="${fld}"></label>
+        <label class="small" style="font-weight:700;display:flex;flex-direction:column;gap:6px">Summa (so‘m)<input id="op-amt" type="text" inputmode="numeric" placeholder="2 900 000" autocomplete="off" style="${fld}"></label>
+      </div>
+      <div class="grid2" style="margin-top:8px">
+        <label class="small" style="font-weight:700;display:flex;flex-direction:column;gap:6px">To‘lov usuli<select id="op-m" style="${fld};background:#fff"><option value="cash">Naqd</option><option value="bank">Bank o‘tkazmasi</option><option value="terminal">Terminal</option><option value="uzum">Uzum (qo‘lda)</option></select></label>
+        <label class="small" style="font-weight:700;display:flex;flex-direction:column;gap:6px">Izoh<input id="op-note" type="text" maxlength="300" placeholder="masalan: Sheets, 214-qator" style="${fld}"></label>
+      </div>
+      <div class="small muted" style="margin-top:8px">Sana: ${esc(dmy(lo))} – ${esc(dmy(hi))}. To‘lov eng eski to‘lanmagan oyga tushadi, ortiqchasi avans bo‘ladi. Ota-onaga xabar ketmaydi.</div>
+      <details id="op-all" style="margin-top:10px"><summary class="small" style="font-weight:700;cursor:pointer">Kiritilgan eski tushumlar</summary><div id="op-allb" style="margin-top:6px"></div></details>
+    </div>
+    <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn gold" id="op-save">Kiritish</button></div>`;
+  const done=()=>{ closeModal(); if(changed && reload) reload(); };
+  openModal(); $('#m-x').onclick=done; $('#m-cancel').onclick=done;
+  const isOld=p=>!!(p.raw && p.raw.backfill);
+  const rpcErr=e=> rpcMissing(e) ? 'Server hali yangilanmagan: eski sanali tushum funksiyasi yo‘q' : errMsg(e);
+  const voidPay=async(p, who, after)=>{
+    const why=prompt(`Bekor qilish sababi:\n${who} · ${dmy(payDay(p))} · ${fmtSom(p.amount)}`); if(why==null) return;
+    if(why.trim().length<3){ toast('Sababni yozing',true); return; }
+    try{ await rpc('fin_old_pay_void',{ p_id:String(p._id), p_reason:why.trim() }); changed=true; toast('Bekor qilindi ✓'); after(); }
+    catch(e){ toast('Bekor qilinmadi: '+rpcErr(e),true); } };
+  // Tanlangan o'quvchining shu davrdagi to'lovlari va oylari — ikki marta kiritilmasin
+  const drawStu=async()=>{ const g=++gen, el=$('#op-stu'); debt=null; if(!el) return; if(!sid){ el.innerHTML=''; return; }
+    el.innerHTML='<div class="small muted">Yuklanmoqda…</div>';
+    let pays, invs, cr=0;
+    try{ const [a,b,c]=await Promise.all([ getDocs(query(collection(db,'payments'), where('studentId','==',sid))), getDocs(query(collection(db,'invoices'), where('studentId','==',sid))), getDoc(doc(db,'student_credit',sid)) ]);
+      pays=a.docs.map(d=>({_id:d.id,...d.data()})); invs=b.docs.map(d=>({_id:d.id,...d.data()})); if(c.exists()) cr=Math.max(0,Number((c.data()||{}).credit)||0); }
+    catch(e){ if(g===gen) el.innerHTML=`<div class="small" style="color:#B42318">O‘quvchining to‘lovlari o‘qilmadi: ${esc(errMsg(e))}</div>`; return; }
+    if(g!==gen || !$('#op-stu')) return;
+    const act=invs.filter(i=>!['canceled','reversed'].includes(String(i.status||'')));
+    const paid=i=>i.status==='paid'?(Number(i.amount)||0):(Number(i.paidAmount)||0);
+    debt=Math.max(0, act.reduce((s,i)=>s+Math.max(0,(Number(i.amount)||0)-paid(i)),0)-cr);
+    const ps=pays.filter(p=>isCashPay(p) && payDay(p)>=OLD_PAY.from).sort((a,b)=>String(payDay(a)).localeCompare(String(payDay(b))));
+    const ms=act.filter(i=>String(i.month||'')>=OLD_PAY.from.slice(0,7)).sort((a,b)=>String(a.month).localeCompare(String(b.month)));
+    el.innerHTML=`<div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px"><b>${esc(nm)}</b> <span class="muted">· ${esc(sid)} · qarz: ${fmtSom(debt)}${cr>0?` · avans: ${fmtSom(cr)}`:''}</span>
+      <div style="margin-top:6px">${ms.map(i=>{ const q=(Number(i.amount)||0)-paid(i); return `<span class="chip" style="margin:0 4px 4px 0">${esc(fmtMonthUz(i.month))}: ${q>0?`${fmtSom(q)} qolgan`:'to‘langan'}</span>`; }).join('')||'<span class="muted">Sentabrdan beri hisob-faktura yo‘q</span>'}</div>
+      <div style="margin-top:4px;font-weight:700">Saytda bor to‘lovlar (sentabrdan):</div>
+      ${ps.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;border-top:1px solid var(--border-2)"><span>${esc(dmy(payDay(p)))} · ${esc(PROV_LBL[p.provider]||p.provider||'')} · <b>${fmtSom(p.amount)}</b>${isOld(p)?' · eski sanali':''}</span>${isOld(p)?`<button type="button" class="btn sm ghost2" data-opv="${esc(p._id)}">Bekor qilish</button>`:''}</div>`).join('')||'<div class="muted">Yo‘q</div>'}</div>`;
+    el.querySelectorAll('[data-opv]').forEach(b=>b.onclick=()=>{ const p=ps.find(x=>x._id===b.dataset.opv); if(p) voidPay(p, nm, ()=>{ drawStu(); drawAll(); }); }); };
+  const nameBy=id=>((list.find(x=>String(x.studentId||x._id)===String(id))||{}).name)||id;
+  const drawAll=async()=>{ const el=$('#op-allb'); if(!el || !$('#op-all').open) return; el.innerHTML='<div class="small muted">Yuklanmoqda…</div>';
+    try{ const sn=await getDocs(query(collection(db,'payments'), where('createdAt','>=',new Date(OLD_PAY.since))));
+      const ps=sn.docs.map(d=>({_id:d.id,...d.data()})).filter(p=>isOld(p) && isCashPay(p)).sort((a,b)=>String(payDay(a)).localeCompare(String(payDay(b))));
+      if(!$('#op-allb')) return;
+      el.innerHTML=ps.length?`<div class="small" style="margin-bottom:4px"><b>${ps.length} ta · ${fmtSom(ps.reduce((s,p)=>s+(Number(p.amount)||0),0))}</b></div><div style="max-height:220px;overflow:auto">${ps.map(p=>`<div class="small" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--border-2)"><span>${esc(dmy(payDay(p)))} · ${esc(nameBy(p.studentId))} · ${esc(PROV_LBL[p.provider]||p.provider||'')} · <b>${fmtSom(p.amount)}</b>${p.raw.note?` <span class="muted">· ${esc(p.raw.note)}</span>`:''}</span><button type="button" class="btn sm ghost2" data-opv="${esc(p._id)}">Bekor qilish</button></div>`).join('')}</div>`:'<div class="small muted">Hali yo‘q.</div>';
+      el.querySelectorAll('[data-opv]').forEach(b=>b.onclick=()=>{ const p=ps.find(x=>x._id===b.dataset.opv); if(p) voidPay(p, nameBy(p.studentId), ()=>{ drawStu(); drawAll(); }); }); }
+    catch(e){ el.innerHTML=`<div class="small" style="color:#B42318">O‘qilmadi: ${esc(errMsg(e))}</div>`; } };
+  $('#op-all').addEventListener('toggle', drawAll);
+  const draw=q=>{ q=String(q||'').trim().toLowerCase();
+    const f=q?list.filter(s=>String(s.name||'').toLowerCase().includes(q)||String(s.studentId||s._id||'').toLowerCase().includes(q)).slice(0,30):[];
+    $('#op-list').innerHTML=f.map(s=>`<div data-sid="${esc(s.studentId||s._id)}" style="padding:6px 8px;border:1px solid var(--border-2);border-radius:7px;margin-bottom:4px;cursor:pointer"><b>${esc(s.name||'')}</b> <span class="small muted">${esc(s.studentId||s._id)} · ${gradeName(Number(s.grade)||0)} ${esc(s.classLetter||s.track||'')}</span></div>`).join('')||(q?'<div class="small muted">Topilmadi.</div>':'');
+    $('#op-list').querySelectorAll('[data-sid]').forEach(el=>el.onclick=()=>{ sid=el.dataset.sid; nm=nameBy(sid); $('#op-list').innerHTML=''; $('#op-search').value=nm; drawStu(); }); };
+  $('#op-search').addEventListener('input',e=>{ sid=''; nm=''; drawStu(); draw(e.target.value); });
+  $('#op-amt').addEventListener('input',e=>{ const v=pmAmtShow(e.target.value); if(v!==e.target.value) e.target.value=v; });
+  $('#op-save').onclick=async()=>{ if(saving) return;
+    const btn=$('#op-save'), r=pmAmtRead($('#op-amt').value), amount=Number(r.v)||0, date=$('#op-date').value, method=$('#op-m').value, note=$('#op-note').value.trim();
+    if(!sid){ toast('O‘quvchini ro‘yxatdan tanlang',true); return; }
+    if(!date || date<lo || date>hi){ toast(`Sana ${dmy(lo)} – ${dmy(hi)} oralig‘ida bo‘lsin`,true); return; }
+    if(r.err || !(amount>0)){ toast(r.err||'Summani kiriting',true); return; }
+    if(!navigator.onLine){ toast('Internet yo‘q — eski sanali tushum faqat internet bilan kiritiladi',true); return; }
+    if(debt!=null && amount>debt && !confirm(`Ortiqcha ${fmtSom(amount-debt)} avans bo‘lib qoladi. Davom etasizmi?\n\n(Qarz: ${fmtSom(debt)} · kiritilgan summa: ${fmtSom(amount)})`)) return;
+    saving=true; btn.disabled=true; btn.textContent='Saqlanmoqda…';
+    // Javob kelmay qolgan so'rov o'zgarishsiz qayta yuborilsa — kalit o'sha (server ikkinchi marta yozmaydi)
+    const key=[sid,amount,method,date].join('|'); if(key!==pidKey){ pidKey=key; pid='man_old_'+Date.now()+'_'+Math.random().toString(36).slice(2,8); }
+    const args={ payId:pid, sid, amount, method, date, note, payerName:'' };
+    try{ let x=await rpc('fin_old_pay_add',{ p:args });
+      if(x && x.reason==='dup'){
+        const m=(x.matches||[]).map(q=>`• ${dmy(q.day)} · ${PROV_LBL[q.provider]||q.provider} · ${fmtSom(q.amount)}${q.old?' (eski sanali)':''}`).join('\n');
+        if(!confirm(`⚠️ Bu to‘lov saytda allaqachon bo‘lishi mumkin!\n\n${nm} — shu summa yaqin sanada bor:\n${m}\n\nAyni shu to‘lov bo‘lsa — «Bekor»ni bosing.\nHaqiqatan alohida to‘lov bo‘lsa — «OK».`)) return;
+        x=await rpc('fin_old_pay_add',{ p:Object.assign({ confirmDup:true }, args) }); }
+      if(!x || !x.ok) throw new Error(x && x.reason==='exists' ? 'bu yozuv holati o‘zgargan — oynani yopib, qaytadan oching' : String((x&&x.reason)||'server rad etdi'));
+      changed=true; pidKey='';
+      const mon=(x.months||[]).map(q=>fmtMonthUz(q.month)).join(', ');
+      toast(`Kiritildi ✓ ${dmy(x.day)} · ${fmtSom(amount)}${mon?` → ${mon}`:''}`);
+      if(x.snapshot) alert('31.12 holati surati allaqachon olingan. Bu yozuv suratga kirmagan — «Kassa» → «Davr»da suratni qayta oling.');
+      $('#op-amt').value=''; $('#op-note').value=''; drawStu(); drawAll(); }
+    catch(e){ toast('Kiritilmadi: '+rpcErr(e),true); }
+    finally{ saving=false; btn.disabled=false; btn.textContent='Kiritish'; } };
 }
 async function openRecordPayment(students, reload, pre){
   const list = (students&&students.length)?students:(cache.students||[]);
