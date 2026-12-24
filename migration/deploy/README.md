@@ -200,8 +200,14 @@ TEGILMAYDI: to'lov serveri ular bilan to'lovni tirik bolaga biriktiradi). Hech n
 o'chirilgan bo'lsa (zaxiradan tiklash rejalashtirilmagan) va ⚠️ qatori chiqmasin desangiz — shu README bilan kelgan deploy'dan
 KEYIN (`student_id_high_water` himoyasi kengaytirilgan: o'chirilgan bolaning ID'si yangi bolaga berilmaydi), bitta tranzaksiyada:
 ```bash
-sudo docker exec supabase-db psql -U postgres -d postgres -X -1 -v ON_ERROR_STOP=1 -c 'select count(*) as "arvoh kodlar (oldin)" from public.student_codes sc where not exists (select 1 from public.students s where s.id = sc.id or s."studentId" = sc.id)' -c 'delete from public.student_codes sc where not exists (select 1 from public.students s where s.id = sc.id or s."studentId" = sc.id)' -c 'select count(*) as "arvoh kodlar (keyin)" from public.student_codes sc where not exists (select 1 from public.students s where s.id = sc.id or s."studentId" = sc.id)'
+sudo docker exec supabase-db psql -U postgres -d postgres -X -1 -v ON_ERROR_STOP=1 -c 'select count(*) as "arvoh kodlar (oldin)" from public.student_codes sc where not exists (select 1 from public.students s where s.id = sc.id or s."studentId" = sc.id)' -c 'delete from public.student_codes sc where not exists (select 1 from public.students s where s.id = sc.id or s."studentId" = sc.id) and cardinality(app.student_code_refs(sc.id)) = 0' -c 'select count(*) as "arvoh kodlar (keyin)" from public.student_codes sc where not exists (select 1 from public.students s where s.id = sc.id or s."studentId" = sc.id)'
 ```
+
+**`⚠️ OGOHLANTIRISH: student_codes — N ta o'quvchisiz kod O'CHIRILMADI`** — o'quvchisi o'chirilgan, lekin shu ID'da faktura, to'lov,
+avans, qaytarish, kassa hujjati, chegirma / tavsiya so'rovi, qarz izohi yoki ota-ona bog'lanishi qolgan (qavsda — jadvallar). Deploy
+bunday kodni hech qachon o'zi o'chirmaydi, qatorlar soni qancha bo'lmasin: buxgalter avval pul yozuvlarini ko'rib chiqsin (to'lov boshqa
+bolaniki bo'lsa — biriktirish, xato faktura — bekor qilish). Zararsiz, deployni to'xtatmaydi. Yozuvlar qolmagach keyingi deploy kodni
+o'zi tozalaydi. Yuqoridagi qo'lda tozalash buyrug'i ham bunday kodlarga tegmaydi («keyin» soni shularniki). Ro'yxat: `app.student_code_refs` (`migration/student-ids.sql`); sinovi: `migration/test-student-codes.sql`.
 
 **SMS: `payments / sms-worker` sozlamasida Eskiz kaliti yo'q** — faqat avtomatik qarz / yangi faktura SMS'lari (sms-worker cron)
 uchun kerak; «Eslatma» tugmasi va OTP auth serveri sozlamasidan ketadi. Kerak bo'lsa: `payments/config.json` nusxasini oling

@@ -41,12 +41,37 @@ select 'salary_payments' jadval, quote_literal("teacherId") kalit, count(*) from
 union all
 select 'staff_advances', quote_literal("teacherId"), count(*) from public.staff_advances where coalesce("teacherId", '') <> '' and "teacherId" not in (select k from keys) group by 2
 order by 1, 2;
-\echo '== 5) O''quvchisiz («arvoh») kodlar — kalit hech qaysi o''quvchining id/studentId''si emas (zararsiz): deploy faqat <= max(5, 20%) bo''lsa o''chiradi; ko''p bo''lsa — deploy chiqishida ⚠️ qatori (qo''lda tozalash: migration/deploy/README.md «Arvoh kodlar»)'
-select count(*) filter (where g) as arvohlar, count(*) as jami_kodlar,
-       case when count(*) filter (where g) = 0 then 'hech narsa'
-            when count(*) filter (where g) <= greatest(5, count(*) / 5) then 'deploy O''CHIRADI'
-            else 'avtomatik o''chirilMAYDI (deploy ⚠️ ko''rsatadi)' end as deploy_amali
-  from (select not exists (select 1 from public.students s where s.id = sc.id or s."studentId" = sc.id) as g from public.student_codes sc) x;
+-- Moliyaviy yozuvi yoki ota-ona bog'lanishi bor arvoh kodni deploy o'chirmaydi. Ro'yxat app.student_code_refs (student-ids.sql) bilan BIR XIL
+--   (bu tekshiruv deploydan OLDIN ishlaydi — funksiya hali yo'q yoki eski bo'lishi mumkin); bazada yo'q jadval / ustun o'tkazib yuboriladi.
+select coalesce(string_agg(format('select %L::text as tbl, %I::text as id from public.%I', x.tbl, x.col, x.tbl), ' union all '),
+                'select null::text as tbl, null::text as id') as kod_havolalari
+  from (values
+      -- <kod-havolalari>
+      ('invoices', 'studentId'), ('payments', 'studentId'), ('applied_payments', 'studentId'),
+      ('student_credit', 'id'), ('student_credit', 'studentId'), ('credit_ledger', 'studentId'),
+      ('refunds', 'studentId'), ('payment_allocations', 'studentId'), ('cash_docs', 'partyId'),
+      ('discount_requests', 'studentId'), ('monitoring_bonus', 'studentId'),
+      ('referral_ledger', 'id'), ('referral_ledger', 'referrerId'),
+      ('referral_requests', 'id'), ('referral_requests', 'referrerId'),
+      ('pay_notes', 'id'), ('child_claims', 'studentId'), ('child_claim_attempts', 'studentId')
+      -- </kod-havolalari>
+    ) as x(tbl, col)
+  join information_schema.columns c on c.table_schema = 'public' and c.table_name = x.tbl and c.column_name = x.col \gset
+\echo '== 5) O''quvchisiz («arvoh») kodlar — kalit hech qaysi o''quvchining id/studentId''si emas (zararsiz): deploy faqat moliyaviy yozuvi / ota-ona bog''lanishi YO''Qlarini va faqat arvohlar <= max(5, 20%) bo''lsa o''chiradi; ko''p bo''lsa yoki yozuvi borlari qolsa — deploy chiqishida ⚠️ qatori (migration/deploy/README.md «Arvoh kodlar»)'
+with g as (select sc.id, exists (select 1 from (:kod_havolalari) h where h.id = sc.id and sc.id <> '') as yozuvli from public.student_codes sc
+            where not exists (select 1 from public.students s where s.id = sc.id or s."studentId" = sc.id)),
+     n as (select count(*) as arvohlar, count(*) filter (where yozuvli) as yozuvli, (select count(*) from public.student_codes) as jami_kodlar from g)
+select arvohlar, yozuvli as shundan_yozuvi_bor, jami_kodlar,
+       case when arvohlar = 0 then 'hech narsa'
+            when arvohlar > greatest(5, jami_kodlar / 5) or not exists (select 1 from public.students) then 'avtomatik o''chirilMAYDI (deploy ⚠️ ko''rsatadi)'
+            when arvohlar = yozuvli then 'hech narsa (yozuvi borlar QOLADI — deploy ⚠️ ko''rsatadi)'
+            when yozuvli > 0 then 'deploy ' || (arvohlar - yozuvli) || ' tasini O''CHIRADI, yozuvi bor ' || yozuvli || ' tasi QOLADI'
+            else 'deploy O''CHIRADI' end as deploy_amali
+  from n;
+\echo '== 5b) Moliyaviy yozuvi yoki ota-ona bog''lanishi bor arvoh kodlar (deploy ularni o''chirMAYDI; buxgalter ko''rib chiqsin). Bo''sh jadval = yo''q'
+select sc.id, string_agg(distinct h.tbl, ', ') as qayerda from public.student_codes sc join (:kod_havolalari) h on h.id = sc.id
+ where sc.id <> '' and not exists (select 1 from public.students s where s.id = sc.id or s."studentId" = sc.id)
+ group by sc.id order by sc.id;
 \echo '== 6) Ota-ona bog''lanishlari holati: «active» bo''lmaganlari deploy''dan keyin farzand ma''lumotini KO''RMAYDI'
 select coalesce(nullif(status, ''), '(bo''sh = active)') as holat, count(*) from public.child_claims group by 1 order by 1;
 \echo '== 7) Deploy qayta yozadigan ma''lumot (rejali tenglashlar)'
