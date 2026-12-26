@@ -103,6 +103,50 @@ begin
 end $$;
 revoke all on function app.kassa_amount(jsonb, text) from public, anon, authenticated;
 
+-- ---------- Naqd pul qadami (reliz 71; egasi, 2026-12-26: «eng kichik muomaladagi summa 500 so'm — shunda xatolar kamayadi») ----------
+--   Kassadagi jismoniy naqd pul (olingan, berilgan, sanalgan) 500 so'mga karrali: 12 345 003 so'm kabi summa qo'lda bo'lmaydi — hujjatga
+--   yozilsa, haqiqiy pul bilan farq qoladi. Qadam — fin_org.extra.cashStep (kalit yo'q — 500; 0 — tekshirilmaydi; «⚙ Sozlamalar»).
+--   Qo'llanadi: kassa kirimi va chiqimi so'rovi (hujjat jami; qatorlar emas), naqd o'quv to'lovi, naqd maosh, naqd qaytarish, sanalgan
+--   pul (kunni yopish, smena topshirish, boshlang'ich qoldiq). Qo'llanmaydi: naqdsiz (karta, bank, terminal, onlayn), dalolatnomalar
+--   (o'zaro hisob, avans hisoboti), tizim yozadigan sanash farqi, eski sanali tushum, tasdiqlangan (yozib bo'lingan) so'rovlar, qayta yuborish.
+create or replace function app.kassa_step() returns numeric
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select coalesce((select case when jsonb_typeof(o.extra -> 'cashStep') = 'number' and (o.extra ->> 'cashStep')::numeric between 0 and 10000
+                               then (o.extra ->> 'cashStep')::numeric end
+                     from public.fin_org o where o.id = 'main'), 500)
+$$;
+revoke all on function app.kassa_step() from public, anon, authenticated;
+
+-- Naqd summa qadamga karrali bo'lmasa — rad: xabarda eng yaqin ikki summa. p_tail — xabar oxiri (ixtiyoriy).
+create or replace function app.kassa_step_check(p_amount numeric, p_what text, p_tail text default '') returns void
+language plpgsql stable security definer set search_path = public, app, pg_temp as $$
+declare v_step numeric := app.kassa_step(); v_lo numeric; v_f text := 'FM999,999,999,999,990.99';
+begin
+  if v_step <= 0 or p_amount is null or p_amount <= 0 or mod(p_amount, v_step) = 0 then return; end if;
+  v_lo := p_amount - mod(p_amount, v_step);
+  raise exception '%: naqd summa % so''mga karrali bo''lishi kerak. % so''m emas, % so''m yozing%', p_what, trim_scale(v_step),
+    rtrim(replace(to_char(p_amount, v_f), ',', ' '), '.'),
+    case when v_lo > 0 then rtrim(replace(to_char(v_lo, v_f), ',', ' '), '.') || ' yoki ' else '' end || rtrim(replace(to_char(v_lo + v_step, v_f), ',', ' '), '.'),
+    coalesce(p_tail, '') using errcode = '22023', hint = 'kassa:step';
+end $$;
+revoke all on function app.kassa_step_check(numeric, text, text) from public, anon, authenticated;
+
+-- Direktor qarori kutilayotgan kamomadlar (davr — ixtiyoriy). Bir qadamdan kichik kamomad (masalan 3 so'm) — qo'lda bo'lmaydigan pul: hujjati
+--   yoziladi va ro'yxatda qoladi, lekin ogohlantirish emas (small, smallSum). Kichiklari yig'ilib qadamga yetsa — ular ham ogohlantirishga qaytadi:
+--   haqiqiy kamomad mayda bo'laklarda yashirinmaydi. n, sum — e'tibor talab qiladiganlari.
+create or replace function app.kassa_undecided(p_desk text, p_from date default null, p_to date default null) returns jsonb
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select jsonb_build_object('n', case when x.hide then x.n - x.sn else x.n end, 'sum', case when x.hide then x.s - x.ss else x.s end,
+                            'small', case when x.hide then x.sn else 0 end, 'smallSum', case when x.hide then x.ss else 0 end)
+    from (select count(c.id) as n, coalesce(sum(c.amount), 0) as s, count(*) filter (where c.amount < t.step) as sn,
+                 coalesce(sum(c.amount) filter (where c.amount < t.step), 0) as ss,
+                 coalesce(sum(c.amount) filter (where c.amount < t.step), 0) < max(t.step) as hide
+            from (select app.kassa_step() as step) t
+            left join public.cash_docs c on c.desk = p_desk and c.op = 'out_shortage' and c.status = 'posted' and c.decision is null
+                                            and (p_from is null or c."businessDay" >= p_from) and (p_to is null or c."businessDay" <= p_to)) x
+$$;
+revoke all on function app.kassa_undecided(text, date, date) from public, anon, authenticated;
+
 -- ---------- Hujjatni yaratish (so'rov holatida, raqamsiz) ----------
 --   p: desk, op, amount, partyType, partyId, partyName, basis, attachment, note, noBasis, fiscalNo, fiscalExempt, clientRef,
 --      capturedAt, articleId | lines:[{articleId, amount, note}],
@@ -128,7 +172,7 @@ declare
   v_lines jsonb; v_line jsonb; v_i int := 0; v_n int; v_lamt numeric; v_art public.fin_articles%rowtype; v_aid text;
   v_debit text; v_credit text; v_counter text; v_sum_cash numeric := 0; v_sum_all numeric := 0; v_lnote text;
   v_need2 boolean; v_needd boolean; v_cap timestamptz; v_rows jsonb := '[]'::jsonb; v_is_cash boolean; v_orgcash boolean := false;
-  v_month text; v_hash text; v_purpose text; v_due numeric; v_late date;
+  v_month text; v_hash text; v_purpose text; v_due numeric; v_late date; v_whole numeric;
 begin
   o_dup := false;
   if p is null or jsonb_typeof(p) <> 'object' then
@@ -238,6 +282,19 @@ begin
       raise exception '«%»da % dan beri hisobot qilinmagan avans bor (avans hisoboti muddati — % ish kuni): yangi avans avans hisoboti yoki qaytimdan keyin beriladi (bloklash — «⚙ Sozlamalar»)',
         v_pname, to_char(v_late, 'DD.MM.YYYY'), app.kassa_adv_days() using errcode = 'P0001', hint = 'kassa:adv_overdue';
     end if;
+  end if;
+
+  -- reliz 71: naqd summa 500 so'mga karrali (app.kassa_step). Istisno — xodim bilan hisobni TO'LIQ yopish: qoldiq karrali bo'lmasa (masalan
+  --   avans hisobotidan keyin 12 345 so'm qolgan) aynan qoldiq summasi o'tadi — aks holda uni hech qachon yopib bo'lmasdi. Qayta yuborish
+  --   yuqorida qaytgan; tasdiqlangan so'rovlar bu yerdan o'tmaydi (pul berish — kassa_doc_pay).
+  if not p_internal and p_form in ('KO1', 'KO2') then
+    if v_op = 'in_acc_return' then v_whole := app.kassa_acc_open(v_pid, v_desk);
+    elsif v_op = 'in_damage_repay' then v_whole := app.kassa_damage_open(v_pid, v_desk);
+    elsif v_op = 'out_overspend' then v_whole := v_due;
+    elsif v_op = 'in_staff_return' and to_regprocedure('app.kassa_staff_left(text,text,text)') is not null then   -- kassa-links.sql
+      execute 'select app.kassa_staff_left($1, $2, $3)' into v_whole using v_pid, v_month, p ->> 'articleId';
+    end if;
+    if v_whole is distinct from v_amount then perform app.kassa_step_check(v_amount, v_rule."nameUz"); end if;
   end if;
 
   v_basis := left(btrim(coalesce(p ->> 'basis', '')), 500);

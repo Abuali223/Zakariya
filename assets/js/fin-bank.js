@@ -870,7 +870,7 @@ function openLineEdit(V, l) {
     const cur = l.linkSrc ? l.linkSrc + ':' + l.linkId : '';
     const rad = (v, t, dis, sel) => `<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:4px${dis ? ';opacity:.55' : ''}"><input type="radio" name="be-link" value="${esc(v)}" style="${CHK}"${sel ? ' checked' : ''}${dis ? ' disabled' : ''}><span>${t}</span></label>`;
     $('#be-cand').innerHTML = rad('', 'Bog‘lamaslik', false, !cur) + cands.map(c => rad(c.src + ':' + c.id,
-      `${esc(c.label)} · ${esc(dmy(c.day))}${c.articleId ? ' · ' + esc(c.articleId) : ''}${c.usedBy ? ` <span style="color:#B42318">— ${esc(dmy(c.usedBy.day))} dagi boshqa qatorga bog‘langan</span>` : ''}`,
+      `${esc(c.label)} · ${esc(dmy(c.day))}${num(c.amount) !== num(l.amount) ? ` · <b>${esc(som(c.amount))}</b> <span class="muted">(farq ${esc(som(Math.abs(num(c.amount) - num(l.amount))))})</span>` : ''}${c.articleId ? ' · ' + esc(c.articleId) : ''}${c.usedBy ? ` <span style="color:#B42318">— ${esc(dmy(c.usedBy.day))} dagi boshqa qatorga bog‘langan</span>` : ''}`,
       !!c.usedBy, cur === c.src + ':' + c.id)).join('') + (cands.length ? '' : '<div class="small muted" style="margin-top:4px">Mos yozuv topilmadi.</div>');
     // audit 2026-12-15 (F5): yozuv tanlansa statiya doim o'sha yozuvdan (oldin faqat statiya bo'sh bo'lsa — IN-06 + KO-2 kabi zid juftlik qolardi)
     $('#be-cand').querySelectorAll('input[name="be-link"]').forEach(r => r.onchange = () => {

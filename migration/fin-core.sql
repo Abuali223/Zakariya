@@ -217,6 +217,8 @@ end $$;
 --   o'chirish (orqaga qaytarish) — doim. guardSince (extra) — detektor o'rnatilgan kun, faqat fin-guard.sql qo'yadi.
 --   zCheck (egasi, 2026-12-24; reliz 63): onlayn kassa Z-hisoboti tekshiruvi — false: vaqtincha o'chirish, true: qayta yoqish. Saqlanishi —
 --   zOff (extra): o'chirilgan davrlar ro'yxati; hisobi va qo'llanishi — kassa-day.sql: app.kassa_z_switch, app.kassa_z_off.
+--   cashStep (extra; egasi, 2026-12-26; reliz 71): naqd pul qadami — kassadagi olingan, berilgan va sanalgan pul shunga karrali (0 —
+--   tekshirilmaydi; kalit yo'q — 500). Qo'llanishi — kassa-docs.sql: app.kassa_step, app.kassa_step_check.
 --   kassaGoLive o'zgarsa — kassa-day.sql: app.kassa_golive_guard (modulning shu qismi o'rnatilgan bo'lsa): ishlagan kassada kelgan sanani
 --   bo'shatish / surish — kassani TO'XTATISH (ochiq kun va pul berilmagan so'rovlar bo'lmasa; sana bo'sh saqlanadi), to'xtatilgan kassada —
 --   faqat qayta ishga tushirish kuniga (ishga-tushirish §9; ui-5). O'zgarish kun jurnaliga yoziladi.
@@ -263,6 +265,10 @@ begin
       if jsonb_typeof(p -> k) is distinct from 'boolean' then raise exception 'fin_org_set: directGuard — true yoki false' using errcode = '22023'; end if;
     elsif k = 'zCheck' then
       if jsonb_typeof(p -> k) is distinct from 'boolean' then raise exception 'fin_org_set: zCheck — true yoki false' using errcode = '22023'; end if;
+    elsif k = 'cashStep' then
+      if jsonb_typeof(p -> k) is distinct from 'number' or (p ->> k) not in ('0', '100', '500', '1000') then
+        raise exception 'fin_org_set: cashStep — naqd pul qadami: 0 (tekshirilmaydi), 100, 500 yoki 1000 so''m' using errcode = '22023';
+      end if;
     else
       raise exception 'fin_org_set: noma''lum maydon %', k using errcode = '22023';
     end if;
@@ -305,6 +311,7 @@ begin
                     || case when p ? 'cardDays' then jsonb_build_object('cardDays', (p ->> 'cardDays')::int) else '{}'::jsonb end
                     || case when p ? 'advBlock' then jsonb_build_object('advBlock', (p ->> 'advBlock')::boolean) else '{}'::jsonb end
                     || case when p ? 'directGuard' then jsonb_build_object('directGuard', (p ->> 'directGuard')::boolean) else '{}'::jsonb end
+                    || case when p ? 'cashStep' then jsonb_build_object('cashStep', (p ->> 'cashStep')::int) else '{}'::jsonb end
                     || case when p ? 'zCheck' then jsonb_build_object('zOff', v_zoff) else '{}'::jsonb end,
     "updatedAt"   = now(), "updatedBy" = app.uid()
   where id = 'main';

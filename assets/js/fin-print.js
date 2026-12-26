@@ -1663,6 +1663,7 @@ export function monthWarnings(rep, fmt) {
     unclosed: w => `Yopilmagan kunlar: ${mrDays(w.days)} — pulni sanab, kunni yoping`,
     shortage: w => `Kamomad: ${items(w)}; jami ${f(w.sum)}`,
     surplus: w => `Ortiqcha: ${items(w)}; jami ${f(w.sum)}`,
+    small: w => `Mayda farq (${f(w.step)}dan kam, qo‘lda bo‘lmaydigan pul): ${items(w)}`,   // reliz 71
     handover: w => `Qabul qilinmagan smena topshirish: ${mrDays(w.days)}`,
     unverified: w => `Tekshirilmagan kunlar: ${mrDays(w.days)}`,
     z: w => `Z-hisobot kiritilmagan yoki tizim bilan mos emas: ${mrDays(w.days)}`,
@@ -1670,7 +1671,7 @@ export function monthWarnings(rep, fmt) {
     undecided: w => `Qarori kutilayotgan kamomad: ${num(w.n)} ta, ${f(w.sum)} (Direktor qarori)`,
     unbalanced: () => 'Qoldiqlar mos emas: oy boshi + kirim − chiqim oy oxiriga teng emas — Direktorga xabar bering',
   };
-  return ((rep && rep.warnings) || []).filter(w => w && w.code).map(w => ({ code: w.code, level: w.level === 'bad' ? 'bad' : 'warn',
+  return ((rep && rep.warnings) || []).filter(w => w && w.code).map(w => ({ code: w.code, level: w.level === 'bad' ? 'bad' : w.level === 'info' ? 'info' : 'warn',
     text: (TX[w.code] || (x => `${x.code}: ${num(x.n)}`))(w) }));
 }
 const CSS_MR = CSS_RP.replace('@page{size:A4 portrait;margin:12mm 10mm 12mm 18mm}', '@page{size:A4 landscape;margin:10mm 10mm 10mm 14mm}')

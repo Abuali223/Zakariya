@@ -32,6 +32,9 @@ do $g$ begin
     raise exception 'test-kassa-report.sql: baza bo''sh emas — faqat bo''sh sinov bazasida ishga tushiring';
   end if;
 end $g$;
+-- Bu to'plam qoidalarni aniq summalar bilan (chegaradan 1 so'm ortiq va h.k.) sinaydi — naqd pul qadami (reliz 71, 500 so'm) o'chirilgan;
+--   qadamning o'zi — test-kassa-step.sql
+update public.fin_org set extra = extra || '{"cashStep":0}'::jsonb where id = 'main';
 create schema if not exists zz;
 create or replace function zz.as(p_uid text, p_q text) returns text language plpgsql as $$
 declare r text; v_hint text;

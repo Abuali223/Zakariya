@@ -736,6 +736,7 @@ begin
                        where e.desk = v_desk and e.kind = 'opening' and e.data ->> 'restart' = 'true' and v_k."restartDay" > v_last.day
                          and e.day = v_k."restartDay" order by e.at desc, e.id desc limit 1));
   end if;
+  perform app.kassa_step_check(v_amount, 'Sanalgan qoldiq');   -- reliz 71
   perform app.kassa_flag(true);
   if v_last.id is not null then   -- qayta ishga tushirish
     v_delta := v_amount - v_last.closing;
@@ -1020,6 +1021,11 @@ begin
   if v_d.day > app.fin_today() then
     raise exception 'Server sanasi ochiq kassa kunidan oldin — soatni tekshiring' using errcode = 'P0001', hint = 'kassa:clock';
   end if;
+  -- reliz 71: sanalgan pul 500 so'mga karrali — hisobdagi qoldiq (masalan 12 345 003) sanalgan summa o'rniga yozib yuborilmasin; mayda tanga
+  --   haqiqatan bo'lsa — nominallar bilan (yig'indisi tekshirilgan). Qoldiqdagi qoldiq 1–499 so'm shu sanashda farq hujjati bo'lib chiqadi.
+  if v_denoms is null then
+    perform app.kassa_step_check(v_counted, 'Sanalgan pul', '. Hisobdagi qoldiqni emas, qo''lda sanalgan pulni yozing (mayda tanga bo''lsa — nominallar bo''yicha)');
+  end if;
   if v_inv then v_kind := case when extract(month from v_d.day) = 12 then 'yearly' else 'monthly' end; end if;
   perform app.kassa_handover_block(v_desk);   -- state-6: smena topshirish kutilmoqda — avval qabul qilinadi yoki bekor qilinadi
   -- sec-2: kassa egasi bo'lmagan kassir (g'aznachi) yopsa — kassir o'rniga: 2 kishilik dalolatnoma (Direktor / Moliya menejeri — yuqorida).
@@ -1167,6 +1173,9 @@ begin
                                 'day', app.kassa_day_json(v_d.id));
     end if;
     perform app.kassa_handover_block(v_desk);
+  end if;
+  if v_denoms is null then   -- reliz 71 (kunni yopishdagi kabi)
+    perform app.kassa_step_check(v_counted, 'Sanalgan pul', '. Hisobdagi qoldiqni emas, qo''lda sanalgan pulni yozing (mayda tanga bo''lsa — nominallar bo''yicha)');
   end if;
   -- state-2: oyna ochilgandan keyin kun qoldig'i o'zgargan — eski qoldiq bilan topshirilmaydi
   if v_seen is not null and v_seen <> app.kassa_day_balance(v_d.id) then
@@ -1671,14 +1680,18 @@ begin
       'refundsLate', (select count(*) from public.cash_docs c where c.desk = v_desk and c.op = 'out_refund' and c.status = 'approved'
                         and c."dirApprovedAt" < app.fin_now() - interval '1 day')),
     'unverifiedDays', (select count(*) from public.cash_days d where d.desk = v_desk and d.status = 'closed'),
-    'undecidedShortages', (select count(*) from public.cash_docs c where c.desk = v_desk and c.op = 'out_shortage' and c.status = 'posted' and c.decision is null),
+    'undecidedShortages', (app.kassa_undecided(v_desk) ->> 'n')::int,
+    'smallShortages', (app.kassa_undecided(v_desk) ->> 'small')::int,   -- reliz 71: bir qadamdan (500 so'm) kichik — ogohlantirish emas
+    'cashStep', app.kassa_step(),
     'accOverdue', app.kassa_acc_overdue(v_desk, v_today),   -- eslatma (F1.24): avans hisoboti muddati o'tgan hisobdorlar
     'limit', jsonb_build_object('cashLimit', v_o."cashLimit", 'set', v_o."cashLimit" > 0, 'exceeded', v_o."cashLimit" > 0 and coalesce(v_bal, 0) > v_o."cashLimit"),
     -- Sh-8 B15: bankka topshirish kuni (bugun jadvalda bo'lsa — eslatma; bugun topshirilgan bo'lsa — yo'q), topshiriladigan summa (qoldiq −
     --   qoldiriladigan), kassa limiti tavsiyasi (bankka ariza uchun)
     'deposit', (select jsonb_build_object('days', to_jsonb(coalesce(dc.days, '{}'::int[])), 'keep', coalesce(dc.keep, 0),
                                           'today', extract(isodow from v_today)::int = any(coalesce(dc.days, '{}'::int[])),
-                                          'amount', greatest(0, coalesce(v_bal, 0) - coalesce(dc.keep, 0)),
+                                          -- reliz 71: qo'lda topshiriladigan summa — naqd qadamiga pastga yaxlitlangan (12 345 003 emas, 12 345 000)
+                                          'amount', (select greatest(0, case when t.st > 0 then floor((coalesce(v_bal, 0) - coalesce(dc.keep, 0)) / t.st) * t.st
+                                                                             else coalesce(v_bal, 0) - coalesce(dc.keep, 0) end) from (select app.kassa_step() as st) t),
                                           'doneToday', exists (select 1 from public.cash_docs c where c.desk = v_desk and c.op = 'out_bank'
                                                                   and c.status = 'posted' and c."businessDay" = v_today),
                                           'limitHint', app.kassa_limit_hint(v_desk, dc.days))
@@ -2351,9 +2364,9 @@ begin
     'n', case when v_last is null or v_kind in ('monthly', 'yearly') then 0 else 1 end,
     'level', case when v_last is null then 'info' when v_kind in ('monthly', 'yearly') then 'ok' when v_ended then 'warn' else 'info' end));
   -- qarorsiz kamomadlar
-  select count(*), coalesce(sum(c.amount), 0) into v_n, v_s from public.cash_docs c
-   where c.desk = v_desk and c.op = 'out_shortage' and c.status = 'posted' and c.decision is null and c."businessDay" between v_from and v_to;
-  v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'shortages', 'n', v_n, 'sum', v_s, 'level', case when v_n = 0 then 'ok' else 'warn' end));
+  select (x ->> 'n')::int, (x ->> 'sum')::numeric into v_n, v_s from (select app.kassa_undecided(v_desk, v_from, v_to) as x) q;
+  v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'shortages', 'n', v_n, 'sum', v_s, 'level', case when v_n = 0 then 'ok' else 'warn' end)
+                                          || (app.kassa_undecided(v_desk, v_from, v_to) - 'n' - 'sum'));
   -- qaror kutayotgan qayta tasnif so'rovlari (shu oy hujjatlari)
   select count(*) into v_n from public.cash_doc_fixes f join public.cash_docs c on c.id = f."docId"
    where f.desk = v_desk and f.status = 'pending' and c."businessDay" between v_from and v_to;
@@ -2618,7 +2631,7 @@ begin
            (select array_agg(tstzrange(w.paused_from, w.day::timestamp at time zone 'Asia/Tashkent', '[)')) from ev w where w.paused_from is not null)
       into v_restarts, v_skip;
   end if;
-  return jsonb_build_object('ok', true, 'today', v_today, 'isTest', v_test,
+  return jsonb_build_object('ok', true, 'today', v_today, 'isTest', v_test, 'cashStep', app.kassa_step(),
     'gaps', (select coalesce(jsonb_agg(jsonb_build_object('year', y.year, 'problems', y.g)), '[]'::jsonb)
                from (select k.year, app.kassa_gap_check(v_desk, k.year) as g from (select distinct year from public.doc_counters where desk = v_desk) k) y
               where jsonb_array_length(y.g) > 0),
@@ -2911,7 +2924,8 @@ begin
       'voids', coalesce((v_j ->> 'voids')::int, 0),
       'diff', coalesce(v_d.diff, 0),
       'handoverDiffs', coalesce(v_j -> 'handoverDiffs', '[]'::jsonb),   -- acc-6: shu kungi smena topshirishdagi farqlar
-      'undecidedShortages', (select count(*) from public.cash_docs c where c.desk = 'main' and c.op = 'out_shortage' and c.status = 'posted' and c.decision is null),
+      'undecidedShortages', (app.kassa_undecided('main') ->> 'n')::int,
+      'cashStep', app.kassa_step(),   -- reliz 71: bundan kichik sanash farqi — «mayda farq», ogohlantirish emas
       'waitingApproval', (select count(*) from public.cash_docs c where c.desk = 'main' and c.status = 'draft'),
       'approvedUnpaid', (select count(*) from public.cash_docs c where c.desk = 'main' and c.status = 'approved'),
       'staleRefunds', (select count(*) from public.cash_docs c where c.desk = 'main' and c.op = 'out_refund' and c.status = 'approved'

@@ -27,7 +27,7 @@ set default_transaction_read_only = on;
 \pset null ''
 \set bad 0
 \set err 0
-\set want_ver 66
+\set want_ver 71
 \set ver 0
 -- har band bo'yicha muammo qatorlari soni (c1 … c24) — sinov (test-kassa-checks.sql) shularni o'qiydi
 \set c1 0 \set c2 0 \set c3 0 \set c4 0 \set c5 0 \set c6 0 \set c7 0 \set c8 0 \set c9 0 \set c10 0 \set c11 0
@@ -106,7 +106,7 @@ select '!!' as belgi, x.nima, x.bor, case when x.aniq then '' else 'kamida ' end
   from (values
     ('moliya jadvallari', (select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname = any(:'fin_tables'::text[])), 53, true),   -- +1: fin_regime (F6.5; ish rejimi va rozilik qaydi); +1: fin_esf (F6.4; ESF jurnali); +1: fin_ptax_reports (F6.3; topshirilgan maosh soliqlari hisoboti); +2: fin_ko4_cfg, fin_ko4_signs (F6.2; KO-4 imzolari); +2: fin_fiscal_cfg, fin_fiscal_marks (F6.1; fiskal qamrov); +1: fin_cal_marks (F5.6; muvofiqlik taqvimi belgilari); +1: fin_certs (F5.4; ma'lumotnomalar jurnali); +1: gl_target_uses (F4.11; maqsadli reyestr); +1: gl_month_closes (F4.5; oy yopish); +2: gl_openings, gl_opening_lines (F4.4; boshlang'ich qoldiq); +2: gl_sync_runs, gl_sync_problems (F4.3; sverka); +3: gl_periods, gl_entries, gl_lines (F4.1; bosh kitob); +3: fin_rc_imports, fin_rc_rows, fin_rc_days (F3.6; kabinet bilan solishtirish); +3: fin_channels, fin_ch_settlements, fin_ch_closes (F3.4; yo'ldagi pul); +1: fin_bank_rules (F3.3; tasniflash qoidalari); +3: fin_bank_accounts, fin_bank_imports, fin_bank_lines (F3.2; bank ko'chirmasi); +2: fin_exp_class, fin_exp_class_sign (F2.3; statiya tasnifi); +1: fin_direct_log (F2.9; to'g'ridan-to'g'ri yozuv detektori); +1: cash_doc_files (F2.6b; cheklar surati); +1: cash_doc_verify (F2.12, patta tekshiruv kaliti); +1: cash_handovers (state-6, ikki bosqichli smena topshirish); +1: fin_exp_docs (F2.1, xarajatlar reyestri); +1: cash_doc_fixes (F2.13, qayta tasnif dalolatnomasi)
     ('ochiq (public) funksiyalar', (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ :'fn_re'), 156, true),   -- +3: fin_old_pay_site, fin_old_pay_import, fin_old_pay_batch_void (reliz 64, Google Sheets importi); +2: fin_old_pay_add, fin_old_pay_void (reliz 63, eski sanali tushum); +1: kassa_month_report (reliz 61, RP-23 — kassir oylik hisoboti); +1: fin_bank_import_undo (audit 2026-12-15, A6-F1); +2: fin_regime_state, fin_regime_save (F6.5); +4: fin_esf_state, _fields, _save, _cfg_save (F6.4); +2: fin_ptax_state, fin_ptax_report_save (F6.3); +3: fin_ko4_state, fin_ko4_sign, fin_ko4_cfg_save (F6.2); +3: fin_fiscal_state, fin_fiscal_cfg_save, fin_fiscal_mark (F6.1); +2: fin_cal_state, fin_cal_mark (F5.6); +1: fin_gl_control (F5.5); +5: fin_cert_preview, fin_cert_issue, fin_cert_list, fin_cert_get, fin_cert_revoke (F5.4; QR tekshiruvi — public.verify_cert: mehmonga ataylab ochiq, verify_patta kabi doiradan tashqarida); +1: fin_gl_accrual (F5.3); +1: fin_gl_cf (F5.2); +1: fin_gl_forms (F5.1); +3: fin_gl_target_state, fin_gl_target_post, fin_gl_target_void (F4.11); +1: fin_gl_recon (F4.10); +1: fin_gl_export (F4.9); +4: fin_gl_manual_state, fin_gl_manual_post, fin_gl_manual_reverse, fin_gl_reclass (F4.8); +2: fin_gl_payroll_state, fin_gl_payroll_tax_set (F4.7); +4: fin_gl_osv, fin_gl_card, fin_gl_journal, fin_gl_analysis (F4.6); +3: fin_gl_close_state, fin_gl_close_confirm, fin_gl_close_run (F4.5); +5: fin_gl_opening_state, fin_gl_opening_build, fin_gl_opening_set, fin_gl_opening_approve, fin_gl_opening_void (F4.4); +2: fin_gl_sync_run, fin_gl_sync_state (F4.3); +2: fin_gl_backpost, fin_gl_doc_gaps (F4.2); +3: fin_gl_period_state, fin_gl_period_lock, fin_gl_entry_get (F4.1); +5: fin_rc_import, fin_rc_state, fin_rc_day, fin_rc_note, fin_rp11 (F3.6); +2: fin_card_state, fin_card_detail (F3.5); +8: fin_ch_state, fin_ch_lines, fin_ch_detail, fin_ch_settle, fin_ch_auto, fin_ch_close, fin_ch_reopen, fin_ch_cfg_save (F3.4); +6: fin_bank_line_set, fin_bank_confirm, fin_bank_auto, fin_bank_candidates, fin_bank_rules, fin_bank_rule_save (F3.3); +4: fin_bank_account_save, fin_bank_import, fin_bank_state, fin_bank_lines (F3.2); +3: fin_exp_class_list, fin_exp_classify, fin_exp_class_sign (F2.3); +4: fin_pay_cancel, fin_pay_rev_done, fin_guard_report, fin_marketing_spend (F2.9); +2: kassa_doc_files, kassa_doc_files_add (F2.6b); +1: kassa_acc_card (F2.6; RP-07); +1: fin_matrix (F2.5; RP-09); +1: kassa_book_cover (F2.12; patta tekshiruvi — public.verify_patta: mehmonga ataylab ochiq, verify_doc kabi moliya nomlari doirasidan tashqarida); +1: fin_refund_credit (F2.11); +1: kassa_staff_open (acc-1); +1: fin_counterparty_confirm (sec-3); +2: kassa_handover_accept, kassa_handover_cancel (state-6); +3: fin_exp_refs, fin_exp_save, fin_exp_void (F2.1); +2: fin_cp_save, fin_cp_statement (F2.2); +5: kassa_fix_request, kassa_fix_decide, kassa_fix_cancel, kassa_fix_list, kassa_fix_get (F2.13); +1: kassa_pay_sheet (F2.14); +1: kassa_month_check (F2.8)
-    ('ichki (app) funksiyalar', (select count(*) from pg_proc p where p.pronamespace = 'app'::regnamespace and p.proname ~ :'fn_re'), 335, true),   -- +1: fin_old_pay_range, +3: kassa_z_off, kassa_z_check, kassa_z_switch (reliz 63); +3: fin_bank_exp_follow (qayta audit 2026-12-17, R5-1), fin_gl_entry_pairs (R6-5), fin_gl_man_skey (R4-3); +2: fin_bank_tok, fin_bank_words_tok (audit 2026-12-15, A6-F3); +2: fin_exp_classify_core, fin_exp_class_sign_core (reliz 57; F2.3 o'ramlari — bayroq set_config bilan); +3: fin_regime_guard, _clean, _check (F6.5); +6: fin_esf_guard, _rights, _month, _cfg, _fields, _fp (F6.4); +4: fin_ptax_guard, _month, _rows, _calc (F6.3); +5: fin_ko4_guard, _mode, _payload, _day, _eri_days (F6.2); +4: fin_fiscal_guard, _rights, _month, _calc (F6.1); +9: fin_cal_guard, _items, _range, _nth_wd, _last_wd, _due, _periods, _rights, _calc (F5.6); +2: fin_gl_ctl_calc, fin_gl_ctl_mc1 (F5.5); +10: fin_cert_guard, _org_of, _period, _student, _parent, _employer, _rights, _build, _org, _json (F5.4); +2: fin_gl_f2_income, fin_gl_f2_270 (F5.3); +5: fin_gl_is_cash, fin_gl_cf_code, fin_gl_f4_def, fin_gl_f4_fill, fin_gl_cf_calc (F5.2); +6: fin_gl_f1_line, _f2_line, _form_def, _form_fill, _f1_vals, _f2_vals (F5.1); +4: fin_gl_target_guard, _bal, _used, _check (F4.11); +2: fin_gl_recon_calc, fin_gl_recon_mc1 (F4.10); +1: fin_gl_exp_pairs (F4.9); +7: fin_gl_man_templates, _banned, _reason, _req, _day, _line_check, _slice (F4.8); +6: fin_gl_pay_cfg, _ref, _amt, _tax_on, _rows, fin_gl_payroll_want (F4.7); +7: fin_gl_rep_rights, _period, _account, _limit, _an, _basis, _names (F4.6); +14: fin_gl_close_guard, _rights, _month, _pstat, _sync_pending, _mc1, _pair, _xfer, _want, _diff, _tbal, _steps, _ready, _turn (F4.5); +12: fin_gl_open_guard, fin_gl_open_rights, fin_gl_open_add, fin_gl_open_prob, fin_gl_open_snap, fin_gl_open_calc, fin_gl_open_fp_calc, fin_gl_open_fp_stored, fin_gl_open_check, fin_gl_open_store, fin_gl_open_acc_lines, fin_gl_open_current (F4.4); +13: fin_gl_an, fin_gl_ln, fin_gl_norm, fin_gl_entry_norm, fin_gl_day_open, fin_gl_art_acc, fin_gl_prob, fin_gl_pay_lines, fin_gl_swap, fin_gl_sync_want, fin_gl_sync_apply, fin_gl_sync, fin_gl_sync_night (F4.3); +9: fin_gl_doc_an, fin_gl_doc_label, fin_gl_doc_in, fin_gl_doc_post, fin_gl_fix_post, fin_gl_doc_void, fin_gl_doc_trg, fin_gl_fix_trg, fin_gl_backpost (F4.2); +10: fin_gl_append_only, fin_gl_period_guard, fin_gl_check, fin_gl_balance_trg, fin_gl_start, fin_gl_needs_article, fin_gl_insert, fin_gl_post, fin_gl_reverse, fin_gl_reader (F4.1); +2: fin_alloc_snap, fin_alloc_write (F3.7; barcha kanallar taqsimoti); +5: fin_rc_items, fin_rc_covered, fin_rc_days, fin_rc_rights, fin_rc_channel (F3.6); +6: fin_card_manual, fin_acc_manual, fin_card_art_ok, fin_card_days, fin_card_open, fin_card_line_guard (F3.5); +11: fin_ch_rates, fin_ch_rate_ok, fin_ch_line_ok, fin_ch_month_of, fin_ch_closed, fin_ch_moves, fin_ch_month, fin_ch_detect, fin_ch_guess, fin_ch_set_json, fin_ch_line_guard (F3.4); +7: fin_bank_norm, fin_bank_words_hit, fin_bank_art_fits, fin_bank_link_article, fin_bank_suggest, fin_bank_autorun, fin_bank_line_json (F3.3); +2: fin_bank_key, fin_bank_manual (F3.2); +6: fin_class_guard, fin_class_months, fin_class_in, fin_class_article_ok, fin_class_ok, fin_class_stats (F2.3); +6: fin_guard_on, fin_guard_since, fin_guard_check, fin_guard_brief, fin_direct_note, fin_direct_detect (F2.9); +5: kassa_adv_days, kassa_adv_block, kassa_acc_late, kassa_files_norm, kassa_files_add (F2.6b); +4: kassa_acc_part, kassa_acc_due, kassa_adv_approve, kassa_acc_fifo (F2.6); +1: fin_pos_article (F2.5; lavozim -> statiya); +1: kassa_vtok (F2.12); +1: fin_exp_kind (F2.4); +5: fin_lock_hit, fin_lock_invoices, fin_lock_credit, fin_lock_refunds, fin_lock_payroll (F2.8, 2-qism); +8: fin_exp_article_ok, fin_exp_docno_key, fin_exp_who, fin_exp_json, fin_exp_legacy_void, fin_exp_legacy_check, fin_exp_guard, fin_exp_doc_guard (F2.1); +1: kassa_user_label (F1.21); +1: kassa_damage_open (acc-4); +3: kassa_adv_article (acc-5), kassa_exp_category (acc-9), kassa_refund_resplit (acc-7); +4: kassa_golive_guard, kassa_restart_adj, kassa_desk_balance (ui-5, §9 qayta ishga tushirish), kassa_cash_rows (crit-1); +4: kassa_periods, kassa_pre_day (g4v-1), kassa_restart_stale (g4v-2), kassa_reconcile_range (g4v-4); +2: kassa_user_cards (sec-1), kassa_org_due (sec-3); +4: kassa_handover_guard, kassa_handover_pending, kassa_handover_block (state-6), kassa_op_user (sec-2); +1: kassa_shortage_default (sec-2 / sec-4); +1: kassa_shortage_why (g6v-3); +3: kassa_pending_parse, kassa_pending_open, kassa_day_pending (state-2, crit-3); +2: kassa_z_day (g7v-1), kassa_pending_merge (g7v-3); +1: fin_lock_receipt (state-1); +2: kassa_emp_left (g9: ketgan xodimga yangi avans yo'q), kassa_handover_stale (g9: qabul qilinmay qolgan smena topshirish); +4: fin_cp_digits, fin_cp_name_key, fin_cp_stir_check, fin_cp_day (F2.2); +7: kassa_fix_guard, kassa_eff_art, kassa_eff_doc, kassa_fix_target, kassa_fix_state, kassa_fix_article, kassa_fix_json (F2.13); +2: kassa_deposit_cfg, kassa_limit_hint (Sh-8 B15); +1: kassa_blanks (F2.8, INV-16)
+    ('ichki (app) funksiyalar', (select count(*) from pg_proc p where p.pronamespace = 'app'::regnamespace and p.proname ~ :'fn_re'), 339, true),   -- +4: kassa_step, kassa_step_check, kassa_undecided, kassa_staff_left (reliz 71, naqd pul qadami 500 so'm); +1: fin_old_pay_range, +3: kassa_z_off, kassa_z_check, kassa_z_switch (reliz 63); +3: fin_bank_exp_follow (qayta audit 2026-12-17, R5-1), fin_gl_entry_pairs (R6-5), fin_gl_man_skey (R4-3); +2: fin_bank_tok, fin_bank_words_tok (audit 2026-12-15, A6-F3); +2: fin_exp_classify_core, fin_exp_class_sign_core (reliz 57; F2.3 o'ramlari — bayroq set_config bilan); +3: fin_regime_guard, _clean, _check (F6.5); +6: fin_esf_guard, _rights, _month, _cfg, _fields, _fp (F6.4); +4: fin_ptax_guard, _month, _rows, _calc (F6.3); +5: fin_ko4_guard, _mode, _payload, _day, _eri_days (F6.2); +4: fin_fiscal_guard, _rights, _month, _calc (F6.1); +9: fin_cal_guard, _items, _range, _nth_wd, _last_wd, _due, _periods, _rights, _calc (F5.6); +2: fin_gl_ctl_calc, fin_gl_ctl_mc1 (F5.5); +10: fin_cert_guard, _org_of, _period, _student, _parent, _employer, _rights, _build, _org, _json (F5.4); +2: fin_gl_f2_income, fin_gl_f2_270 (F5.3); +5: fin_gl_is_cash, fin_gl_cf_code, fin_gl_f4_def, fin_gl_f4_fill, fin_gl_cf_calc (F5.2); +6: fin_gl_f1_line, _f2_line, _form_def, _form_fill, _f1_vals, _f2_vals (F5.1); +4: fin_gl_target_guard, _bal, _used, _check (F4.11); +2: fin_gl_recon_calc, fin_gl_recon_mc1 (F4.10); +1: fin_gl_exp_pairs (F4.9); +7: fin_gl_man_templates, _banned, _reason, _req, _day, _line_check, _slice (F4.8); +6: fin_gl_pay_cfg, _ref, _amt, _tax_on, _rows, fin_gl_payroll_want (F4.7); +7: fin_gl_rep_rights, _period, _account, _limit, _an, _basis, _names (F4.6); +14: fin_gl_close_guard, _rights, _month, _pstat, _sync_pending, _mc1, _pair, _xfer, _want, _diff, _tbal, _steps, _ready, _turn (F4.5); +12: fin_gl_open_guard, fin_gl_open_rights, fin_gl_open_add, fin_gl_open_prob, fin_gl_open_snap, fin_gl_open_calc, fin_gl_open_fp_calc, fin_gl_open_fp_stored, fin_gl_open_check, fin_gl_open_store, fin_gl_open_acc_lines, fin_gl_open_current (F4.4); +13: fin_gl_an, fin_gl_ln, fin_gl_norm, fin_gl_entry_norm, fin_gl_day_open, fin_gl_art_acc, fin_gl_prob, fin_gl_pay_lines, fin_gl_swap, fin_gl_sync_want, fin_gl_sync_apply, fin_gl_sync, fin_gl_sync_night (F4.3); +9: fin_gl_doc_an, fin_gl_doc_label, fin_gl_doc_in, fin_gl_doc_post, fin_gl_fix_post, fin_gl_doc_void, fin_gl_doc_trg, fin_gl_fix_trg, fin_gl_backpost (F4.2); +10: fin_gl_append_only, fin_gl_period_guard, fin_gl_check, fin_gl_balance_trg, fin_gl_start, fin_gl_needs_article, fin_gl_insert, fin_gl_post, fin_gl_reverse, fin_gl_reader (F4.1); +2: fin_alloc_snap, fin_alloc_write (F3.7; barcha kanallar taqsimoti); +5: fin_rc_items, fin_rc_covered, fin_rc_days, fin_rc_rights, fin_rc_channel (F3.6); +6: fin_card_manual, fin_acc_manual, fin_card_art_ok, fin_card_days, fin_card_open, fin_card_line_guard (F3.5); +11: fin_ch_rates, fin_ch_rate_ok, fin_ch_line_ok, fin_ch_month_of, fin_ch_closed, fin_ch_moves, fin_ch_month, fin_ch_detect, fin_ch_guess, fin_ch_set_json, fin_ch_line_guard (F3.4); +7: fin_bank_norm, fin_bank_words_hit, fin_bank_art_fits, fin_bank_link_article, fin_bank_suggest, fin_bank_autorun, fin_bank_line_json (F3.3); +2: fin_bank_key, fin_bank_manual (F3.2); +6: fin_class_guard, fin_class_months, fin_class_in, fin_class_article_ok, fin_class_ok, fin_class_stats (F2.3); +6: fin_guard_on, fin_guard_since, fin_guard_check, fin_guard_brief, fin_direct_note, fin_direct_detect (F2.9); +5: kassa_adv_days, kassa_adv_block, kassa_acc_late, kassa_files_norm, kassa_files_add (F2.6b); +4: kassa_acc_part, kassa_acc_due, kassa_adv_approve, kassa_acc_fifo (F2.6); +1: fin_pos_article (F2.5; lavozim -> statiya); +1: kassa_vtok (F2.12); +1: fin_exp_kind (F2.4); +5: fin_lock_hit, fin_lock_invoices, fin_lock_credit, fin_lock_refunds, fin_lock_payroll (F2.8, 2-qism); +8: fin_exp_article_ok, fin_exp_docno_key, fin_exp_who, fin_exp_json, fin_exp_legacy_void, fin_exp_legacy_check, fin_exp_guard, fin_exp_doc_guard (F2.1); +1: kassa_user_label (F1.21); +1: kassa_damage_open (acc-4); +3: kassa_adv_article (acc-5), kassa_exp_category (acc-9), kassa_refund_resplit (acc-7); +4: kassa_golive_guard, kassa_restart_adj, kassa_desk_balance (ui-5, §9 qayta ishga tushirish), kassa_cash_rows (crit-1); +4: kassa_periods, kassa_pre_day (g4v-1), kassa_restart_stale (g4v-2), kassa_reconcile_range (g4v-4); +2: kassa_user_cards (sec-1), kassa_org_due (sec-3); +4: kassa_handover_guard, kassa_handover_pending, kassa_handover_block (state-6), kassa_op_user (sec-2); +1: kassa_shortage_default (sec-2 / sec-4); +1: kassa_shortage_why (g6v-3); +3: kassa_pending_parse, kassa_pending_open, kassa_day_pending (state-2, crit-3); +2: kassa_z_day (g7v-1), kassa_pending_merge (g7v-3); +1: fin_lock_receipt (state-1); +2: kassa_emp_left (g9: ketgan xodimga yangi avans yo'q), kassa_handover_stale (g9: qabul qilinmay qolgan smena topshirish); +4: fin_cp_digits, fin_cp_name_key, fin_cp_stir_check, fin_cp_day (F2.2); +7: kassa_fix_guard, kassa_eff_art, kassa_eff_doc, kassa_fix_target, kassa_fix_state, kassa_fix_article, kassa_fix_json (F2.13); +2: kassa_deposit_cfg, kassa_limit_hint (Sh-8 B15); +1: kassa_blanks (F2.8, INV-16)
     ('himoya triggerlari (trg_kassa_*, trg_fin_*)', (select count(*) from pg_trigger t join pg_class c on c.oid = t.tgrelid
                                                       where not t.tgisinternal and c.relnamespace = 'public'::regnamespace and t.tgname ~ '^trg_(kassa|fin)_'), 63, true),   -- +1: trg_fin_regime_guard (fin_regime — F6.5); +1: trg_fin_esf_guard (fin_esf — F6.4); +1: trg_fin_ptax_guard (fin_ptax_reports — F6.3); +2: trg_fin_ko4_guard (fin_ko4_cfg, fin_ko4_signs — F6.2); +2: trg_fin_fiscal_guard (fin_fiscal_cfg, fin_fiscal_marks — F6.1); +1: trg_fin_cal_guard (fin_cal_marks — F5.6); +1: trg_fin_cert_guard (fin_certs — F5.4); +1: trg_fin_gl_target_guard (gl_target_uses — F4.11); +1: trg_fin_gl_close_guard (gl_month_closes — F4.5); +2: trg_fin_gl_open_guard (gl_openings, gl_opening_lines — F4.4); +2: trg_fin_gl_doc (cash_docs), trg_fin_gl_fix (cash_doc_fixes) (F4.2); +4: trg_fin_gl_append_only (gl_entries, gl_lines), trg_fin_gl_period_guard, trg_fin_gl_balance (F4.1); +1: trg_fin_card_line_guard (fin_bank_lines — F3.5); +1: trg_fin_ch_line_guard (fin_bank_lines — F3.4); +2: trg_fin_class_guard (fin_exp_class, fin_exp_class_sign — F2.3); +5: trg_fin_direct (payments, invoices, student_credit, credit_ledger, expenses — F2.9); +1: trg_kassa_vtok (cash_docs — F2.12); +1: trg_fin_exp_0kind (expenses — F2.4); +5: trg_fin_zlock (invoices, credit_ledger, refunds, payroll_runs, payroll_lines — F2.8, 2-qism); +1: trg_kassa_handover_guard (state-6); +2: trg_fin_exp_guard (expenses), trg_fin_exp_doc_guard (F2.1); +1: trg_kassa_fix_guard (F2.13)
     ('o''qish siyosatlari (RLS)', (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = any(:'fin_tables'::text[])), 52, true),   -- +1: fin_regime_sel (F6.5); +1: fin_esf_sel (F6.4); +1: fin_ptax_reports_sel (F6.3); +2: fin_ko4_cfg_sel, fin_ko4_signs_sel (F6.2); +2: fin_fiscal_cfg_sel, fin_fiscal_marks_sel (F6.1); +1: fin_cal_marks_sel (F5.6); +1: fin_certs_sel (F5.4); +1: gl_target_uses_sel (F4.11); +1: gl_month_closes_sel (F4.5); +2: gl_openings_sel, gl_opening_lines_sel (F4.4); +2: gl_sync_runs_sel, gl_sync_problems_sel (F4.3); +3: gl_periods_sel, gl_entries_sel, gl_lines_sel (F4.1); +3: fin_rc_imports_sel, fin_rc_rows_sel, fin_rc_days_sel (F3.6); +3: fin_channels_sel, fin_ch_settlements_sel, fin_ch_closes_sel (F3.4); +1: fin_bank_rules_sel (F3.3); +3: fin_bank_accounts_sel, fin_bank_imports_sel, fin_bank_lines_sel (F3.2); +2: fin_exp_class_sel, fin_exp_class_sign_sel (F2.3); +1: fin_direct_log_sel (F2.9); +1: cash_doc_files_sel (F2.6b); +1: cash_doc_verify_sel (F2.12); +1: cash_handovers_sel (state-6); +1: fin_exp_docs_sel (F2.1); +1: cash_doc_fixes_sel (F2.13)
@@ -384,7 +384,7 @@ select :bad + :ROW_COUNT as bad, :err + (:'ERROR' = 'true')::int as err, :ROW_CO
 
 -- <barmoq-izlari> Shu reliz toza zanjiridan olingan himoya mantig'i izlari (23-band). Qo'lda tahrirlanmaydi — qayta yozish:
 --   bash migration/kassa-fingerprints.sh   (lokal PostgreSQL'da vaqtinchalik bazaga --dev zanjirni quradi va shu blokni almashtiradi)
-\set fp_rel 66
+\set fp_rel 71
 \set fp_pg 16
 select $fp$
 constraint|cash_counts.cash_counts_counted_check|4771070363f33300
@@ -1053,7 +1053,7 @@ func|app.kassa_cash_rows(p_from date, p_to date, p_created_from timestamp with t
 func|app.kassa_commission(p jsonb)|810d98851fdc01f0
 func|app.kassa_count_apply(p_desk text, p_day_id text, p_day date, p_kind text, p_counted numeric, p_pending numeric, p_refs jsonb, p_paper jsonb, p_denoms jsonb, p_commission jsonb, p_note text, p_uid text, p_holder text, p_by text, p_to_uid text, p_handover text, p_mol boolean, p_blanks jsonb, OUT o_expected numeric, OUT o_diff numeric, OUT o_doc_id text, OUT o_count_id text)|a48b9d07474b8776
 func|app.kassa_counter_guard()|17b5ccd9254b3d1f
-func|app.kassa_daily(p_day date)|178c7e7adfca8a2f
+func|app.kassa_daily(p_day date)|b99d41a35211d15b
 func|app.kassa_damage_open(p_party text, p_desk text)|26cd9b92f22f1e5d
 func|app.kassa_day_balance(p_day_id text)|bc0ad242d09ccbc8
 func|app.kassa_day_blocks(p_day_id text)|a3d90a53356eff46
@@ -1066,7 +1066,7 @@ func|app.kassa_deposit_cfg(OUT days integer[], OUT keep numeric)|2889540af3ff9e0
 func|app.kassa_desk_balance(p_desk text)|9d7cf8a3ad593b5b
 func|app.kassa_desk_guard()|3cc432899ef14193
 func|app.kassa_doc_after()|01a4fe37a1af50a2
-func|app.kassa_doc_build(p jsonb, p_form text, p_uid text, p_internal boolean, OUT o_id text, OUT o_dup boolean)|9041a596d019d520
+func|app.kassa_doc_build(p jsonb, p_form text, p_uid text, p_internal boolean, OUT o_id text, OUT o_dup boolean)|4776201ac8658486
 func|app.kassa_doc_guard()|e6d92321f3b7e851
 func|app.kassa_doc_json(p_id text)|374f77fe3536978f
 func|app.kassa_doc_post(p_doc_id text, p_uid text, p_system boolean, p_captured timestamp with time zone, p_late_ok boolean, p_day_id text)|a037ec747ce87092
@@ -1122,13 +1122,17 @@ func|app.kassa_restart_adj(p_desk text, p_after date, p_to date)|00ca231ec05c1cf
 func|app.kassa_restart_stale(p_desk text)|b6274167f9a09762
 func|app.kassa_shortage_default(p_snap jsonb)|d43e6f7ea6b29333
 func|app.kassa_shortage_why(p_snap jsonb)|917aed96d5936108
+func|app.kassa_staff_left(p_pid text, p_month text, p_article text)|44ecc1a81cb3fefa
+func|app.kassa_step()|95fd59b105225f7a
+func|app.kassa_step_check(p_amount numeric, p_what text, p_tail text)|f95377d02e6a7f11
 func|app.kassa_tuition_alloc(p_before jsonb, p_amount numeric, p_debit text, p_credit_lines boolean, p_apply_dup boolean, p_day date)|15db213049c020fa
 func|app.kassa_tuition_before(p_sid text, p_day date, p_captured timestamp with time zone, p_asked text)|fa2088fc826b29ef
 func|app.kassa_tuition_info(p_pay_id text)|bc91bdae2f75c015
-func|app.kassa_tuition_post(p_pay_id text, p_amount numeric, p_payer_name text, p_captured timestamp with time zone, p_extra jsonb, p_before jsonb, p_apply_dup boolean)|5f38fc770c2cbd60
+func|app.kassa_tuition_post(p_pay_id text, p_amount numeric, p_payer_name text, p_captured timestamp with time zone, p_extra jsonb, p_before jsonb, p_apply_dup boolean)|d6cec73706448d8f
+func|app.kassa_undecided(p_desk text, p_from date, p_to date)|47bbc4950b3e43cf
 func|app.kassa_user_cards(p_uid text)|2fecd501adbfa623
 func|app.kassa_user_label(p_name text, p_ref_type text, p_ref_id text, p_uid text)|1619d01296fbe3b6
-func|app.kassa_version()|5f6e9e1db8adbdfc
+func|app.kassa_version()|28a5e1d2491916c1
 func|app.kassa_vtok()|83ce0606e28b4575
 func|app.kassa_week_kpi(p_desk text, p_from date, p_to date)|23dc58b8b45d39cc
 func|app.kassa_z_check()|6a51ccc32062081c
@@ -1140,11 +1144,11 @@ func|app.kassa_z_switch(p_list jsonb, p_on boolean)|cbfdd2fed38da650
 func|app.tuition_reverse_core(p_doc_id text, p_uid text, p_reason text)|fd66bc2a0c079bcf
 func|public.fin_bank_account_save(p jsonb)|0af03b42f7868d26
 func|public.fin_bank_auto(p jsonb)|d4a34d882b1a715f
-func|public.fin_bank_candidates(p_line text)|c2d69052accaf0d3
+func|public.fin_bank_candidates(p_line text)|d1195346e61fdf78
 func|public.fin_bank_confirm(p jsonb)|9a7c321e1b21a3be
 func|public.fin_bank_import(p jsonb)|7185c8b592dfccef
 func|public.fin_bank_import_undo(p jsonb)|6f8dd60a39542e47
-func|public.fin_bank_line_set(p jsonb)|bc402c2f3154efbd
+func|public.fin_bank_line_set(p jsonb)|301ab913d88e6699
 func|public.fin_bank_lines(p_account text, p_from date, p_to date)|28100a79da48d66b
 func|public.fin_bank_rule_save(p jsonb)|561642b946306bfb
 func|public.fin_bank_rules()|d88ff27089061c83
@@ -1228,7 +1232,7 @@ func|public.fin_old_pay_batch_void(p jsonb)|87fc0429cd092600
 func|public.fin_old_pay_import(p jsonb)|66df0be920c223ea
 func|public.fin_old_pay_site()|93c6ce40868ebd4b
 func|public.fin_old_pay_void(p_id text, p_reason text)|bc5283db43b8a844
-func|public.fin_org_set(p jsonb)|3f8ae70e88325349
+func|public.fin_org_set(p jsonb)|07c600b11dac1ba7
 func|public.fin_pay_cancel(p_id text)|9967f5f69b71b5c0
 func|public.fin_pay_rev_done(p_id text)|a43db7638f9d03df
 func|public.fin_period_lock(p_through date, p_note text)|41051d1fe5b0971c
@@ -1250,9 +1254,9 @@ func|public.kassa_acc_card(p_party text)|c6784a499e78ebb2
 func|public.kassa_adv_report(p jsonb)|e8b2f9920c998685
 func|public.kassa_adv_report_void(p_id text, p_reason text)|6aa0c388cb8423a0
 func|public.kassa_book_cover(p_desk text, p_year integer)|ea8a9f86a771a89e
-func|public.kassa_checks(p_desk text)|509885a88bcc86e3
+func|public.kassa_checks(p_desk text)|fa397e1edebc1e20
 func|public.kassa_day_book(p_desk text, p_day date)|ae3154dcd50a6ef3
-func|public.kassa_day_close(p jsonb)|7ea0aeb1ae31e53f
+func|public.kassa_day_close(p jsonb)|385ee420c283cd42
 func|public.kassa_day_reopen(p_desk text, p_day date, p_reason text)|552711197fee976c
 func|public.kassa_day_verify(p_desk text, p_day date, p_papers boolean, p_note text)|12d24fc1d1d40a02
 func|public.kassa_day_z(p jsonb)|df7dd934ea930d3d
@@ -1269,19 +1273,19 @@ func|public.kassa_fix_decide(p_id text, p_approve boolean, p_note text)|9d6593c7
 func|public.kassa_fix_get(p_id text)|4978a962c6117143
 func|public.kassa_fix_list(p_desk text, p_status text, p_doc text)|60707a54aeaf2488
 func|public.kassa_fix_request(p jsonb)|d6ed7ebbb5e97f26
-func|public.kassa_handover(p jsonb)|088e24645e94d6a1
+func|public.kassa_handover(p jsonb)|ca87663515634c37
 func|public.kassa_handover_accept(p_id text)|7f04af9fbc542a4a
 func|public.kassa_handover_cancel(p_id text, p_reason text)|b013fa34d41b3d8f
 func|public.kassa_journal(p_desk text, p_from date, p_to date)|d67fb5f5d01b22c1
 func|public.kassa_journal_export(p_desk text, p_from date, p_to date)|c2fe36b38ee75f88
 func|public.kassa_kpi(p_desk text, p_weeks integer)|dad4c51aa918bc20
 func|public.kassa_matrix(p_desk text, p_month text)|973e1ce48052cd3a
-func|public.kassa_month_check(p_desk text, p_month text)|c845eaa2f6e61f94
+func|public.kassa_month_check(p_desk text, p_month text)|88f92dab68002f86
 func|public.kassa_month_pack(p_desk text, p_month text)|90becfaa27063df2
-func|public.kassa_month_report(p_desk text, p_month text)|14c1666799a05d78
+func|public.kassa_month_report(p_desk text, p_month text)|835c02e8147e7da4
 func|public.kassa_offset(p jsonb)|4f7a62400fbf8314
 func|public.kassa_offset_void(p_id text, p_reason text)|9897bfc090c5c6c8
-func|public.kassa_opening_set(p jsonb)|a4d8417f8195ebb1
+func|public.kassa_opening_set(p jsonb)|f88ea79a3658ffe0
 func|public.kassa_overview(p_desk text)|449146faee03b115
 func|public.kassa_pay_sheet(p_party text, p_year integer)|cc816a0f51750c2a
 func|public.kassa_payout_request(p jsonb)|e07b35753e1233d5
@@ -1289,11 +1293,11 @@ func|public.kassa_people()|4f633283d004d704
 func|public.kassa_print_mark(p_kind text, p_id text, p_reissue boolean)|05d6615d056d1319
 func|public.kassa_receipt(p jsonb)|49a307f08d05a02b
 func|public.kassa_refs()|dc942708c9b16a35
-func|public.kassa_refund_request(p jsonb)|4ab2163ce58bd150
-func|public.kassa_salary_pay(p jsonb)|37ddceb11fe14880
+func|public.kassa_refund_request(p jsonb)|25a0023d3ee34bc7
+func|public.kassa_salary_pay(p jsonb)|d4cefca0baa65332
 func|public.kassa_shortage_decide(p_doc_id text, p_decision text, p_note text, p_party text)|bcc0d451b2182306
 func|public.kassa_staff_open(p_desk text, p_party text, p_month text)|bdb9a20e3f767c70
-func|public.kassa_state(p_desk text)|4cb05e31b675c5e5
+func|public.kassa_state(p_desk text)|9d44eca89e56a6b4
 policy|cash_counts.cash_counts_sel|c7bb2ccc4a83a1b4
 policy|cash_day_events.cash_day_events_sel|c7bb2ccc4a83a1b4
 policy|cash_days.cash_days_sel|c7bb2ccc4a83a1b4

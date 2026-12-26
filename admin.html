@@ -981,6 +981,10 @@ function fmtSom(n){ n=Number(n)||0; const g=x=>x.toLocaleString('ru-RU').replace
   if(Number.isInteger(n)) return g(n)+' so‘m';
   const r=Math.round(n*100)/100, a=Math.abs(r), i=Math.floor(a), f=Math.round((a-i)*100);
   return (r<0?'-':'')+g(i)+(f?','+String(f).padStart(2,'0'):'')+' so‘m'; }
+// Naqd pul qadami (egasi, 2026-12-26; reliz 71): qo'ldagi naqd pul 500 so'mga karrali (fin-kassa.js stepNear / stepErr bilan bir qoida; server ham
+//   tekshiradi — hint kassa:step). pmStepNear: [] — summa joyida, aks holda eng yaqin karrali summalar; pmStepErr: '' yoki xabar.
+function pmStepNear(v, step){ const a=Number(v)||0, q=Number(step)||0; if(!(q>0)||!(a>0)||a%q===0) return []; const lo=Math.floor(a/q)*q; return (lo>0?[lo]:[]).concat(lo+q); }
+function pmStepErr(v, step){ const n=pmStepNear(v, step); return n.length ? `Naqd summa ${fmtSom(step)}ga karrali bo‘lsin: ${fmtSom(v)} emas — ${n.map(fmtSom).join(' yoki ')}` : ''; }
 // UI-MSG:END
 
 /* ---- Collection schemas ---- */
@@ -1619,6 +1623,16 @@ function kassaRole(){ return SESSION.isAdmin || (SESSION.roles||[SESSION.role]).
 function kassaTabOk(){ return KASSA.on && (SESSION.isAdmin || ['finance_mgr','treasurer','kassir','accountant'].includes(SESSION.role)); }
 function kassaLiveOn(goLive, today){ return !!goLive && String(today||tkDay(new Date()))>=String(goLive); }
 // Naqd pulni shu foydalanuvchi qabul qila oladimi (kassa ishga tushgach): kassir / g'aznachi (qo'shimcha lavozim ham) yoki Direktor.
+// Reliz 71: naqd pul qadami — server sozlamasi (kassa_state → cashStep; internet yo'q paytda — oxirgi ma'lum qiymat, bo'lmasa 500). Kassa ishga
+//   tushmagan bo'lsa — 0 (tekshirilmaydi).
+function kassaStep(){ if(!KASSA.live) return 0; const s=KASSA.state, v=(s&&s.cashStep!=null)?s.cashStep:KASSA.step; const n=Number(v); return v==null||!Number.isFinite(n)||n<0 ? 500 : n; }
+// Summa maydoni ostida izoh va eng yaqin ikki summa tugmasi. on() — tekshiruv shu paytda kerakmi (naqd usul va h.k.); tail() — qo'shimcha matn.
+function cashStepBind(el, on, tail){ if(!el) return ()=>{};
+  const box=document.createElement('div'); box.className='small'; box.style.cssText='display:none;margin-top:2px;color:#B54708;font-weight:600'; el.insertAdjacentElement('afterend', box);
+  const upd=()=>{ const st=kassaStep(), v=Number(pmAmtRead(el.value).v)||0, near=on(v)?pmStepNear(v, st):[]; box.style.display=near.length?'':'none';
+    box.innerHTML=near.length?`Naqd pul ${esc(fmtSom(st))}ga karrali bo‘ladi: `+near.map(n=>`<button type="button" class="btn sm" data-stepv="${n}">${esc(fmtSom(n))}</button>`).join(' ')+(tail?`<div class="muted" style="font-weight:500;margin-top:2px">${esc(tail(v, near))}</div>`:''):'';
+    box.querySelectorAll('[data-stepv]').forEach(b=>b.onclick=ev=>{ ev.preventDefault(); el.value=pmAmtShow(b.dataset.stepv); el.dispatchEvent(new Event('input',{bubbles:true})); }); };
+  el.addEventListener('input', upd); upd(); return upd; }
 function kassaCashOk(){ return !KASSA.live || !!(KASSA.me && (KASSA.me.operator || KASSA.me.director)); }
 // Kassa ishga tushishidan OLDINGI sana bilan naqd yozuv (crit-1, ishga-tushirish §4): kechikib topilgan yozuvni faqat Direktor
 //   haqiqiy sanasi bilan kiritadi — kassa hujjatisiz (bu pul boshlang'ich qoldiq sanashidan oldin harakatlangan). Server ham
@@ -1693,7 +1707,7 @@ function kassaInit(uid){
   KASSA={ on:false, live:false, me:{}, state:null, goLive:null, first:null, gaps:[], ver:0, acc:false };
   if(!kassaRole()) return;
   try{ const c=JSON.parse(localStorage.getItem(KASSA_LS)||'null');
-    if(c && c.uid===uid && c.on){ KASSA={ on:true, live:kassaLiveOn(c.goLive), me:c.me||{}, state:null, goLive:c.goLive||null, first:c.first||null, gaps:Array.isArray(c.gaps)?c.gaps:[], ver:Number(c.ver)||0, acc:!!c.acc }; kassaQueue(); } }catch(e){}
+    if(c && c.uid===uid && c.on){ KASSA={ on:true, live:kassaLiveOn(c.goLive), me:c.me||{}, state:null, goLive:c.goLive||null, first:c.first||null, gaps:Array.isArray(c.gaps)?c.gaps:[], ver:Number(c.ver)||0, acc:!!c.acc, step:c.step }; kassaQueue(); } }catch(e){}
 }
 async function kassaProbe(){
   if(!kassaRole()) return KASSA;
@@ -1704,7 +1718,7 @@ async function kassaProbe(){
     const s=await rpc('kassa_state', { p_desk:'main' });
     KASSA={ on:true, live:kassaLiveOn(s.kassaGoLive, s.today), me:s.me||{}, state:s, goLive:s.kassaGoLive||null,
       first:(s.desk&&s.desk.firstDay)||null, gaps:(s.desk&&Array.isArray(s.desk.gaps))?s.desk.gaps:[], ver:Number(s.version)||0, acc:s.accRead===true };
-    try{ localStorage.setItem(KASSA_LS, JSON.stringify({ uid, on:true, goLive:KASSA.goLive, first:KASSA.first, gaps:KASSA.gaps, me:KASSA.me, ver:KASSA.ver, acc:KASSA.acc })); }catch(e){}
+    try{ localStorage.setItem(KASSA_LS, JSON.stringify({ uid, on:true, goLive:KASSA.goLive, first:KASSA.first, gaps:KASSA.gaps, me:KASSA.me, ver:KASSA.ver, acc:KASSA.acc, step:s.cashStep })); }catch(e){}
     kassaQueue();
   }catch(e){
     // Faqat ANIQ javobda o'chadi: funksiya yo'q (server hali yangilanmagan) yoki ruxsat yo'q. Tarmoq uzilishi va vaqtinchalik
@@ -12165,6 +12179,9 @@ async function openSalaryPayout(opts){
   // g9 (ui-6): berilayotgan summa va davomat ushlanmasi — pmAmtRead qoidasi (ajratkich jim tashlanmaydi: avval «1 500 000,00»
   //   150 000 000 bo'lib yozilardi); noto'g'ri yozuv — hisob-kitobda 0, saqlashda rad (dbad — xato matni)
   const dnum=v=>Number(pmAmtRead(v).v)||0, dbad=()=>{ for(const [id,lb] of [['#sp-paid','Berilayotgan summa'],['#sp-ded','Davomat ushlanmasi']]){ const el=$(id), r=el?pmAmtRead(el.value):{}; if(r.err) return lb+': '+r.err; } return ''; };
+  // reliz 71: naqd maosh 500 so'mga karrali — taklif pastga yaxlitlanadi, qolgani (500 so'mdan kam) keyingi oyga qoldiq bo'lib o'tadi; karta — aniq summa
+  const spCash=()=>(($('#sp-method')&&$('#sp-method').value)==='cash'), spFloor=v=>{ const st=kassaStep(); return spCash() && st>0 ? Math.floor(Math.max(0,v)/st)*st : v; };
+  let stepUpd=null;
   let sameMonthPaidV=0;   // Audit L1: SHU oy uchun ALLAQACHON berilgan naqd (bo'lib berishning oldingi qismi)
   // Qoldiq QIRQILMAGAN jami qarzdan hisoblanadi (sp-raw = maosh − avans − ushlanma + o'rinbosarlik + oldingi
   //   qoldiq) — carryBalance() keyingi oyga aynan shuni o'tkazadi. (Avval qirqilgan summadan hisoblanib,
@@ -12205,7 +12222,8 @@ async function openSalaryPayout(opts){
     const totLeft=gOk ? payTotalLeft(myPays, mm, PRC, String(tid)) : Infinity;
     gateCap = gOk ? payGateCap(gate.line, rawDue, sameMonthPaidV, totLeft) : 0;
     const capByTotal=gOk && gateCap < Math.min(Number(gate.line.payable)||0, Math.max(0, rawDue)) - sameMonthPaidV - 0.5;
-    if(!paidTouched && $('#sp-paid')) $('#sp-paid').value=(($('#sp-method')&&$('#sp-method').value)==='offset') ? '' : String(gOk ? Math.min(dueNow, gateCap) : dueNow);
+    if(!paidTouched && $('#sp-paid')) $('#sp-paid').value=(($('#sp-method')&&$('#sp-method').value)==='offset') ? '' : String(spFloor(gOk ? Math.min(dueNow, gateCap) : dueNow));
+    if(stepUpd) stepUpd();
     const proNote=(bi&&bi.skip)?` <span style="color:#B45309">(${esc(bi.reason||'faol emas')}: maosh yo‘q)</span>`:((bi&&bi.partial)?` <span style="color:#B45309">(prorata ${bi.actDays}/${bi.fullDays} ish kuni)</span>`:'');
     const paidNote=sameMonthPaidV>0?` · <span style="color:#B45309">Shu oy berilgan: ${fmtSum(sameMonthPaidV)}</span> · <span style="color:#1F9982">Qolgani: <b>${fmtSum(dueNow)}</b></span>`:'';
     const dupNote=isDupId(tid)?`<div style="color:#B42318;margin-top:6px">⛔ «${esc(tid)}» ID ikki (yoki undan ko‘p) xodimda bor — maosh/avans aralashadi. Avval xodim kartochkasida «Tahrir» → «Yangi noyob ID berish» (bir martalik).</div>`:'';
@@ -12274,6 +12292,7 @@ async function openSalaryPayout(opts){
   };
   $('#sp-t').onchange=loadDed; $('#sp-month').onchange=loadDed; if($('#sp-ded')) $('#sp-ded').oninput=calc;
   if($('#sp-paid')) $('#sp-paid').oninput=()=>{ paidTouched=true; carryShow(); };
+  stepUpd=cashStepBind($('#sp-paid'), spCash, ()=>'Qolgani keyingi oyga qoldiq bo‘lib o‘tadi.');
   loadDed();
   $('#sp-do').onclick=async()=>{
     const btnLbl=()=>((($('#sp-method')&&$('#sp-method').value)==='offset')?'O‘zaro hisobni rasmiylashtirish':'Berish + chek');   // xatodan keyin tugma yozuvi
@@ -12284,6 +12303,7 @@ async function openSalaryPayout(opts){
     const sub=Number($('#sp-sub').value)||0, prior=Number($('#sp-prior').value)||0;
     const monthRemainder=Math.max(0,gross-adv-ded);
     const paid=dnum($('#sp-paid')&&$('#sp-paid').value);
+    if(spCash()){ const e=pmStepErr(paid, kassaStep()); if(e){ toast(e+'. Qolgani keyingi oyga o‘tadi',true); return; } }   // reliz 71
     // Audit L1: SHU oy oldin berilgan naqd (sameMonthPaidV) ni ham hisobga olib keyingi oyga qoldiqni
     //   hisoblaymiz. Qoldiq QIRQILMAGAN qarzdan (gross − avans − ushlanma + o'rinbosarlik + oldingi qoldiq)
     //   — carryBalance() keyingi oyda aynan shuni ko'radi (chek va keyingi oy bir xil raqam).
@@ -15914,6 +15934,10 @@ async function openRecordPayment(students, reload, pre){
   { const ms=$('#rp-m'); if(ms){ ms.addEventListener('change', kassaBox); kassaBox(); }
     const dt=$('#rp-date'); if(dt && kLive) dt.addEventListener('change', kassaBox); }
   const amt=$('#rp-amt'); if(amt) amt.addEventListener('input',()=>{ const v=pmAmtShow(amt.value); if(v!==amt.value) amt.value=v; });   // ui-6: ajratkich jim o'chirilmaydi
+  // reliz 71: naqd to'lov 500 so'mga karrali — qarz karrali bo'lmasa (masalan 1 833 333), eng yaqin ikki summa tugma bilan taklif qilinadi
+  { const st=()=>$('#rp-m').value==='cash' && !kPreLive('cash', $('#rp-date').value);
+    const upd=cashStepBind(amt, st, ()=>'Ko‘prog‘i olinsa, ortig‘i o‘quvchi avansiga o‘tadi; kamrog‘i olinsa, qolgani qarz bo‘lib turadi.');
+    $('#rp-m').addEventListener('change', upd); $('#rp-date').addEventListener('change', upd); }
   if(!preSid){
     const draw=q=>{ q=String(q||'').trim().toLowerCase();
       const f=list.filter(s=>!q||String(s.name||'').toLowerCase().includes(q)||String(s.studentId||s._id||'').toLowerCase().includes(q)).slice(0,30);
@@ -15938,6 +15962,7 @@ async function openRecordPayment(students, reload, pre){
     if(!sid){ toast('O‘quvchini tanlang',true); unlock(); return; }
     if(amtR.err){ toast(amtR.err,true); unlock(); return; }   // ui-6: «2 900 000,00» 100 marta katta bo'lib yozilmaydi
     if(amount<=0){ toast('Summani kiriting',true); unlock(); return; }
+    if(method==='cash' && !kPreLive(method, date)){ const e=pmStepErr(amount, kassaStep()); if(e){ toast(e,true); unlock(); return; } }   // reliz 71 (navbatga ham qo'yilmaydi)
     // «Sana» — kassa hisoboti shu kunga yozadi (payDay: kiritilgan kundan 31 kungacha orqaga). Oraliqdan tashqari sana
     //   (kelajak yoki juda eski) kassada kiritilgan kunga o'tib, chekdagi sana bilan farq qilardi -> qabul qilinmaydi.
     { const td=tkDay(new Date()), lo=new Date(Date.parse(td+'T00:00:00Z')-31*864e5).toISOString().slice(0,10);
@@ -16115,6 +16140,13 @@ async function openRefund(ctx, reload){
       const co=$('#rf-credopt'); if(co) co.style.display=c?'':'none'; const ct=$('#rf-cbtxt'); if(ct) ct.innerHTML=c?cbCash:cbOld; }; rm.addEventListener('change', upd); upd(); } }
   { const cb=$('#rf-cred'); if(cb) cb.onclick=()=>openRefund({ type:'credit', sid:credSid, name:ctx.name }, reload); }
   const amt=$('#rf-amt'); amt.addEventListener('input',()=>{ const d=amt.value.replace(/\D/g,''); amt.value=d.replace(/\B(?=(\d{3})+(?!\d))/g,' '); });
+  // reliz 71: kassadan beriladigan jami (qaytarish + avans) 500 so'mga karrali; TO'LIQ qaytarish (butun faktura / avans / biriktirilmagan to'lov) — aniq summa
+  const rfCash=()=>isCred ? (($('#rf-cmethod')||{}).value==='cash') : !!(KASSA.live && $('#rf-method') && $('#rf-method').value==='cash');
+  const rfClaw=()=>{ const c=$('#rf-clawback'); return !isCred && c && c.checked && studCredit>0 ? studCredit : 0; };
+  const rfStepErr=a=>{ if(!rfCash() || !(isInv||isCred) || a>=maxAmt) return ''; const c=rfClaw(), e=pmStepErr(a+c, kassaStep()); return e && (c>0?'Avans bilan jami: ':'')+e; };
+  { const box=document.createElement('div'); box.className='small'; box.style.cssText='color:#B54708;font-weight:600;margin-top:4px'; amt.closest('label').insertAdjacentElement('afterend', box);
+    const upd=()=>{ box.textContent=rfStepErr(Number(amt.value.replace(/\D/g,''))||0); };
+    amt.addEventListener('input', upd); ['#rf-method','#rf-cmethod','#rf-clawback'].forEach(q=>{ const el=$(q); if(el) el.addEventListener('change', upd); }); upd(); }
   let busy=false;
   $('#rf-do').onclick=async()=>{
     if(busy) return;
@@ -16136,6 +16168,7 @@ async function openRefund(ctx, reload){
     let claw=!!(cbEl && cbEl.checked && studCredit>0);
     // avans ham naqd beriladi: jami summani server hisoblaydigan avans bilan ko'rsatamiz (oyna ochilgandan keyin avans o'zgargan bo'lishi mumkin)
     if(viaKassa && claw){ studCredit=await readCredit(); claw=studCredit>0; }
+    { const e=rfStepErr(amount); if(e){ toast(e,true); return; } }   // reliz 71
     const ask = (isCred && !viaKassa) ? `O‘quvchi avansidan ${fmtSom(amount)} ${cMethod==='bank'?'bank o‘tkazmasi':'karta'} orqali qaytarilsinmi?\nKimga: ${payee}\nSabab: ${reason}\n\nAvans darhol kamayadi (kassa hujjati yo‘q); pulni ${cMethod==='bank'?'bank orqali':'terminal orqali'} qaytaring.`
       : isCred ? `O‘quvchi avansidan ${fmtSom(amount)} naqd qaytarish tasdiqlansinmi?\nKimga: ${payee}\nSabab: ${reason}\n\nPulni kassir «Kassa» bo‘limidan beradi; avans pul berilgan kuni kamayadi.`
       : (viaKassa && claw) ? `Qaytarish ${fmtSom(amount)} + avans ${fmtSom(studCredit)} = jami ${fmtSom(amount+studCredit)} naqd beriladi.\nTasdiqlansinmi?\nKimga: ${payee}\nSabab: ${reason}\n\nPulni kassir «Kassa» bo‘limidan bitta chiqim orderi bilan beradi; avans 0 ga tushadi.`

@@ -541,6 +541,22 @@ select zz.chk('I6 F5: bog''langan yozuvga zid statiya — rad (KO-2 + IN-06, xar
   || coalesce(zz.js(zz.set('U_FM', jsonb_build_object('id', zz.get('L_KO2'), 'articleId', 'OP-02', 'linkSrc', 'ko2', 'linkId', 'k2'))) #>> '{line,state}', 'x') || ':' || zz.st(zz.get('L_KO2')),
   '^ERR 22023 \[fin:bank_link_article\].* \| ERR 22023 \[fin:bank_link_article\].* \| auto:OP-02:match:ko2=k2 done:EX-11:match:exp=x1 \| done:done:OP-02:match:ko2=k2$');
 
+-- reliz 71: «Bankka topshirish» summasi bank qatoridan 500 so'mdan kam farq qilsa (qo'lda bo'lmaydigan 3 so'm) — qo'lda bog'lanadi, nomzodlarda
+--   ko'rinadi; 500 so'm va undan katta farq, qadam o'chiq (0) yoki boshqa turdagi yozuv — rad
+savepoint i6b;
+set local session_replication_role = replica;
+update public.cash_docs set amount = 2000003 where id = 'k2';
+set local session_replication_role = origin;
+select (select string_agg((x ->> 'id') || '=' || (x ->> 'amount'), ',') from jsonb_array_elements(zz.js(zz.cand('U_FM', zz.get('L_KO2')))) x) || ' | '
+  || coalesce(zz.js(zz.set('U_FM', jsonb_build_object('id', zz.get('L_KO2'), 'articleId', 'OP-02', 'linkSrc', 'ko2', 'linkId', 'k2'))) #>> '{line,state}', 'x') as i6b \gset
+set local session_replication_role = replica;
+update public.cash_docs set amount = 2000500 where id = 'k2';
+set local session_replication_role = origin;
+select zz.set('U_FM', jsonb_build_object('id', zz.get('L_KO2'), 'articleId', 'OP-02', 'linkSrc', 'ko2', 'linkId', 'k2')) || ' | ' || coalesce(zz.cand('U_FM', zz.get('L_KO2')), 'x') as i6c \gset
+rollback to savepoint i6b;
+select zz.chk('I6b reliz 71: KO-2 2 000 003 ↔ bank 2 000 000 — nomzod va bog''lanadi; 500 so''m farq — rad va nomzod emas', :'i6b' || ' | ' || :'i6c',
+  '^k2=2000003 \| done \| ERR 22023 \[fin:bank_link_amount\].* \| \[\]$');
+
 -- I7: tizim qoidalari — so'z boshidan, «$» — so'z oxiri, umumiy soliq aniq xarajatlardan keyin (to'lov maqsadi bo'yicha tavsiya)
 create or replace function zz.sug(p_dir text, p_purpose text) returns text language plpgsql as $$
 begin return coalesce((select "articleId" from app.fin_bank_suggest(p_dir, p_purpose, '', '', '', null)), '-'); end $$;

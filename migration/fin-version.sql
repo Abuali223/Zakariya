@@ -264,6 +264,11 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --        Moliya menejeri → Direktor → kassir tarqatadi (payroll-approval.sql, payroll-flow.sql: payroll_hr_send, payroll_flow, payroll_steps);
 --        doc-prints.sql — doc_register, doc_print_info, doc_print_mark, doc_prints; kassa_print_mark endi chop etish soniga emas, sanaga qaraydi:
 --        chiqarilgan kundan 3 kun asl nusxa, keyin «NUSXA». Ekran — «Hujjatlar» (assets/js/fin-docs.js).
+--   71 — naqd pul qadami 500 so'm (egasi, 2026-12-26; SESSIYA §154): kassaga olingan, kassadan berilgan va qo'lda sanalgan pul 500 so'mga karrali
+--        (app.kassa_step, app.kassa_step_check — kassa so'rovlari, naqd o'quv to'lovi, maosh, qaytarish, sanash; hint kassa:step), xodim
+--        hisobini yoki qaytarishni to'liq yopish — istisno (app.kassa_staff_left); 500 so'mdan kam sanash farqi hujjati yoziladi, lekin
+--        ogohlantirish emas (app.kassa_undecided, oylik hisobotda «small»); bank qatori ↔ KO-2 «Bankka topshirish» 500 so'mdan kam farq
+--        bilan bog'lanadi; sozlama fin_org.extra.cashStep. (67–70 — kassa bazasi o'zgarmagan sayt relizlari.)
 --   51 — F5.6: muvofiqlik taqvimi va eslatmalar (fin-compliance.sql): CL-21, CL-13, CL-15, CL-25 va §4.12 davriy ishlari, muddat va holat
 --        (bajarildi / taalluqli emas — sabab bilan), oy yopish — bosh kitob qulfidan; fin_cal_marks, fin_cal_state, fin_cal_mark.
 --   50 — F5.5: nazorat hisobotlari (fin-gl-control.sql, RP-21): butunlik (aylanma Dt = Kt, 1-shakl, 4-shakl, hisoblash matritsasi = 270,
@@ -282,5 +287,5 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 66 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 71 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;

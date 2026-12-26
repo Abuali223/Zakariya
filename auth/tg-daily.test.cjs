@@ -409,6 +409,11 @@ function world(o) {
       warnings: [{ code: 'unclosed', level: 'bad', n: 1, days: ['2026-11-30'] }] })], '2026-11');
     ok('oylik matn: qayta ishga tushirish farqi, ochiq kun, yopilmagan kun, farq yo‘q', /− qayta ishga tushirish farqi 2 000 = oy oxiri/.test(tmx) && /⚠️ ochiq 1\)/.test(tmx) && /Sanash farqlari: yo‘q/.test(tmx) && /🔎 Nazorat: ⚠️ yopilmagan kun: 30\.11$/m.test(tmx) && !/Bank/.test(tmx), tmx);
     const tcx = kassaCloseText({ day: '2026-11-02', opening: 0, in: 0, out: 0, closing: 0, counted: 0, diff: 0, z: { applies: true, needed: true, recorded: false }, pendingOpen: { n: 2, sum: 300000, paperCount: 1, paperSum: 50000 }, invKind: 'monthly' }, null);
+    // reliz 71: naqd qadamidan (500 so'm) kichik farq — «mayda farq», ⚠️ belgisiz; 500 va undan katta — avvalgidek kamomad
+    const sm = (diff, step) => kassaCloseText({ day: '2026-11-02', opening: 0, in: 0, out: 0, closing: 0, counted: 0, diff }, null, step);
+    ok('kun matni: 3 so‘m — mayda farq, 500 so‘m — kamomad, qadam berilmasa — avvalgidek', /· mayda farq −3 so‘m$/m.test(sm(-3, 500)) && /⚠️ KAMOMAD 500 so‘m/.test(sm(-500, 500)) && /⚠️ KAMOMAD 3 so‘m/.test(sm(-3)), sm(-3, 500));
+    const kl = kassaLines({ live: true, day: { status: 'closed', counted: 0, diff: -3 }, control: { diff: -3, cashStep: 500 } }).join('\n');
+    ok('nazorat qatori: mayda farq — ogohlantirishsiz', /mayda farq: −3/.test(kl) && !/KAMOMAD|⚠️ farq/.test(kl), kl);
     ok('kun matni: farq yo‘q, Z kiritilmagan, bog‘lanmagan yozuvlar, INV-16, kassa nomisiz', /Sanaldi: 0 so‘m · farq yo‘q/.test(tcx) && /⚠️ Z-hisobot kiritilmagan · ⚠️ kirim orderi kelmagan navbat yozuvlari: 2 \(300 000 so‘m\) · ⚠️ «Q» blankalari: 1 \(50 000 so‘m\) · INV-16: oylik inventarizatsiya/.test(tcx) && /^🏦 Kassa kuni yopildi — 02\.11\.2026\n/.test(tcx), tcx);
   }
   console.log(`\n${pass} passed, ${fail} failed`);

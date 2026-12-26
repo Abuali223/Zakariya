@@ -1175,7 +1175,10 @@ begin
     if not found then
       raise exception 'Yozuv topilmadi (yoki sanasi qatordan 30 kundan uzoq)' using errcode = '22023', hint = 'fin:bank_link_missing';
     end if;
-    if v_m.dir <> v_l.dir or v_m.amount <> v_l.amount then
+    -- reliz 71: «Bankka topshirish» (KO-2) summasi bank qatoridan bir naqd qadamidan (500 so'm) kam farq qilsa — bog'lash mumkin (masalan
+    --   hujjat 12 345 003, bank 12 345 000: 3 so'm qo'lda bo'lmaydigan pul). Bosh kitobga bank qatori summasi yoziladi, farq «yo'ldagi
+    --   naqd» (5710) qoldig'ida ko'rinib turadi. Faqat qo'lda (avtomatik moslash — avvalgidek teng summa bilan).
+    if v_m.dir <> v_l.dir or (v_m.amount <> v_l.amount and not (v_src = 'ko2' and abs(v_m.amount - v_l.amount) < app.kassa_step())) then
       raise exception 'Yozuv summasi yoki yo''nalishi qatorga mos emas' using errcode = '22023', hint = 'fin:bank_link_amount';
     end if;
     select * into v_other from public.fin_bank_lines where "linkSrc" = v_src and "linkId" = v_lid and id <> v_l.id;
@@ -1335,7 +1338,7 @@ end $$;
 revoke all on function public.fin_bank_auto(jsonb) from public, anon;
 grant execute on function public.fin_bank_auto(jsonb) to authenticated;
 
--- Qatorga mos qo'lda kiritilgan yozuvlar: yo'nalish va summa teng, ±30 kun; boshqa qatorga biriktirilgani — usedBy bilan.
+-- Qatorga mos qo'lda kiritilgan yozuvlar: yo'nalish va summa teng («Bankka topshirish» — 500 so'mdan kam farq bilan ham, reliz 71), ±30 kun; boshqa qatorga biriktirilgani — usedBy bilan.
 create or replace function public.fin_bank_candidates(p_line text) returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
 declare v_l public.fin_bank_lines%rowtype;
@@ -1352,10 +1355,10 @@ begin
                                         'articleId', app.fin_bank_link_article(m.src, m.id),
                                         'usedBy', case when o.id is not null then jsonb_build_object('id', o.id, 'day', o.day) end,
                                         'current', m.src = v_l."linkSrc" and m.id = v_l."linkId")
-                     order by abs(m.day - v_l.day), m.day, m.src, m.id)
+                     order by (m.amount = v_l.amount) desc, abs(m.day - v_l.day), m.day, m.src, m.id)
       from app.fin_acc_manual(v_l."accountId", v_l.day - 30, least(v_l.day + 30, app.fin_today())) m
       left join public.fin_bank_lines o on o."linkSrc" = m.src and o."linkId" = m.id and o.id <> v_l.id
-     where m.dir = v_l.dir and m.amount = v_l.amount), '[]'::jsonb);
+     where m.dir = v_l.dir and (m.amount = v_l.amount or (m.src = 'ko2' and abs(m.amount - v_l.amount) < app.kassa_step()))), '[]'::jsonb);
 end $$;
 revoke all on function public.fin_bank_candidates(text) from public, anon;
 grant execute on function public.fin_bank_candidates(text) to authenticated;

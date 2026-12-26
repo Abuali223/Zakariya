@@ -49,11 +49,12 @@ const MAXTRIES = 3;
 function kassaLines(k) {
   if (!k || typeof k !== 'object') return [];
   const L = [], kd = k.day, c = k.control || {}, n = v => Number(v) || 0;
+  const stp = n(c.cashStep), small = x => stp > 0 && x !== 0 && Math.abs(x) < stp;   // reliz 71: bir naqd qadamidan (500 so'm) kichik farq — qo'lda bo'lmaydigan pul
   const hds = a => (Array.isArray(a) ? a : []).map(n).filter(x => x !== 0);
   if (kd) {
     const st = { open: 'ochiq', closed: 'yopilgan', verified: 'tekshirilgan' }[kd.status] || String(kd.status || '');
     L.push(`🏦 Kassa (${st}): kun boshi ${fmtNum(kd.opening)} + kirim ${fmtNum(kd.receipts)} (${n(kd.n1)} ta) − chiqim ${fmtNum(kd.payouts)} (${n(kd.n2)} ta) = ${fmtNum(kd.closing)} so‘m`);
-    const dTxt = x => x === 0 ? 'farq yo‘q' : x < 0 ? `⚠️ KAMOMAD ${fmtNum(-x)} so‘m` : `⚠️ ortiqcha ${fmtNum(x)} so‘m`;
+    const dTxt = x => x === 0 ? 'farq yo‘q' : small(x) ? `mayda farq ${sgnNum(x)} so‘m` : x < 0 ? `⚠️ KAMOMAD ${fmtNum(-x)} so‘m` : `⚠️ ortiqcha ${fmtNum(x)} so‘m`;
     const hd = hds(kd.handoverDiffs), hTxt = hd.length ? ` · smena topshirishda: ${hd.map(dTxt).join(', ')}` : '';
     // reliz 61: kun yopilganda Direktorga alohida xabar keladi (runKassa — kunni yopish o'tishi)
     if (kd.status === 'open') L.push('   ⏳ Kun hali yopilmagan — pul sanalmagan' + hTxt + ' · kun yopilganda alohida xabar keladi');
@@ -70,7 +71,9 @@ function kassaLines(k) {
   w.push(c.staleOpenDay ? `⚠️ yopilmagan kun: ${dmy(c.staleOpenDay)}` : 'yopilmagan o‘tgan kun yo‘q');
   w.push(`bekor qilingan: ${n(c.voids)}`);
   const sgd = v => `${v > 0 ? '+' : '−'}${fmtNum(Math.abs(v))}`, chd = hds(c.handoverDiffs);
-  if (!chd.length) w.push(n(c.diff) === 0 ? 'farq yo‘q' : `⚠️ farq: ${n(c.diff) > 0 ? '+' : '−'}${fmtNum(Math.abs(n(c.diff)))}`);
+  const allD = [n(c.diff), ...chd].filter(v => v !== 0);
+  if (allD.length && allD.every(small)) w.push(`mayda farq: ${allD.map(sgd).join(', ')}`);
+  else if (!chd.length) w.push(n(c.diff) === 0 ? 'farq yo‘q' : `⚠️ farq: ${n(c.diff) > 0 ? '+' : '−'}${fmtNum(Math.abs(n(c.diff)))}`);
   else w.push(`⚠️ farq: ${[n(c.diff) ? `yopishda ${sgd(n(c.diff))}` : '', ...chd.map(x => `smenada ${sgd(x)}`)].filter(Boolean).join(', ')}`);
   if (n(c.undecidedShortages) > 0) w.push(`⚠️ qarorsiz kamomad: ${n(c.undecidedShortages)}`);
   if (n(c.unverifiedDays) > 0) w.push(`tekshirilmagan kun: ${n(c.unverifiedDays)}`);
@@ -278,10 +281,10 @@ const MONTHS_UZ = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', '
 const sgnNum = v => `${v > 0 ? '+' : '−'}${fmtNum(Math.abs(v))}`;
 const prevMonth = day => { let y = +String(day).slice(0, 4), m = +String(day).slice(5, 7) - 1; if (m < 1) { m = 12; y--; } return `${y}-${String(m).padStart(2, '0')}`; };
 // Kunni yopish xabari (oddiy matn, lotin). d — kassa_month_report kun qatori, desk — { id, name }.
-function kassaCloseText(d, desk) {
+function kassaCloseText(d, desk, step) {
   d = d || {};
   const n = v => Number(v) || 0;
-  const dTxt = x => x === 0 ? 'farq yo‘q' : x < 0 ? `⚠️ KAMOMAD ${fmtNum(-x)} so‘m` : `⚠️ ortiqcha ${fmtNum(x)} so‘m`;
+  const dTxt = x => x === 0 ? 'farq yo‘q' : n(step) > 0 && Math.abs(x) < n(step) ? `mayda farq ${sgnNum(x)} so‘m` : x < 0 ? `⚠️ KAMOMAD ${fmtNum(-x)} so‘m` : `⚠️ ortiqcha ${fmtNum(x)} so‘m`;
   const hd = (Array.isArray(d.handoverDiffs) ? d.handoverDiffs : []).map(n).filter(x => x !== 0);
   const L = [`🏦 Kassa kuni yopildi — ${dmy(d.day)}${desk && desk.name ? ` (${desk.name})` : ''}${n(d.reopens) > 0 ? ` · qayta ochilgandan keyin yopildi (${n(d.reopens)})` : ''}`];
   L.push(`Kun boshi ${fmtNum(d.opening)} + kirim ${fmtNum(d.in)} (${n(d.nIn)} ta) − chiqim ${fmtNum(d.out)} (${n(d.nOut)} ta) = ${fmtNum(d.closing)} so‘m`);
@@ -319,7 +322,8 @@ function kassaMonthText(reps, month) {
     L.push('', `🏦 ${(rep.desk && rep.desk.name) || 'Kassa'}`);
     L.push(`Oy boshi ${fmtNum(rep.opening)} + kirim ${fmtNum(t.in)} (${n(t.nIn)} ta) − chiqim ${fmtNum(t.out)} (${n(t.nOut)} ta)${adj ? ` ${adj > 0 ? '+' : '−'} qayta ishga tushirish farqi ${fmtNum(Math.abs(adj))}` : ''} = oy oxiri ${fmtNum(rep.closing)} so‘m`);
     L.push(`Kassa kunlari: ${n(t.days)} (tekshirilgan ${n(t.verifiedDays)}, yopilgan ${n(t.closedDays)}${n(t.openDays) ? `, ⚠️ ochiq ${n(t.openDays)}` : ''})`);
-    const df = [n(t.shortage) ? `⚠️ kamomad ${fmtNum(t.shortage)}` : '', n(t.surplus) ? `⚠️ ortiqcha ${fmtNum(t.surplus)}` : ''].filter(Boolean);
+    const lo = v => v < n(rep.cashStep) ? 'mayda ' : '⚠️ ';   // reliz 71: oy jami bir naqd qadamidan (500 so'm) kam
+    const df = [n(t.shortage) ? `${lo(n(t.shortage))}kamomad ${fmtNum(t.shortage)}` : '', n(t.surplus) ? `${lo(n(t.surplus))}ortiqcha ${fmtNum(t.surplus)}` : ''].filter(Boolean);
     L.push(`Sanash farqlari: ${df.length ? df.join(' · ') + ' so‘m' : 'yo‘q'}`);
     if (n(t.transferIn) || n(t.transferOut)) L.push(`Bank (ichki o‘tkazma): olindi ${fmtNum(t.transferIn)} · topshirildi ${fmtNum(t.transferOut)} so‘m`);
     // kamomad / ortiqcha — yuqoridagi qatorda; qolgan ogohlantirishlar — qisqa
@@ -356,7 +360,7 @@ async function runKassa({ sb, tg, dry, now, log }) {
         if (!d || (d.status !== 'closed' && d.status !== 'verified') || !d.id) continue;
         const at = Date.parse(String(d.closedAt || ''));
         if (!Number.isFinite(at) || at > t + 5 * 60e3 || t - at > KASSA_CLOSE_H * 3600e3) continue;
-        jobs.push({ type: 'kassa_close', key: `kassa_close__${d.id}${Number(d.reopens) > 0 ? '~' + Number(d.reopens) : ''}`, month: String(d.day || '').slice(0, 7), text: kassaCloseText(d, k) });
+        jobs.push({ type: 'kassa_close', key: `kassa_close__${d.id}${Number(d.reopens) > 0 ? '~' + Number(d.reopens) : ''}`, month: String(d.day || '').slice(0, 7), text: kassaCloseText(d, k, (await report(k.id, m)).cashStep) });
       }
     }
     // 2) oylik: oyning 1–3 kunlari, soat hourFrom'dan keyin — o'tgan oy

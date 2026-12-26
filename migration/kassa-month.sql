@@ -28,7 +28,7 @@ language plpgsql stable security definer set search_path = public, app, pg_temp 
 declare
   v_desk text := coalesce(nullif(btrim(coalesce(p_desk, '')), ''), 'main'); v_k public.cash_desks%rowtype; v_today date := app.fin_today();
   v_from date; v_to date; v_open numeric; v_close numeric; v_adj numeric; v_days jsonb; v_t jsonb; v_s jsonb; v_art jsonb; v_ops jsonb;
-  v_w jsonb := '[]'::jsonb; v_list jsonb; v_n int; v_sum numeric; v_bal boolean;
+  v_w jsonb := '[]'::jsonb; v_list jsonb; v_n int; v_sum numeric; v_bal boolean; v_step numeric := app.kassa_step();
 begin
   if not (app.kassa_reader() or app.is_system()) then
     raise exception 'Ruxsat yo''q: oylik hisobot — kassa xodimlari, 2-ro''yxat va Direktor' using errcode = '42501';
@@ -133,22 +133,39 @@ begin
   if jsonb_array_length(v_list) > 0 then
     v_w := v_w || jsonb_build_array(jsonb_build_object('code', 'unclosed', 'level', 'bad', 'n', jsonb_array_length(v_list), 'days', v_list));
   end if;
+  --   small (reliz 71) — bir qadamdan (500 so'm, app.kassa_step) kichik sanash farqlari: qo'lda bo'lmaydigan pul, ma'lumot sifatida ('info').
+  --     Oy ichidagi mayda KAMOMADLAR yig'ilib qadamga yetsa — v_step 0 ga tushadi va hammasi avvalgidek shortage / surplus bo'lib chiqadi.
+  select coalesce(sum(-v) filter (where v < 0), 0) into v_sum
+    from (select (x ->> 'diff')::numeric as v from jsonb_array_elements(v_days) x
+          union all select h::numeric from jsonb_array_elements(v_days) x cross join lateral jsonb_array_elements_text(x -> 'handoverDiffs') h) q
+   where v > -v_step;
+  if v_sum >= v_step then v_step := 0; end if;
+  select coalesce(jsonb_agg(i order by i ->> 'day', i ->> 'kind'), '[]'::jsonb), coalesce(sum((i ->> 'amount')::numeric), 0) into v_list, v_sum
+    from (select jsonb_build_object('day', x -> 'day', 'kind', 'close', 'amount', (x ->> 'diff')::numeric) as i
+            from jsonb_array_elements(v_days) x where (x ->> 'diff')::numeric <> 0 and abs((x ->> 'diff')::numeric) < v_step
+          union all
+          select jsonb_build_object('day', x -> 'day', 'kind', 'handover', 'amount', h::numeric)
+            from jsonb_array_elements(v_days) x cross join lateral jsonb_array_elements_text(x -> 'handoverDiffs') h
+           where h::numeric <> 0 and abs(h::numeric) < v_step) q;
+  if jsonb_array_length(v_list) > 0 then
+    v_w := v_w || jsonb_build_array(jsonb_build_object('code', 'small', 'level', 'info', 'n', jsonb_array_length(v_list), 'items', v_list, 'sum', v_sum, 'step', v_step));
+  end if;
   --   shortage / surplus — har sanash alohida (kunni yopishdagi va smena topshirishdagi)
   select coalesce(jsonb_agg(i order by i ->> 'day', i ->> 'kind'), '[]'::jsonb), coalesce(sum((i ->> 'amount')::numeric), 0) into v_list, v_sum
     from (select jsonb_build_object('day', x -> 'day', 'kind', 'close', 'amount', -(x ->> 'diff')::numeric) as i
-            from jsonb_array_elements(v_days) x where (x ->> 'diff')::numeric < 0
+            from jsonb_array_elements(v_days) x where (x ->> 'diff')::numeric < 0 and (x ->> 'diff')::numeric <= -v_step
           union all
           select jsonb_build_object('day', x -> 'day', 'kind', 'handover', 'amount', -h::numeric)
-            from jsonb_array_elements(v_days) x cross join lateral jsonb_array_elements_text(x -> 'handoverDiffs') h where h::numeric < 0) q;
+            from jsonb_array_elements(v_days) x cross join lateral jsonb_array_elements_text(x -> 'handoverDiffs') h where h::numeric < 0 and h::numeric <= -v_step) q;
   if jsonb_array_length(v_list) > 0 then
     v_w := v_w || jsonb_build_array(jsonb_build_object('code', 'shortage', 'level', 'bad', 'n', jsonb_array_length(v_list), 'items', v_list, 'sum', v_sum));
   end if;
   select coalesce(jsonb_agg(i order by i ->> 'day', i ->> 'kind'), '[]'::jsonb), coalesce(sum((i ->> 'amount')::numeric), 0) into v_list, v_sum
     from (select jsonb_build_object('day', x -> 'day', 'kind', 'close', 'amount', (x ->> 'diff')::numeric) as i
-            from jsonb_array_elements(v_days) x where (x ->> 'diff')::numeric > 0
+            from jsonb_array_elements(v_days) x where (x ->> 'diff')::numeric > 0 and (x ->> 'diff')::numeric >= v_step
           union all
           select jsonb_build_object('day', x -> 'day', 'kind', 'handover', 'amount', h::numeric)
-            from jsonb_array_elements(v_days) x cross join lateral jsonb_array_elements_text(x -> 'handoverDiffs') h where h::numeric > 0) q;
+            from jsonb_array_elements(v_days) x cross join lateral jsonb_array_elements_text(x -> 'handoverDiffs') h where h::numeric > 0 and h::numeric >= v_step) q;
   if jsonb_array_length(v_list) > 0 then
     v_w := v_w || jsonb_build_array(jsonb_build_object('code', 'surplus', 'level', 'warn', 'n', jsonb_array_length(v_list), 'items', v_list, 'sum', v_sum));
   end if;
@@ -179,8 +196,7 @@ begin
     v_w := v_w || jsonb_build_array(jsonb_build_object('code', 'pending', 'level', 'warn', 'n', jsonb_array_length(v_list), 'days', v_list));
   end if;
   --   undecided — shu oy kamomad hujjatlari bo'yicha Direktor qarori hali yo'q
-  select count(*), coalesce(sum(c.amount), 0) into v_n, v_sum from public.cash_docs c
-   where c.desk = v_desk and c.op = 'out_shortage' and c.status = 'posted' and c.decision is null and c."businessDay" between v_from and v_to;
+  select (x ->> 'n')::int, (x ->> 'sum')::numeric into v_n, v_sum from (select app.kassa_undecided(v_desk, v_from, v_to) as x) q;
   if v_n > 0 then
     v_w := v_w || jsonb_build_array(jsonb_build_object('code', 'undecided', 'level', 'warn', 'n', v_n, 'sum', v_sum));
   end if;
@@ -189,7 +205,7 @@ begin
     v_w := v_w || jsonb_build_array(jsonb_build_object('code', 'unbalanced', 'level', 'bad', 'n', 1));
   end if;
 
-  return jsonb_build_object('ok', true, 'month', p_month, 'from', v_from, 'to', v_to, 'nDays', v_to - v_from + 1, 'today', v_today,
+  return jsonb_build_object('ok', true, 'cashStep', app.kassa_step(), 'month', p_month, 'from', v_from, 'to', v_to, 'nDays', v_to - v_from + 1, 'today', v_today,
     'ended', v_to < v_today,                                                  -- oy tugaganmi (tugamagan oy — oraliq hisobot)
     'hasOpen', exists (select 1 from jsonb_array_elements(v_days) x where x ->> 'status' = 'open'),
     'desk', jsonb_build_object('id', v_k.id, 'name', v_k.name, 'isTest', v_k."isTest"),

@@ -139,6 +139,8 @@ test('monthWarnings: har tur matni (lotin), daraja, pul formati (fmt), noma’lu
     'yangi_tur: 4']);
   assert.ok(ws.every(w => !CYR.test(w.text)));
   assert.equal(monthWarnings({ warnings: [all[7]] }, v => `[${v}]`)[0].text, 'Qarori kutilayotgan kamomad: 2 ta, [7000] (Direktor qarori)');
+  const sm = monthWarnings({ warnings: [{ code: 'small', level: 'info', n: 1, step: 500, sum: -3, items: [{ day: '2027-01-04', kind: 'close', amount: -3 }] }] })[0];   // reliz 71
+  assert.deepEqual([sm.level, sm.text], ['info', 'Mayda farq (500 so‘mdan kam, qo‘lda bo‘lmaydigan pul): 04.01.2027 — −3 so‘m (kunni yopishda)']);
   assert.deepEqual(monthWarnings(null), []); assert.deepEqual(monthWarnings({}), []);
 });
 
@@ -296,7 +298,7 @@ test('fin-kassa.js manbasi: kun yopilgach reliz 61 — hisobotlar oynasi, eski s
   assert.ok(KAS.includes('pm.monthReportHtml(R, printCtx({}, R.desk && R.desk.isTest, null), wm)') && KAS.includes('pm.monthReportSheets(R, printCtx({}, false, null))'));
   assert.ok(KAS.includes("reportFile('oy', (R.desk && R.desk.id) || ST.desk, R.month, named)") && KAS.includes('named = R.masked === false'), 'oylik Excel: ismli — faqat server ruxsat bersa');
   assert.match(KAS, /async function dayXlsx\(day, bookOrNull, fmt\) \{[\s\S]{0,700}const named = !!me\(\)\.director;[\s\S]{0,300}reportFile\('kun', ST\.desk, String\(book\.day\.day \|\| day\), named\)/, 'kun Excel’i / PDF’i: ismli — faqat Direktor (FD-28)');
-  assert.match(KAS, /const SERVER_VER = 66;/, 'sahifa kutadigan server relizi — 66 (kassir hisobotlari 61-relizdan; 62 — «Q» blankalari; 63 — eski sanali tushum va Z-hisobot tekshiruvini o‘chirish; 64 — Google Sheets’dan import; 65 — iyul va avgust ham; 66 — vedomost tasdiqlash tartibi va hujjatlarni qayta chop etish)');
+  assert.match(KAS, /const SERVER_VER = 71;/, 'sahifa kutadigan server relizi — 71 (naqd pul qadami; kassir hisobotlari 61-relizdan; 62 — «Q» blankalari; 63 — eski sanali tushum va Z-hisobot tekshiruvini o‘chirish; 64 — Google Sheets’dan import; 65 — iyul va avgust ham; 66 — vedomost tasdiqlash tartibi va hujjatlarni qayta chop etish)');
 });
 
 // ---------------------------------------------------------------- 4) admin.html: «To‘lovlar» → «Hisobot» kartasini chop etish

@@ -5255,6 +5255,26 @@ qilish kerak»; «O'qituvchi biriktirilsa ham kabinetda biriktirilmagan chiqyapt
 - **Sinov:** test-chat.sql 87; kabinet-yigma.test.mjs 8; reliz 69 bazasi ustiga ikki marta; haqiqiy Chromium'da 390 / 360 / 1280 px, chat lokal PG16 dagi haqiqiy
   funksiyalar bilan. Haqiqiy telefonda va jonli serverda sinalmagan.
 
+## 154) Naqd pul qadami 500 so'm: karrali bo'lmagan summa va «mayda farq» (reliz 71) — 2026-12-26
+
+Egasi (2026-12-26): «error renj qilishimiz kerak, eng kichik muomaladagi summa 500 so'm. Shunda xatolar kamayadi». Sabab: hisobda qo'lda bo'lmaydigan
+mayda summa (1–499 so'm) qolsa, kassa va bank raqamlari mos kelmaydi.
+
+- **Qadam:** `fin_org.extra.cashStep`, standart 500 (0 — o'chiq; 100 / 500 / 1000). Direktor: Kassa → «Sozlamalar». `app.kassa_step()`, `app.kassa_step_check()`
+  (hint `kassa:step`); sahifada `stepNear / stepErr` (fin-kassa.js) va `pmStepNear / pmStepErr` (admin.html) — bir qoida, test bilan bog'langan.
+- **Qo'lda beriladigan / olinadigan naqd summa karrali bo'lishi kerak** (bo'lmasa eng yaqin ikki summa tugma bilan): kirim va chiqim orderi, o'quv to'lovi, maosh,
+  qaytarish, boshlang'ich qoldiq, kunni yopish va smenada sanalgan pul (nominallar bilan sanalsa — tekshirilmaydi). «Bankka topshirish» tavsiyasi pastga yaxlitlanadi.
+- **O'tadi (tiqilib qolmaydi):** karta / bank / onlayn; eski sanali tushum; 10 daqiqadan eski navbat to'lovi; relizdan oldin yozilgan yoki tasdiqlangan so'rov;
+  hujjatni to'liq qaytarish; xodim qoldig'ini butunlay yopish (hisobdor, zarar, avans / maosh qaytimi). Maosh qoldig'i (500 so'mdan kam) keyingi oyga o'tadi.
+- **Mayda farq:** sanash farqi bir qadamdan kichik bo'lsa — «kamomad» ogohlantirishi emas, «mayda farq» (holat, nazorat, oylik hisobot `small`, Telegram). Hujjati
+  aniq summada yoziladi va ro'yxatda turadi. Qarorsiz mayda kamomadlar yig'indisi qadamga yetsa — hammasi yana ogohlantirish: haqiqiy kamomad yashirinmaydi.
+- **Bank ko'chirmasi:** «bankka topshirish» orderi bilan farqi qadamdan kichik qator bog'lanadi (avval aynan tengi taklif qilinadi), farq ko'rsatiladi.
+- **Migratsiya:** faqat funksiyalar; jadval va eski yozuvlar o'zgarmaydi. `app.kassa_version()` va `SERVER_VER` — 71, `kassa-checks.sql` izlari yangilangan.
+- **Sinov:** test-kassa-step.sql 37, kassa-qadam.test.mjs 7; SQL to'plami (89 fayl) va JS testlari (88 fayl) — yangi xato yo'q (test-auth-rls va
+  test-tg-bot-config lokal muhitda oldin ham shunday edi); poyga 78/78 va 9/9; reliz 70 bazasi ustiga ikki marta — hujjatlar o'zgarmadi, kassa-checks toza;
+  oynalar jsdom'da (kassa bo'limi haqiqiy lokal PG16 bilan). Haqiqiy brauzer (`tests/kassa-e2e`), telefon va jonli serverda sinalmagan.
+- Aniq summalar bilan sinaydigan eski to'plamlarda (test-kassa, -links, -pay, -report, -race, kassa-e2e urug'i) qadam o'chirilgan.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

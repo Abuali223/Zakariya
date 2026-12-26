@@ -404,6 +404,10 @@ begin
     raise exception 'Naqd maosh berilmaydi: % oy uchun vedomost tasdig''i yoqilmagan — faqat Direktor ruxsati bilan', v_month
       using errcode = '42501', hint = 'kassa:payroll_gate';
   end if;
+  -- reliz 71: naqd maosh 500 so'mga karrali beriladi; qolgani (500 so'mdan kam) keyingi oyga qoldiq bo'lib o'tadi. Karta — aniq summa.
+  if v_method = 'cash' then
+    perform app.kassa_step_check(v_paid, 'Naqd maosh', '. Kamroq berilsa, qolgani keyingi oyga qoldiq bo''lib o''tadi');
+  end if;
   v_date := to_char(app.fin_today(), 'YYYY-MM-DD');
   if v_method = 'card' and coalesce(p ->> 'date', '') ~ '^\d{4}-\d{2}-\d{2}$' and (p ->> 'date') <= v_date
      and (p ->> 'date') >= to_char(app.fin_today() - 31, 'YYYY-MM-DD') then
@@ -451,6 +455,19 @@ revoke all on function app.kassa_advance_check(text) from public, anon, authenti
 --   (sinov kassasi — o'z qoldig'i). Kirim orderini yozadiganlar: kassa operatori va Direktor (acc-1, acc-3, acc-4).
 --   g9 (g1 qoldig'i): sinov kassasida avans / maosh qoldig'i (haqiqiy staff_advances / salary_payments) berilmaydi — sinov hujjati ularga
 --   tegmaydi va chegara tekshirilmaydi (kassa_link_paid); javobda testDesk = true, advance / salary / locked — bo'sh.
+--   app.kassa_staff_left (reliz 71) — «Xodim qaytargan pul»da shu oy bo'yicha qaytariladigan qoldiq (OP-08 — naqd avans, OP-09 — naqd maosh):
+--   qoldiq 500 so'mga karrali bo'lmasa ham to'liq qaytarish mumkin (app.kassa_doc_build).
+create or replace function app.kassa_staff_left(p_pid text, p_month text, p_article text) returns numeric
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select case p_article
+           when 'OP-08' then (select coalesce(sum(coalesce(a.amount, 0)), 0) from public.staff_advances a
+                               where a."teacherId" = app.kassa_payee_code(p_pid) and coalesce(nullif(a.month, ''), left(coalesce(a.date, ''), 7)) = p_month
+                                 and coalesce(a.method, '') in ('', 'cash'))
+           when 'OP-09' then (select coalesce(sum(coalesce(s.paid, 0)), 0) from public.salary_payments s
+                               where s."teacherId" = app.kassa_payee_code(p_pid) and s.month = p_month and coalesce(s.method, '') in ('', 'cash')) end
+$$;
+revoke all on function app.kassa_staff_left(text, text, text) from public, anon, authenticated;
+
 create or replace function public.kassa_staff_open(p_desk text, p_party text, p_month text default null) returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
 declare v_desk text := coalesce(nullif(btrim(coalesce(p_desk, '')), ''), 'main'); v_pid text; v_name text; v_code text;
@@ -589,6 +606,7 @@ declare
   v_uid text := app.uid(); v_target text; v_tid text; v_amount numeric; v_reason text; v_payee text; v_claw boolean; v_ref text;
   v_inv record; v_sid text; v_cr numeric := 0; v_pst text; v_pamt numeric; v_lines jsonb; v_month text := to_char(app.fin_today(), 'YYYY-MM');
   v_id text; v_dup boolean; v_req text; v_basis text; v_ex public.cash_docs%rowtype; v_held numeric; v_have numeric; v_hash text; v_pday date;
+  v_whole boolean;
 begin
   if not app.is_admin() then raise exception 'Ruxsat yo''q: qaytarishni faqat Direktor tasdiqlaydi' using errcode = '42501'; end if;
   if not app.kassa_live() then raise exception 'Kassa ishga tushirilmagan' using errcode = 'P0001', hint = 'kassa:not_live'; end if;
@@ -722,6 +740,13 @@ begin
   if exists (select 1 from public.applied_payments a where a.id in ('refund:' || v_ref, 'refund_credit:' || v_ref)) then   -- F2.11: avansni naqdsiz qaytarish ham
     raise exception 'Bu oynadan naqdsiz (bank / karta) qaytarish allaqachon yozilgan (javob yo''qolgan bo''lishi mumkin) — «To''lovlar»da tekshiring; naqd qaytarish ham kerak bo''lsa, oynani yopib, qaytadan oching'
       using errcode = '22023', hint = 'kassa:ref_mismatch';
+  end if;
+  -- reliz 71: kassadan beriladigan jami (qaytarish + avans) 500 so'mga karrali. TO'LIQ qaytarish (butun faktura to'lovi, butun avans,
+  --   biriktirilmagan to'lov) summasi karrali bo'lmasa ham o'tadi — o'quvchi hisobi to'liq yopilsin.
+  v_whole := v_target = 'payment' or (v_target = 'credit' and v_amount = v_have);
+  if v_target = 'invoice' then v_whole := v_amount >= v_inv.paid; end if;
+  if not v_whole then
+    perform app.kassa_step_check(v_amount + v_cr, 'Naqd qaytarish' || case when v_cr > 0 then ' (avans bilan jami)' else '' end);
   end if;
 
   perform app.kassa_flag(true);

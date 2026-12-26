@@ -13,7 +13,7 @@
 // =====================================================================
 let C = null;                                   // admin.html bergan yordamchilar (ctx)
 const ST = { desk: 'main', ov: null, refs: null, people: null, students: null, checks: null };
-const SERVER_VER = 66;                           // shu sahifa kutadigan server relizi (migration/fin-version.sql: app.kassa_version) — birga oshiriladi
+const SERVER_VER = 71;                           // shu sahifa kutadigan server relizi (migration/fin-version.sql: app.kassa_version) — birga oshiriladi
 const NOMINALS = [200000, 100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
 const PARTY_LBL = { student: 'O‘quvchi (to‘lovchi)', employee: 'Xodim', counterparty: 'Kontragent', bank: 'Bank', founder: 'Ta’sischi', other: 'Boshqa (yoziladi)' };
 const CP_KIND = { supplier: 'Yetkazib beruvchi', org: 'Tashkilot', person: 'Jismoniy shaxs', bank: 'Bank', founder: 'Ta’sischi', other: 'Boshqa' };
@@ -199,12 +199,13 @@ export function paperRead(cnt, sum, nos) {
   if (!(num(c) > 0) || !(num(sv.v) > 0) || !n) return { err: '«Q» blankalari: soni, summasi va raqamlari birga kiritiladi' };
   return { paper: { count: num(c), sum: sv.v, nos: n.slice(0, 300) } };
 }
+const smallDiffText = (d, step) => `mayda farq ${sgnS(d)} (${som(step)}dan kam)`;
 // Yopish / smena topshirish natijasi — SERVER hisoblagan farq (oynadagi taxmin emas; takror javobda — kun farqi) va hisobga olinmagan
 //   (allaqachon o'tib ketgan) navbat yozuvlari. Sof funksiya (fin-kassa.test.mjs).
-export function countResultText(r) {
+export function countResultText(r, step) {
   r = r || {};
   const d = num(r.diff != null ? r.diff : (r.day && r.day.diff)), ign = (r.ignoredRefs || []).length;
-  return (d === 0 ? 'farq yo‘q' : d < 0 ? `KAMOMAD ${som(-d)}` : `ORTIQCHA ${som(d)}`)
+  return (d === 0 ? 'farq yo‘q' : isSmallDiff(d, step) ? smallDiffText(d, step) : d < 0 ? `KAMOMAD ${som(-d)}` : `ORTIQCHA ${som(d)}`)
     + (ign ? ` · navbatdagi ${ign} ta yozuv allaqachon o‘tgan edi — ayirilmadi` : '');
 }
 // Kunning hali bog'lanmagan yozuvlari (kun javobidagi pendingOpen; nazorat ro'yxatidagi pendingOpen qatori; server — app.kassa_day_pending):
@@ -238,6 +239,36 @@ export function amtRead(s) {
 export function amtShow(s) {
   const raw = String(s == null ? '' : s), m = /^(\d*)([.,]\d{0,2})?$/.exec(raw.replace(AMT_SP, ''));
   return m ? m[1].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (m[2] || '') : raw;
+}
+// ---- naqd pul qadami (egasi, 2026-12-26; reliz 71): qo'ldagi pul 500 so'mga karrali — 12 345 003 so'm kabi summa kassaga yozilmaydi. Qadam —
+//   server sozlamasi (kassa_state → cashStep: 500 / 1000 / 100; 0 — tekshirilmaydi); server ham tekshiradi (hint kassa:step).
+//   admin.html dagi pmStep* bilan bir qoida. Sof funksiyalar (kassa-qadam.test.mjs).
+export const CASH_STEP = 500;
+export const stepOf = s => { const v = s && s.cashStep; return v == null || !Number.isFinite(Number(v)) || Number(v) < 0 ? CASH_STEP : Number(v); };
+// eng yaqin karrali summalar: [] — summa joyida; aks holda [pastkisi (0 bo'lsa — yo'q), yuqorisi]
+export function stepNear(v, step) {
+  const a = num(v), q = num(step); if (!(q > 0) || !(a > 0) || a % q === 0) return [];
+  const lo = Math.floor(a / q) * q; return (lo > 0 ? [lo] : []).concat(lo + q);
+}
+export function stepErr(v, step) {
+  const near = stepNear(v, step); if (!near.length) return '';
+  return `Naqd summa ${som(step)}ga karrali bo‘lsin: ${som(v)} emas — ${near.map(som).join(' yoki ')}`;
+}
+// bir qadamdan kichik sanash farqi: qo'lda bo'lmaydigan pul — hujjati yoziladi, lekin kamomad / ortiqcha deb ogohlantirilmaydi
+export const isSmallDiff = (v, step) => num(step) > 0 && num(v) !== 0 && Math.abs(num(v)) < num(step);
+// Summa maydoni ostida: karrali bo'lmagan summaga izoh va eng yaqin ikki summa tugmasi (bosilsa — yoziladi). opt: { step(), skip(v) — tekshirilmasin }
+function stepBind(el, opt) {
+  if (!el) return () => {};
+  const box = document.createElement('div'); box.className = 'small'; box.dataset.step = '1'; box.style.cssText = 'display:none;margin-top:6px;color:#B54708;font-weight:600';
+  el.insertAdjacentElement('afterend', box);
+  const upd = () => {
+    const r = amtRead(el.value), v = num(r.v), near = r.err || r.v == null || (opt.skip && opt.skip(v)) ? [] : stepNear(v, opt.step());
+    box.style.display = near.length ? '' : 'none';
+    box.innerHTML = near.length ? `Naqd pul ${esc(som(opt.step()))}ga karrali bo‘ladi. ` + near.map(n => `<button type="button" class="btn sm" data-stepv="${n}">${esc(som(n))}</button>`).join(' ') : '';
+    box.querySelectorAll('[data-stepv]').forEach(b => { b.onclick = ev => { ev.preventDefault(); el.value = amtShow(b.dataset.stepv); el.dispatchEvent(new Event('input', { bubbles: true })); }; });
+  };
+  el.addEventListener('input', upd); upd();
+  return upd;
 }
 const ST_LBL = { draft: 'Tasdiq kutilmoqda', approved: 'Tasdiqlangan — to‘lanadi', posted: 'O‘tkazilgan', void: 'Bekor qilingan', rejected: 'Rad etilgan', cancelled: 'Bekor qilingan so‘rov' };
 const DAY_LBL = { open: 'Ochiq', closed: 'Yopilgan', verified: 'Tekshirilgan' };
@@ -550,7 +581,7 @@ function draw() {
   const shWho = x => { const nm = u => (u && x.names && x.names[u]) || nameOf(u);
     return esc(x.cashierUid ? nm(x.cashierUid) : 'aniqlanmagan') + (x.countedBy && x.countedBy !== x.cashierUid ? `<div class="small muted">sanadi: ${esc(nm(x.countedBy))} (kassir o‘rniga)</div>` : '')
       + (x.kind === 'handover' ? `<div class="small muted">smena topshirishda${x.toUid ? ' → ' + esc(nm(x.toUid)) : ''}</div>` : ''); };
-  const shHtml = sh.length ? `<div class="card" style="padding:14px 18px;margin-bottom:14px"><b>Qarori kutilayotgan kamomadlar</b>
+  const shHtml = sh.length ? `<div class="card" style="padding:14px 18px;margin-bottom:14px"><b>${num(s.undecidedShortages) ? 'Qarori kutilayotgan kamomadlar' : 'Mayda farqlar'}</b>${num(s.undecidedShortages) ? '' : `<div class="small muted" style="margin-top:2px">${esc(som(stepOf(s)))}dan kam — qo‘lda bo‘lmaydigan pul. Shoshilinch emas: Direktor xohlagan payti hisobdan chiqaradi.</div>`}
     <div class="tablewrap"><table><thead><tr><th>Kun</th><th>Hujjat</th><th>Kassir</th><th style="text-align:right">Summa</th><th></th></tr></thead><tbody>${sh.map(x => `<tr>
       <td data-label="Kun">${esc(dmy(x.day))}</td><td data-label="Hujjat">Ch-${esc(String(x.no))}</td><td data-label="Kassir">${shWho(x)}</td>
       <td data-label="Summa" style="text-align:right"><b>${esc(som(x.amount))}</b></td>
@@ -568,7 +599,7 @@ function draw() {
       <td data-label="Kirim" style="text-align:right">${esc(som(closed ? d.receipts : d.receiptsLive))}</td>
       <td data-label="Chiqim" style="text-align:right">${esc(som(closed ? d.payouts : d.payoutsLive))}</td>
       <td data-label="Kun oxiri" style="text-align:right"><b>${esc(som(closed ? d.closing : d.balance))}</b></td>
-      <td data-label="Farq" style="text-align:right">${closed ? (num(d.diff) === 0 ? '—' : `<span style="color:${num(d.diff) < 0 ? '#B42318' : '#B54708'};font-weight:700">${num(d.diff) > 0 ? '+' : ''}${esc(som(d.diff))}</span>`) : ''}${(d.handoverDiffs || []).filter(x => num(x)).length ? `<div class="small" style="color:#B54708">smenada ${esc((d.handoverDiffs || []).filter(x => num(x)).map(sgnS).join(', '))}</div>` : ''}</td>
+      <td data-label="Farq" style="text-align:right">${closed ? (num(d.diff) === 0 ? '—' : isSmallDiff(d.diff, stepOf(s)) ? `<span class="muted" title="${esc(som(stepOf(s)))}dan kam — mayda farq">${num(d.diff) > 0 ? '+' : ''}${esc(som(d.diff))}</span>` : `<span style="color:${num(d.diff) < 0 ? '#B42318' : '#B54708'};font-weight:700">${num(d.diff) > 0 ? '+' : ''}${esc(som(d.diff))}</span>`) : ''}${(d.handoverDiffs || []).filter(x => num(x)).length ? `<div class="small" style="color:#B54708">smenada ${esc((d.handoverDiffs || []).filter(x => num(x)).map(sgnS).join(', '))}</div>` : ''}</td>
       <td data-label="Holat"><div>${dayChip(d.status)}<div class="small muted">${closed ? 'yopdi: ' + esc(d.closedByName || nameOf(d.closedBy)) : 'kassir: ' + esc(d.cashierName || nameOf(d.cashierUid))}${d.status === 'verified' ? '<br>tekshirdi: ' + esc(d.verifiedByName || nameOf(d.verifiedBy)) : ''}</div>${closed && pendingText(d.pendingOpen) ? `<div class="small" data-pend="${esc(d.day)}" style="color:#B54708">hali o‘tkazilmagan: ${esc(pendingText(d.pendingOpen))}</div>` : ''}${zt ? `<div class="small" data-zst="${esc(d.day)}" style="${zBad ? (d.status === 'closed' ? 'color:#B42318;font-weight:700' : 'color:#B54708') : 'color:var(--muted)'}">Z: ${esc(zt)}</div>` : ''}${closed && d.invKind ? `<div class="small" data-inv="${esc(d.day)}" style="color:#157347;font-weight:700">INV-16: ${d.invKind === 'yearly' ? 'yillik' : 'oylik'} komissiya inventarizatsiyasi</div>` : ''}</div></td>
       <td data-label="" style="white-space:nowrap"><button class="btn sm" data-view="${esc(d.day)}" title="Kun hujjatlari, sanashlar, jurnal">Ko‘rish</button> <button class="btn sm" data-book="${esc(d.day)}" title="Kassa kitobi varag‘i (KO-4)">🖨 KO-4</button>${d.status === 'closed' && zOp && !(d.z && d.z.off) ? ` <button class="btn sm" data-zrep="${esc(d.day)}" title="Onlayn kassa Z-hisobotini kiritish / tuzatish">Z</button>` : ''}${d.status === 'closed' && (m.list2 || m.director) ? ` <button class="btn sm gold" data-verify="${esc(d.day)}">Tekshirish</button>` : ''}${d.status === 'closed' && m.director && d.id === lastId ? ` <button class="btn sm danger" data-reopen="${esc(d.day)}">Qayta ochish</button>` : ''}</td></tr>`;
   }).join('');
@@ -582,7 +613,7 @@ function draw() {
   if (ho) {
     const hr = handoverRole(ho, m), hn = u => (u && ho.names && ho.names[u]) || nameOf(u), d0 = num(ho.diff);
     const sum = `sanalgan <b>${esc(som(ho.counted))}</b> (hisobda ${esc(som(ho.expected))}${num(ho.pendingSum) ? ', hali o‘tkazilmagan ' + esc(som(ho.pendingSum)) + ((ho.pendingRefs || []).length ? ` — ${(ho.pendingRefs || []).length} ta navbat yozuvi` : '') : ''}) · `
-      + (d0 === 0 ? 'farq yo‘q' : `<b style="color:${d0 < 0 ? '#B42318' : '#B54708'}">${d0 < 0 ? 'KAMOMAD ' + esc(som(-d0)) : 'ORTIQCHA ' + esc(som(d0))}</b>`);
+      + (d0 === 0 ? 'farq yo‘q' : isSmallDiff(d0, stepOf(s)) ? esc(smallDiffText(d0, stepOf(s))) : `<b style="color:${d0 < 0 ? '#B42318' : '#B54708'}">${d0 < 0 ? 'KAMOMAD ' + esc(som(-d0)) : 'ORTIQCHA ' + esc(som(d0))}</b>`);
     // g9 (g6 qoldig'i): bugun emas (kechasi qolib ketgan) — vaqt sanasi bilan
     const hoAt = tkDate(ho.createdAt) && tkDate(ho.createdAt) !== String(s.today || '') ? dmy(tkDate(ho.createdAt)) + ' ' + hm(ho.createdAt) : hm(ho.createdAt);
     const who = `${esc(ho.fromUid ? hn(ho.fromUid) : '—')} → <b>${esc(hn(ho.toUid))}</b>${ho.byUid && ho.byUid !== ho.fromUid ? ` · sanadi: ${esc(hn(ho.byUid))} (komissiya bilan)` : ''} · ${esc(hoAt)}`;
@@ -645,7 +676,7 @@ function bind() {
   each('data-rej', id => ask('So‘rovni rad etish', 'Rad etish sababi', 3, r => act('kassa_doc_reject', { p_id: id, p_reason: r }, 'Rad etildi')));
   each('data-cancel', id => ask('So‘rovni bekor qilish', 'Sababi', 3, r => act('kassa_doc_cancel', { p_id: id, p_reason: r }, 'So‘rov bekor qilindi')));
   each('data-pay', (id, b) => { const d = (ST.ov.requests || []).find(x => x.id === id); if (!d) return;
-    if (!confirm(`${d.form === 'KO1' ? 'Pul QABUL QILINDI' : 'Pul BERILDI'} deb belgilansinmi?\n\n${opName(d.op)} — ${d.partyName || ''}\n${som(d.amount)}\n\nHujjatga raqam beriladi va kassa qoldig‘i o‘zgaradi.`)) return;
+    if (!confirm(`${d.form === 'KO1' ? 'Pul QABUL QILINDI' : 'Pul BERILDI'} deb belgilansinmi?\n\n${opName(d.op)} — ${d.partyName || ''}\n${som(d.amount)}${stepNear(d.amount, stepOf(ST.ov.state)).length ? '\n(summa ' + som(stepOf(ST.ov.state)) + 'ga karrali emas — qo‘lda aynan shuncha pul bo‘lmaydi; kerak bo‘lsa so‘rovni bekor qilib, qaytadan yozing)' : ''}\n\nHujjatga raqam beriladi va kassa qoldig‘i o‘zgaradi.`)) return;
     b.disabled = true; act('kassa_doc_pay', { p_id: id }, d.form === 'KO1' ? 'Kirim o‘tkazildi' : 'Chiqim o‘tkazildi', r => offerPrint(r)); });
   each('data-print', id => printDoc(id));
   each('data-book', day => printBook(day));
@@ -918,6 +949,8 @@ async function openDocForm(form) {
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Bekor</button><button type="button" class="btn gold" id="kf-save">${isOut ? 'So‘rov yuborish' : 'Qabul qilish'}</button></div>`;
   C.openModal(); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;
   const F = { party: null, lines: [{ articleId: '', amount: '', note: '' }], limit: null };
+  // reliz 71: naqd summa qadamga karrali; istisno — xodim hisobidagi qoldiqni TO'LIQ yopish (server ham shunday: aks holda qoldiq yopilmasdi)
+  const step = () => stepOf(ST.ov && ST.ov.state), whole = v => { const r = ops.find(x => x.op === ($('#kf-op') || {}).value); return !!r && STAFF_OPS.includes(r.op) && F.limit != null && num(v) === F.limit; };
   // xodim qoldig'i (faqat ko'rsatish va oldindan ogohlantirish uchun)
   let infoSeq = 0;
   const staffInfo = async () => {
@@ -1009,6 +1042,7 @@ async function openDocForm(form) {
       ${lbl('Izoh' + (r.op === 'in_other' ? ' <span style="color:#B42318">(majburiy)</span>' : ''), `<input id="kf-note" type="text" maxlength="300" style="${FLD}">`)}
       <div id="kf-fisc"></div>`;
     fmtInput($('#kf-amt'));
+    stepBind($('#kf-amt'), { step, skip: whole });
     drawFiscal();
     { const nb = $('#kf-nobasis'); if (nb) nb.addEventListener('change', otherWarn); }
     const hint = [];
@@ -1023,8 +1057,9 @@ async function openDocForm(form) {
     if (multi) {
       const drawLines = () => {
         $('#kf-lines').innerHTML = F.lines.map((l, i) => `<div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:6px;margin-top:6px">${artSel(i, l.articleId)}<input data-lamt="${i}" type="text" inputmode="numeric" placeholder="summa" value="${esc(l.amount)}" style="${FLD}">${F.lines.length > 1 ? `<button type="button" class="btn sm danger" data-ldel="${i}">×</button>` : '<span></span>'}</div>`).join('')
-          + `<div class="small muted" style="margin-top:6px">Jami: <b id="kf-total">0</b></div>`;
-        const total = () => { $('#kf-total').textContent = som(F.lines.reduce((s, l) => s + num(amtRead(l.amount).v), 0)); };
+          + `<div class="small muted" style="margin-top:6px">Jami: <b id="kf-total">0</b> <span id="kf-tstep" style="color:#B54708;font-weight:600"></span></div>`;
+        const total = () => { const t = F.lines.reduce((s, l) => s + num(amtRead(l.amount).v), 0), nr = stepNear(t, step()); $('#kf-total').textContent = som(t);
+          $('#kf-tstep').textContent = nr.length ? `— naqd jami ${som(step())}ga karrali bo‘lsin: ${nr.map(som).join(' yoki ')}` : ''; };
         $('#kf-lines').querySelectorAll('[data-art]').forEach(el => el.onchange = () => { F.lines[Number(el.dataset.art)].articleId = el.value; });
         $('#kf-lines').querySelectorAll('[data-lamt]').forEach(el => { fmtInput(el); el.addEventListener('input', () => { F.lines[Number(el.dataset.lamt)].amount = el.value; total(); }); });
         $('#kf-lines').querySelectorAll('[data-ldel]').forEach(el => el.onclick = () => { F.lines.splice(Number(el.dataset.ldel), 1); drawLines(); });
@@ -1114,6 +1149,7 @@ async function openDocForm(form) {
       if (r.articleMode === 'choose') { p.articleId = F.lines[0].articleId; if (!p.articleId) { C.toast('Statiyani tanlang', true); return; } }
     }
     if (!(p.amount > 0)) { C.toast('Summani kiriting', true); return; }
+    if (!whole(p.amount)) { const e = stepErr(p.amount, step()); if (e) { C.toast(e, true); return; } }   // reliz 71
     if (r.op === 'in_staff_return') { p.month = String(($('#kf-month') || {}).value || ''); if (!/^\d{4}-\d{2}$/.test(p.month)) { C.toast('Qaysi oy avansi / maoshi qaytarilayotganini tanlang', true); return; } }
     if (r.op === 'out_accountable') { const pp = $('#kf-purpose'); if (pp && pp.value) p.purposeArticle = pp.value; }   // F2.6
     if (STAFF_OPS.includes(r.op) && F.limit != null && p.amount > F.limit) { C.toast(r.op === 'out_overspend' ? `Summa hisobdorga qarzimizdan (${som(F.limit)}) katta` : `Summa xodim qoldig‘idan (${som(F.limit)}) katta`, true); return; }
@@ -1183,13 +1219,18 @@ function countBind(expected, ob, po) {
   // nominallar soni — butun son (dona); boshqa belgi jim o'chirilmaydi (ui-6) — «bad»
   const noms = () => { const o2 = {}; let sum = 0, any = false, bad = false; $('#modal').querySelectorAll('[data-nom]').forEach(el => { const t = String(el.value || '').replace(/\s/g, ''); if (!t) return;
     if (!/^\d+$/.test(t)) { bad = true; return; } const c = Number(t); if (c > 0) { o2[el.dataset.nom] = c; sum += c * Number(el.dataset.nom); any = true; } }); return { o: o2, sum, any, bad }; };
+  // reliz 71: sanalgan pul 500 so'mga karrali (hisobdagi qoldiqni ko'chirib yozib bo'lmaydi); mayda tanga haqiqatan bo'lsa — nominallar bilan
+  const step = stepOf(ST.ov && ST.ov.state), stepBad = c => { const n = noms(); if (n.any && !n.bad && n.sum === c) return ''; const e = stepErr(c, step);
+    return e && e + '. Hisobdagi qoldiqni emas, qo‘lda sanalgan pulni yozing (mayda tanga bo‘lsa — nominallar bo‘yicha)'; };
   // farq — server bilan bir xil: sanalgan − hisobdagi − qurilma navbati − smena topshirishda e'lon qilingan, hali kelmagan (g7v-3) − «Q» blankalari
   const upd = () => { const a = amtRead(counted.value), c = num(a.v), h = hand(c), d = c - expected - o.sum - h.sum - qsum(); const el = $('#kc-diff');
     if (noms().bad) { el.style.color = '#B42318'; el.textContent = 'Nominallar soni — butun son (dona)'; return; }
     if (a.err) { el.style.color = '#B42318'; el.textContent = a.err; return; }
     if (a.v == null) { el.textContent = ''; return; }
-    el.style.color = d === 0 ? '#157347' : (d < 0 ? '#B42318' : '#B54708');
-    el.textContent = (d === 0 ? 'Farq yo‘q ✓' : (d < 0 ? `KAMOMAD: ${som(-d)} — shu kun sanasi bilan chiqim hujjati yoziladi (qaror — Direktor)` : `ORTIQCHA: ${som(d)} — shu kun sanasi bilan kirim hujjati yoziladi`))
+    { const e = stepBad(c); if (e) { el.style.color = '#B42318'; el.textContent = e; return; } }
+    const small = isSmallDiff(d, step);
+    el.style.color = d === 0 || small ? '#157347' : (d < 0 ? '#B42318' : '#B54708');
+    el.textContent = (d === 0 ? 'Farq yo‘q ✓' : small ? `Mayda farq ${sgnS(d)} — ${som(step)}dan kam, qo‘lda bo‘lmaydigan pul: tizim o‘zi yozib qo‘yadi, kunni yopavering ✓` : (d < 0 ? `KAMOMAD: ${som(-d)} — shu kun sanasi bilan chiqim hujjati yoziladi (qaror — Direktor)` : `ORTIQCHA: ${som(d)} — shu kun sanasi bilan kirim hujjati yoziladi`))
       + (h.left ? ` · smena yozuvlaridan ${h.left} tasi (${som(h.leftSum)}) sanalgan pulga sig‘madi — ayirilmaydi` : ''); };
   $('#modal').querySelectorAll('[data-nom]').forEach(el => el.addEventListener('input', () => { const n = noms(); if (n.any && !n.bad) counted.value = amtShow(String(n.sum)); upd(); }));
   counted.addEventListener('input', upd); const qs = $('#kc-qsum'); if (qs) qs.addEventListener('input', upd);
@@ -1200,7 +1241,7 @@ function countBind(expected, ob, po) {
   $('#modal').querySelectorAll('[data-flref]').forEach(el => el.addEventListener('change', () => { o = outboxDeclare(ob, choice()); hoUpd(); upd(); }));
   return () => { o = outboxDeclare(ob, choice());
     const n = noms(), a = amtRead(counted.value), c = num(a.v), h = hand(c), q = $('#kc-qcnt') ? paperRead($('#kc-qcnt').value, $('#kc-qsum').value, $('#kc-qnos').value) : {};
-    return { counted: a.v == null ? null : c, countedErr: a.err || (n.bad ? 'Nominallar soni — butun son (dona)' : ''), denoms: n.any && !n.bad && n.sum === c ? n.o : null,
+    return { counted: a.v == null ? null : c, countedErr: a.err || (n.bad ? 'Nominallar soni — butun son (dona)' : '') || (a.v == null ? '' : stepBad(c)), denoms: n.any && !n.bad && n.sum === c ? n.o : null,
              pendingRefs: o.refs, pending: o.sum, pendingCount: o.count, failedMissing: o.missing, drop: o.drop,
              handSum: h.sum, handCount: h.count, handLeft: h.left, handLeftSum: h.leftSum, paper: q.paper || null, paperErr: q.err || '', note: $('#kc-note').value.trim() }; };
 }
@@ -1351,9 +1392,9 @@ async function openCloseForm() {
     if (zr.z) p.z = zr.z;
     else if (!noZ && oz.needed && !confirm('Onlayn kassa Z-hisoboti kiritilmadi.\n\nKun yopiladi, lekin nazorat ro‘yxatida ko‘rinadi va kunni tekshirishda izoh talab qilinadi. Z-hisobotni keyin «Z» tugmasi bilan kiritish mumkin.\n\nDavom etilsinmi?')) return;
     const qs = v.paper ? v.paper.sum : 0, d = v.counted - num(od.balance) - v.pending - v.handSum - qs;   // g7v-3: server ham shunday hisoblaydi
-    if (!confirm(`Kun yopilsinmi? ${dmy(od.day)}\n\nSanalgan: ${som(v.counted)}\nHisobda: ${som(od.balance)}${v.pending ? `\nQurilma navbatida (hali o‘tkazilmagan): ${som(v.pending)} (${v.pendingCount} ta)` : ''}${v.handSum ? `\nSmena topshirishda e’lon qilingan, hali kelmagan: ${som(v.handSum)} (${v.handCount} ta)` : ''}${v.handLeft ? `\nSanalgan pulga sig‘magan smena yozuvlari (ayirilmaydi): ${som(v.handLeftSum)} (${v.handLeft} ta)` : ''}${qs ? `\n«Q» blankalari: ${som(qs)} (${v.paper.count} ta, № ${v.paper.nos})` : ''}${v.drop.length ? `\nNavbatdan o‘chiriladi (qayta kiritilgan / pul qaytarilgan): ${v.drop.length} ta` : ''}\n${d === 0 ? 'Farq yo‘q.' : (d < 0 ? 'KAMOMAD: ' + som(-d) : 'ORTIQCHA: ' + som(d))}${p.z ? '\n' + zSummary(p.z) : ''}${invLine(iv)}`)) return;
+    if (!confirm(`Kun yopilsinmi? ${dmy(od.day)}\n\nSanalgan: ${som(v.counted)}\nHisobda: ${som(od.balance)}${v.pending ? `\nQurilma navbatida (hali o‘tkazilmagan): ${som(v.pending)} (${v.pendingCount} ta)` : ''}${v.handSum ? `\nSmena topshirishda e’lon qilingan, hali kelmagan: ${som(v.handSum)} (${v.handCount} ta)` : ''}${v.handLeft ? `\nSanalgan pulga sig‘magan smena yozuvlari (ayirilmaydi): ${som(v.handLeftSum)} (${v.handLeft} ta)` : ''}${qs ? `\n«Q» blankalari: ${som(qs)} (${v.paper.count} ta, № ${v.paper.nos})` : ''}${v.drop.length ? `\nNavbatdan o‘chiriladi (qayta kiritilgan / pul qaytarilgan): ${v.drop.length} ta` : ''}\n${d === 0 ? 'Farq yo‘q.' : isSmallDiff(d, stepOf(ST.ov.state)) ? 'Mayda farq: ' + sgnS(d) + ' (kamomad emas — qo‘lda bo‘lmaydigan pul).' : (d < 0 ? 'KAMOMAD: ' + som(-d) : 'ORTIQCHA: ' + som(d))}${p.z ? '\n' + zSummary(p.z) : ''}${invLine(iv)}`)) return;
     $('#kc-save').disabled = true;
-    await act('kassa_day_close', { p }, r => 'Kun yopildi: ' + countResultText(r), async r => { dropOutbox(v.drop); zToast(r && r.day && r.day.z);
+    await act('kassa_day_close', { p }, r => 'Kun yopildi: ' + countResultText(r, stepOf(ST.ov && ST.ov.state)), async r => { dropOutbox(v.drop); zToast(r && r.day && r.day.z);
       if (reportsOn(ST.ov && ST.ov.state)) { openCloseDone(od.day, r, iv.on); return; }   // reliz 61: «hisobotlar tayyor» oynasi (KO-4, RP-02, INV-16, Excel)
       if (iv.on && confirm('Inventarizatsiya dalolatnomasi (INV-16) chop etilsinmi?')) await printInvAct(od.day);
       if (confirm('Kassa kitobi varag‘i (KO-4) chop etilsinmi?')) printBook(od.day); },
@@ -1388,7 +1429,7 @@ async function openHandoverForm() {
     if (needC || iv.on) { p.commission = commissionRead(); if (p.commission.length < 2) { C.toast(iv.on ? 'Inventarizatsiya komissiyasini kiriting: kamida 2 kishi (F.I.Sh.)' : 'Komissiya a’zolarini kiriting (kamida 2 kishi)', true); return; } }
     if (iv.on) { p.mol = true; if (iv.blanks) p.blanks = iv.blanks; }
     $('#kh-save').disabled = true;
-    await act('kassa_handover', { p }, r => 'Smena topshirish yozildi (' + countResultText(r) + ') — qabul qiluvchi o‘z hisobidan «Qabul qildim» desin', () => dropOutbox(v.drop), staleReopen(openHandoverForm));
+    await act('kassa_handover', { p }, r => 'Smena topshirish yozildi (' + countResultText(r, stepOf(ST.ov && ST.ov.state)) + ') — qabul qiluvchi o‘z hisobidan «Qabul qildim» desin', () => dropOutbox(v.drop), staleReopen(openHandoverForm));
     const b = $('#kh-save'); if (b) b.disabled = false; };
 }
 // Smenani qabul qilish (qabul qiluvchi): tasdiqdan keyin topshirish-qabul dalolatnomasi chop etishga taklif qilinadi (ikkala ism bilan).
@@ -1398,7 +1439,7 @@ function acceptHandover(id) {
   // state-2: topshirishda saqlangan hali o'tkazilmagan navbat yozuvlari (topshiruvchi qurilmasidan; g7v-3: shu kungi oldingi smena
   //   topshirishlaridan qolganlari ham — shuning uchun qaysi qurilmada ekani aytilmaydi) — dalolatnomaga o'zgarmay o'tadi
   const np = (h.pendingRefs || []).length;
-  if (!confirm(`Smenani qabul qilasizmi?${h.molChange ? ' (moddiy javobgar almashganda — komissiya inventarizatsiyasi, INV-16)' : ''}\n\nTopshiruvchi: ${h.fromUid ? hn(h.fromUid) : '—'}\nSanalgan: ${som(h.counted)}\nHisobda: ${som(h.expected)}${num(h.pendingSum) ? '\nHali o‘tkazilmagan navbat yozuvlari: ' + som(h.pendingSum) + (np ? ` (${np} ta)` : '') : ''}\n${d0 === 0 ? 'Farq yo‘q.' : (d0 < 0 ? 'KAMOMAD: ' + som(-d0) : 'ORTIQCHA: ' + som(d0)) + ' — shu kun hujjati topshiruvchi nomidan yoziladi.'}\n\nQabul qilgach kassa siz zimmangizda bo‘ladi.`)) return;
+  if (!confirm(`Smenani qabul qilasizmi?${h.molChange ? ' (moddiy javobgar almashganda — komissiya inventarizatsiyasi, INV-16)' : ''}\n\nTopshiruvchi: ${h.fromUid ? hn(h.fromUid) : '—'}\nSanalgan: ${som(h.counted)}\nHisobda: ${som(h.expected)}${num(h.pendingSum) ? '\nHali o‘tkazilmagan navbat yozuvlari: ' + som(h.pendingSum) + (np ? ` (${np} ta)` : '') : ''}\n${d0 === 0 ? 'Farq yo‘q.' : (isSmallDiff(d0, stepOf(ST.ov.state)) ? 'Mayda farq: ' + sgnS(d0) : d0 < 0 ? 'KAMOMAD: ' + som(-d0) : 'ORTIQCHA: ' + som(d0)) + ' — shu kun hujjati topshiruvchi nomidan yoziladi.'}\n\nQabul qilgach kassa siz zimmangizda bo‘ladi.`)) return;
   act('kassa_handover_accept', { p_id: id }, 'Smena qabul qilindi', async r => {
     if (!(r && r.count && r.count.id) || !confirm(r.count.molChange ? 'Inventarizatsiya dalolatnomasi (INV-16) chop etilsinmi?' : 'Smena topshirish-qabul dalolatnomasi chop etilsinmi?')) return;
     try { const book = await call('kassa_day_book', { p_desk: ST.desk, p_day: r.count.day }); await printCount(book, r.count.id); } catch (e) { C.toast('Chop etib bo‘lmadi: ' + errText(e), true); }
@@ -1462,9 +1503,10 @@ function openOpeningForm() {
       ${commissionFields().replace('Komissiya (kassir o‘rniga yopilganda kamida 2 kishi)', 'Komissiya a’zolari')}
       ${lbl('Izoh', `<input id="ko-note" type="text" maxlength="300" placeholder="masalan: 30.12 sanash dalolatnomasi № 1" style="${FLD}">`)}</div>
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Bekor</button><button type="button" class="btn gold" id="ko-save">Saqlash</button></div>`;
-  C.openModal(); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal; fmtInput($('#ko-amt'));
+  C.openModal(); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal; fmtInput($('#ko-amt')); stepBind($('#ko-amt'), { step: () => stepOf(s) });
   $('#ko-save').onclick = async () => { const ar = amtRead($('#ko-amt').value); if (ar.err) { C.toast(ar.err, true); return; }
     const a = ar.v; if (a == null) { C.toast('Summani kiriting (pul bo‘lmasa — 0)', true); return; }
+    { const e = stepErr(a, stepOf(s)); if (e) { C.toast(e, true); return; } }   // reliz 71
     if (!$('#ko-day').value) { C.toast('Birinchi kassa kunini tanlang', true); return; }
     $('#ko-save').disabled = true; await act('kassa_opening_set', { p: { desk: ST.desk, amount: num(a), startDay: $('#ko-day').value, note: $('#ko-note').value.trim(), commission: commissionRead() } }, 'Boshlang‘ich qoldiq saqlandi'); const b = $('#ko-save'); if (b) b.disabled = false; };
 }
@@ -1483,7 +1525,7 @@ function openRestartForm() {
       ${commissionFields().replace('Komissiya (kassir o‘rniga yopilganda kamida 2 kishi)', 'Komissiya a’zolari')}
       ${lbl('Izoh', `<input id="kr-note" type="text" maxlength="300" placeholder="masalan: sanash dalolatnomasi № 2" style="${FLD}">`)}</div>
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Bekor</button><button type="button" class="btn gold" id="kr-save">Saqlash</button></div>`;
-  C.openModal(); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal; fmtInput($('#kr-amt'));
+  C.openModal(); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal; fmtInput($('#kr-amt')); stepBind($('#kr-amt'), { step: () => stepOf(s) });
   const diffTxt = () => { const ar = amtRead($('#kr-amt').value), a = ar.v; const el = $('#kr-diff'); if (!el) return;
     if (ar.err) { el.innerHTML = `<b style="color:#B42318">${esc(ar.err)}</b>`; return; }
     if (a == null) { el.innerHTML = ''; return; }
@@ -1495,6 +1537,7 @@ function openRestartForm() {
     const ar = amtRead($('#kr-amt').value), a = ar.v, day = $('#kr-day').value;
     if (ar.err) { C.toast(ar.err, true); return; }
     if (a == null) { C.toast('Komissiya sanagan summani kiriting (pul bo‘lmasa — 0)', true); return; }
+    { const e = stepErr(a, stepOf(s)); if (e) { C.toast(e, true); return; } }   // reliz 71
     if (!day) { C.toast('Qayta ishga tushirish kunini tanlang', true); return; }
     const d = num(a) - X;
     if (!confirm(`Qayta ishga tushirish qoldig‘i saqlansinmi?\n\nKun: ${dmy(day)} · sanalgan ${som(num(a))} · tizimda ${som(X)}\n${d === 0 ? 'Farq yo‘q.' : 'Farq ' + sgnSom(d) + ' — texnik dalolatnoma yoziladi.'}\n\nKeyin «⚙ Sozlamalar»da ishga tushadigan kunni ${dmy(day)} ga qo‘ying.`)) return;
@@ -1519,6 +1562,7 @@ function openSettings() {
   const advOk = Number((ST.ov && ST.ov.state && ST.ov.state.version) || 0) >= 25;      // F2.6b: avans hisoboti muddati va bloklash
   const guardOk = Number((ST.ov && ST.ov.state && ST.ov.state.version) || 0) >= 26;    // F2.9: to'g'ridan-to'g'ri yozuv detektori va qulfi
   const zcOk = Number((ST.ov && ST.ov.state && ST.ov.state.version) || 0) >= 63, zc = (ST.ov && ST.ov.state && ST.ov.state.zCheck) || {}, zOn = zc.on !== false;   // reliz 63: Z-hisobot tekshiruvi
+  const csOk = Number((ST.ov && ST.ov.state && ST.ov.state.version) || 0) >= 71, csNow = stepOf(ST.ov && ST.ov.state);      // reliz 71: naqd pul qadami
   const v = k => esc(o[k] == null ? '' : String(o[k]));
   const nv = k => esc(num(o[k]) ? String(num(o[k])).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : '');
   // Chop etish tili tanlanmaydi (egasi, 2026-12-18: «barchasi lotin harflarida chop etilishi kerak») — faqat ma'lumot qatori; saqlashda
@@ -1539,6 +1583,8 @@ function openSettings() {
       <div class="small muted" style="margin-top:4px">Yuridik shaxslar bilan hisob-kitob asosan bank orqali (yoki hisobdor shaxs — avans hisoboti bilan); chegarani buxgalter hisob siyosatida tasdiqlaydi.</div>
       ${advOk ? `<div class="grid2">${lbl('Avans hisoboti muddati (maktab ish kunlari, 1–30)', `<input id="kx-advdays" type="number" inputmode="numeric" min="1" max="30" step="1" value="${esc(String(num(ex.advDays) || 3))}" style="${FLD}">`)}${lbl('Muddati o‘tganda', `<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="kx-advblock" style="${CHK}"${ex.advBlock === true ? ' checked' : ''}> yangi avans berilmasin (bloklash)</label>`)}</div>
       <div class="small muted" style="margin-top:4px">Hisobdor avans olgan kundan keyin shu muddatda avans hisobotini topshiradi (FD-14: 3 ish kuni; dam olish va «Bayram / ta’til kunlari» sanalmaydi). Bloklash yoqilsa — muddati o‘tgan avansi bor xodimga yangi «Hisobdorga avans» so‘rovi ham, pul berish ham rad etiladi; o‘chiq bo‘lsa — faqat ogohlantirish (nazorat ro‘yxati, RP-07).</div>` : ''}
+      ${csOk ? lbl('Naqd pulning eng kichik birligi', `<select id="kx-step" style="${FLD}">${[[500, '500 so‘m'], [1000, '1 000 so‘m'], [100, '100 so‘m'], [0, 'tekshirilmasin']].map(([n, t]) => `<option value="${n}"${n === csNow ? ' selected' : ''}>${t}</option>`).join('')}</select>`)
+        + '<div class="small muted" style="margin-top:4px">Kassaga olingan, berilgan va sanalgan pul shunga karrali kiritiladi; undan kichik sanash farqi kamomad deb ko‘rsatilmaydi (hujjati baribir yoziladi). Karta, bank va onlayn to‘lovlarga tegishli emas.</div>' : ''}
       ${zcOk ? `<div class="small" style="font-weight:700;margin-top:16px">Onlayn kassa Z-hisoboti</div>
       <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="kx-zcheck" style="${CHK}"${zOn ? ' checked' : ''}> Z-hisobot tekshirilsin</label>
       <div class="small muted" style="margin-top:4px" id="kx-zhint">${zOn ? 'Kunni yopishda Z-hisobot so‘raladi va tizim bilan solishtiriladi.' : `Tekshiruv ${esc(zOffText(zc))}.`} O‘chirilsa — kunni yopish, tekshirish va nazorat ro‘yxatida Z-hisobot so‘ralmaydi; hisobotlarda «tekshirilmagan» deb chiqadi. Fiskal chek raqami baribir kiritiladi.</div>` : ''}
@@ -1623,6 +1669,7 @@ function openSettings() {
         ...(advOk ? { advDays, advBlock: !!$('#kx-advblock').checked } : {}),
         // F2.9: qulf — faqat o'zgarganda (yoqish «7 kun 0 yozuv» sharti bilan — server tekshiradi; 26-relizdan oldingi serverga yuborilmaydi)
         ...(guardOk && dg !== !!ex.directGuard ? { directGuard: dg } : {}),
+        ...(csOk && $('#kx-step') && Number($('#kx-step').value) !== csNow ? { cashStep: Number($('#kx-step').value) } : {}),   // reliz 71: faqat o'zgarganda
         ...(zNew !== zOn ? { zCheck: zNew } : {}) } });   // reliz 63: faqat o'zgarganda
       await loadRefs(true); C.closeModal(); C.toast('Sozlamalar saqlandi ✓'); await reload(); if (C.onChange) C.onChange(); }
     catch (e) { $('#kx-save').disabled = false; C.toast(errText(e), true); }
@@ -1726,7 +1773,8 @@ export function monthCheckRows(mc) {
       case 'inv': v = !it.lastDay ? 'shu oyda yopilgan kassa kuni yo‘q'
         : it.level === 'ok' ? `o‘tkazilgan — ${dmy(it.lastDay)}${it.kind === 'yearly' ? ' (yillik)' : ''}`
         : mc.ended ? `oxirgi kun (${dmy(it.lastDay)}) oddiy yopilgan${(it.invDays || []).length ? `; inventarizatsiya: ${days(it.invDays)}` : ''}` : 'oyning oxirgi ish kunida o‘tkaziladi'; break;
-      case 'shortages': case 'unmatched': case 'refunds': case 'advPending': v = n ? `${n} ta · ${som(it.sum)}` : 'yo‘q'; break;
+      case 'shortages': v = [n ? `${n} ta · ${som(it.sum)}` : '', num(it.small) ? `mayda farq: ${num(it.small)} ta · ${som(it.smallSum)}` : ''].filter(Boolean).join('; ') || 'yo‘q'; break;
+      case 'unmatched': case 'refunds': case 'advPending': v = n ? `${n} ta · ${som(it.sum)}` : 'yo‘q'; break;
       case 'fixes': v = n ? `${n} ta` : 'yo‘q'; break;
       case 'z': v = [n ? `${n} ta kun: ${days(it.days)}` : num(it.off) ? '' : 'mos', num(it.off) ? `tekshiruv o‘chirilgan: ${num(it.off)} ta kun` : ''].filter(Boolean).join('; '); break;
       case 'advances': v = n ? `${n} kishi · ${som(it.sum)} (${dmy(it.asOf)} holatiga)` : 'yo‘q'; break;
@@ -2011,7 +2059,7 @@ async function openDayReport(pDay) {
     const who = [d.cashierUid ? 'kassir: ' + (d.cashierName || nm(d.cashierUid)) : '', closed && d.closedBy ? 'yopdi: ' + (d.closedByName || nm(d.closedBy)) : '',
       d.status === 'verified' && d.verifiedBy ? 'tekshirdi: ' + (d.verifiedByName || nm(d.verifiedBy)) : ''].filter(x => x && !/: $/.test(x)).join(' · ');
     const diff = num(d.diff), hd = (d.handoverDiffs || []).filter(x => num(x));
-    $('#kdr-body').innerHTML = `<div class="small" id="kdr-sum" style="background:#eef3f1;border-radius:10px;padding:10px 12px">${dayChip(d.status)} Kun boshi <b>${esc(som(d.opening))}</b> · kirim <b>${esc(som(closed ? d.receipts : d.receiptsLive))}</b> (${n('KO1')} ta) · chiqim <b>${esc(som(closed ? d.payouts : d.payoutsLive))}</b> (${n('KO2')} ta) · kun oxiri <b>${esc(som(closed ? d.closing : d.balance))}</b>${closed ? ` · sanalgan <b>${esc(som(d.counted))}</b> · ${diff === 0 ? 'farq yo‘q' : `<b style="color:${diff < 0 ? '#B42318' : '#B54708'}">${diff < 0 ? 'KAMOMAD ' + esc(som(-diff)) : 'ORTIQCHA ' + esc(som(diff))}</b>`}` : ''}${hd.length ? ` · smena topshirishda farq <b>${esc(hd.map(sgnS).join(', '))}</b>` : ''}${nv ? ` · bekor qilingan: ${nv} ta` : ''}</div>
+    $('#kdr-body').innerHTML = `<div class="small" id="kdr-sum" style="background:#eef3f1;border-radius:10px;padding:10px 12px">${dayChip(d.status)} Kun boshi <b>${esc(som(d.opening))}</b> · kirim <b>${esc(som(closed ? d.receipts : d.receiptsLive))}</b> (${n('KO1')} ta) · chiqim <b>${esc(som(closed ? d.payouts : d.payoutsLive))}</b> (${n('KO2')} ta) · kun oxiri <b>${esc(som(closed ? d.closing : d.balance))}</b>${closed ? ` · sanalgan <b>${esc(som(d.counted))}</b> · ${diff === 0 ? 'farq yo‘q' : isSmallDiff(diff, stepOf(ST.ov && ST.ov.state)) ? esc(smallDiffText(diff, stepOf(ST.ov && ST.ov.state))) : `<b style="color:${diff < 0 ? '#B42318' : '#B54708'}">${diff < 0 ? 'KAMOMAD ' + esc(som(-diff)) : 'ORTIQCHA ' + esc(som(diff))}</b>`}` : ''}${hd.length ? ` · smena topshirishda farq <b>${esc(hd.map(sgnS).join(', '))}</b>` : ''}${nv ? ` · bekor qilingan: ${nv} ta` : ''}</div>
       ${who || zt ? `<div class="small muted" style="margin-top:6px">${esc(who)}${who && zt ? ' · ' : ''}${zt ? 'Z-hisobot: ' + esc(zt) : ''}</div>` : ''}
       ${closed ? '' : '<div class="small" style="margin-top:6px;color:#B54708;font-weight:600">Kun hali ochiq — hisobot oraliq («QORALAMA»); yakuniy hisobot kun yopilgach.</div>'}`;
     btns(true);
@@ -2059,7 +2107,7 @@ async function openMonthReport(pMonth) {
         <td data-label=""><button type="button" class="btn sm" data-mrview="${esc(d.day)}" title="Shu kunning kunlik hisoboti (RP-02)">📄</button></td></tr>`; };
     $('#kmr-body').innerHTML = `<div class="small" id="kmr-sum" style="background:#eef3f1;border-radius:10px;padding:10px 12px">Oy boshi <b>${esc(som(R.opening))}</b> · kirim <b>${esc(som(t.in))}</b> (${num(t.nIn)} ta) · chiqim <b>${esc(som(t.out))}</b> (${num(t.nOut)} ta)${restartAdjTxt(R.restartAdj)} · oy oxiri <b>${esc(som(R.closing))}</b>
         <br>Kassa kunlari: ${num(t.days)} ta (tekshirilgan ${num(t.verifiedDays)}, yopilgan ${num(t.closedDays)}, ochiq ${num(t.openDays)})${num(t.shortage) ? ` · kamomad <b style="color:#B42318">${esc(som(t.shortage))}</b>` : ''}${num(t.surplus) ? ` · ortiqcha <b style="color:#B54708">${esc(som(t.surplus))}</b>` : ''}${R.ended && !R.hasOpen ? '' : ' · <b>oraliq hisobot</b>'}${R.balanced === false ? ' · <b style="color:#B42318">qoldiqlar mos emas — Direktorga xabar bering</b>' : ''}</div>
-      ${ws.length ? `<div id="kmr-warn" style="margin-top:8px">${ws.map(w => `<div class="small" data-mrw="${esc(w.code)}" style="margin-bottom:6px;color:${w.level === 'bad' ? '#B42318' : '#B54708'};background:${w.level === 'bad' ? '#FDECEC' : '#FEF3E2'};border-radius:10px;padding:8px 10px;font-weight:600">${esc(w.text)}</div>`).join('')}</div>`
+      ${ws.length ? `<div id="kmr-warn" style="margin-top:8px">${ws.map(w => `<div class="small" data-mrw="${esc(w.code)}" style="margin-bottom:6px;color:${w.level === 'bad' ? '#B42318' : w.level === 'info' ? '#475467' : '#B54708'};background:${w.level === 'bad' ? '#FDECEC' : w.level === 'info' ? '#F2F4F7' : '#FEF3E2'};border-radius:10px;padding:8px 10px;font-weight:600">${esc(w.text)}</div>`).join('')}</div>`
         : '<div class="small" id="kmr-warn" style="margin-top:8px;color:#157347;font-weight:600">Ogohlantirish yo‘q ✓</div>'}
       ${days.length ? `<div class="tablewrap" style="max-height:340px;overflow:auto;margin-top:8px"><table id="kmr-tbl"><thead><tr><th>Kun</th><th>Holat</th><th style="text-align:right">Kirim</th><th style="text-align:right">Chiqim</th><th style="text-align:right">Kun oxiri</th><th style="text-align:right">Farq</th><th>Orderlar K / Ch</th><th></th></tr></thead><tbody>${days.map(row).join('')}</tbody></table></div>`
         : '<div class="empty" style="margin-top:8px">Bu oyda kassa kuni yo‘q.</div>'}`;
@@ -2192,7 +2240,7 @@ async function openMatrix() {
 }
 // ---------------------------------------------------------------- RP-22: haftalik ko'rsatkichlar (F1.25) — Direktor va 2-ro'yxat
 //   Bir hafta uchun qatorlar (sof funksiya — sinovda ham ishlatiladi). EX-49 maqsadi — ≤ 2 % (reja, 4.4).
-export function kpiRows(w) {
+export function kpiRows(w, step) {
   w = w || {};
   const r = [], add = (key, label, level, value) => r.push({ key, label, level, value });
   const d = num(w.days), cl = num(w.closed), ao = w.accOverdue || {};
@@ -2200,7 +2248,7 @@ export function kpiRows(w) {
   add('onTime', 'O‘sha kuni yopilgan', !cl ? 'info' : num(w.onTime) === cl ? 'ok' : 'warn', cl ? `${num(w.onTime)} / ${cl}` : '–');
   add('unverified', 'Tekshirilmagan', num(w.unverified) ? 'warn' : 'ok', num(w.unverified) ? `${num(w.unverified)} ta` : 'yo‘q');
   // acc-6: kunni yopish va smena topshirishdagi farqlar birga (har sanash alohida); shundan smena topshirishdagilari soni
-  add('diffs', 'Sanash farqi bo‘lgan kunlar', num(w.diffDays) ? 'warn' : 'ok',
+  add('diffs', 'Sanash farqi bo‘lgan kunlar', num(w.diffDays) ? (num(w.shortage) + num(w.surplus) < num(step) ? 'info' : 'warn') : 'ok',
     num(w.diffDays) ? `${num(w.diffDays)} ta` + (num(w.shortage) ? ` · kamomad ${som(w.shortage)}` : '') + (num(w.surplus) ? ` · ortiqcha ${som(w.surplus)}` : '')
       + (num(w.handoverDiffs) ? ` (smena topshirishda: ${num(w.handoverDiffs)} ta)` : '') : 'yo‘q');
   add('ex49', '«Boshqa xarajatlar» (EX-49) ulushi', w.ex49Share == null ? 'info' : num(w.ex49Share) > 2 ? 'warn' : 'ok',
@@ -2221,7 +2269,7 @@ async function openKpi() {
   catch (e) { $('#kk-body').innerHTML = ''; C.toast(errText(e), true); return; }
   const dm = d => dmy(d).slice(0, 5);
   const tr = (w, i) => `<tr data-week="${esc(String(w.from))}"><td data-label="Hafta" style="vertical-align:top"><b>${esc(dm(w.from))}–${esc(dm(w.to))}</b>${i === 0 ? '<div class="small muted">joriy hafta</div>' : ''}</td>
-    <td data-label="Ko‘rsatkichlar" style="white-space:normal">${kpiRows(w).map(x => `<div class="small" style="${x.level === 'warn' ? 'color:#B54708;font-weight:700' : ''}">${esc(x.label)}: ${esc(x.value)}</div>`).join('')}</td></tr>`;
+    <td data-label="Ko‘rsatkichlar" style="white-space:normal">${kpiRows(w, stepOf(ST.ov && ST.ov.state)).map(x => `<div class="small" style="${x.level === 'warn' ? 'color:#B54708;font-weight:700' : ''}">${esc(x.label)}: ${esc(x.value)}</div>`).join('')}</td></tr>`;
   $('#kk-body').innerHTML = `<div class="tablewrap" style="max-height:420px;overflow:auto"><table id="kk-tbl"><thead><tr><th>Hafta</th><th style="white-space:normal">Ko‘rsatkichlar</th></tr></thead><tbody>${(K.weeks || []).map(tr).join('')}</tbody></table></div>`;
 }
 // «To'lov» oynasidan: naqd o'quv to'lovining kirim orderini chop etish (hujjat id bo'yicha).
@@ -2248,10 +2296,13 @@ export function controlRows(c) {
     'Qabul qilinguncha kassada hujjat yozilmaydi va kun yopilmaydi: qabul qiluvchi o‘z hisobidan qabul qilsin yoki topshirish bekor qilinsin (topshiruvchi, Direktor)');
   const uv = c.unverifiedDays || [];
   add('unverified', 'Tekshirilmagan (yopilgan) kunlar', uv.length > 3 ? 'bad' : uv.length ? 'warn' : 'ok', uv.length ? `${uv.length} ta: ${days(uv)}` : 'yo‘q', 'Qog‘oz varaq va orderlar olinib, «Tekshirish» bosiladi');
-  const sh = c.undecidedShortages || [];
-  add('shortages', 'Qarori kutilayotgan kamomad', sh.length ? 'bad' : 'ok', sh.length ? `${sh.length} ta · ${som(sh.reduce((a, x) => a + num(x.amount), 0))}` : 'yo‘q', 'Direktor qarori: xodim zimmasiga yoki hisobdan chiqarish');
-  const df = c.diffs30 || [];
-  add('diffs', 'Sanash farqlari', df.length ? 'warn' : 'ok', df.length ? df.slice(0, 6).map(x => `${dmy(x.day)}: ${diffText(x.diff, x.handover)}`).join('; ') + (df.length > 6 ? ' …' : '') : 'yo‘q',
+  // reliz 71: 500 so'mdan kam kamomadlar — ma'lumot; yig'ilib 500 so'mga yetsa (server bilan bir qoida, app.kassa_undecided) — ular ham muhim
+  const sh = c.undecidedShortages || [], sq = num(c.cashStep), sumA = a => a.reduce((t, x) => t + num(x.amount), 0);
+  const shS = sh.filter(x => isSmallDiff(x.amount, sq)), shHide = shS.length > 0 && sumA(shS) < sq, shB = shHide ? sh.filter(x => !isSmallDiff(x.amount, sq)) : sh;
+  add('shortages', 'Qarori kutilayotgan kamomad', shB.length ? 'bad' : shHide ? 'info' : 'ok',
+    [shB.length ? `${shB.length} ta · ${som(sumA(shB))}` : '', shHide ? `mayda (${som(sq)}dan kam): ${shS.length} ta · ${som(sumA(shS))}` : ''].filter(Boolean).join('; ') || 'yo‘q', 'Direktor qarori: xodim zimmasiga yoki hisobdan chiqarish');
+  const df = c.diffs30 || [], dfBig = df.some(x => [x.diff].concat(x.handover || []).some(v => num(v) && !isSmallDiff(v, sq)));
+  add('diffs', 'Sanash farqlari', df.length ? (dfBig ? 'warn' : 'info') : 'ok', df.length ? df.slice(0, 6).map(x => `${dmy(x.day)}: ${diffText(x.diff, x.handover)}`).join('; ') + (df.length > 6 ? ' …' : '') : 'yo‘q',
     'Kunni yopish va smena topshirishdagi kamomad / ortiqcha (har sanash alohida)');   // acc-6
   add('voids', 'Bekor qilingan hujjatlar', num(c.voids30) ? 'info' : 'ok', num(c.voids30) ? cnt(c.voids30) : 'yo‘q', 'Sababi har hujjatda yozilgan; raqami saqlanadi');
   add('reopens', 'Kunni qayta ochishlar', num(c.reopens30) ? 'warn' : 'ok', num(c.reopens30) ? cnt(c.reopens30, 'marta') : 'yo‘q', 'Faqat Direktor, sabab bilan');

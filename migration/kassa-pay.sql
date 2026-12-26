@@ -224,6 +224,11 @@ declare
 begin
   v_info := app.kassa_tuition_info(p_pay_id);
   if v_info ->> 'status' = 'posted' then return v_info || jsonb_build_object('dup', true); end if;   -- qayta yuborish
+  -- reliz 71: naqd to'lov 500 so'mga karrali. Qurilma navbatida turib keyin kelgan to'lov (10 daqiqadan oldin olingan) — o'tadi: pul allaqachon
+  --   kassada, uni rad etish faqat navbatni to'xtatib qo'yardi (yangi sahifa bunday summani navbatga ham qo'ymaydi).
+  if p_captured is null or p_captured > app.fin_now() - interval '10 minutes' then
+    perform app.kassa_step_check(p_amount, 'O''quv to''lovi', '. Ortiqchasi o''quvchi avansiga o''tadi, kami qarz bo''lib qoladi');
+  end if;
 
   -- Fiskal chek (CT-21): raqamsiz — faqat Direktor istisnosi.
   v_fiscal := nullif(left(btrim(coalesce(v_extra ->> 'fiscalNo', '')), 40), '');
