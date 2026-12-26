@@ -74,6 +74,8 @@ for f in offsite.sh restore.sh; do bash -n "$HERE/$f"; done
 install -o root -g root -m 755 "$HERE/offsite.sh" "$SB/iqror-offsite.sh"; install -o root -g root -m 755 "$HERE/restore.sh" "$SB/iqror-restore.sh"
 printf '%s\n' "${KEYS[@]}" > "$KF"; chmod 600 "$KF"
 if [ ! -f "$CONF" ]; then RD=$(cd "$HERE/../.." && pwd); printf 'OFFSITE_REMOTE=%s\nREPO_DIR=%q\n' "$REMOTE" "$RD" > "$CONF"; else sed -i "s|^OFFSITE_REMOTE=.*|OFFSITE_REMOTE=$REMOTE|" "$CONF"; fi; chmod 600 "$CONF"
+# qo'riqchi skript faqat Google Drive uchun: boshqa joyda (o'z qulfi bor S3, sftp) «.saqlandi» belgisi kutilmaydi
+sed -i '/^OFFSITE_GUARD=/d' "$CONF"; if [ "$(opt type)" = drive ]; then echo OFFSITE_GUARD=1 >> "$CONF"; else echo OFFSITE_GUARD=0 >> "$CONF"; fi
 echo "Birinchi nusxa olinyapti…"; "$SB/iqror-offsite.sh" --with-backup || die "birinchi nusxa ketmadi — cron O'RNATILMADI (yuqoridagi sabab)"
 C=$(croncut root "$MARK")   # avval o'qib olinadi, keyin yoziladi
 { [ -z "$C" ] || printf '%s\n' "$C"; echo "50 22 * * * $SB/iqror-offsite.sh >> $LOGD/iqror-offsite.log 2>&1 $MARK"; echo "0 8,13 * * * $SB/iqror-offsite.sh --with-backup >> $LOGD/iqror-offsite.log 2>&1 $MARK"; } | crontab -u root -

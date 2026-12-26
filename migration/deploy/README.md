@@ -286,8 +286,8 @@ sozlash: `sudo apt install -y rclone && sudo rclone config` (masalan Google Driv
 o'zgarganlar). Har chorak tiklash mashqi — `RESTORE.md` §11 (haqiqiy Supabase'ga tiklash mashqi — §11.2).
 
 ## Serverdan tashqaridagi shifrlangan nusxa (`offsite.sh`, `restore.sh`, `offsite-setup.sh`)
-Kuniga 3 marta (Toshkent 03:50, 13:00, 18:00) bitta to'liq to'plam: baza, hisoblar, fayllar, sozlamalar, kod — serverda ochib bo'lmaydigan qilib
-shifrlanadi, yuboriladi va yetib borgani hajm + MD5 bilan tekshiriladi. O'rnatish, himoya va mashq: `docs/zaxira/README.md`; tiklash: `RESTORE.md` §0;
+Kuniga 3 marta (Toshkent 03:50, 13:00, 18:00) baza, hisoblar, sozlamalar; rasm-fayllar va kod esa faqat yangisi — serverda ochib
+bo'lmaydigan qilib shifrlanadi, yuboriladi va yetib borgani hajm + MD5 bilan tekshiriladi. Bepul 15 GB li Google hisobiga mo'ljallangan (hajm jadvali — README'da). O'rnatish, himoya va mashq: `docs/zaxira/README.md`; tiklash: `RESTORE.md` §0;
 hujumdan keyin: §12. Holat — admin «🩺 Tizim holati» («Tashqi nusxa»), Telegram (`auth/backup-alert.cjs`) va email (`docs/zaxira/qoriqchi.gs`).
 Yuqoridagi `RCLONE_REMOTE` (ochiq holda yuboradi) buning o'rnini bosmaydi — yoqmang.
 

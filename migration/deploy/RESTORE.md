@@ -10,12 +10,13 @@ haqiqiy avariya kuni birinchi marta o'qiladigan yo'riqnoma ishlamay qolishi mumk
 Maqsad (RTO — tizim qancha vaqtda qayta ishlaydi): **4 soat** ichida. Haqiqiy natijani pastdagi jadvalga yozing.
 
 ## 0. Tashqi (shifrlangan) to'plamdan tiklash — eng qisqa yo'l
-Server yo'qolgan yoki unga ishonib bo'lmasa — shu yo'l. Kerak: oxirgi yaxshi `iqror-set_<vaqt>.tar.age` (himoyalangan papkadan; ko'p fayl
-bo'lsa yonida `iqror-files_…` ham), **yopiq kalit** (kalit egasida) va yangi toza server. Bitta to'plam ichida hammasi bor: baza,
-hisoblar, rasm va fayllar, sozlamalar, sayt kodi (`kod_…`, GitHub ishlamasa ham), cron ro'yxati (`server_…`).
+Server yo'qolgan yoki unga ishonib bo'lmasa — shu yo'l. Kerak: oxirgi yaxshi `iqror-set_<vaqt>.tar.age` (baza, hisoblar, sozlamalar, cron ro'yxati), shu
+himoyalangan papkadagi hamma `iqror-fayl_…` (rasm va fayllar) va oxirgi `iqror-kod_…` (sayt kodi, GitHub ishlamasa ham), **yopiq kalit** (kalit egasida)
+va yangi toza server. Hammasi BITTA papkaga; yetishmasa yoki ortig'i bo'lsa — `open` o'zi aytadi / tashlab ketadi. Rasmlar yuklanishini kutib
+bo'lmasa — `open` oxiriga `--fayllarsiz` qo'shing: baza bilan sayt ochiladi, fayllar keyin.
 ```bash
-sudo apt install -y age python3 && sudo install -d -m 700 /root/tiklash      # to'plam va kalit faylini shu papkaga qo'ying (600)
-# restore.sh — repo'dan (2-band 5-qadam); GitHub bo'lmasa — to'plam ichidagi kod_….tar.gz dan
+sudo apt install -y age python3 && sudo install -d -m 700 /root/tiklash      # iqror-*.age fayllar va kalitni shu papkaga qo'ying (600)
+# restore.sh — repo'dan (2-band 5-qadam); GitHub bo'lmasa — `iqror-kod_…` ichidagi kod.tar.gz dan
 sudo bash ~/iqror-repo/migration/deploy/restore.sh open /root/tiklash/iqror-set_<vaqt>.tar.age /root/tiklash/kalit.txt /root/tiklash/ochiq
 sudo rm /root/tiklash/kalit.txt                                              # kalit serverda qolmasin
 ```

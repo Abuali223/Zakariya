@@ -2,9 +2,10 @@
 # =====================================================================
 # restore.sh — zaxiradan TIKLASH: tashqi (shifrlangan) to'plamni ochish, tekshirish, mashq va yangi serverga tiklash. RESTORE.md bilan birga.
 #
-#   sudo bash restore.sh open  <iqror-set_….tar.age> <yopiq-kalit-fayli> <papka>
-#        to'plamni ochadi va har faylni nazorat yig'indisi bilan tekshiradi. Katta fayllar alohida bo'lsa (iqror-files_…) — u ham shu
-#        to'plam yonida turishi kerak. Yopiq kalit hech qayerga ko'chirilmaydi.
+#   sudo bash restore.sh open  <iqror-set_….tar.age> <yopiq-kalit-fayli> <papka> [--fayllarsiz]
+#        to'plamni ochadi, unga kerakli iqror-fayl_… (rasm va fayllar) va iqror-kod_… to'plamlarini SHU PAPKADAN olib qo'shadi va har
+#        faylni sha256 bilan tekshiradi. Yetishmasa — nomlarini aytadi. --fayllarsiz: topilganicha davom etadi (baza muhimroq bo'lsa).
+#        Yopiq kalit hech qayerga ko'chirilmaydi.
 #   sudo bash restore.sh drill [<papka>]
 #        MASHQ: zaxirani (berilmasa — /opt/iqror/backups dagi eng yangisi) VAQTINCHALIK bazaga tiklaydi, har jadvaldagi qatorlar sonini
 #        nusxadagi bilan (aynan teng bo'lishi shart) va jonli baza bilan (farq — zaxiradan keyingi ish) solishtiradi. Faqat o'zi yaratgan
@@ -20,7 +21,7 @@ umask 077
 export PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"
 DB_CONT="${DB_CONT:-supabase-db}"; ST_CONT="${ST_CONT:-supabase-storage}"
 die(){ echo "❌ $1" >&2; exit 1; }
-usage(){ sed -n '5,17p' "$0" | sed 's/^# \{0,3\}//'; exit 2; }
+usage(){ sed -n '5,19p' "$0" | sed 's/^# \{0,3\}//'; exit 2; }
 q(){ docker exec -i "$DB_CONT" psql -U postgres -d "$1" -X -At -v ON_ERROR_STOP=1 -c "$2"; }
 load(){ docker exec -i "$DB_CONT" psql -U postgres -d "$1" -X -q -1 -v ON_ERROR_STOP=1 >/dev/null; }
 # «postgres» Supabase'da superuser emas: sxema egaligi va standart huquqlar qatorlari olib tashlanadi (RESTORE.md §5, §6).
@@ -44,20 +45,48 @@ pick(){ # $1 = papka: DB, STAMP, AU, SM, FULL, INC
 need_db(){ docker ps --format '{{.Names}}' | grep -qx "$DB_CONT" || die "'$DB_CONT' konteyneri ishlamayapti"; }
 
 cmd_open(){
-  [ $# = 3 ] || usage
-  local set=$1 key=$2 out=$3 f
+  local some=0; [ "${4:-}" != --fayllarsiz ] || some=1
+  [ $# = 3 ] || [ "$some" = 1 ] || usage
+  local set=$1 key=$2 out=$3 f dir miss=0
   command -v age >/dev/null || die "age o'rnatilmagan: sudo apt install -y age"
   [ -f "$set" ] || die "to'plam yo'q: $set"; [ -f "$key" ] || die "kalit fayli yo'q: $key"
   [ ! -e "$out" ] || [ -z "$(ls -A "$out")" ] || die "$out bo'sh emas — yangi papka nomini bering"
-  mkdir -p "$out"; chmod 700 "$out"
+  dir=$(dirname "$set"); mkdir -p "$out"; chmod 700 "$out"
   age -d -i "$key" "$set" | tar -C "$out" -xf - || die "ochilmadi: kalit boshqa yoki fayl buzuq"
   ( cd "$out" && sha256sum --quiet -c SHA256SUMS ) || die "nazorat yig'indisi mos emas — bu to'plamdan tiklamang, oldingisini oling"
-  if [ -f "$out/FAYLLAR-ALOHIDA.txt" ]; then
-    f=$(head -n 1 "$out/FAYLLAR-ALOHIDA.txt"); [[ $f =~ ^storage_full_[0-9]{8}_[0-9]{6}\.tar\.gz$ ]] || die "FAYLLAR-ALOHIDA.txt noto'g'ri"
-    set="$(dirname "$set")/iqror-files_${f#storage_full_}"; set="${set%.tar.gz}.tar.age"
-    [ -f "$set" ] || die "rasm va fayllar alohida to'plamda: ${set##*/} — uni ham shu papkaga yuklab oling"
-    age -d -i "$key" "$set" | tar -C "$out" -xf - || die "ochilmadi: ${set##*/}"; gzip -t "$out/$f" || die "buzuq: $f"
-  fi
+  for f in "$out"/*.sql.xz; do [ -f "$f" ] || continue; xz -dc "$f" | gzip > "${f%.xz}.gz" || die "ochilmadi: ${f##*/}"; rm -f -- "${f:?}"; done
+  # kerakli boshqa to'plamlar
+  while read -r f; do [[ $f =~ ^iqror-(fayl|kod)_[0-9_]+\.tar\.age$ ]] || die "TOPLAMLAR.txt noto'g'ri: $f"
+    if [ ! -f "$dir/$f" ]; then case "$f" in iqror-kod_*) echo "⚠️ sayt kodi to'plami yo'q: $f — kodni GitHub'dan oling";; *) echo "❌ yetishmaydi: $f"; miss=$((miss + 1));; esac; fi
+  done < "$out/TOPLAMLAR.txt"
+  [ "$miss" = 0 ] || [ "$some" = 1 ] || die "$miss ta to'plam yetishmaydi — himoyalangan papkadan shu papkaga ($dir) yuklab oling (yoki oxiriga --fayllarsiz qo'shing)"
+  mkdir "$out/fayllar"
+  while read -r f; do [ -f "$dir/$f" ] || continue
+    case "$f" in iqror-fayl_*) age -d -i "$key" "$dir/$f" | tar --xattrs --xattrs-include='user.*' -C "$out/fayllar" -xf - || die "ochilmadi: $f";;
+      *) age -d -i "$key" "$dir/$f" | tar -C "$out" -xf - || die "ochilmadi: $f";; esac
+  done < "$out/TOPLAMLAR.txt"
+  # ro'yxatda yo'q (keyin o'chirilgan) fayllar olib tashlanadi, qolganlari sha256 bilan tekshiriladi
+  command -v python3 >/dev/null || die "python3 kerak"
+  python3 -I - "$out" "$some" <<'PY' || die "rasm va fayllar to'liq emas"
+import hashlib, os, sys
+out, some = os.path.realpath(sys.argv[1]), sys.argv[2] == '1'; root = os.path.join(out, 'fayllar')
+want = {}
+for ln in open(os.path.join(out, 'fayllar.tsv'), encoding='utf-8', errors='surrogateescape'):
+    p, size, sha, _ = ln.rstrip('\n').split('\t'); want[p] = sha
+extra = bad = 0; seen = set()
+for d, _, fs in os.walk(root):
+    for n in fs:
+        full = os.path.join(d, n); rel = os.path.relpath(full, root)
+        if rel not in want: os.unlink(full); extra += 1; continue
+        h = hashlib.sha256()
+        with open(full, 'rb') as f:
+            for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
+        if h.hexdigest() != want[rel]: bad += 1; print('   buzuq:', rel)
+        else: seen.add(rel)
+miss = len(want) - len(seen) - bad
+print(f"   rasm va fayllar: {len(seen)} ta mos, yetishmaydi: {miss}, buzuq: {bad}" + (f", keyin o'chirilgani olinmadi: {extra}" if extra else ''))
+sys.exit(1 if bad or (miss and not some) else 0)
+PY
   echo "✓ to'plam ochildi va tekshirildi: $out"; ( cd "$out" && find . -maxdepth 1 -type f -printf '   %f  %s bayt\n' | LC_ALL=C sort )
 }
 
@@ -88,6 +117,7 @@ cmd_drill(){
   [ "$n" -gt 0 ] || die "nusxada jadval topilmadi"
   echo "✓ $n ta jadval, $(awk -F'\t' '{s += $2} END {print s + 0}' "$TMPD/c") qator — nusxadagi bilan aynan teng"
   compare postgres "$TMPD/r" | awk -F'\t' '$2 != $3 {k++; if (k <= 25) print "   " $1 ": nusxada " $2 ", hozir " $3} END {if (k) print "   jonli bazada " k " ta jadval farq qiladi (zaxiradan keyingi ish — odatiy hol)"; else print "✓ jonli baza bilan ham bir xil"}'
+  if [ -d "$D/fayllar" ]; then echo "✓ rasm va fayllar: $(find "$D/fayllar" -type f | wc -l) ta (ochishda tekshirilgan)"; FULL=" "; fi
   for f in "$FULL" "$INC"; do if [ -n "$f" ] && [ -f "$D/$f" ]; then tar -tzf "$D/$f" >/dev/null && echo "✓ fayllar arxivi ochiladi: $f"; fi; done
   [ -n "$FULL" ] || echo "⚠️ rasm va fayllar arxivi yo'q"
   echo "✓ MASHQ O'TDI: $STAMP nusxasi, $(( $(date +%s) - t0 )) soniya"
@@ -124,7 +154,8 @@ cmd_data(){
   [ "$(q postgres 'select count(*) from auth.users')" = 0 ] || die "auth.users bo'sh emas — bu buyruq faqat yangi bazaga"
   [ "$(q postgres "select (to_regclass('storage.objects') is not null and to_regclass('auth.identities') is not null)::text")" = true ] || die "Supabase hali to'liq ko'tarilmagan (auth / storage jadvallari yo'q) — «docker compose ps» hammasi healthy bo'lgach qayta ishga tushiring"
   local V; V=$(vol); [ -d "$V" ] || die "fayllar papkasi yo'q: $V"
-  [ -z "$FULL" ] || [ -z "$(find "$V" -mindepth 1 -type f -print -quit)" ] || die "fayllar papkasi bo'sh emas: $V"
+  local TREE=0; if [ -d "$D/fayllar" ]; then TREE=1; fi
+  { [ -z "$FULL" ] && [ "$TREE" = 0 ]; } || [ -z "$(find "$V" -mindepth 1 -type f -print -quit)" ] || die "fayllar papkasi bo'sh emas: $V"
   TMPD=$(mktemp -d); trap cleanup EXIT; trap 'exit 1' INT TERM
   echo "1/4 Hisoblar"
   DRILL="iqror_drill_$(date +%Y%m%d%H%M%S)_$$"; docker exec "$DB_CONT" createdb -U postgres "$DRILL"
@@ -135,10 +166,11 @@ cmd_data(){
   gzip -dc "$D/$DB" | f_public | load postgres || die "maktab ma'lumoti tiklanmadi (bitta tranzaksiya: hech narsa yozilmagan). Sababini tuzatib, bazani qaytadan bo'sh ko'taring"
   echo "3/4 Fayllar"
   gzip -dc "$D/$SM" | load postgres || die "fayllar ro'yxati tiklanmadi"
-  if [ -n "$FULL" ]; then
+  if [ -n "$FULL" ] || [ "$TREE" = 1 ]; then
     docker stop "$ST_CONT" >/dev/null 2>&1 || true
-    local X=(--xattrs --xattrs-include='user.*' --listed-incremental=/dev/null)
-    tar "${X[@]}" -xzf "$D/$FULL" -C "$V"; if [ -f "$D/$INC" ]; then tar "${X[@]}" -xzf "$D/$INC" -C "$V"; fi
+    local X=(--xattrs --xattrs-include='user.*')
+    if [ "$TREE" = 1 ]; then tar "${X[@]}" --numeric-owner -C "$D/fayllar" -cf - . | tar "${X[@]}" --numeric-owner -C "$V" --no-overwrite-dir -xpf -
+    else tar "${X[@]}" --listed-incremental=/dev/null -xzf "$D/$FULL" -C "$V"; if [ -f "$D/$INC" ]; then tar "${X[@]}" --listed-incremental=/dev/null -xzf "$D/$INC" -C "$V"; fi; fi
     fix_types "$V" || FILES_BAD=1
     docker start "$ST_CONT" >/dev/null 2>&1 || echo "⚠️ $ST_CONT konteynerini qo'lda ishga tushiring"
   else echo "⚠️ rasm va fayllar arxivi yo'q — tiklanmadi"; fi
