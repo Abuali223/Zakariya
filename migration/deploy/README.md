@@ -285,6 +285,12 @@ sozlash: `sudo apt install -y rclone && sudo rclone config` (masalan Google Driv
 `RCLONE_REMOTE=iqrorcrypt:zaxira` (har kecha faqat shu kungi fayllar ketadi: storage — haftada bir to'liq nusxa, boshqa kunlari
 o'zgarganlar). Har chorak tiklash mashqi — `RESTORE.md` §11 (haqiqiy Supabase'ga tiklash mashqi — §11.2).
 
+## Serverdan tashqaridagi shifrlangan nusxa (`offsite.sh`, `restore.sh`, `offsite-setup.sh`)
+Kuniga 3 marta (Toshkent 03:50, 13:00, 18:00) bitta to'liq to'plam: baza, hisoblar, fayllar, sozlamalar, kod — serverda ochib bo'lmaydigan qilib
+shifrlanadi, yuboriladi va yetib borgani hajm + MD5 bilan tekshiriladi. O'rnatish, himoya va mashq: `docs/zaxira/README.md`; tiklash: `RESTORE.md` §0;
+hujumdan keyin: §12. Holat — admin «🩺 Tizim holati» («Tashqi nusxa»), Telegram (`auth/backup-alert.cjs`) va email (`docs/zaxira/qoriqchi.gs`).
+Yuqoridagi `RCLONE_REMOTE` (ochiq holda yuboradi) buning o'rnini bosmaydi — yoqmang.
+
 ## Node paketlari (lockfile) — `deploy.sh` (audit 2026-12-15 A10-F6, 2026-12-17 R10-1/R10-2)
 Xizmatlar paketlarni o'z kod papkasidan yuklaydi: umumiy `server/sb-admin.js` — `@supabase/supabase-js`'ni `/opt/iqror/server/node_modules`
 dan (auth, to'lov, AI, Sheets — hammasi shu orqali), auth — `auth/node_modules`, AI — `@anthropic-ai/sdk`'ni `ai-assistant/node_modules`

@@ -174,7 +174,8 @@ function dailyPlan(row, nowMs) {
 
 // Qabul qiluvchilar (kunlik hisobot va kassa xabarlari — bitta qoida): faol Direktorlarning faol xodim bog'lanishlari, botdagi
 //   /sozlamalar'da kunlik hisobot o'chirilmagan. -> { rcpt } | { error: 'links' | 'users', table, message }
-async function directorLinks(sb) {
+//   opt.all — sozlamadan qat'i nazar (zaxira ogohlantirishi, backup-alert.cjs).
+async function directorLinks(sb, opt) {
   const { data: links, error: le } = await sb.from('telegram_links').select('id,uid,chatId,prefs,status,kind').eq('kind', 'staff').eq('status', 'active');
   if (le) return { error: 'links', table: 'telegram_links', message: le.message };
   const uids = [...new Set((links || []).map(l => l.uid))];
@@ -184,7 +185,7 @@ async function directorLinks(sb) {
     if (ue) return { error: 'users', table: 'users', message: ue.message };
     dirs = new Set((us || []).filter(u => u.role === 'director' && String(u.status || 'active') === 'active').map(u => u.id));
   }
-  return { rcpt: (links || []).filter(l => dirs.has(l.uid) && !(l.prefs && l.prefs.daily === false)) };
+  return { rcpt: (links || []).filter(l => dirs.has(l.uid) && ((opt && opt.all) || !(l.prefs && l.prefs.daily === false))) };
 }
 // Asosiy ish (sinovda soxta sb/tg bilan chaqiriladi). -> { sent, skipped, reason?, text? }
 async function runDaily({ sb, tg, health, dry, force, now, log }) {
@@ -423,4 +424,4 @@ if (require.main === module) {
     if (r.exit) process.exitCode = r.exit;
   })().catch(e => { console.error('tg-daily xato:', (e && e.message) || e); process.exit(1); });
 }
-module.exports = { composeDaily, kassaLines, dailyPlan, runDaily, runKassa, runCron, kassaCloseText, kassaMonthText, KASSA_CLOSE_H };
+module.exports = { composeDaily, kassaLines, dailyPlan, runDaily, runKassa, runCron, kassaCloseText, kassaMonthText, KASSA_CLOSE_H, directorLinks, deliver, tkDay, tkHour };

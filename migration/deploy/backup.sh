@@ -218,7 +218,9 @@ STSAVED=0; STKIND=""; STERR=""; STALERT=""
 need_inc(){ find "$STORAGE_VOL" -type f -newer "$BACKUP_DIR/storage_full_$ST_BASE.snar" -printf '%s\n' 2>/dev/null | awk '{s += $1} END {printf "%d", s / 1024}'; }
 st_tar(){ # $1 = .snar (shu yerda yangilanadi), $2 = arxiv
   local rc=0
-  tar --listed-incremental="$1" -czf - -C "$STORAGE_VOL" . > "$2" || rc=$?
+  # --xattrs: Supabase Storage har faylning turini (content-type) faylning kengaytirilgan atributida saqlaydi — ularsiz tiklangan
+  #   fayl diskda bor, lekin sayt uni ocholmaydi (HTTP 500; tiklash mashqida topilgan, 2026-12-26). Eski arxivlar — restore.sh tuzatadi.
+  tar --xattrs --xattrs-include='user.*' --listed-incremental="$1" -czf - -C "$STORAGE_VOL" . > "$2" || rc=$?
   [ "$rc" = 1 ] && echo "⚠️ [$(date)] storage: zaxira paytida ayrim fayllar o'zgardi (tar kodi 1) — arxiv saqlandi, o'zgargani keyingi zaxirada"
   [ "$rc" -le 1 ]
 }

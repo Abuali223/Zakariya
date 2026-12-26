@@ -5313,6 +5313,19 @@ Egasi (2026-12-26): «Kassada kirim-chiqim 0 turishi sababini aniqla» — kun y
 - **Sinov:** `kassa-kataklar.test.mjs` 10; kassa bo'limi haqiqiy lokal PG16 bilan jsdom'da 19/19 (haqiqiy 00:00 almashishi, qurilma mintaqasi Nyu-York, sinov kassasi,
   to'xtatilgan kassa). Haqiqiy brauzerda (`tests/kassa-e2e`), telefon kengligida va jonli saytda sinalmagan.
 
+## 157) Tashqi shifrlangan nusxa va tiklash rejimi — 2026-12-26 (serverga hali O'RNATILMAGAN)
+
+Egasi (2026-12-26): «Kelajakda serverga zarar yetsa, yoki haker ataka bo'lib ma'lumotlar o'chib ketsa qayta tiklash rejimi qilish kerak».
+
+- **Maqsad:** bitta to'liq to'plam (baza, hisoblar, fayllar, sozlamalar, kod), serverda ochilmaydigan shifr, server o'chira olmaydigan joy, sinalgan tiklash.
+- **`offsite.sh`** — bitta to'liq to'plam, `age` ochiq kaliti bilan (yopiq kalit serverda bo'lmaydi), yuborilgach hajm + MD5; jadval keskin kamaysa ogohlantirish.
+- **`docs/zaxira/qoriqchi.gs`** — egasining Google hisobida: yangi to'plamni server ko'rmaydigan papkaga ko'chiradi, kelmasa / o'chirilsa / kichraysa email.
+- **`restore.sh`** — `open`, `drill` (vaqtinchalik baza), `data` (faqat bo'sh bazaga), `check`. **`auth/backup-alert.cjs`** — Direktorga Telegram.
+- **Topilgan xato (tuzatildi):** `backup.sh` storage arxivi fayl turini (xattr) saqlamasdi — tiklangan rasmlar HTTP 500 berardi. Endi saqlaydi; eski arxivni `restore.sh` tuzatadi.
+- **Migratsiya yo'q**, `SERVER_VER` o'zgarmadi. O'rnatilmaguncha ishlaydigan yagona o'zgarish — `backup.sh` (`--xattrs`) va «Tizim holati»dagi yangi kulrang qator.
+- **Sinov:** haqiqiy Supabase konteynerlari (Postgres 15.8.1.085, GoTrue, Storage), soxta ma'lumot: to'plam → toza bazaga tiklash, 164 jadval teng, 12/12 eski parol,
+  5/5 fayl; ustidan zanjir xatosiz. `offsite.test.mjs` 7, `zaxira-qoriqchi.test.mjs` 6, `backup-alert.test.cjs` 12. Jonli serverda, haqiqiy Drive va Apps Script'da sinalmagan.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

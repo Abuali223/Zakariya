@@ -9,6 +9,24 @@ haqiqiy avariya kuni birinchi marta o'qiladigan yo'riqnoma ishlamay qolishi mumk
 
 Maqsad (RTO — tizim qancha vaqtda qayta ishlaydi): **4 soat** ichida. Haqiqiy natijani pastdagi jadvalga yozing.
 
+## 0. Tashqi (shifrlangan) to'plamdan tiklash — eng qisqa yo'l
+Server yo'qolgan yoki unga ishonib bo'lmasa — shu yo'l. Kerak: oxirgi yaxshi `iqror-set_<vaqt>.tar.age` (himoyalangan papkadan; ko'p fayl
+bo'lsa yonida `iqror-files_…` ham), **yopiq kalit** (kalit egasida) va yangi toza server. Bitta to'plam ichida hammasi bor: baza,
+hisoblar, rasm va fayllar, sozlamalar, sayt kodi (`kod_…`, GitHub ishlamasa ham), cron ro'yxati (`server_…`).
+```bash
+sudo apt install -y age python3 && sudo install -d -m 700 /root/tiklash      # to'plam va kalit faylini shu papkaga qo'ying (600)
+# restore.sh — repo'dan (2-band 5-qadam); GitHub bo'lmasa — to'plam ichidagi kod_….tar.gz dan
+sudo bash ~/iqror-repo/migration/deploy/restore.sh open /root/tiklash/iqror-set_<vaqt>.tar.age /root/tiklash/kalit.txt /root/tiklash/ochiq
+sudo rm /root/tiklash/kalit.txt                                              # kalit serverda qolmasin
+```
+So'ng: **2-band** (server), **3–4-band** (sozlamalar, Supabase; arxiv — `/root/tiklash/ochiq/secrets_….tar.gz`; **hujumdan keyin — 12-band**:
+eski kalitlar qo'yilmaydi), keyin 5–7-bandlar o'rniga BITTA buyruq va 8–9-bandlar:
+```bash
+sudo bash ~/iqror-repo/migration/deploy/restore.sh data /root/tiklash/ochiq  # baza + hisoblar + fayllar; oxirida har jadval nusxa bilan solishtiriladi
+```
+`data` faqat bo'sh bazaga yozadi (jadval bo'lsa — to'xtaydi). 2026-12-26 da haqiqiy Supabase konteynerlarida (Postgres 15.8, GoTrue, Storage)
+sinalgan: 164 jadval aynan teng, eski parol bilan kirish ishladi, fayllar aynan mos ochildi. Jonli serverdagi nusxa bilan — hali sinalmagan (11-band).
+
 ## 1. Kerakli fayllar (bir xil vaqt belgisi `<vaqt>`, masalan `20261031_223001`)
 
 | Fayl | Ichida | Kerak bo'ladi |
@@ -140,10 +158,13 @@ sudo sh -c 'cd "$1" && docker compose stop storage' _ "$SD"
 V="$SD/volumes/storage"      # storage boshqa joyda bo'lsa: sudo docker inspect supabase-storage (Mounts → /var/lib/storage)
 cd /joy/zaxira
 F=$(sudo ls | grep -E '^storage_full_[0-9]{8}_[0-9]{6}\.tar\.gz$' | sort | awk '$0 <= "storage_full_<vaqt>.tar.gz"' | tail -n 1); echo "to'liq nusxa: $F"
-sudo tar --listed-incremental=/dev/null -xzf "$F" -C "$V"
-sudo test -f storage_inc_<vaqt>.tar.gz && sudo tar --listed-incremental=/dev/null -xzf storage_inc_<vaqt>.tar.gz -C "$V"
+sudo tar --xattrs --xattrs-include='user.*' --listed-incremental=/dev/null -xzf "$F" -C "$V"
+sudo test -f storage_inc_<vaqt>.tar.gz && sudo tar --xattrs --xattrs-include='user.*' --listed-incremental=/dev/null -xzf storage_inc_<vaqt>.tar.gz -C "$V"
 sudo sh -c 'cd "$1" && docker compose start storage' _ "$SD"
 ```
+⚠️ Supabase Storage har faylning turini faylning kengaytirilgan atributida saqlaydi (`user.supabase.content-type`). 2026-12-26 gacha olingan
+arxivlarda u YO'Q: qo'lda ochilgan fayl diskda bor, lekin sayt uni ocholmaydi (HTTP 500). `restore.sh data` buni bazadagi yozuvdan o'zi
+tuzatadi — shuning uchun qo'lda emas, shu buyruq bilan tiklang.
 Eski formatdagi zaxira (bitta `storage_<vaqt>.tar.gz`): `sudo tar -xzf storage_<vaqt>.tar.gz -C "$V"` (yuqoridagi ikki `tar` o'rniga).
 
 ## 8. Server kodi, node paketlari, sayt va xizmatlar
@@ -186,6 +207,10 @@ sudo crontab -l | grep -E 'iqror-backup\.sh|iqror-auth-gc'          # ikkala qat
 | | | | | | | |
 
 ## 11. Har chorak mashq (30 daqiqa, ishlayotgan tizimga tegmaydi)
+**Tez yo'li:** `sudo bash ~/iqror-repo/migration/deploy/restore.sh drill` — eng yangi zaxirani vaqtinchalik bazaga tiklaydi (hisoblar ham), har
+jadvaldagi qatorlar sonini nusxa bilan (aynan teng bo'lishi shart) va jonli baza bilan solishtiradi, faqat o'zi yaratgan `iqror_drill_…`
+bazasini o'chiradi. Oxirgi qator `✓ MASHQ O'TDI` bo'lsin — 10-banddagi jadvalga yozing. Tashqi to'plam va yopiq kalitni ham sinang:
+kompyuterda `age -d -i kalit.txt iqror-set_….tar.age > sinov.tar` xatosiz ochilsin (so'ng `sinov.tar` ni o'chiring). Qo'lda, batafsil:
 1. **Baza zaxirasi o'qiladimi** — ishlayotgan serverda VAQTINCHALIK bazaga yuklab ko'rish (asosiy bazaga tegmaydi). Bu mashq
    fayl butunligini va ma'lumot sonlarini tekshiradi, lekin egalik muammolarini USHLAMAYDI (`iqror_drill`ni `postgres` o'zi yaratadi —
    uning `public` sxemasi ham `postgres`niki); ular uchun — 2-mashq:
@@ -211,3 +236,24 @@ sudo docker exec supabase-db dropdb -U postgres iqror_drill
    `openssl enc -d … | tar -tzf -`) — ro'yxatda `.env`, `docker-compose.yml` va `config.json`lar bo'lishi kerak.
 5. **Tashqi nusxa bormi** — `rclone ls <remote>` (yoki kompyuterdagi nusxa) — oxirgi kunlar fayllari va oxirgi `storage_full_`.
 6. Yilda bir marta — **to'liq mashq** bo'sh VPS'da (yuqoridagi 2–9-qadamlar; 2-mashqni ham o'z ichiga oladi) va RTO'ni jadvalga yozing.
+
+## 12. Hujumdan keyin (serverga begona kirgan bo'lsa)
+Buzilgan serverni «tozalab» ishlatmang va ustiga tiklamang: unda qoldirilgan yashirin kirish yo'li bo'lishi mumkin. Tartib:
+1. **Uzish, o'chirmaslik.** Provayder kabinetida serverni tarmoqdan uzing (yoki to'xtating) va diskidan surat (snapshot) oling — iz va dalil.
+2. **Tashqi kirishlarni yopish** (toza kompyuterdan): Google hisobi — «Uchinchi tomon ilovalari»dan rclone ruxsatini bekor qilish, parol va
+   ikki bosqichli kirish; provayder kabineti, domen, GitHub paroli va kalitlari; Click / Uzum / Eskiz'ga xabar berib, eski kalitlarni to'xtatish.
+3. **Qaysi nusxa toza.** Hujum boshlangan paytdan OLDINGI to'plamni tanlang (himoyalangan papkada 14 kun hammasi, 90 kun kunlik, 12 oy oylik).
+   Shubhali davrdagi to'lovlar provayder va bank ko'chirmasidan qayta kiritiladi.
+4. **Yangi server**, 0-band bo'yicha. Farqi: `secrets_…` arxividan `.env` va `config.json` larni aynan KO'CHIRMANG — tuzilishini oling, quyidagi
+   qiymatlarni YANGISIGA almashtiring. `docker-compose*.yml`, `kong.yml`, nginx va unit fayllarini repo / rasmiy namuna bilan solishtiring;
+   cron ro'yxatidan faqat tanish qatorlarni qo'ying; kodni GitHub'dagi tekshirilgan commit'dan oling.
+5. **Almashtiriladigan kalitlar:** Supabase `.env` — `POSTGRES_PASSWORD`, `JWT_SECRET` va undan chiqadigan `ANON_KEY` / `SERVICE_ROLE_KEY`,
+   `DASHBOARD_PASSWORD`, `SECRET_KEY_BASE`, `VAULT_ENC_KEY` (yangi `JWT_SECRET` hamma eski seansni ham bekor qiladi); yangi anon kalit —
+   `sb-config.js`; `config.json` lar — `serviceRoleKey`, `hmacSecret`, Click `secretKey`, Uzum `login` / `password`, Eskiz, `anthropicKey`,
+   Telegram `botToken` va `webhookSecret` (BotFather → yangi token, so'ng admin paneldan qayta ulash; bazadagi eski qator o'chiriladi),
+   Hik `secret` / `agentSecret`, Google Sheets kalit fayli; server SSH kalitlari; tashqi nusxa ruxsati (`offsite-setup.sh --drive`).
+   Yopiq nusxa kaliti serverda bo'lmagan — almashtirish shart emas (o'sha paytda serverga qo'yilgan bo'lsa — yangilang).
+6. **Hisoblar.** Parol xeshlari o'g'irlangan bo'lishi mumkin: xodimlar (Direktor, moliya, kassir, HR birinchi) parolini almashtiradi; ota-onalarga
+   SMS orqali qayta tiklash. `users` jadvalida notanish yoki roli ko'tarilgan hisob yo'qligini, refund PIN'ni tekshiring.
+7. **9-band** ro'yxati, so'ng ikki hafta kundalik kuzatuv. Shaxsiy ma'lumot sizgan bo'lishi mumkin bo'lsa — huquqshunos bilan vakolatli organga
+   xabar berish muddatini aniqlang (chet elga uzatishda sizish uchun 24 soat belgilangan: VM 415-son, 29.07.2026).

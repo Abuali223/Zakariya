@@ -262,6 +262,13 @@ if git show "FETCH_HEAD:migration/deploy/backup.sh" > "$TMPD/backup.sh" 2>/dev/n
     else echo "⚠️  root crontab'dagi zaxira qatorini $BKBIN ga o'tkazib bo'lmadi — qo'lda: migration/deploy/README.md «kunlik zaxira cron»"; fi
   fi
 else echo "⚠️  migration/deploy/backup.sh (FETCH_HEAD) o'qilmadi yoki sintaksis xato — $BKBIN yangilanmadi"; fi
+# Tashqi nusxa skriptlari — faqat o'rnatilgan bo'lsa (offsite-setup.sh) yangilanadi; o'rnatilmagan serverda hech narsa qo'shilmaydi.
+for s in offsite restore; do
+  sudo test -f "/usr/local/sbin/iqror-$s.sh" || continue
+  if git show "FETCH_HEAD:migration/deploy/$s.sh" > "$TMPD/$s.sh" 2>/dev/null && bash -n "$TMPD/$s.sh" 2>/dev/null; then
+    sudo cmp -s "$TMPD/$s.sh" "/usr/local/sbin/iqror-$s.sh" || { sudo install -o root -g root -m 0755 "$TMPD/$s.sh" "/usr/local/sbin/iqror-$s.sh" && echo "    ✓ tashqi nusxa skripti yangilandi: iqror-$s.sh"; } || echo "⚠️  iqror-$s.sh yangilanmadi — eski skript bilan ishlaydi"
+  else echo "⚠️  migration/deploy/$s.sh (FETCH_HEAD) o'qilmadi — iqror-$s.sh yangilanmadi"; fi
+done
 
 echo "==> 3/7 SQL migratsiyalar (kanonik run-all.sql zanjiri — BITTA tranzaksiyada)..."
 # YAGONA MANBA: migration/run-all.sql — toza o'rnatish bilan AYNAN bir xil fayllar va tartib. Avvalgi

@@ -196,7 +196,7 @@ const A = (state, id) => state.authUsers.find(u => u.id === id) || {};
       return { status: 404, body: '' };
     });
     const log = opt.log != null ? opt.log : '[Fri Oct 30 22:30:01 UTC 2026] backup OK -> /opt/iqror/backups/db_1.sql.gz (1M) + auth + storage\n[Sat Oct 31 08:30:01 UTC 2026] backup OK -> /opt/iqror/backups/db_2.sql.gz (1M) + auth + storage + sirlar; eski >60 kun o\'chirildi\n';
-    const readTail = async file => { if (file !== '/var/log/iqror-backup.log') { const e = new Error('no'); e.code = 'ENOENT'; throw e; } return { text: log, mtimeMs: opt.mtimeMs }; };
+    const readTail = async file => { if (opt.offsite != null && file === '/var/lib/iqror-offsite/status.json') return { text: opt.offsite }; if (file !== '/var/log/iqror-backup.log') { const e = new Error('no'); e.code = 'ENOENT'; throw e; } return { text: log, mtimeMs: opt.mtimeMs }; };
     const tplCalls = [];
     const eskiz = { balance: opt.balance || (async o => ({ ok: true, balance: 125000, _t: o && o.timeoutMs })),
       templates: opt.templates || (async o => { tplCalls.push(o); return { ok: true, list: [] }; }) };
@@ -221,7 +221,7 @@ const A = (state, id) => state.authUsers.find(u => u.id === id) || {};
     const { DH } = healthWorld();
     const r = await DH.handle('jwt_dir1');
     const c = k => (r.body.checks || []).find(x => x.key === k) || {};
-    ok('200 + 8 ta tekshiruv', r.httpStatus === 200 && (r.body.checks || []).length === 8, J(r.body));
+    ok('200 + 9 ta tekshiruv', r.httpStatus === 200 && (r.body.checks || []).length === 9, J(r.body));
     ok('auth/db/gotrue — yashil', c('auth').ok === true && c('db').ok === true && c('gotrue').ok === true, J(r.body.checks));
     ok('eskiz — balans (sozlamada yoqilgan, 3 s muddat)', c('eskiz').ok === true && c('eskiz').info === 'balans: 125 000', J(c('eskiz')));
     ok('to‘lov serveri — yashil; AI — qizil «ulanib bo‘lmadi»', c('pay').ok === true && c('ai').ok === false && /ulanib bo‘lmadi \(ECONNREFUSED\)/.test(c('ai').info), J([c('pay'), c('ai')]));
@@ -296,6 +296,15 @@ const A = (state, id) => state.authUsers.find(u => u.id === id) || {};
     r = await healthWorld({ health: { backupLog: '/nope.log' } }).DH.handle('jwt_dir1');
     ok('log fayli yo‘q — qizil «topilmadi»', r.body.checks.find(x => x.key === 'backup').info === 'log fayli topilmadi', J(r.body.checks.find(x => x.key === 'backup')));
     r = await healthWorld({ health: { payPort: 0, aiPort: 0, backupLog: false } }).DH.handle('jwt_dir1');
+    // Tashqi nusxa (offsite.sh status.json): sozlanmagan — kulrang; yetib borgan — yashil; eski / xato / ogohlantirish / buzuq fayl — qizil.
+    const off = async o => (await healthWorld({ offsite: o }).DH.handle('jwt_dir1')).body.checks.find(x => x.key === 'offsite');
+    const st = x => J(Object.assign({ ok: true, at: '2026-10-31T08:00:00Z', lastOk: '2026-10-31T08:00:00Z', dataAt: '2026-10-31T07:59:00Z', warn: [], error: '' }, x || {}));
+    ok('tashqi nusxa sozlanmagan — kulrang', (await healthWorld().DH.handle('jwt_dir1')).body.checks.find(x => x.key === 'offsite').ok === null);
+    let o1 = await off(st()); ok('tashqi nusxa — yashil, ma’lumot vaqti', o1.ok === true && o1.at === '2026-10-31T07:59:00.000Z', J(o1));
+    o1 = await off(st({ dataAt: '2026-10-30T08:00:00Z' })); ok('tashqi nusxa 28 soatlik — qizil', o1.ok === false && /28 soatdan/.test(o1.info), J(o1));
+    o1 = await off(st({ ok: false, error: 'internet yo‘q', lastOk: '2026-10-30T22:50:00Z' })); ok('tashqi nusxa xato — qizil, oxirgi muvaffaqiyatli vaqti', o1.ok === false && /internet/.test(o1.info) && o1.at === '2026-10-30T22:50:00.000Z', J(o1));
+    o1 = await off(st({ warn: ['«payments» jadvali keskin kamaydi: 900 → 10'] })); ok('jadval keskin kamaygan — qizil', o1.ok === false && /900 → 10/.test(o1.info), J(o1));
+    o1 = await off('{buzuq'); ok('holat fayli buzuq — qizil', o1.ok === false && /o‘qilmadi/.test(o1.info), J(o1));
     ok('o‘chirilgan tekshiruvlar — kulrang', ['pay', 'ai', 'backup'].every(k => r.body.checks.find(x => x.key === k).ok === null), J(r.body.checks));
   }
 

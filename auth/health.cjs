@@ -7,11 +7,12 @@
  *   auth (shu server), db (supabase-js orqali yengil so'rov), gotrue (/auth/v1/health), eskiz (kalit bormi va AMAL
  *   QILADIMI — Eskiz'ga kirib shablonlar ro'yxati so'raladi, SMS yuborilmaydi; auth.health.eskizCheck: false — faqat kalit
  *   borligi; balans — faqat auth.health.eskizBalance: true bo'lsa), pay / ai (127.0.0.1 dagi /health), payments (oxirgi muvaffaqiyatli
- *   onlayn to'lov — payments jadvalidan), backup (oxirgi «backup OK» — zaxira log faylidan).
+ *   onlayn to'lov — payments jadvalidan), backup (oxirgi «backup OK» — zaxira log faylidan), offsite (serverdan tashqaridagi shifrlangan
+ *   nusxa — migration/deploy/offsite.sh yozadigan status.json; sozlanmagan bo'lsa — kulrang).
  * Javob: { ok, at, checks:[{ key, name, ok:true|false|null, info, at?, ms }] } — ok:null = tekshirilmadi/sozlanmagan.
  *   Javobda SIR YO'Q: kalit, token, parol, ulanish manzili, email, telefon chiqmaydi — faqat holat, vaqt va qisqa sabab.
  * Sozlama (auth/config.json → auth.health, hammasi ixtiyoriy): backupLog (standart /var/log/iqror-backup.log; false — o'chiq),
- *   backupMaxAgeHours (26), payPort (8790; 0 — o'chiq), aiPort (8791; 0 — o'chiq), eskizCheck (true), eskizBalance (false).
+ *   offsiteStatus (standart /var/lib/iqror-offsite/status.json; false — o'chiq), backupMaxAgeHours (26 — ikkala nusxa uchun), payPort (8790; 0 — o'chiq), aiPort (8791; 0 — o'chiq), eskizCheck (true), eskizBalance (false).
  */
 const fs = require('fs');
 
@@ -83,6 +84,7 @@ function makeDeepHealth(deps) {
   const port = (v, def) => (v === 0 || v === false) ? 0 : (Number(v) > 0 ? Number(v) : def);
   const PAY = port(H.payPort, 8790), AI = port(H.aiPort, 8791);
   const LOG = H.backupLog === false ? '' : String(H.backupLog || '/var/log/iqror-backup.log');
+  const OFFS = H.offsiteStatus === false ? '' : String(H.offsiteStatus || '/var/lib/iqror-offsite/status.json');
   const MAXH = Number(H.backupMaxAgeHours) > 0 ? Number(H.backupMaxAgeHours) : 26;
 
   async function checkDb() {
@@ -149,6 +151,22 @@ function makeDeepHealth(deps) {
     if (ageH > MAXH) return { ok: false, at, nights7, info: `${Math.floor(ageH)} soatdan beri yangi zaxira yo‘q` };
     return { ok: true, at, nights7, info: 'muvaffaqiyatli' + (miss.length ? ` (${miss.join(', ')} YO‘Q)` : '') };
   }
+  // Tashqi nusxa: oxirgi YETIB BORGAN to'plamdagi ma'lumot qachonniki (dataAt) — «ishga tushdi» emas. Ogohlantirish (masalan jadval keskin
+  //   kamaygan) ham qizil: Direktor ko'rishi kerak.
+  async function checkOffsite() {
+    if (!OFFS) return { ok: null, info: 'tekshirilmaydi' };
+    let j;
+    try { j = JSON.parse((await tail(OFFS, 65536)).text); }
+    catch (e) { if (e && e.code === 'ENOENT') return { ok: null, info: 'sozlanmagan — nusxalar faqat serverda' }; if (e && e.code) throw e; return { ok: false, info: 'holat fayli o‘qilmadi' }; }
+    const at = iso(j && j.ok === true ? j.dataAt : (j && j.lastOk));
+    if (!j || j.ok !== true) return { ok: false, at, info: 'olinmadi: ' + String((j && j.error) || 'noma’lum xato').slice(0, 200) };
+    if (!at) return { ok: false, info: 'vaqtini aniqlab bo‘lmadi' };
+    const ageH = (clock() - Date.parse(at)) / 3600e3;
+    if (ageH > MAXH) return { ok: false, at, info: `${Math.floor(ageH)} soatdan beri yangi tashqi nusxa yo‘q` };
+    const w = Array.isArray(j.warn) ? j.warn.map(String).filter(Boolean) : [];
+    if (w.length) return { ok: false, at, info: 'yuborildi, lekin: ' + w.join('; ').slice(0, 300) };
+    return { ok: true, at, info: 'yetib borgan, tekshirilgan' };
+  }
 
   const LIST = [
     ['db', 'Baza (PostgreSQL)', checkDb],
@@ -158,6 +176,7 @@ function makeDeepHealth(deps) {
     ['ai', 'AI yordamchi', () => checkLocal(AI)],
     ['payments', 'Oxirgi onlayn to‘lov', checkPayments],
     ['backup', 'Oxirgi zaxira', checkBackup],
+    ['offsite', 'Tashqi nusxa (serverdan tashqarida)', checkOffsite],
   ];
   async function run(key, name, fn) {
     const t0 = clock();

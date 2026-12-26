@@ -85,6 +85,7 @@ Sana: 2026-10-30. Direktor uchun qisqa versiya — Claude hujjatining «Yo'l xar
 - [S] Serverda tekshirish: root crontab, cron xizmati, `/var/log/iqror-backup.log`da bugungi «backup OK» (+ auth + storage)
 - [S] Sirlar zaxirasi: Supabase docker `.env`, har `config.json`, `sb/sb-config.js`, nginx va systemd fayllari — backup.sh
 - [M] Shifrlangan nusxa O'zbekistondagi boshqa joyga (boshqa provayder yoki maktab diski; restic/rclone); xorijga faqat huquqshunos ruxsati bilan
+  (2026-12-26: skriptlar tayyor — `docs/zaxira/README.md`; qonun 26.03.2026 da o'zgargan, xorijda saqlash shartlari — o'sha hujjatning «Qonun» bandi)
 - [M] Tiklash yo'riqnomasi + to'liq tiklash mashqi (DB + auth + storage + xizmatlar), RTO yoziladi; har chorakda
 - [S] Tashqi kuzatuv (sayt, `/authapi/health`, `/pay/health`, `/ai/health`) + ikki kishiga Telegram ogohlantirish
 - [S] Chuqur health: `select 1`, GoTrue, Eskiz tokeni va balansi, oxirgi muvaffaqiyatli webhook vaqti
