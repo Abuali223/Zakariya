@@ -304,6 +304,18 @@ const filesOn = () => Number((ST.ov && ST.ov.state && ST.ov.state.version) || 0)
 const rule = op => ((ST.refs && ST.refs.rules) || []).find(r => r.op === op) || null;
 const opName = op => { const r = rule(op); return r ? r.nameUz : op; };
 const artName = id => { const a = ((ST.refs && ST.refs.articles) || []).find(x => x.id === id); return a ? a.nameUz : (id || ''); };
+// Kirim / Chiqim kataklari (egasi, 2026-12-26): ochiq kun — uning jamlari; bugungi kun yopilgan bo'lsa — kun almashguncha o'sha yopilgan kunning
+//   muhrlangan jamlari, sanasi bilan; aks holda (yangi kunda hali hujjat yo'q, kassa to'xtatilgan) — 0. Sana — server sanasi (Toshkent). Sof funksiya.
+export function flowTiles(od, ld, today) {
+  const t = String(today || '').slice(0, 10), day = d => String((d && d.day) || '').slice(0, 10);
+  const docs = d => `${num(d.docs)} ta hujjat${num(d.voids) ? `, ${num(d.voids)} tasi bekor` : ''}`;
+  if (od) return { rec: num(od.receiptsLive), pay: num(od.payoutsLive), recNote: !t || day(od) === t ? 'bugungi ochiq kun' : `ochiq kun: ${dmy(day(od))}`, payNote: docs(od) };
+  if (ld && t && day(ld) >= t) return { rec: num(ld.receipts), pay: num(ld.payouts), recNote: `${dmy(day(ld))} · ${DAY_LBL[ld.status] || ''}`, payNote: `${dmy(day(ld))} · ${docs(ld)}` };
+  const none = (t ? dmy(t) + ' · ' : '') + 'ochiq kun yo‘q';
+  return { rec: 0, pay: 0, recNote: none, payNote: none };
+}
+// Shu lahzadagi Toshkent sanasi (UTC+5, yozgi vaqt yo'q): qurilma soat mintaqasiga bog'liq emas.
+export const tkDayAt = ms => new Date(ms + 5 * 3600e3).toISOString().slice(0, 10);
 const chip = (txt, fg, bg) => `<span class="chip" style="background:${bg};color:${fg};border-color:transparent">${esc(txt)}</span>`;
 const stChip = st => chip(ST_LBL[st] || st, ({ posted: '#157347', void: '#B42318', rejected: '#B42318', cancelled: '#667085', approved: '#175CD3', draft: '#B54708' })[st] || '#475467',
   ({ posted: '#E7F6EC', void: '#FDECEC', rejected: '#FDECEC', cancelled: '#F2F4F7', approved: '#E8F1FD', draft: '#FEF3E2' })[st] || '#F2F4F7');
@@ -393,23 +405,46 @@ export async function renderKassa(ctx) {
   ST.refs = null; ST.people = null; ST.students = null;   // bo'lim har ochilganda ma'lumotnomalar yangidan (boshqa foydalanuvchi qo'shgan kontragent va h.k.)
   $('#view').innerHTML = `<div class="page-head"><h2>Kassa</h2><div class="ph-actions" id="ks-actions"></div></div><div id="ks-body"><div class="card"><div class="loading">Yuklanmoqda…</div></div></div>`;
   await reload();
+  dayWatch();
+}
+// Kun almashishi (egasi, 2026-12-26: «Soat almashganda yangilansin»): ochiq turgan sahifa Toshkent vaqti bilan 00:00 dan keyin o'zi yangilanadi.
+//   Vaqt — server soatidan (javobdagi state.now bilan qurilma soati farqi — DAY_SKEW), qurilma soati yoki mintaqasi noto'g'ri bo'lsa ham.
+//   Uxlagan telefon / yashirin varaq — ochilganda darhol tekshiriladi. Oyna ochiq (kiritilayotgan ma'lumot) yoki boshqa yuklash ketayotgan
+//   bo'lsa — keyingi tekshiruvda; internet bo'lmasa eski ko'rinish (sanasi bilan) turadi va qayta uriniladi.
+let DAY_SKEW = 0, DAY_TIMER = null, DAY_BOUND = false, OV_BUSY = 0;
+const modalOpen = () => { const mb = $('#modal-bg'); return !!(mb && mb.classList.contains('show')); };
+function dayTick() {
+  if (!C || !$('#ks-body')) { clearInterval(DAY_TIMER); DAY_TIMER = null; return; }
+  const today = ST.ov && ST.ov.state && ST.ov.state.today;
+  if (!today || OV_BUSY || modalOpen() || tkDayAt(Date.now() + DAY_SKEW) === String(today).slice(0, 10)) return;
+  reload(null, true).catch(() => {});
+}
+function dayWatch() {
+  clearInterval(DAY_TIMER); DAY_TIMER = setInterval(dayTick, 15000);
+  if (DAY_BOUND) return;
+  DAY_BOUND = true;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) dayTick(); });
+  ['pageshow', 'focus', 'online'].forEach(e => window.addEventListener(e, dayTick));
 }
 // ui-11: ketma-ket so'rovlardan faqat OXIRGISINING javobi olinadi (kassa tez almashtirilsa oldingisi kech kelishi mumkin); kassa (ST.desk)
 //   javob bilan BIRGA almashadi — kutish paytida sahifa va amallar eski kassa ma'lumoti bilan mos qoladi (boshqa kassaga eski qoldiq
-//   yuborilmaydi). desk — almashtirilayotgan kassa (berilmasa — joriy).
+//   yuborilmaydi). desk — almashtirilayotgan kassa (berilmasa — joriy). quiet — kun almashganda o'zi yangilanish: xatoda ko'rinish o'zgarmaydi.
 let OV_SEQ = 0;
-async function reload(desk) {
+async function reload(desk, quiet) {
   const body = $('#ks-body'); if (!body) return;
   const want = desk || ST.desk, seq = ++OV_SEQ;
-  let ov;
+  let ov; OV_BUSY++;
   try { ov = (await Promise.all([call('kassa_overview', { p_desk: want }), loadRefs()]))[0]; }
   catch (e) {
-    if (seq !== OV_SEQ) return;
+    if (seq !== OV_SEQ || quiet) return;
     const ds = $('#ks-desk'); if (ds) ds.value = ST.desk;   // tanlov ko'rsatilgan ma'lumotdagi kassaga qaytadi
     body.innerHTML = `<div class="card"><div class="empty">Kassa ma’lumotini o‘qib bo‘lmadi: ${esc(errText(e))}</div></div>`; return;
   }
+  finally { OV_BUSY--; }
   if (seq !== OV_SEQ) return;                    // eskirgan javob — undan keyin yangi so'rov yuborilgan
+  if (quiet && modalOpen()) return;              // kutish paytida oyna ochilgan — ma'lumoti almashtirilmaydi (keyingi dayTick)
   ST.desk = want; ST.ov = ov;
+  const at = Date.parse((ov.state && ov.state.now) || ''); DAY_SKEW = Number.isFinite(at) ? at - Date.now() : 0;
   if (!$('#ks-body')) return;                    // boshqa bo'limga o'tilgan
   draw();
   loadControl();                                 // nazorat ro'yxati — alohida so'rov, sahifani kutdirmaydi
@@ -520,11 +555,11 @@ function draw() {
   } else {
     const d = od || ld;
     const opening = od ? od.opening : (rs ? rs.amount : (ld ? ld.closing : s.desk.openingAmount));
-    const rec = od ? od.receiptsLive : 0, pay = od ? od.payoutsLive : 0;
+    const fl = flowTiles(od, ld, s.today);
     top = `<div class="acc-kpis">
       <div class="acc-kpi teal"><div><div class="k-l">${od ? 'Kun boshi' : (rs ? 'Qayta ishga tushirish qoldig‘i' : 'Oxirgi qoldiq')}</div><div class="k-v">${esc(som(opening))}</div><div class="k-d">${od ? esc(dmy(od.day)) + ' · ' + DAY_LBL.open : (rs ? esc(dmy(rs.day)) + ' dan · komissiya sanashi' : (ld ? esc(dmy(ld.day)) + ' · ' + (DAY_LBL[ld.status] || '') : 'boshlang‘ich qoldiq'))}</div></div></div>
-      <div class="acc-kpi pos"><div><div class="k-l">Kirim</div><div class="k-v">${esc(som(rec))}</div><div class="k-d">${od ? 'bugungi ochiq kun' : 'ochiq kun yo‘q'}</div></div></div>
-      <div class="acc-kpi neg"><div><div class="k-l">Chiqim</div><div class="k-v">${esc(som(pay))}</div><div class="k-d">${od ? esc(String(od.docs)) + ' ta hujjat' + (num(od.voids) ? ', ' + od.voids + ' tasi bekor' : '') : '—'}</div></div></div>
+      <div class="acc-kpi pos"><div><div class="k-l">Kirim</div><div class="k-v">${esc(som(fl.rec))}</div><div class="k-d">${esc(fl.recNote)}</div></div></div>
+      <div class="acc-kpi neg"><div><div class="k-l">Chiqim</div><div class="k-v">${esc(som(fl.pay))}</div><div class="k-d">${esc(fl.payNote)}</div></div></div>
       <div class="acc-kpi gold"><div><div class="k-l">Kassadagi qoldiq</div><div class="k-v">${esc(som(s.balance))}</div><div class="k-d">${od && od.cashierUid ? 'kassir: ' + esc(od.cashierName || nameOf(od.cashierUid)) : (!started && m.director ? '<a href="#" id="ks-opening">boshlang‘ich qoldiqni o‘zgartirish</a>' : '&nbsp;')}</div></div></div>
     </div>`;
   }

@@ -5298,6 +5298,21 @@ Egasi (2026-12-26): xodim maoshining ma'lum miqdori plastik kartaga (bank hisob 
   marta — yozuvlar o'zgarmadi; superuser bo'lmagan rol bilan 13/13. Haqiqiy Chromium, 1440 va 390 px, lokal PG16: `e2e-karta.cjs` 21/21, `e2e-vedomost.cjs` 32/32
   (PostgREST va supabase-js o'rnida kichik lokal o'rinbosar bilan). Haqiqiy telefonda va jonli serverda sinalmagan.
 
+## 156) Kassa: yopilgan kunning kirim va chiqimi kataklarda, 00:00 da o'zi yangilanadi (reliz 73) — 2026-12-26
+
+Egasi (2026-12-26): «Kassada kirim-chiqim 0 turishi sababini aniqla» — kun yopilgan, kataklar esa faqat ochiq kunni ko'rsatardi; «Ha, shunday qil»
+(oxirgi kunning summasi tursin); «Soat almashganda yangilansin».
+
+- **Kataklar** (`flowTiles`, fin-kassa.js): ochiq kun — avvalgidek. Bugungi kun yopilgan yoki tekshirilgan bo'lsa — kun almashguncha o'sha kunning muhrlangan
+  kirim va chiqimi, sanasi va holati bilan. Yangi kunda hali hujjat bo'lmasa, birorta kun bo'lmasa yoki kassa to'xtatilgan bo'lsa — 0, bugungi sana va
+  «ochiq kun yo'q». Kechadan yopilmay qolgan kun endi «bugungi ochiq kun» emas, «ochiq kun: sana» deb yoziladi. «Oxirgi qoldiq» va «Kassadagi qoldiq» o'zgarmadi.
+- **Kun almashishi** (`dayTick`): ochiq turgan sahifa Toshkent vaqti bilan 00:00 dan keyin 15 soniya ichida o'zi yangilanadi. Vaqt server soatidan (`state.now`)
+  olinadi: qurilma soati yoki mintaqasi xato bo'lsa ham to'g'ri. Uxlagan telefon va yashirin varaq — ochilganda darhol. Oyna ochiq bo'lsa (summa
+  kiritilyapti) — yopilgach. Internet bo'lmasa — eski ko'rinish sanasi bilan turadi, ulangach yangilanadi.
+- **Baza va server o'zgarmadi** (migratsiya yo'q); `SERVER_VER` avvalgidek 71. Kassa hisob-kitobi va yozuvlariga tegilmagan.
+- **Sinov:** `kassa-kataklar.test.mjs` 10; kassa bo'limi haqiqiy lokal PG16 bilan jsdom'da 19/19 (haqiqiy 00:00 almashishi, qurilma mintaqasi Nyu-York, sinov kassasi,
+  to'xtatilgan kassa). Haqiqiy brauzerda (`tests/kassa-e2e`), telefon kengligida va jonli saytda sinalmagan.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
