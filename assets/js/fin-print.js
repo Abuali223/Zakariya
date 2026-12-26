@@ -11,6 +11,7 @@
 //                                     operatsiya bo'yicha, ogohlantirishlar — faqat o'zbek lotin (XLSX: monthReportSheets, kun — daySheets).
 //   payrollHtml(run, lines, ctx, W) — oylik maosh vedomosti (imzo uchun, A4 yotiq; egasi, 2026-12-24): qatorlar, jami, HR / kassir / bosh
 //                                     buxgalter / Moliya menejeri / Direktor imzo qatorlari va tizimdagi tasdiqlar; ctx.steps — payroll_flow.
+//                                     Karta qismi bor oyda (cardDue; egasi, 2026-12-26) — «Kartaga» va «Naqd» ustunlari va jami.
 //   ctx: { org, signatories, names, isTest, lang?, mark?: { mode: 'original' | 'copy' | 'reissue', replaced, draft },
 //          printedBy, printedAt }
 //   W — fin-words.js moduli (sumWords, countWords, fmtMoney, fmtDateLong).
@@ -1546,13 +1547,17 @@ export function payrollHtml(run, lines, ctx, W) {
   const lang = 'uz-latn', t = T[lang], o = ctx.org || {}, mk = ctx.mark || {}, m = v => esc(money(W, v));
   const ls = (lines || []).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   const sum = k => ls.reduce((s, l) => s + num(l[k]), 0), hasPit = ls.some(l => num(l.pit) > 0);
+  const card = l => Math.min(Math.max(0, num(l.payable)), Math.max(0, num(l.cardDue))), hasCard = ls.some(l => card(l) > 0);
   const mon = String(run.id || run.month || ''), monTxt = `${PS[lang].months[Number(mon.slice(5, 7)) - 1] || mon} ${mon.slice(0, 4)}`;
   const marks = marksOf(null, ctx, t), prepared = run.submittedAt ? W.fmtDateLong(tkIso(run.submittedAt), lang) : '';
   const sg = payrollSigns(ctx.steps), chief = pickSign(ctx, 2, null, t.chief), head = pickSign(ctx, 1, null, 'Direktor');
   const ks = ['gross', 'deduction', 'subBonus', 'advance', 'carryIn'].concat(hasPit ? ['pit'] : []);
-  const cols = [['№', 8], ['Xodim', 0], ['ID', 20], ['Maosh', 25], ['Ushlanma', 22], ['O‘rinbosarlik', 22], ['Avans', 22], ['Oldingi qoldiq', 22]].concat(hasPit ? [['JShDS', 22]] : [], [['To‘lanadigan', 27], ['Imzo', 30]]);
+  const cols = hasCard   // ikki ustun ko'p — qolganlari torroq (A4 yotiq, ism ustuniga kamida 40 mm)
+    ? [['№', 8], ['Xodim', 0], ['ID', 18], ['Maosh', 23], ['Ushlanma', 20], ['O‘rinbosarlik', 20], ['Avans', 20], ['Oldingi qoldiq', 20]].concat(hasPit ? [['JShDS', 20]] : [], [['To‘lanadigan', 23], ['Kartaga', 23], ['Naqd', 23], ['Imzo', 22]])
+    : [['№', 8], ['Xodim', 0], ['ID', 20], ['Maosh', 25], ['Ushlanma', 22], ['O‘rinbosarlik', 22], ['Avans', 22], ['Oldingi qoldiq', 22]].concat(hasPit ? [['JShDS', 22]] : [], [['To‘lanadigan', 27], ['Imzo', 30]]);
+  const cardTot = ls.reduce((s, l) => s + card(l), 0), two = (a, b) => hasCard ? `<td class="r">${m(a)}</td><td class="r">${m(b)}</td>` : '';
   const rep = `Oylik maosh vedomosti · ${monTxt}${num(run.version) > 1 ? ` · ${num(run.version)}-versiya` : ''}${marks.length ? ' · ' + marks.join(' · ') : ''}`;
-  const rows = ls.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${esc(l.name || '')}</td><td class="c">${esc(l.personId || '')}</td>${ks.map(k => `<td class="r">${m(l[k])}</td>`).join('')}<td class="r"><b>${m(l.payable)}</b></td><td></td></tr>`).join('');
+  const rows = ls.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${esc(l.name || '')}</td><td class="c">${esc(l.personId || '')}</td>${ks.map(k => `<td class="r">${m(l[k])}</td>`).join('')}<td class="r"><b>${m(l.payable)}</b></td>${two(card(l), Math.max(0, num(l.payable)) - card(l))}<td></td></tr>`).join('');
   const st = s => s ? `tizimda tasdiqlagan: ${[s.byName, stamp(s.at)].filter(Boolean).join(', ')}` : '';
   const line = (a, n, s) => `<div class="sg3"><span class="a">${esc(a)}</span><span class="ln"></span><span class="n">${esc(n || '')}</span><span class="s">${esc(s || '')}</span></div>`;
   const total = sum('payable'), ft = [`Vedomost ${mon} · ${num(run.version) || 1}-versiya`], at = stamp(ctx.printedAt);
@@ -1564,8 +1569,9 @@ export function payrollHtml(run, lines, ctx, W) {
     <div class="ttl">OYLIK MAOSH VEDOMOSTI</div><div class="dt">${esc(monTxt)}${prepared ? ` · tayyorlangan: ${esc(prepared)}` : ''}${num(run.version) > 1 ? ` · ${num(run.version)}-versiya` : ''}</div>
     <table class="t"><colgroup>${cols.map(c => `<col${c[1] ? ` style="width:${c[1]}mm"` : ''}>`).join('')}</colgroup><thead><tr><th class="rep" colspan="${cols.length}">${esc(rep)}</th></tr><tr>${cols.map(c => `<th>${esc(c[0])}</th>`).join('')}</tr></thead>
       <tbody>${rows || `<tr><td colspan="${cols.length}" class="c">Qator yo‘q</td></tr>`}
-      <tr class="tot"><td></td><td>Jami: ${ls.length} xodim</td><td></td>${ks.map(k => `<td class="r">${m(sum(k))}</td>`).join('')}<td class="r">${m(total)}</td><td></td></tr></tbody></table>
+      <tr class="tot"><td></td><td>Jami: ${ls.length} xodim</td><td></td>${ks.map(k => `<td class="r">${m(sum(k))}</td>`).join('')}<td class="r">${m(total)}</td>${two(cardTot, total - cardTot)}<td></td></tr></tbody></table>
     ${fld('To‘lanadigan jami', `<b>${m(total)}</b> so‘m (${esc(W.sumWords(total, lang))})`)}
+    ${hasCard ? fld('Shundan', `kartaga <b>${m(cardTot)}</b> so‘m (bank orqali), naqd <b>${m(total - cardTot)}</b> so‘m (kassadan)`) : ''}
     <div class="sgs">${line('HR menejer', sg.hr && sg.hr.byName, sg.hr ? `ma’lumot yuborgan: ${stamp(sg.hr.at)}` : '')}${line('Tuzdi: kassir', sg.cashier && sg.cashier.byName, sg.cashier ? `tayyorlagan: ${stamp(sg.cashier.at)}` : '')}
       ${line(chief.title, chief.name, '')}${line('Moliya menejeri', sg.fin && sg.fin.byName, st(sg.fin))}${line('Direktor', head.name || (sg.director && sg.director.byName), st(sg.director))}</div>
     ${valid ? `<div class="note">${esc(valid)}</div>` : ''}<div class="ft">${esc(ft.join(' · '))}</div></div>`;

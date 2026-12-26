@@ -117,6 +117,12 @@ alter table public.payroll_lines add column if not exists pit numeric not null d
 --   jadval: payroll_runs ko'p joyda to'liq o'qiladi (qoldiq hisobi, navbat soni) — nusxa faqat qayta yuborish va HR navbatida kerak.
 alter table public.payroll_lines add column if not exists inputs jsonb not null default '{}'::jsonb;
 alter table public.payroll_lines add column if not exists kept boolean not null default false;
+-- (egasi, 2026-12-26) "cardDue" — to'lanadigan summaning KARTAGA o'tkaziladigan qismi: least(to'lanadigan, xodim kartasidagi oylik karta summasi —
+--   teachers / staff."cardPay", salary-carryover.sql). Qolgani ("payable" − "cardDue") — kassadan naqd. Avval karta qismi to'ladi: avans,
+--   ushlanma, oy o'rtasida ishga kirish naqd qismni kamaytiradi, oldingi qoldiq esa uni oshiradi. Bazadan muhrlanadi (mijoz qiymati emas).
+--   Bo'sh (null) — bu relizdan oldin tayyorlangan vedomost (bo'linmagan, avvalgidek beriladi). Bo'linish summani o'zgartirmaydi: to'lov
+--   chegarasi, oldingi qoldiq, JShDS va bosh kitob (Dt xarajat Kt 6710) butun summadan; karta qismi 6710 / 5110 (bank), naqd — 6710 / 5010.
+alter table public.payroll_lines add column if not exists "cardDue" numeric;
 create table if not exists public.payroll_approved (
   id            text primary key,                      -- 'YYYY-MM' (payroll_runs.id)
   lines         jsonb not null default '{}'::jsonb,    -- {maosh kaliti: oxirgi tasdiqlangan qator (id / runId / Direktor tasdig'isiz)}
@@ -266,7 +272,7 @@ declare v_uid text := app.uid(); r public.payroll_runs%rowtype; x jsonb; v_type 
         v_g numeric; v_d numeric; v_s numeric; v_a numeric; v_c numeric; v_p numeric; v_w numeric; v_nd boolean; v_pit numeric;
         n int := 0; t_g numeric := 0; t_d numeric := 0; t_p numeric := 0; t_pit numeric := 0; v_ids text[] := '{}'; n_over int; s_over numeric;
         v_prev jsonb; v_pk text; v_old jsonb; v_kept boolean; v_fix boolean; v_det jsonb; v_inp jsonb; v_nm text; v_used text[] := '{}';
-        n_kept int := 0; n_fix int := 0; n_del int := 0;
+        n_kept int := 0; n_fix int := 0; n_del int := 0; v_cp numeric; v_cd numeric; t_cd numeric := 0;
 begin
   if v_uid is null or not app.is_cashier() then
     raise exception 'Ruxsat yo''q: oylik vedomostni kassir tayyorlaydi' using errcode = '42501';
@@ -308,11 +314,11 @@ begin
     if v_pid = any(v_ids) then raise exception 'Vedomostda takroriy maosh ID: %', v_pid using errcode = '23505'; end if;
     v_ids := v_ids || v_pid;
     -- Xodim bazadan (ID, ism, teskari havola): mijoz yuborgan refId'ga ishonilmaydi (o'z qatori «Direktor tasdig'i»dan chetlab o'tmasin).
-    v_ref := null; v_name := null; v_link := null;
+    v_ref := null; v_name := null; v_link := null; v_cp := null;
     if v_type = 'teacher' then
-      select t.id, t.name, t."userUid" into v_ref, v_name, v_link from public.teachers t where coalesce(nullif(btrim(t."teacherId"), ''), t.id) = v_pid limit 1;
+      select t.id, t.name, t."userUid", t."cardPay" into v_ref, v_name, v_link, v_cp from public.teachers t where coalesce(nullif(btrim(t."teacherId"), ''), t.id) = v_pid limit 1;
     else
-      select s.id, s.name, s."userUid" into v_ref, v_name, v_link from public.staff s where coalesce(nullif(btrim(s."staffId"), ''), s.id) = v_pid limit 1;
+      select s.id, s.name, s."userUid", s."cardPay" into v_ref, v_name, v_link, v_cp from public.staff s where coalesce(nullif(btrim(s."staffId"), ''), s.id) = v_pid limit 1;
     end if;
     -- (R3-2) shu xodimning oxirgi tasdiqlangan qatori: maosh kaliti, bo'lmasa xodim kartasi bo'yicha
     v_fix := coalesce(x -> 'correct' = 'true'::jsonb, false);
@@ -361,28 +367,29 @@ begin
     --   app.payroll_pit, fin-gl-payroll.sql — zanjirda keyinroq, plpgsql chaqiruv ishga tushganda aniqlanadi). Soliqlar o'chiq — 0.
     v_pit := coalesce(app.payroll_pit(p_month, v_type, v_ref, v_g, v_d, v_s), 0);
     v_p := greatest(0, round(v_g - v_a - v_d + v_s + v_c - v_pit));
+    v_cd := least(v_p, greatest(0, round(coalesce(v_cp, 0))));   -- karta qismi: xodim kartasidagi HOZIRGI summadan (qayta ochilgan oyda ham)
     -- HR / Moliya menejerining o'z qatori — Direktor tasdig'ida. Xodim kartasi foydalanuvchiga ikki yo'l bilan bog'lanadi: asosiy havola
     --   (users."staffRefType" / "staffRefId") yoki teskari havola (staff / teachers."userUid", staff-user-link.sql — ikkinchi lavozim
     --   kartasi shu yo'l bilan bog'lanadi); ikkalasi ham tekshiriladi (kassa moduli app.kassa_user_cards bilan bir xil qoida).
     v_nd := exists (select 1 from public.users u where u.role in ('hr', 'finance_mgr')
                      and ((u."staffRefType" = v_type and u."staffRefId" = v_ref) or u.id = nullif(v_link, '')));
     insert into public.payroll_lines(id, "runId", "personType", "personId", "refId", name, gross, deduction, "subBonus", advance, "carryIn", payable,
-                                     "workedMin", details, "needsDirector", pit, inputs, kept)
+                                     "workedMin", details, "needsDirector", pit, inputs, kept, "cardDue")
     values (p_month || '__' || v_type || '__' || v_pid, p_month, v_type, v_pid, v_ref, coalesce(v_nm, v_name),
-            v_g, v_d, v_s, v_a, v_c, v_p, v_w, v_det, v_nd, v_pit, v_inp, v_kept);
-    n := n + 1; t_g := t_g + v_g; t_d := t_d + v_d; t_p := t_p + v_p; t_pit := t_pit + v_pit;
+            v_g, v_d, v_s, v_a, v_c, v_p, v_w, v_det, v_nd, v_pit, v_inp, v_kept, v_cd);
+    n := n + 1; t_g := t_g + v_g; t_d := t_d + v_d; t_p := t_p + v_p; t_pit := t_pit + v_pit; t_cd := t_cd + v_cd;
   end loop;
   -- (R3-2) oxirgi tasdiqlangan vedomostdagi, lekin bu safar yuborilmagan (va olib tashlanmagan) xodimlar — tasdiqlangan qiymati bilan
   if v_prev is not null then
     for v_pk, v_old in select e.key, e.value from jsonb_each(v_prev) e where not (e.key = any(v_used)) order by e.key loop
       v_type := v_old ->> 'personType';
       if coalesce(v_type, '') not in ('teacher', 'staff') then continue; end if;
-      v_ref := nullif(btrim(coalesce(v_old ->> 'refId', '')), ''); v_pid := null; v_name := null; v_link := null;
+      v_ref := nullif(btrim(coalesce(v_old ->> 'refId', '')), ''); v_pid := null; v_name := null; v_link := null; v_cp := null;
       -- karta bo'lsa — uning HOZIRGI maosh kaliti (ID shu orada tuzatilgan bo'lishi mumkin); karta yo'q — tasdiqlangan kalit
       if v_ref is not null and v_type = 'teacher' then
-        select coalesce(nullif(btrim(t."teacherId"), ''), t.id), t.name, t."userUid" into v_pid, v_name, v_link from public.teachers t where t.id = v_ref;
+        select coalesce(nullif(btrim(t."teacherId"), ''), t.id), t.name, t."userUid", t."cardPay" into v_pid, v_name, v_link, v_cp from public.teachers t where t.id = v_ref;
       elsif v_ref is not null then
-        select coalesce(nullif(btrim(s."staffId"), ''), s.id), s.name, s."userUid" into v_pid, v_name, v_link from public.staff s where s.id = v_ref;
+        select coalesce(nullif(btrim(s."staffId"), ''), s.id), s.name, s."userUid", s."cardPay" into v_pid, v_name, v_link, v_cp from public.staff s where s.id = v_ref;
       end if;
       v_pid := coalesce(v_pid, v_pk);
       if v_pid = any(v_ids) then continue; end if;   -- shu xodim (yangi kaliti bilan) yuqorida yuborilgan
@@ -393,14 +400,15 @@ begin
       v_c := app.salary_carry(v_pid, p_month);
       v_pit := coalesce(app.payroll_pit(p_month, v_type, v_ref, v_g, v_d, v_s), 0);
       v_p := greatest(0, round(v_g - v_a - v_d + v_s + v_c - v_pit));
+      v_cd := least(v_p, greatest(0, round(coalesce(v_cp, 0))));
       v_nd := v_ref is not null and exists (select 1 from public.users u where u.role in ('hr', 'finance_mgr')
                                              and ((u."staffRefType" = v_type and u."staffRefId" = v_ref) or u.id = nullif(v_link, '')));
       insert into public.payroll_lines(id, "runId", "personType", "personId", "refId", name, gross, deduction, "subBonus", advance, "carryIn", payable,
-                                       "workedMin", details, "needsDirector", pit, inputs, kept)
+                                       "workedMin", details, "needsDirector", pit, inputs, kept, "cardDue")
       values (p_month || '__' || v_type || '__' || v_pid, p_month, v_type, v_pid, v_ref, coalesce(nullif(btrim(coalesce(v_old ->> 'name', '')), ''), v_name),
               v_g, v_d, v_s, v_a, v_c, v_p, v_w, case when jsonb_typeof(v_old -> 'details') = 'object' then v_old -> 'details' else '{}'::jsonb end,
-              v_nd, v_pit, case when jsonb_typeof(v_old -> 'inputs') = 'object' then v_old -> 'inputs' else '{}'::jsonb end, true);
-      n := n + 1; n_kept := n_kept + 1; t_g := t_g + v_g; t_d := t_d + v_d; t_p := t_p + v_p; t_pit := t_pit + v_pit;
+              v_nd, v_pit, case when jsonb_typeof(v_old -> 'inputs') = 'object' then v_old -> 'inputs' else '{}'::jsonb end, true, v_cd);
+      n := n + 1; n_kept := n_kept + 1; t_g := t_g + v_g; t_d := t_d + v_d; t_p := t_p + v_p; t_pit := t_pit + v_pit; t_cd := t_cd + v_cd;
     end loop;
   end if;
   if n = 0 then raise exception 'Vedomost bo''sh qoldi (hamma qator olib tashlandi)' using errcode = '22023'; end if;
@@ -409,7 +417,7 @@ begin
   update public.payroll_runs
      set status = 'submitted', "preparedBy" = v_uid, "preparedAt" = app.fin_now(), "submittedAt" = app.fin_now(),
          "prepNote" = nullif(btrim(coalesce(p_note, '')), ''), "approvedBy" = null, "approvedAt" = null, "decisionNote" = null,
-         "finBy" = null, "finAt" = null, "finNote" = null, totals = jsonb_build_object('count', n, 'gross', t_g, 'deduction', t_d, 'payable', t_p, 'pit', t_pit), version = version + 1
+         "finBy" = null, "finAt" = null, "finNote" = null, totals = jsonb_build_object('count', n, 'gross', t_g, 'deduction', t_d, 'payable', t_p, 'pit', t_pit, 'card', t_cd), version = version + 1
    where id = p_month;
   perform app.payroll_step(p_month, 'submit', p_note, true);
   -- (audit-11, A5-02) Qayta ochilgan oy: shu oy allaqachon berilgani yangi to'lanadigandan ko'p bo'lsa — ortiqchasi yo'qolmaydi, keyingi
@@ -419,7 +427,7 @@ begin
                               where s."teacherId" = l."personId" and s.month = p_month) as paid
             from public.payroll_lines l where l."runId" = p_month) o
    where o.paid > o.payable + 0.5;
-  return jsonb_build_object('ok', true, 'count', n, 'payable', t_p, 'version', r.version + 1, 'overpaid', n_over, 'overpaidSum', s_over, 'pit', t_pit,
+  return jsonb_build_object('ok', true, 'count', n, 'payable', t_p, 'version', r.version + 1, 'overpaid', n_over, 'overpaidSum', s_over, 'pit', t_pit, 'card', t_cd,
                             'reopened', v_prev is not null, 'kept', n_kept, 'corrected', n_fix, 'removed', n_del);
 end $$;
 revoke all on function public.payroll_submit(text, jsonb, text) from public, anon;
@@ -710,7 +718,7 @@ end $$;
 
 -- 6) O'zgarishlar tarixi
 select app.chlog_attach('payroll_runs',  'status,hrBy,hrNote,preparedBy,prepNote,finBy,finNote,approvedBy,decisionNote,returnNote,reopenReason,totals,version');
-select app.chlog_attach('payroll_lines', 'runId,personId,gross,deduction,subBonus,advance,carryIn,payable,needsDirector,directorOkBy,directorNote,pit');
+select app.chlog_attach('payroll_lines', 'runId,personId,gross,deduction,subBonus,advance,carryIn,payable,needsDirector,directorOkBy,directorNote,pit,cardDue');
 select app.chlog_attach('config',        '!refundPin,sickRate,sickApprovalFrom,bonusApprovalFrom,discountApprovalFrom,invoiceCreators,referralAmount,payrollApprovalFrom,entryDeadlineDay,lessonRate,latePenalty,earlyPenalty,allowedBreakMin,breakPenaltyPerHour,clickServiceId,clickMerchantId,uzumUrlTemplate,flatAmount,perYear,monthsPerYear,tenureYears,yearsCap,degree,category,languages,russian,langLevel');
 
 -- 7) Xodim kartasining login havolasi (staff / teachers."userUid" — teskari havola, staff-user-link.sql) himoyasi.
@@ -811,9 +819,9 @@ begin
   if not (app.payroll_own_card(v_type, old.id) or app.payroll_own_card(v_type, new.id)) then return new; end if;
   v_o := to_jsonb(old); v_n := to_jsonb(new);
   foreach k in array case when tg_table_name = 'teachers'
-                          then array['baseSalary', 'degree', 'category', 'languages', 'otherCerts', 'years',
+                          then array['baseSalary', 'cardPay', 'degree', 'category', 'languages', 'otherCerts', 'years',
                                      'payStatus', 'activeFrom', 'stopFrom', 'pauses', 'workStart', 'workEnd', 'workDays', 'flexibleHours', 'cameraId']
-                          else array['salary', 'payStatus', 'activeFrom', 'stopFrom', 'pauses', 'workStart', 'workEnd', 'workDays', 'flexibleHours', 'cameraId'] end loop
+                          else array['salary', 'cardPay', 'payStatus', 'activeFrom', 'stopFrom', 'pauses', 'workStart', 'workEnd', 'workDays', 'flexibleHours', 'cameraId'] end loop
     if app.payroll_card_norm(v_o -> k, k) is distinct from app.payroll_card_norm(v_n -> k, k) then v_bad := v_bad || k; end if;
   end loop;
   if cardinality(v_bad) > 0 then

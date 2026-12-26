@@ -1091,7 +1091,7 @@ const SCHEMAS = {
   teachers: {
     title:'O‘qituvchilar', icon:mi('M0-240v-63q0-43 44-70t116-27q13 0 25 .5t23 2.5q-14 21-21 44t-7 48v65H0Zm240 0v-65q0-32 17.5-58.5T307-410q32-20 76.5-30t96.5-10q53 0 97.5 10t76.5 30q32 20 49 46.5t17 58.5v65H240Zm540 0v-65q0-26-6.5-49T754-397q11-2 22.5-2.5t23.5-.5q72 0 116 26.5t44 70.5v63H780Zm-455-80h311q-10-20-55.5-35T480-370q-55 0-100.5 15T325-320ZM160-440q-33 0-56.5-23.5T80-520q0-34 23.5-57t56.5-23q34 0 57 23t23 57q0 33-23 56.5T160-440Zm640 0q-33 0-56.5-23.5T720-520q0-34 23.5-57t56.5-23q34 0 57 23t23 57q0 33-23 56.5T800-440Zm-320-40q-50 0-85-35t-35-85q0-51 35-85.5t85-34.5q51 0 85.5 34.5T600-600q0 50-34.5 85T480-480Zm0-80q17 0 28.5-11.5T520-600q0-17-11.5-28.5T480-640q-17 0-28.5 11.5T440-600q0 17 11.5 28.5T480-560Z'), order:'order',
     autoId:{field:'teacherId',prefix:'IQT-',pad:3},
-    cols:[['teacherId','ID'],['name','Ism'],['subject_uz','Fan'],['phone','Telefon'],['email','Email'],['years','Tajriba'],['salary','Maosh']],
+    cols:[['teacherId','ID'],['name','Ism'],['subject_uz','Fan'],['phone','Telefon'],['email','Email'],['years','Tajriba'],['salary','Maosh'],['cardPay','Kartaga']],
     fields:[
       {k:'teacherId',l:'ID (avtomatik — pasport kabi, o‘zgarmaydi)',t:'text',pid:true},
       {k:'name',l:'Ism-familiya',t:'text',req:true},
@@ -1107,6 +1107,7 @@ const SCHEMAS = {
       {k:'votes',l:'Baholar soni',t:'number'},
       // ---- Maosh: asosiy oylik + «Malaka va sertifikatlar» paneli (quyida, belgilash ro'yxati) ----
       {k:'baseSalary',l:'Asosiy oylik (so‘m)',t:'text',inputmode:'numeric',money:true,placeholder:'masalan: 5 000 000'},
+      {k:'cardPay',l:'Shundan kartaga o‘tkaziladi (so‘m, oyiga)',t:'text',inputmode:'numeric',money:true,placeholder:'masalan: 6 000 000',note:'Har oy shu summa xodimning plastik kartasiga (bankdan), maoshning qolgani kassadan naqd beriladi. Bo‘sh — karta qismi yo‘q. Hammasi kartaga bo‘lsa — oylikka teng yoki undan katta summa yozing. Vedomost, soliq va hisobotlarda maosh butunligicha turadi.'},
       {k:'cameraId',l:'Kamera ID (yuz terminalidagi xodim ID — kelish nazorati uchun)',t:'text'},
       {k:'flexibleHours',l:'Erkin ish soati (aniq jadvalsiz)',t:'checkbox',note:'Direktor va aniq ish soati belgilanmagan xodimlar uchun. Yoqilsa — kech kelish / erta ketish / yo‘qlama AVTOMATIK kesilmaydi (maktab ishi bilan kech kelsa/uzoq qolsa jarima yo‘q). Faqat qo‘lda «O‘z hisobidan» belgilansa kesiladi. Quyidagi ish vaqti/kunlari faqat soat normasini hisoblash uchun ishlatiladi.'},
       {k:'workStart',l:'Ish boshlanishi (bo‘sh = standart 08:00)',t:'time'},
@@ -1122,7 +1123,7 @@ const SCHEMAS = {
     title:'Xodimlar', icon:mi('M40-160v-112q0-34 17.5-62.5T104-378q62-31 126-46.5T360-440q66 0 130 15.5T616-378q29 15 46.5 43.5T680-272v112H40Zm720 0v-120q0-44-24.5-84.5T666-434q51 6 96 20.5t84 35.5q36 20 55 44.5t19 51.5v112H760ZM360-480q-66 0-113-47t-47-113q0-66 47-113t113-47q66 0 113 47t47 113q0 66-47 113t-113 47Zm400-160q0 66-47 113t-113 47q-11 0-28-2.5t-28-5.5q27-32 41.5-71t14.5-81q0-42-14.5-81T544-863q14-5 28-6t28-1q66 0 113 47t47 113Z'), order:'order',
     hint:'O‘qituvchi BO‘LMAGAN xodimlar (qorovul, oshpaz, tozalovchi, g‘aznachi va h.k.). Maosh berishda va avansda shu ro‘yxatdan ham tanlanadi.',
     autoId:{field:'staffId',prefix:'IQX-',pad:3},
-    cols:[['staffId','ID'],['name','Ism'],['position','Lavozim'],['phone','Telefon'],['email','Email'],['salary','Oylik']],
+    cols:[['staffId','ID'],['name','Ism'],['position','Lavozim'],['phone','Telefon'],['email','Email'],['salary','Oylik'],['cardPay','Kartaga']],
     fields:[
       {k:'staffId',l:'ID (avtomatik — pasport kabi, o‘zgarmaydi)',t:'text',pid:true},
       {k:'name',l:'Ism-familiya',t:'text',req:true},
@@ -1130,6 +1131,7 @@ const SCHEMAS = {
       {k:'phone',l:'Telefon',t:'text'},
       {k:'email',l:'Email',t:'text',inputmode:'email',placeholder:'masalan: xodim@gmail.com'},
       {k:'salary',l:'Oylik maosh (so‘m)',t:'text',inputmode:'numeric',money:true,placeholder:'masalan: 3 000 000'},
+      {k:'cardPay',l:'Shundan kartaga o‘tkaziladi (so‘m, oyiga)',t:'text',inputmode:'numeric',money:true,placeholder:'masalan: 6 000 000',note:'Har oy shu summa xodimning plastik kartasiga (bankdan), maoshning qolgani kassadan naqd beriladi. Bo‘sh — karta qismi yo‘q. Hammasi kartaga bo‘lsa — oylikka teng yoki undan katta summa yozing. Vedomost, soliq va hisobotlarda maosh butunligicha turadi.'},
       {k:'note',l:'Izoh',t:'text'},
       {k:'cameraId',l:'Kamera ID (yuz terminalidagi shaxs ID — davomat uchun)',t:'text'},
       {k:'flexibleHours',l:'Erkin ish soati (aniq jadvalsiz)',t:'checkbox',note:'Direktor va aniq ish soati belgilanmagan xodimlar uchun. Yoqilsa — kech kelish / erta ketish / yo‘qlama AVTOMATIK kesilmaydi (maktab ishi bilan kech kelsa/uzoq qolsa jarima yo‘q). Faqat qo‘lda «O‘z hisobidan» belgilansa kesiladi. Quyidagi ish vaqti/kunlari faqat soat normasini hisoblash uchun ishlatiladi.'},
@@ -1407,8 +1409,8 @@ async function loadPayees(opts){
   if(fresh) await loadSalaryRates(true, true); else { try{ await loadSalaryRates(); }catch(e){} }
   // workStart/workEnd/workDays — SHAXSIY ish vaqti/kunlari (soatbay maosh hisobi personRules orqali shulardan oladi).
   //   cameraId — bo'sh joysiz (skan jadvalidagi personId bilan aniq mos kelishi uchun).
-  const A=teachers.map(t=>({ id:String(t.teacherId||t._id), name:t.name||t.teacherId||t._id, salary:computeSalary(t).total||0, kind:'teacher', cameraId:String(t.cameraId||'').trim(), refId:String(t._id), payStatus:t.payStatus||'', activeFrom:t.activeFrom||'', stopFrom:t.stopFrom||'', pauses:t.pauses||[], workStart:t.workStart||'', workEnd:t.workEnd||'', workDays:t.workDays||'', flexibleHours:t.flexibleHours||'' }));
-  const B=staff.map(s=>({ id:String(s.staffId||s._id), name:(s.name||s.staffId||s._id)+(s.position?` (${s.position})`:''), salary:salaryNum(s.salary)||0, kind:'staff', cameraId:String(s.cameraId||'').trim(), refId:String(s._id), payStatus:s.payStatus||'', activeFrom:s.activeFrom||'', stopFrom:s.stopFrom||'', pauses:s.pauses||[], workStart:s.workStart||'', workEnd:s.workEnd||'', workDays:s.workDays||'', flexibleHours:s.flexibleHours||'' }));
+  const A=teachers.map(t=>({ id:String(t.teacherId||t._id), name:t.name||t.teacherId||t._id, salary:computeSalary(t).total||0, cardPay:salaryNum(t.cardPay)||0, kind:'teacher', cameraId:String(t.cameraId||'').trim(), refId:String(t._id), payStatus:t.payStatus||'', activeFrom:t.activeFrom||'', stopFrom:t.stopFrom||'', pauses:t.pauses||[], workStart:t.workStart||'', workEnd:t.workEnd||'', workDays:t.workDays||'', flexibleHours:t.flexibleHours||'' }));
+  const B=staff.map(s=>({ id:String(s.staffId||s._id), name:(s.name||s.staffId||s._id)+(s.position?` (${s.position})`:''), salary:salaryNum(s.salary)||0, cardPay:salaryNum(s.cardPay)||0, kind:'staff', cameraId:String(s.cameraId||'').trim(), refId:String(s._id), payStatus:s.payStatus||'', activeFrom:s.activeFrom||'', stopFrom:s.stopFrom||'', pauses:s.pauses||[], workStart:s.workStart||'', workEnd:s.workEnd||'', workDays:s.workDays||'', flexibleHours:s.flexibleHours||'' }));
   return A.concat(B);
 }
 // O'qituvchi formasiga JONLI maosh paneli (dalalar o'zgarganда qayta hisoblanadi) + bonus stavka tahrirlagichi.
@@ -6700,7 +6702,7 @@ async function renderCollection(name){
   // MAOSH MAXFIYLIGI: teachers/staff da maosh ustuni faqat ko'rish huquqi bo'lsa; boshqarish (qo'shish/
   // tahrir/o'chir) faqat direktor/HR. (Kassir 29-31 da FAQAT o'qiydi.)
   const salaryHide = (name==='teachers'||name==='staff') && !canSeeSalary();
-  const cols = salaryHide ? s.cols.filter(c=>c[0]!=='salary'&&c[0]!=='baseSalary') : s.cols;
+  const cols = salaryHide ? s.cols.filter(c=>!['salary','baseSalary','cardPay'].includes(c[0])) : s.cols;
   const canMng = (name==='teachers'||name==='staff') ? canManageStaffCol() : true;
   // O'chirish (teachers/staff) — DB'da FAQAT direktor (teachers_del/staff_del). HR qo'shadi/tahrirlaydi,
   // lekin o'chira olmaydi -> tugma HR'да ko'rinmasin (42501 chiqmasin) (roles[3]).
@@ -6712,7 +6714,7 @@ async function renderCollection(name){
   { const ab=$('#add'); if(ab) ab.addEventListener('click',()=>openForm(name,null)); }
   if($('#col-export')) $('#col-export').addEventListener('click',()=>{ const rr=cache[name]||[]; if(!rr.length){toast('Eksport uchun ma’lumot yo‘q',true);return;} downloadCSV(name+'.csv', cols.map(c=>c[1]), rr.map(r=>cols.map(c=>r[c[0]]==null?'':r[c[0]]))); toast(rr.length+' ta yozuv eksport qilindi ✓'); });
   if($('#col-export-pdf')) $('#col-export-pdf').addEventListener('click',async()=>{ const rr=cache[name]||[]; if(!rr.length){toast('Eksport uchun ma’lumot yo‘q',true);return;}
-    if(await downloadPDF(name+'.pdf', s.title, cols.map(c=>c[1]), rr.map(r=>cols.map(c=>r[c[0]])), { money:cols.map((c,i)=>['salary','baseSalary','price'].includes(c[0])?i:-1).filter(i=>i>=0) })) toast(rr.length+' ta yozuv — PDF saqlandi ✓'); });
+    if(await downloadPDF(name+'.pdf', s.title, cols.map(c=>c[1]), rr.map(r=>cols.map(c=>r[c[0]])), { money:cols.map((c,i)=>['salary','baseSalary','cardPay','price'].includes(c[0])?i:-1).filter(i=>i>=0) })) toast(rr.length+' ta yozuv — PDF saqlandi ✓'); });
   let rows; const _g=VIEW_GEN;
   try{ rows = await loadCol(name, s.order); if(s.sortFn) rows.sort(s.sortFn); cache[name]=rows; }
   catch(e){ if(_g!==VIEW_GEN) return; $('#col-card').innerHTML=`<div class="empty">Ma’lumotni yuklab bo‘lmadi: ${esc(e.code||e.message)}<br><span class="small">Firestore qoidalari e’lon qilinganini tekshiring.</span></div>`; return; }
@@ -6739,7 +6741,7 @@ async function renderCollection(name){
         if(c[0]==='phone') return `<td data-label="${esc(c[1])}">${v?`<a href="tel:${esc(String(v).replace(/[^+\d]/g,''))}">${esc(pmPrettyPhone(v))}</a>`:'<span class="td-na">—</span>'}</td>`;
         if(c[0]==='email') return `<td data-label="${esc(c[1])}">${v?`<a href="mailto:${esc(String(v).trim())}">${esc(v)}</a>`:'<span class="td-na">—</span>'}</td>`;
         if(c[0]==='nameConsent') return `<td data-label="${esc(c[1])}">${v===true?'✓ Ha':'Yo‘q'}</td>`;
-        if(c[0]==='salary'||c[0]==='baseSalary'){ const n=salaryNum(v); return `<td data-label="${esc(c[1])}">${n>0?`<b>${fmtSom(n)}</b>`:'—'}</td>`; }
+        if(c[0]==='salary'||c[0]==='baseSalary'||c[0]==='cardPay'){ const n=salaryNum(v); return `<td data-label="${esc(c[1])}">${n>0?`<b>${fmtSom(n)}</b>`:'—'}</td>`; }
         // D: galereya / fikrlar ro'yxatida rasm ko'rinsin (avval faqat izoh — qaysi rasm ekani noma'lum edi)
         if(c[0]==='image'||c[0]==='photo') return `<td data-label="${esc(c[1])}">${v?`<img src="${esc(v)}" alt="" loading="lazy" style="width:72px;height:48px;object-fit:cover;border-radius:8px;display:block">`:(r.video?'🎬 video':'<span class="muted">—</span>')}</td>`;
         if(v!=null && selLbl[c[0]] && selLbl[c[0]][String(v)]!=null) v=selLbl[c[0]][String(v)];
@@ -6922,7 +6924,7 @@ function openFormNow(name, row, prefill, afterSaveCb){
         <button type="button" class="btn sm vid-pick" data-k="${f.k}">🎬 Yuklash</button>
       </div>
       <div class="vid-status" data-k="${f.k}">${v?'Video biriktirilgan ✓':`YouTube havolasini qo‘ying yoki qisqa video (maks. ${VIDEO_MAX_MB} MB) yuklang`}</div></div>`;
-    return `<div><label>${esc(f.l)}</label><input name="${f.k}" type="${f.t}" ${f.step?`step="${f.step}"`:''} ${f.inputmode?`inputmode="${esc(f.inputmode)}"`:''} ${f.maxlength?`maxlength="${esc(String(f.maxlength))}"`:''} ${f.placeholder?`placeholder="${esc(f.placeholder)}"`:''} ${f.pattern?`pattern="${esc(f.pattern)}" title="${esc(f.patternTitle||'')}"`:''} ${f.money?'data-money="1" autocomplete="off"':''} ${f.req?'required':''} value="${esc(f.money?moneyFmt(v):v)}"></div>`;
+    return `<div><label>${esc(f.l)}</label><input name="${f.k}" type="${f.t}" ${f.step?`step="${f.step}"`:''} ${f.inputmode?`inputmode="${esc(f.inputmode)}"`:''} ${f.maxlength?`maxlength="${esc(String(f.maxlength))}"`:''} ${f.placeholder?`placeholder="${esc(f.placeholder)}"`:''} ${f.pattern?`pattern="${esc(f.pattern)}" title="${esc(f.patternTitle||'')}"`:''} ${f.money?'data-money="1" autocomplete="off"':''} ${f.req?'required':''} value="${esc(f.money?moneyFmt(v):v)}">${f.note?`<p class="small muted" style="margin:6px 0 0">${esc(f.note)}</p>`:''}</div>`;
   };
   // group fields into a 2-col grid where sensible
   // Qabulxona uchun o'quvchi formasidan FAQAT HOLAT (payStatus/activeFrom/stopFrom) maydonlari
@@ -7021,6 +7023,8 @@ function openFormNow(name, row, prefill, afterSaveCb){
           toast('Sinovdagi o‘quvchini kelajak sana bilan faollashtirmang — boshlanish kuni (yoki keyin, o‘tgan sana bilan) faollashtiring', true);
           stop(); return; }
       }
+      // Maoshning karta qismi (egasi, 2026-12-26): bazada son; bo'sh yoki 0 — belgilanmagan (null)
+      if((name==='teachers'||name==='staff') && ('cardPay' in data)) data.cardPay = salaryNum(data.cardPay) || null;
       // O'qituvchi: asosiy oylikni toza raqamga aylantiramiz va MAOSHNI avtomatik hisoblab yozamiz.
       //   Maosh paneli (tillar, sertifikatlar, ma'lumot, toifa — yashirin maydonlar) hali chizilmagan bo'lsa (tariflar o'qilmoqda) —
       //   ular formada YO'Q: bo'sh ro'yxat deb yozilmaydi (til/sertifikat ustamasi o'chib, maosh tushardi), maosh esa bazadagi
@@ -9699,6 +9703,28 @@ function payGateCap(line, rawDue, sameMonthPaid, totalLeft){
   const tot=(totalLeft==null || totalLeft===Infinity) ? own : (Number(totalLeft)||0);
   return Math.max(0, Math.min(own, tot));
 }
+// (egasi, 2026-12-26) KARTA / NAQD — bitta maoshning ikki yo'l bilan berilishi. Vedomost qatorida "cardDue" — kartaga o'tkaziladigan qism (baza muhrlaydi:
+//   least(to'lanadigan, xodim kartasidagi oylik karta summasi)); qolgani — naqd. Maosh, soliq, qoldiq va to'lov chegarasi butun summadan.
+function payCardDue(cardPay, payable){ return Math.min(Math.max(0, Math.round(Number(payable)||0)), Math.max(0, Math.round(Number(cardPay)||0))); }
+// Vedomost qatori(lari) bo'yicha: karta va naqd qism (cardDue bo'sh — eski vedomost: hammasi naqd ustunida).
+function payLineSplit(l){ const p=Math.max(0, Number(l&&l.payable)||0), c=Math.min(p, Math.max(0, Number(l&&l.cardDue)||0)); return { card:c, cash:p-c }; }
+function payHasSplit(lines){ return (lines||[]).some(l=>(Number(l&&l.cardDue)||0)>0); }
+// Hozir qancha qolgan: cap — hozir berish mumkin bo'lgan jami (payGateCap). Avval karta qismi (berilgan karta to'lovlari ayirilgan, jamidan
+//   oshmaydi), qolgan hammasi — naqd. Shuning uchun kam / ortiq o'tkazilsa, o'zaro hisob yoki avans bo'lsa ham ikkalasi yig'indisi = cap.
+//   split=false (karta summasi belgilanmagan yoki eski vedomost) — bo'linmaydi: usul qaysi bo'lsa ham jami taklif qilinadi (avvalgidek).
+function payParts(line, pays, month, cap){
+  const due=payLineSplit(line).card, m0=String(month||''), c=Math.max(0, Number(cap)||0);
+  const paidCard=(pays||[]).reduce((s,p)=>(p && String(p.month||'')===m0 && p.method==='card') ? s+(Number(p.paid)||0) : s, 0);
+  const cardLeft=Math.min(c, Math.max(0, due-paidCard));
+  return { split:due>0, cardDue:due, paidCard, cardLeft, cashLeft:c-cardLeft };
+}
+// Tasdiqlangan qator uchun hozir berish mumkin bo'lgan jami — maosh berish oynasi va baza darvozasi bilan bir xil hisob (karta ro'yxati uchun).
+function payLineCap(line, pays, month, pr){
+  const t=String((line&&line.personId)||''), m=String(month||''), n=k=>Number(line&&line[k])||0;
+  const raw=n('gross') - (Number((pr&&pr.adv||{})[m+'|'+t])||0) - n('deduction') + n('subBonus') - n('pit') + carryBalance(pays, m, pr, t);
+  const same=(pays||[]).reduce((s,p)=>String((p&&p.month)||'')===m ? s+(Number(p.paid)||0) : s, 0);
+  return payGateCap(line, raw, same, payTotalLeft(pays, m, pr, t));
+}
 // (audit 2026-12-17, R3-2) Qayta ochilgan oy: oxirgi tasdiqlangan qatorlar (payroll_approved.lines: {maosh kaliti: qator}) va hozir
 //   hisoblangan qatorlar farqi — sahifa yuborish oldidan va HR navbatida «oxirgi tasdiqlangan → yangi» ko'rsatadi. changed — xodimning o'z
 //   summalari (maosh, ushlanma, o'rinbosarlik) yoki karta kiritmalari (oylik, ish vaqti, Kamera ID …) farq qiladi; added — tasdiqlanganida
@@ -9726,9 +9752,10 @@ function prApplyKept(lines, lastApproved, fixIds){
     if(!p){ out.push(l); return; }
     if(fix.has(k)){ out.push(Object.assign({}, l, { correct:true })); return; }
     const g=Math.round(Number(p.gross)||0), d=Math.round(Number(p.deduction)||0), s=Math.round(Number(p.subBonus)||0);
+    const pb=Math.max(0, Math.round(g-(Number(l.advance)||0)-d+s+(Number(l.carryIn)||0)-(Number(l.pit)||0)));
     out.push(Object.assign({}, l, { gross:g, deduction:d, subBonus:s, details:(p.details&&typeof p.details==='object')?p.details:l.details,
       inputs:(p.inputs&&typeof p.inputs==='object')?p.inputs:l.inputs, workedMin:p.workedMin==null?null:p.workedMin, kept:true,
-      payable:Math.max(0, Math.round(g-(Number(l.advance)||0)-d+s+(Number(l.carryIn)||0)-(Number(l.pit)||0))) })); });
+      payable:pb, cardDue:payCardDue(l.cardPay, pb) })); });
   Object.keys(prev).forEach(k=>{ if(!seen[k] && fix.has(k)) out.push({ personType:prev[k].personType, personId:k, name:prev[k].name||k, correct:true, remove:true }); });
   return out;
 }
@@ -9982,8 +10009,9 @@ async function payrollBuildLines(C, pitBy){
     const inputs={ salary:Math.round(Number(src.salary)||0), payStatus:src.payStatus||'', activeFrom:src.activeFrom||'', stopFrom:src.stopFrom||'',
       pauses:Array.isArray(src.pauses)?src.pauses:[], workStart:src.workStart||'', workEnd:src.workEnd||'', workDays:src.workDays||'',
       flexibleHours:src.flexibleHours||'', cameraId:String((o ? o.r.cam : p.cameraId)||'') };
+    const payable=Math.max(0, Math.round(gross-adv-ded+sub+prior-pit));
     return { personType:p.kind, personId:String(p.id), refId:String(p.refId), name:p.name, gross, deduction:ded, subBonus:sub, advance:Math.round(adv), carryIn:prior,
-      payable:Math.max(0, Math.round(gross-adv-ded+sub+prior-pit)), workedMin:det.workedMin==null?null:det.workedMin, details:det, inputs };
+      payable, cardPay:Number(p.cardPay)||0, cardDue:payCardDue(p.cardPay, payable), workedMin:det.workedMin==null?null:det.workedMin, details:det, inputs };
   }).filter(l=>l.gross>0 || l.subBonus>0 || l.carryIn!==0 || l.advance>0);
 }
 // Ismlar (A5-08): HR / Moliya menejeri / kassir users jadvalini o'qiy olmaydi (users_sel — o'z qatori yoki Direktor) — vedomost ishtirokchilari
@@ -10020,7 +10048,7 @@ async function renderPayrollCard(box, mon, C, onChange){
     : `<div class="small muted" style="margin-top:6px">${I.from?`Bu oy o‘tish oyidan (${esc(I.from)}) oldin — maosh eski tartibda beriladi.`:'O‘tish oyi belgilanmagan («Narx jadvali» → «Tasdiq qoidalari»): u belgilanmaguncha to‘lov vedomost tasdig‘ini kutmaydi.'}</div>`;
   const tot=(run&&run.totals)||{};
   const note=(t,x)=>x?`<div class="small muted">${t}: ${esc(x)}</div>`:'';
-  const info = !run ? '' : `${tot.count&&(I.lines||[]).length?`<div class="small" style="margin-top:6px">${Number(tot.count)} xodim · to‘lanadigan jami <b>${fmtSom(tot.payable||0)}</b></div>`:''}
+  const info = !run ? '' : `${tot.count&&(I.lines||[]).length?`<div class="small" style="margin-top:6px">${Number(tot.count)} xodim · to‘lanadigan jami <b>${fmtSom(tot.payable||0)}</b>${prSplitTxt(I.lines)}</div>`:''}
       ${st==='returned'&&run.returnNote?`<div class="small" style="margin-top:4px;color:#B42318">↩ ${esc(run.returnNote)}${run.returnedAt?` (${run.returnedBy&&!accRO()?esc(prWho(run.returnedBy,names))+', ':''}${esc(fmtDT(run.returnedAt))})`:''}</div>`:''}
       ${note('HR izohi',run.hrNote)}${note('Kassir izohi',run.prepNote)}${note('Moliya menejeri izohi',run.finNote)}`;
   const needDir=st==='approved' ? (I.lines||[]).filter(l=>l.needsDirector && !l.directorOkAt) : [];
@@ -10039,6 +10067,7 @@ async function renderPayrollCard(box, mon, C, onChange){
   if((st==='submitted' && SESSION.role==='finance_mgr' && !SESSION.isAdmin) || (st==='fin_ok' && SESSION.isAdmin)) btns.push('<button class="btn sm gold" id="pr-go">✅ Tekshirish va tasdiqlash</button>');
   // Direktor tasdiqlagan oy: oylikni kassir shu yerdan tarqatadi — Kamera ID'si yo'q xodimlarga ham (pastdagi hisobot qatorida ular yo'q)
   if(st==='approved' && canPaySalary()) btns.push('<button class="btn sm gold" id="pr-pay">💵 Oylik tarqatish</button>');
+  if(st==='approved' && payHasSplit(I.lines)) btns.push('<button class="btn sm ghost2" id="pr-card-list">💳 Kartaga o‘tkazish</button>');
   if(SESSION.isAdmin && st==='approved') btns.push(`<button class="btn sm ghost" id="pr-reopen">↩ Qayta ochish</button>`);
   if(run && (I.lines||[]).length){ btns.push(`<button class="btn sm ghost2" id="pr-lines">👁 Qatorlar (${I.lines.length})</button>`); btns.push('<button class="btn sm ghost2" id="pr-view">📄 Ko‘rish</button>'); btns.push('<button class="btn sm ghost2" id="pr-print">🖨 Chop etish</button>'); }
   if(run) btns.push('<button class="btn sm ghost2" id="pr-hist">🕓 Tarix</button>');
@@ -10052,6 +10081,7 @@ async function renderPayrollCard(box, mon, C, onChange){
   on('pr-submit', ()=>payrollSubmit(mon, C, again));
   on('pr-go', ()=>openTab('approvals'));
   on('pr-pay', ()=>openSalaryPayout({ month:mon, onDone:onChange||again }));
+  on('pr-card-list', b=>openPayCardList(mon, b, onChange||again));
   on('pr-reopen', async rb=>{ const why=prompt('Tasdiqlangan oyni qayta ochish sababi (berilgan maoshlar saqlanadi; HR, kassir, Moliya menejeri va Direktor qadamlari qayta o‘tiladi — faqat kassir tuzatgan xodimlar o‘zgaradi, qolganlari oxirgi tasdiqlangan qiymatda qoladi):',''); if(why==null) return;
     if(!why.trim()){ toast('Sabab yozilishi shart',true); return; } rb.disabled=true;
     try{ const r=await rpc('payroll_reopen',{ p_month:mon, p_reason:why.trim() }); if(r&&r.ok){ toast('Oy qayta ochildi'); again(); } else { toast(r&&r.reason==='not_approved'?'Oy tasdiqlanmagan':'Bo‘lmadi',true); rb.disabled=false; } }
@@ -10061,6 +10091,58 @@ async function renderPayrollCard(box, mon, C, onChange){
     try{ const f=await rpc('payroll_flow',{ p_month:mon }); hb.innerHTML=prHistHtml((f&&f.steps)||[]); }catch(e){ toast('Tarixni o‘qib bo‘lmadi: '+errMsg(e),true); } b.disabled=false; });
   on('pr-view', b=>payrollPaper(mon, b, true));
   on('pr-print', b=>payrollPaper(mon, b, false));
+}
+// Vedomost jami yonida: « · kartaga … · naqd …» (karta qismi bor bo'lsa)
+function prSplitTxt(lines){ if(!payHasSplit(lines)) return ''; const t=(lines||[]).reduce((a,l)=>{ const x=payLineSplit(l); a.card+=x.card; a.cash+=x.cash; return a; }, { card:0, cash:0 });
+  return ` · kartaga <b>${fmtSom(t.card)}</b> · naqd <b>${fmtSom(t.cash)}</b>`; }
+// «Kartaga o'tkazish» (egasi, 2026-12-26): tasdiqlangan vedomostdagi karta qismlari — kimga qancha, o'tkazilgani va qolgani. Buxgalter bankda
+//   shu ro'yxat bo'yicha o'tkazadi (Excel / PDF), kassir (g'aznachi, Direktor) o'tkazilganini belgilab yozadi: har xodimga alohida maosh
+//   to'lovi (usul — karta, kassa orderisiz; baza darvozasi o'sha). Kalit — xodim, oy va shu paytgacha kartaga berilgani: qayta bosish yoki ikki
+//   kassir bir vaqtda yozsa ham takror yozilmaydi. Karta raqamlari tizimda saqlanmaydi.
+async function openPayCardList(mon, btn, onDone){
+  if(btn) btn.disabled=true;
+  let I, PAYS, PR; try{ I=await payrollRunInfo(mon); if(I.err) throw I.err; PAYS=await loadCol('salary_payments'); PR=await payrollCarryLoad(null); }
+  catch(e){ toast('Vedomost yoki berilgan maoshlarni o‘qib bo‘lmadi — qayta urining',true); if(btn) btn.disabled=false; return; }
+  if(btn) btn.disabled=false;
+  if(!I.run || I.run.status!=='approved'){ toast('Vedomost hali tasdiqlanmagan',true); return; }
+  const rows=(I.lines||[]).filter(l=>(Number(l.cardDue)||0)>0).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(l=>{
+    const my=PAYS.filter(p=>String(p.teacherId)===String(l.personId)), wait=l.needsDirector && !l.directorOkAt;
+    const x=payParts(l, my, mon, PR ? payLineCap(l, my, mon, PR) : Math.max(0, (Number(l.payable)||0)-my.reduce((s,p)=>String(p.month)===mon ? s+(Number(p.paid)||0) : s, 0)));
+    return { l, x, wait, left:wait?0:x.cardLeft }; });
+  if(!rows.length){ toast('Bu oyda kartaga o‘tkaziladigan qism yo‘q',true); return; }
+  const sum=f=>rows.reduce((s,r)=>s+f(r),0), can=KASSA.live && canPaySalary() && rows.some(r=>r.left>0), today=tkDay(Date.now());
+  const R='text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap';
+  $('#modal').innerHTML=`<div class="modal-h"><h3>💳 Kartaga o‘tkazish — ${esc(mon)}</h3><button class="x" id="m-x">×</button></div>
+    <div class="modal-b">
+      <div class="small muted">Tasdiqlangan vedomostdagi maoshning karta qismi. Bank hisob raqamidan xodimlar kartasiga o‘tkaziladi, qolgan qismi «💵 Oylik tarqatish»da naqd beriladi.</div>
+      <style>@media(max-width:600px){#pcl{font-size:13px}#pcl th,#pcl td{padding-left:6px;padding-right:6px}#pcl .pcl-hp,#pcl .pcl-p,#pcl .pcl-tp,#pcl .pcl-l,#pcl .pcl-tl{display:none}#pcl td{white-space:normal}}</style><div class="tablewrap" style="margin-top:8px"><table id="pcl"><thead><tr>${can?'<th style="width:34px"><input type="checkbox" id="pcl-all" checked title="Hammasi"></th>':''}<th>Xodim</th><th style="text-align:right">Karta qismi</th><th class="pcl-hp" style="text-align:right">O‘tkazilgan</th><th class="pcl-hp" style="text-align:right">Qoldi</th></tr></thead><tbody>${rows.map((r,i)=>`<tr data-pcl="${i}">${can?`<td data-label="">${r.left>0?`<input type="checkbox" class="pcl-c" value="${i}" checked>`:''}</td>`:''}<td data-label="Xodim">${esc(r.l.name||r.l.personId)}<div class="small muted">${esc(r.l.personId)}${r.wait?' · Direktor tasdig‘i kutilmoqda':''}</div><div class="small pcl-st">${r.left>0&&r.x.paidCard>0?`Qoldi: <b>${fmtSom(r.left)}</b>`:(!r.wait&&!(r.left>0)?'<span style="color:#1F7A4D">✓ o‘tkazilgan</span>':'')}</div></td><td data-label="Karta qismi" style="${R}">${fmtSom(r.x.cardDue)}</td><td data-label="O‘tkazilgan" class="pcl-p" style="${R}">${fmtSom(r.x.paidCard)}</td><td data-label="Qoldi" class="pcl-l" style="${R}"><b>${r.left>0?fmtSom(r.left):(r.wait?'—':'✓')}</b></td></tr>`).join('')}
+        <tr style="font-weight:700">${can?'<td></td>':''}<td data-label="">Jami: ${rows.length} xodim</td><td data-label="Karta qismi" style="${R}">${fmtSom(sum(r=>r.x.cardDue))}</td><td data-label="O‘tkazilgan" class="pcl-tp" style="${R}">${fmtSom(sum(r=>r.x.paidCard))}</td><td data-label="Qoldi" class="pcl-tl" style="${R}">${fmtSom(sum(r=>r.left))}</td></tr></tbody></table></div>
+      ${can?`<label class="small" style="font-weight:700;display:flex;flex-direction:column;gap:6px;margin-top:10px;max-width:220px">Bankdan o‘tkazilgan sana<input type="date" id="pcl-date" value="${esc(today)}" max="${esc(today)}"${finLockAttr()} style="padding:11px 14px;border:1px solid var(--border);border-radius:10px;font:inherit"></label>
+      <div class="small muted" style="margin-top:6px">Avval bankda o‘tkazing, keyin shu yerda belgilang: kassadan pul chiqmaydi, har xodimga karta orqali maosh to‘lovi yoziladi.</div>`:''}</div>
+    <div class="modal-f" style="flex-wrap:wrap"><button type="button" class="btn ghost2" id="pcl-csv">⬇ Excel</button><button type="button" class="btn ghost2" id="pcl-pdf">⬇ PDF</button><button type="button" class="btn ghost" id="m-cancel">Yopish</button>${can?'<button type="button" class="btn gold" id="pcl-do" style="white-space:normal;max-width:100%"></button>':''}</div>`;
+  openModal(); let wrote=false; const close=()=>{ closeModal(); if(wrote && typeof onDone==='function') try{ onDone(); }catch(_){} };
+  $('#m-x').onclick=close; $('#m-cancel').onclick=close;
+  const H=['Xodim','ID','Karta qismi','O‘tkazilgan','Qoldi'], D=()=>rows.map(r=>[r.l.name||'', r.l.personId, Math.round(r.x.cardDue), Math.round(r.x.paidCard), Math.round(r.left)]);
+  $('#pcl-csv').onclick=()=>{ downloadCSV(`kartaga-otkazish-${mon}.csv`, H, D()); };
+  $('#pcl-pdf').onclick=()=>downloadPDF(`kartaga-otkazish-${mon}.pdf`, `Kartaga o‘tkaziladigan maosh — ${mon}`, H, D(), { money:[2,3,4], total:[2,3,4] });
+  if(!can) return;
+  const picked=()=>[...document.querySelectorAll('.pcl-c')].filter(c=>c.checked).map(c=>rows[Number(c.value)]);
+  const lab=()=>{ const p=picked(), b=$('#pcl-do'); if(!b) return; b.disabled=!p.length; b.textContent=`O‘tkazildi deb yozish (${p.length} xodim, ${fmtSom(p.reduce((s,r)=>s+r.left,0))})`; }; lab();
+  document.querySelectorAll('.pcl-c').forEach(c=>c.onchange=lab);
+  $('#pcl-all').onchange=e=>{ document.querySelectorAll('.pcl-c').forEach(c=>{ c.checked=e.target.checked; }); lab(); };
+  $('#pcl-do').onclick=async()=>{ const p=picked(), dt=$('#pcl-date').value; if(!p.length) return;
+    if(!dt || dt>today){ toast('Bankdan o‘tkazilgan sanani tanlang (kelajakda emas)',true); return; }
+    if(!confirm(`${p.length} xodimga jami ${fmtSom(p.reduce((s,r)=>s+r.left,0))} kartaga o‘tkazildi deb yozilsinmi?\n\nOy: ${mon}\nO‘tkazilgan sana: ${dt.slice(8,10)}.${dt.slice(5,7)}.${dt.slice(0,4)}\n\nBu yozuv pulni o‘zi o‘tkazmaydi — bankdagi o‘tkazma qilingan bo‘lishi kerak.`)) return;
+    const b=$('#pcl-do'); b.disabled=true; document.querySelectorAll('.pcl-c,#pcl-all').forEach(c=>{ c.disabled=true; }); let ok=0, bad=0;
+    for(const r of p){ const tr=document.querySelector(`[data-pcl="${rows.indexOf(r)}"]`), st=tr&&tr.querySelector('.pcl-st'), l=r.l; b.textContent=`Yozilmoqda… ${ok+bad+1} / ${p.length}`;
+      try{ const res=await rpc('kassa_salary_pay', { p:{ id:`sp_card_${l.personId}_${mon}_${Math.round(r.x.paidCard)}`, method:'card', teacherId:String(l.personId), payeeRef:(l.personType==='teacher'?'teachers':'staff')+':'+String(l.refId),
+          teacherName:l.name||'', month:mon, paid:Math.round(r.left), date:dt } });
+        ok++; wrote=true; const row=(res&&res.row)||{}; r.x.paidCard+=Number(row.paid)||0; r.left=0; if(st) st.innerHTML=`<span style="color:#1F7A4D">✓ ${res&&res.dup?'avval yozilgan':'yozildi'}</span>`; if(tr){ const c=tr.querySelector('.pcl-c'); if(c) c.remove(); tr.querySelector('.pcl-p').textContent=fmtSom(r.x.paidCard); tr.querySelector('.pcl-l').innerHTML='<b>✓</b>'; }
+        $('#pcl .pcl-tp').textContent=fmtSom(sum(r=>r.x.paidCard)); $('#pcl .pcl-tl').textContent=fmtSom(sum(r=>r.left)); }
+      catch(e){ bad++; if(st) st.innerHTML=`<span style="color:#B42318">✗ ${esc((e&&e.message)||String((e&&e.code)||'xato'))}</span>`; } }
+    document.querySelectorAll('.pcl-c,#pcl-all').forEach(c=>{ c.disabled=false; });
+    toast(bad?`${ok} ta yozildi, ${bad} ta yozilmadi — sababi ro‘yxatda`:`${ok} xodimning karta qismi yozildi ✓`, !!bad); lab();
+    if(!bad && !rows.some(r=>r.left>0)) b.style.display='none'; };
 }
 function prHistHtml(steps){
   if(!steps.length) return '<div class="small muted" style="margin-top:8px">Yangi tartibdagi qadamlar hali yo‘q (bu oy eski tartibda yuritilgan).</div>';
@@ -10093,11 +10175,15 @@ function payrollLinesTable(lines, fresh){
   const extra=fresh?(fresh||[]).filter(f=>!(lines||[]).some(l=>l.personId===f.personId)):[];
   // audit 2026-12-15 (A2-F2): ushlab qolingan JShDS (bazada muhrlangan) — soliqlar avtomatik oyda alohida ustun
   const hasPit=(lines||[]).some(l=>(Number(l.pit)||0)>0);
+  // (egasi, 2026-12-26) karta / naqd — qaysidir xodimda karta qismi bor bo'lsa; naqd — hisoblangan ustun (to'lanadigan − karta)
+  const hasCard=payHasSplit(lines)||payHasSplit(fresh), sp=l=>{ const x=payLineSplit(l); return Object.assign({}, l, { cardDue:x.card, cashDue:x.cash }); };
+  if(hasCard){ lines=(lines||[]).map(sp); Object.keys(fr).forEach(k=>{ fr[k]=sp(fr[k]); }); }
   const pitCell=l=>hasPit?`<td style="text-align:right;font-variant-numeric:tabular-nums">${fmtSom(Number(l.pit)||0)}</td>`:'';
   // (audit 2026-12-17, R3-2) kept — qayta ochilgan oyda oxirgi tasdiqlangan qiymatda qoldirilgan qator (bugungi ma'lumotdan qayta hisoblanmagan)
-  const rows=(lines||[]).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(l=>`<tr><td>${esc(l.name||l.personId)}<div class="small muted">${esc(l.personId)}${(l.details&&l.details.camera===false)?' · Kamera ID yo‘q (ushlanmasiz)':''}${l.kept?' · oxirgi tasdiqlangan qiymat':''}</div></td>${cell(l,'gross')}${cell(l,'deduction')}${cell(l,'subBonus')}${cell(l,'advance')}${cell(l,'carryIn')}${pitCell(l)}${cell(l,'payable')}</tr>`).join('')
-    +extra.map(f=>`<tr style="color:#B42318"><td>${esc(f.name||f.personId)}<div class="small">vedomostda yo‘q — shu ekranda qayta hisoblandi</div></td><td colspan="${hasPit?6:5}"></td><td style="text-align:right">${fmtSom(f.payable)}</td></tr>`).join('');
-  return `<div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Xodim</th><th>Maosh</th><th>Ushlanma</th><th>O‘rinbosarlik</th><th>Avans</th><th>Oldingi qoldiq</th>${hasPit?'<th title="Ish haqidan ushlab qolinadigan daromad solig‘i (soliqlar avtomatik oy)">JShDS</th>':''}<th>To‘lanadigan</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const rows=(lines||[]).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(l=>`<tr><td>${esc(l.name||l.personId)}<div class="small muted">${esc(l.personId)}${(l.details&&l.details.camera===false)?' · Kamera ID yo‘q (ushlanmasiz)':''}${l.kept?' · oxirgi tasdiqlangan qiymat':''}</div></td>${cell(l,'gross')}${cell(l,'deduction')}${cell(l,'subBonus')}${cell(l,'advance')}${cell(l,'carryIn')}${pitCell(l)}${cell(l,'payable')}${hasCard?cell(l,'cardDue')+cell(l,'cashDue'):''}</tr>`).join('')
+    +(hasCard&&(lines||[]).length?`<tr style="font-weight:700"><td>Jami</td><td colspan="${hasPit?6:5}"></td>${['payable','cardDue','cashDue'].map(k=>`<td style="text-align:right;font-variant-numeric:tabular-nums">${fmtSom(lines.reduce((s,l)=>s+(Number(l[k])||0),0))}</td>`).join('')}</tr>`:'')
+    +extra.map(f=>`<tr style="color:#B42318"><td>${esc(f.name||f.personId)}<div class="small">vedomostda yo‘q — shu ekranda qayta hisoblandi</div></td><td colspan="${hasPit?6:5}"></td><td style="text-align:right">${fmtSom(f.payable)}</td>${hasCard?'<td colspan="2"></td>':''}</tr>`).join('');
+  return `<div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Xodim</th><th>Maosh</th><th>Ushlanma</th><th>O‘rinbosarlik</th><th>Avans</th><th>Oldingi qoldiq</th>${hasPit?'<th title="Ish haqidan ushlab qolinadigan daromad solig‘i (soliqlar avtomatik oy)">JShDS</th>':''}<th>To‘lanadigan</th>${hasCard?'<th title="Bank orqali xodim kartasiga o‘tkaziladigan qism">Kartaga</th><th title="Kassadan naqd beriladigan qism">Naqd</th>':''}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 async function payrollSubmit(mon, C, onDone){
   if(C && (C.dupIds||[]).length){ toast('Takroriy maosh ID bor — avval xodim kartochkasida tuzating (vedomostda bir odamning maoshi ikkinchisiga tushmasin)',true); return; }
@@ -10129,12 +10215,14 @@ async function payrollSubmit(mon, C, onDone){
   }
   const vis=lines.filter(l=>!l.remove);
   const tot=vis.reduce((s,l)=>s+(Number(l.payable)||0),0);
+  // karta qismi (egasi, 2026-12-26): bazada xodim kartasidan muhrlanadi — bu yerda ko'rsatish uchun
+  const split=prSplitTxt(vis).replace(/<\/?b>/g,''), noCard=split?vis.filter(l=>(Number(l.payable)||0)>0 && !(Number(l.cardDue)>0)).length:0;
   const noCam=vis.filter(l=>l.details && l.details.camera===false).length;
-  if(!confirm(`${mon} oylik vedomost Moliya menejeriga yuborilsinmi?\n\n${vis.length} xodim · to‘lanadigan jami ${fmtSom(tot)}${LA?' (taxminan — tasdiqlanganida bo‘lib, bu safar hisoblanmagan xodimlarni baza o‘zi qo‘shadi)':''}${noCam?`\n${noCam} xodimda Kamera ID yo‘q — davomat ushlanmasisiz`:''}${keptNote}${mst==='current'?'\n\n⚠ Oy hali tugamagan: ushlanma faqat bugungacha (bugun kirmaydi) hisoblangan. Tasdiqdan keyin oyning qolgan kunlari uchun ta’til / chiqib-kelish / o‘rinbosarlik / avans kiritilmaydi. To‘liq oy uchun oy tugagach tayyorlagan ma’qul.':''}\n\nMoliya menejeri, keyin Direktor tasdiqlagach shu summalar bo‘yicha oylik tarqatasiz.`)) return;
+  if(!confirm(`${mon} oylik vedomost Moliya menejeriga yuborilsinmi?\n\n${vis.length} xodim · to‘lanadigan jami ${fmtSom(tot)}${split}${noCard?`\n${noCard} xodimda karta summasi belgilanmagan — hammasi naqd`:''}${LA?' (taxminan — tasdiqlanganida bo‘lib, bu safar hisoblanmagan xodimlarni baza o‘zi qo‘shadi)':''}${noCam?`\n${noCam} xodimda Kamera ID yo‘q — davomat ushlanmasisiz`:''}${keptNote}${mst==='current'?'\n\n⚠ Oy hali tugamagan: ushlanma faqat bugungacha (bugun kirmaydi) hisoblangan. Tasdiqdan keyin oyning qolgan kunlari uchun ta’til / chiqib-kelish / o‘rinbosarlik / avans kiritilmaydi. To‘liq oy uchun oy tugagach tayyorlagan ma’qul.':''}\n\nMoliya menejeri, keyin Direktor tasdiqlagach shu summalar bo‘yicha oylik tarqatasiz.`)) return;
   const note=prompt('Izoh (ixtiyoriy):',''); if(note==null) return;
   try{ const r=await rpc('payroll_submit',{ p_month:mon, p_lines:lines.map(l=>{ const o=Object.assign({}, l); delete o.kept; return o; }), p_note:note||null });
     // A5-02: qayta ochilgan oyda allaqachon berilgani yangi summadan ko'p — ortiqchasi keyingi oy vedomostida ushlanadi (baza: app.salary_carry)
-    if(r && r.ok){ toast(`Vedomost Moliya menejeriga yuborildi ✓ (${r.count} xodim, ${fmtSom(r.payable)}${Number(r.pit)>0?` — JShDS ${fmtSom(r.pit)} ushlab qolindi`:''})${r.reopened?` · oxirgi tasdiqlangan qiymatda: ${Number(r.kept)||0}, tuzatildi: ${Number(r.corrected)||0}${Number(r.removed)?`, olib tashlandi: ${Number(r.removed)}`:''}`:''}${Number(r.overpaid)>0?` · ⚠ ${Number(r.overpaid)} xodimga bu oy uchun allaqachon ko‘proq berilgan (jami ${fmtSom(r.overpaidSum)}) — ortiqchasi keyingi oy vedomostida «oldingi qoldiq»dan ushlanadi`:''}`); if(onDone) onDone(); }
+    if(r && r.ok){ toast(`Vedomost Moliya menejeriga yuborildi ✓ (${r.count} xodim, ${fmtSom(r.payable)}${Number(r.pit)>0?` — JShDS ${fmtSom(r.pit)} ushlab qolindi`:''}${Number(r.card)>0?`, kartaga ${fmtSom(r.card)}`:''})${r.reopened?` · oxirgi tasdiqlangan qiymatda: ${Number(r.kept)||0}, tuzatildi: ${Number(r.corrected)||0}${Number(r.removed)?`, olib tashlandi: ${Number(r.removed)}`:''}`:''}${Number(r.overpaid)>0?` · ⚠ ${Number(r.overpaid)} xodimga bu oy uchun allaqachon ko‘proq berilgan (jami ${fmtSom(r.overpaidSum)}) — ortiqchasi keyingi oy vedomostida «oldingi qoldiq»dan ushlanadi`:''}`); if(onDone) onDone(); }
     else toast(r&&r.reason==='future'?'Kelgusi oy uchun vedomost yuborilmaydi':(r&&r.reason==='status'?`Vedomost holati: ${(PR_ST[r.status]||[r.status])[0]} — qayta tayyorlanmaydi`:({ no_hr:'HR hali oy ma’lumotini yubormagan — avval HR yuboradi', self:'Oy ma’lumotini siz yuborgansiz — vedomostni boshqa odam tayyorlaydi', empty:'Vedomostda xodim yo‘q' })[r&&r.reason]||'Yuborilmadi'),true); }
   catch(e){ toast(['42501','22023','23503','23505'].includes(String(e.code))?String(e.message):('Xatolik: '+errMsg(e)),true); }
 }
@@ -10190,7 +10278,7 @@ async function renderPayrollQueue(el){
       fresh=fresh.filter(f=>!kept.some(l=>l.personId===f.personId)).concat(kept.map(l=>Object.assign({}, l))); }
     const laD=LA ? prKeptDiff(lines, LA) : null;
     const laBlock=laD ? `<div class="small" style="margin-top:6px;padding:6px 10px;background:#FFF7E6;border-radius:6px"><b>Qayta ochilgan oy — oxirgi tasdiqlangan → yangi:</b> ${lines.filter(l=>l.kept).length} xodim oxirgi tasdiqlangan qiymatda${laD.changed.length?`<br>${laD.changed.map(x=>'✎ '+esc(prDiffText(x))).join('<br>')}`:''}${laD.added.length?`<br>➕ Yangi: ${laD.added.map(x=>esc(x.personId+' '+(x.name||''))+' — '+fmtSom(x.gross)).join(', ')}`:''}${laD.removed.length?`<br>➖ Olib tashlangan: ${laD.removed.map(x=>esc(x.personId+' '+(x.name||''))+' — '+fmtSom(x.gross)).join(', ')}`:''}</div>` : '';
-    const diffs=fresh?lines.filter(l=>{ const f=fresh.find(x=>x.personId===l.personId); return !f || ['gross','deduction','subBonus','advance','carryIn','payable'].some(k=>Math.abs((Number(f[k])||0)-(Number(l[k])||0))>0.5); }).length+fresh.filter(f=>!lines.some(l=>l.personId===f.personId)).length:null;
+    const diffs=fresh?lines.filter(l=>{ const f=fresh.find(x=>x.personId===l.personId); return !f || ['gross','deduction','subBonus','advance','carryIn','payable','cardDue'].some(k=>Math.abs((Number(f[k])||0)-(Number(l[k])||0))>0.5); }).length+fresh.filter(f=>!lines.some(l=>l.personId===f.personId)).length:null;
     const self=String(r.preparedBy||'')===uid || (SESSION.isAdmin && String(r.finBy||'')===uid);
     // A5-03: kelgusi oy — hech kim tasdiqlamaydi (qaytariladi; baza ham). Oy tugamasdan tayyorlangan vedomost (ushlanma o'sha kungacha
     //   qotgan) — ogohlantirish bilan: yakuniy qaror Direktorda.
@@ -10203,7 +10291,7 @@ async function renderPayrollQueue(el){
       <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(r.id)} oylik vedomost</b><span class="small muted">${r.version>1?`${Number(r.version)}-versiya`:''}</span></div>
       ${prTrack(r, names)}
       ${[['HR',r.hrNote],['Kassir',r.prepNote],['Moliya menejeri',r.finNote]].filter(x=>x[1]).map(x=>`<div class="small muted">${x[0]} izohi: ${esc(x[1])}</div>`).join('')}
-      <div class="small" style="margin-top:4px">${lines.length} xodim · to‘lanadigan jami <b>${fmtSom((r.totals||{}).payable||0)}</b> · ${fresh?(diffs?`<span style="color:#B42318;font-weight:700">⚠ ${diffs} qatorda qayta hisob bilan farq bor</span>`:'<span style="color:#1F7A4D">✓ Qayta hisob bilan farq yo‘q</span>'):`<span style="color:#B45309">qayta hisoblab bo‘lmadi (${esc(freshErr)})</span>`}</div>
+      <div class="small" style="margin-top:4px">${lines.length} xodim · to‘lanadigan jami <b>${fmtSom((r.totals||{}).payable||0)}</b>${prSplitTxt(lines)} · ${fresh?(diffs?`<span style="color:#B42318;font-weight:700">⚠ ${diffs} qatorda qayta hisob bilan farq bor</span>`:'<span style="color:#1F7A4D">✓ Qayta hisob bilan farq yo‘q</span>'):`<span style="color:#B45309">qayta hisoblab bo‘lmadi (${esc(freshErr)})</span>`}</div>
       ${laBlock}
       ${payrollLinesTable(lines, fresh)}
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center"><button class="btn sm ghost2" data-prview="${esc(r.id)}">📄 Ko‘rish</button><button class="btn sm ghost2" data-prpaper="${esc(r.id)}">🖨 ${SESSION.isAdmin?'Imzo uchun chop etish':'Chop etish'}</button>${self?'<span class="small muted">Oldingi qadamni siz bajargansiz — boshqa odam tasdiqlaydi</span>':`${canOk?`<button class="btn sm gold" data-prok="${esc(r.id)}"${(mst==='current'||stale)?' data-prearly="1"':''}>✅ Tasdiqlash</button>`:''}<button class="btn sm ghost" data-prno="${esc(r.id)}">↩ Tuzatishga qaytarish</button>`}${mstNote}</div></div>`;
@@ -10948,7 +11036,7 @@ const CHLOG_FLD={ paid:'Haqli (ta’til)', specialCategory:'Toifa', contractAmou
   invoiceId:'Faktura', provider:'Usul', matched:'Biriktirilgan', target:'Turi', targetId:'Obyekt', reason:'Sabab', date:'Sana', category:'Toifa', note:'Izoh',
   score:'Ball', subject:'Fan', period:'Oy', gross:'Maosh', advance:'Avans', deduction:'Ushlanma', subBonus:'O‘rinbosarlik', net:'Berildi', paid:'To‘landi',
   carryIn:'Oldingi qoldiq', carryOut:'Keyingi qoldiq', payeeRef:'Xodim', role:'Rol', verified:'Tasdiqlangan', staffRefType:'Bog‘langan tur', staffRefId:'Bog‘langan karta',
-  staffCode:'Xodim kodi', salary:'Maosh', baseSalary:'Asosiy maosh', salaryBonus:'Bonus', cameraId:'Kamera ID', workStart:'Ish boshlanishi', workEnd:'Ish tugashi',
+  staffCode:'Xodim kodi', salary:'Maosh', baseSalary:'Asosiy maosh', salaryBonus:'Bonus', cardPay:'Kartaga o‘tkaziladi (oyiga)', cameraId:'Kamera ID', workStart:'Ish boshlanishi', workEnd:'Ish tugashi',
   workDays:'Ish kunlari', flexibleHours:'Erkin ish soati', staffId:'Xodim ID', position:'Lavozim', refundPin:'Qaytarish PIN', sickRate:'Kasal kun stavkasi', sickApprovalFrom:'Bemor kuni ma’lumotnoma bilan (o‘tish oyi)', sickNoteRefs:'Ma’lumotnoma kunlari', bonusRef:'100 ball bonusi', bonusApprovalFrom:'100 ball tasdiq bilan (o‘tish oyi)', entryDeadlineDay:'Monitoring kiritish muddati (kun)', entryDeadline:'Kiritish muddati', closedAt:'Yopilgan', reopenedAt:'Qayta ochilgan', reopenReason:'Qayta ochish sababi', decisionNote:'Qaror izohi', late:'Kech', appliedDays:'To‘lovda hisoblangan kunlar', fromDay:'Kasallik boshi', toDay:'Kasallik oxiri', reviewNote:'Ko‘rib chiqish izohi', allergies:'Allergiya', chronic:'Surunkali kasallik', medications:'Dori',
   lessonRate:'Dars haqi', latePenalty:'Kechikish jarimasi', earlyPenalty:'Erta ketish jarimasi', allowedBreakMin:'Tanaffus (daq)', breakPenaltyPerHour:'Tanaffus jarimasi',
   name:'Nomi', day:'Kun', type:'Turi', awayMin:'Daqiqa', refType:'Tur', refId:'Karta', startDay:'Boshi', endDay:'Oxiri', lessons:'Darslar', ratePerLesson:'Dars stavkasi',
@@ -10962,7 +11050,7 @@ const CHLOG_FLD={ paid:'Haqli (ta’til)', specialCategory:'Toifa', contractAmou
   approvalRefs:'Chegirma tasdiqlari', referralUsedIds:'Qo‘llangan tavsiyalar', discountInfo:'Chegirma izohi', discountApprovalFrom:'Chegirma ikki tasdiq bilan (o‘tish oyi)',
   invoiceCreators:'Hisob-faktura yaratuvchi', referralAmount:'Tavsiya bonusi summasi', payrollApprovalFrom:'Maosh Direktor tasdiqlagan vedomost bilan (o‘tish oyi)',
   preparedBy:'Tayyorlagan', prepNote:'Tayyorlovchi izohi', approvedBy:'Tasdiqlagan', returnNote:'Qaytarish sababi', reopenReason:'Qayta ochish sababi', totals:'Jami',
-  version:'Versiya', runId:'Oy', personId:'Xodim ID', payable:'To‘lanadigan', needsDirector:'Direktor tasdig‘i kerak', directorOkBy:'Direktor tasdiqlagan', directorNote:'Direktor izohi',
+  version:'Versiya', runId:'Oy', personId:'Xodim ID', payable:'To‘lanadigan', cardDue:'Shundan kartaga', needsDirector:'Direktor tasdig‘i kerak', directorOkBy:'Direktor tasdiqlagan', directorNote:'Direktor izohi',
   capacity:'O‘rinlar soni', updatedAt:'Yangilangan vaqt', updatedBy:'Kim yangilagan', createdAt:'Yaratilgan vaqt', createdBy:'Kim yaratgan' };
 const CHLOG_OP={ INSERT:'qo‘shildi', UPDATE:'o‘zgardi', DELETE:'o‘chirildi' };
 function chlogVal(v){
@@ -12156,6 +12244,7 @@ async function openSalaryPayout(opts){
     </div>
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Bekor</button><button type="button" class="btn gold" id="sp-do">Berish + chek</button></div>`;
   openModal(); $('#m-x').onclick=closeModal; $('#m-cancel').onclick=closeModal;
+  let mthUpd=null;       // usul almashganda oyna matnlari (karta / naqd qismi avtomatik tanlanganda ham)
   let ofsStudent=null;   // o'zaro hisob: tanlangan o'quvchi { id, name }
   { const ms=$('#sp-method'); if(ms){ const upd=()=>{ const cash=ms.value==='cash', ofs=ms.value==='offset', dt=$('#sp-date'); if(dt){ dt.disabled=cash||ofs; if(cash||ofs) dt.value=today; }
       $('#sp-method-info').textContent = cash ? 'Sana — kassa kuni (server belgilaydi). Xodim chiqim orderiga imzo qo‘yadi.'
@@ -12163,10 +12252,11 @@ async function openSalaryPayout(opts){
         : ms.value==='cash_pre' ? 'Kassa ishga tushishidan oldin naqd berilgan maosh (kechikib kiritilmoqda): kassa orderisiz yoziladi — bu pul boshlang‘ich qoldiq sanashidan oldin kassadan chiqqan. «Berilgan sana» — haqiqiy kun.'
         : 'Kassadan pul chiqmaydi — bank ko‘chirmasi bo‘yicha yoziladi.';
       const ob=$('#sp-ofs'); if(ob) ob.style.display=ofs?'':'none';
-      const pl=$('#sp-paid-lbl'); if(pl) pl.textContent=ofs?'O‘quv to‘loviga o‘tkaziladigan summa (so‘m)':'Naqd berilayotgan (so‘m)';
+      const pl=$('#sp-paid-lbl'); if(pl) pl.textContent=ofs?'O‘quv to‘loviga o‘tkaziladigan summa (so‘m)':(ms.value==='card'?'Kartaga o‘tkazilgan (so‘m)':'Naqd berilayotgan (so‘m)');
       const bd=$('#sp-do'); if(bd) bd.textContent=ofs?'O‘zaro hisobni rasmiylashtirish':'Berish + chek'; };
     // usul almashganda summa qayta taklif qilinadi: o'zaro hisobda — bo'sh (Direktor o'quv to'lovi summasini o'zi yozadi), aks holda — qolgan qarz
-    ms.addEventListener('change', ()=>{ upd(); paidTouched=false; try{ calc(); }catch(_){} }); upd();
+    mthUpd=upd;
+    ms.addEventListener('change', ()=>{ mthTouched=true; mthAuto0=null; upd(); paidTouched=false; try{ calc(); }catch(_){} }); upd();
     const oq=$('#sp-ofs-q'); if(oq){ let stList=null;
       const drawSt=async q=>{ q=String(q||'').trim().toLowerCase(); const box=$('#sp-ofs-list'); if(!box) return; if(!q){ box.innerHTML=''; return; }
         if(!stList){ try{ stList=await finCtx().students(); }catch(e){ stList=[]; } }
@@ -12182,6 +12272,10 @@ async function openSalaryPayout(opts){
   // reliz 71: naqd maosh 500 so'mga karrali — taklif pastga yaxlitlanadi, qolgani (500 so'mdan kam) keyingi oyga qoldiq bo'lib o'tadi; karta — aniq summa
   const spCash=()=>(($('#sp-method')&&$('#sp-method').value)==='cash'), spFloor=v=>{ const st=kassaStep(); return spCash() && st>0 ? Math.floor(Math.max(0,v)/st)*st : v; };
   let stepUpd=null;
+  // (egasi, 2026-12-26) karta / naqd qism: tanlangan usul va shu xodimning qolgan qismlari (payParts; o'tish oyidan oldingi / bo'linmagan oyda split=false)
+  let parts={ split:false, cardLeft:0, cashLeft:0 }, mthTouched=false, mthAuto0=null;   // mthAuto0 — oyna usulni o'zi almashtirgan bo'lsa, undan oldingi usul
+  const mthNow=()=>(($('#sp-method')&&$('#sp-method').value) || ($('#sp-hmethod')&&$('#sp-hmethod').value) || 'cash');
+  const partOf=m=>m==='card' ? 'card' : (m==='offset' ? '' : 'cash');   // o'zaro hisob — qismga bog'lanmaydi
   let sameMonthPaidV=0;   // Audit L1: SHU oy uchun ALLAQACHON berilgan naqd (bo'lib berishning oldingi qismi)
   // Qoldiq QIRQILMAGAN jami qarzdan hisoblanadi (sp-raw = maosh − avans − ushlanma + o'rinbosarlik + oldingi
   //   qoldiq) — carryBalance() keyingi oyga aynan shuni o'tkazadi. (Avval qirqilgan summadan hisoblanib,
@@ -12190,6 +12284,9 @@ async function openSalaryPayout(opts){
   const carryShow=()=>{ const rawDue=Number($('#sp-raw').value)||0, paid=dnum($('#sp-paid')&&$('#sp-paid').value);
     const left=rawDue-sameMonthPaidV-paid; const box=$('#sp-carry'); if(!box) return;
     { const bad=dbad(); if(bad){ box.innerHTML=`<span style="color:#B42318">${esc(bad)}</span>`; return; } }   // g9 (ui-6): noto'g'ri summa — darhol ko'rinadi
+    // karta / naqd: ikkinchi qism hali berilmagan bo'lsa — bu «keyingi oyga qoldiq» emas
+    const oth=!parts.split ? 0 : (partOf(mthNow())==='card' ? parts.cashLeft : (partOf(mthNow())==='cash' ? parts.cardLeft : 0));
+    if(oth>0.5 && left>=oth-0.5){ box.innerHTML=`<span style="color:#175CD3">Shu oydan yana qoladi: ${partOf(mthNow())==='card'?'💵 naqd qismi':'💳 karta qismi'} <b>${fmtSum(oth)}</b> so‘m</span>`+(left-oth>0.5?` · <span style="color:#B45309">Keyingi oyga qoldiq: <b>${fmtSum(left-oth)}</b> so‘m</span>`:''); return; }
     if(left>0) box.innerHTML=`<span style="color:#B45309">Keyingi oyga qoldiq: <b>${fmtSum(left)}</b> so‘m</span>`;
     else if(left<0) box.innerHTML=`<span style="color:#B45309">Ortiqcha berildi (keyingi oydan ayiriladi): <b>${fmtSum(-left)}</b> so‘m</span>`;
     else box.innerHTML=`<span style="color:#1F9982">To‘liq berildi — qoldiq yo‘q ✓</span>`; };
@@ -12222,14 +12319,22 @@ async function openSalaryPayout(opts){
     const totLeft=gOk ? payTotalLeft(myPays, mm, PRC, String(tid)) : Infinity;
     gateCap = gOk ? payGateCap(gate.line, rawDue, sameMonthPaidV, totLeft) : 0;
     const capByTotal=gOk && gateCap < Math.min(Number(gate.line.payable)||0, Math.max(0, rawDue)) - sameMonthPaidV - 0.5;
-    if(!paidTouched && $('#sp-paid')) $('#sp-paid').value=(($('#sp-method')&&$('#sp-method').value)==='offset') ? '' : String(spFloor(gOk ? Math.min(dueNow, gateCap) : dueNow));
+    const capNow=gOk ? Math.min(dueNow, gateCap) : dueNow;
+    parts=gOk ? payParts(gate.line, myPays, mm, capNow) : { split:false, cardLeft:0, cashLeft:capNow };
+    // usul qo'lda tanlanmagan bo'lsa — qolgan qismga mos usul (naqd qismi tugagan yoki 500 so'mdan kam qoldig'i qolgan — karta)
+    if(parts.split && !mthTouched){ const ms=$('#sp-method'), want=parts.cashLeft>0.5 && parts.cashLeft>=kassaStep() ? 'cash' : (parts.cardLeft>0.5 ? 'card' : '');
+      if(ms && want && ms.value!==want && [...ms.options].some(o=>o.value===want)){ if(mthAuto0===null) mthAuto0=ms.value; ms.value=want; if(mthUpd) mthUpd(); } }
+    else if(!parts.split && mthAuto0!==null){ const ms=$('#sp-method'); if(ms) ms.value=mthAuto0; mthAuto0=null; if(mthUpd) mthUpd(); }   // bo'linmagan xodimga o'tilsa — avvalgi usul
+    if(!paidTouched && $('#sp-paid')) $('#sp-paid').value=(($('#sp-method')&&$('#sp-method').value)==='offset') ? '' : String(spFloor(!parts.split ? capNow : (partOf(mthNow())==='card' ? parts.cardLeft : parts.cashLeft)));
     if(stepUpd) stepUpd();
     const proNote=(bi&&bi.skip)?` <span style="color:#B45309">(${esc(bi.reason||'faol emas')}: maosh yo‘q)</span>`:((bi&&bi.partial)?` <span style="color:#B45309">(prorata ${bi.actDays}/${bi.fullDays} ish kuni)</span>`:'');
     const paidNote=sameMonthPaidV>0?` · <span style="color:#B45309">Shu oy berilgan: ${fmtSum(sameMonthPaidV)}</span> · <span style="color:#1F9982">Qolgani: <b>${fmtSum(dueNow)}</b></span>`:'';
     const dupNote=isDupId(tid)?`<div style="color:#B42318;margin-top:6px">⛔ «${esc(tid)}» ID ikki (yoki undan ko‘p) xodimda bor — maosh/avans aralashadi. Avval xodim kartochkasida «Tahrir» → «Yangi noyob ID berish» (bir martalik).</div>`:'';
     const otherNote=(gOk && otherPaid>0.5 && capByTotal) ? ` · <span style="color:#B45309">keyingi (yoki qayta ochilgan) oy uchun berilgan ${fmtSum(otherPaid)} so‘m — shu oy qarzi o‘sha to‘lovda hisoblangan (jami qoldiq chegarasi)</span>` : '';
     const gateNote=(gate && gate.blocked) ? `<div style="color:#B42318;margin-top:6px">⛔ ${esc(gate.msg)}</div>` : (gate && gate.newRule) ? (gate.ok ? `<div style="color:#1F7A4D;margin-top:6px">📄 Tasdiqlangan vedomost: to‘lanadigan ${fmtSum(gate.line.payable)} so‘m · hozir berish mumkin: <b>${fmtSum(gateCap)}</b> so‘m (maosh, ushlanma, o‘rinbosarlik — vedomostdan)${otherNote}</div>` : `<div style="color:#B42318;margin-top:6px">⛔ ${esc(gate.msg)}</div>`) : '';
-    $('#sp-info').innerHTML=gateNote+`Maosh: <b>${fmtSum(gross)}</b>${proNote} · Avans: <b>${fmtSum(adv)}</b> · Ushlanma: <b>${fmtSum(ded)}</b>${sub?` · <span style="color:#1F7A4D">O‘rinbosarlik: +${fmtSum(sub)}</span>`:''}${pit?` · <span style="color:#B45309">JShDS (ushlab qolinadi): −${fmtSum(pit)}</span>`:''}${prior?` · <span style="color:#B45309">Oldingi qoldiq: ${prior>0?'+':'−'}${fmtSum(Math.abs(prior))}</span>`:''} · <span style="color:#1F9982">To‘lanishi kerak: <b>${fmtSum(totalDue)}</b> so‘m</span>${paidNote}${dupNote}`;
+    const pl=(n,due,left)=>`${n} <b>${fmtSum(due)}</b> so‘m${left>0.5?(Math.abs(left-due)>0.5?` (qoldi <b>${fmtSum(left)}</b>)`:''):' ✓ berilgan'}`;
+    const splitNote=parts.split ? `<div style="color:#175CD3;margin-bottom:6px">${pl('💳 Kartaga', parts.cardDue, parts.cardLeft)} · ${pl('💵 naqd', payLineSplit(gate.line).cash, parts.cashLeft)}</div>` : '';
+    $('#sp-info').innerHTML=gateNote+splitNote+`Maosh: <b>${fmtSum(gross)}</b>${proNote} · Avans: <b>${fmtSum(adv)}</b> · Ushlanma: <b>${fmtSum(ded)}</b>${sub?` · <span style="color:#1F7A4D">O‘rinbosarlik: +${fmtSum(sub)}</span>`:''}${pit?` · <span style="color:#B45309">JShDS (ushlab qolinadi): −${fmtSum(pit)}</span>`:''}${prior?` · <span style="color:#B45309">Oldingi qoldiq: ${prior>0?'+':'−'}${fmtSum(Math.abs(prior))}</span>`:''} · <span style="color:#1F9982">To‘lanishi kerak: <b>${fmtSum(totalDue)}</b> so‘m</span>${paidNote}${dupNote}`;
     carryShow(); };
   // Poyga himoyasi: xodim/oy tanlovi o'zgarsa, OLDINGI tanlovning kechikkan javobi (ushlanma) yangi
   //   xodimga YOZILMAYDI (dedGen). Ushlanma hisoblanguncha «Berish» o'chiq turadi — eski/0 ushlanma bilan
@@ -12290,7 +12395,8 @@ async function openSalaryPayout(opts){
         +(dm.camDown?`<br><span style="color:#B45309">📷 ${dm.camDown} kun kamera ishlamagan — o‘sha kunlar yo‘qlama hisoblanmadi</span>`:''); }
     done();
   };
-  $('#sp-t').onchange=loadDed; $('#sp-month').onchange=loadDed; if($('#sp-ded')) $('#sp-ded').oninput=calc;
+  $('#sp-t').onchange=()=>{ mthTouched=false; loadDed(); }; $('#sp-month').onchange=()=>{ mthTouched=false; loadDed(); };
+  { const hm=$('#sp-hmethod'); if(hm) hm.addEventListener('change', ()=>{ mthTouched=true; paidTouched=false; calc(); }); } if($('#sp-ded')) $('#sp-ded').oninput=calc;
   if($('#sp-paid')) $('#sp-paid').oninput=()=>{ paidTouched=true; carryShow(); };
   stepUpd=cashStepBind($('#sp-paid'), spCash, ()=>'Qolgani keyingi oyga qoldiq bo‘lib o‘tadi.');
   loadDed();
@@ -12316,6 +12422,11 @@ async function openSalaryPayout(opts){
     if(gate && gate.newRule){ if(!gate.ok){ toast(gate.msg,true); return; }
       if(paid>gateCap+0.5){ toast(`Tasdiqlangan vedomostdan oshadi: bu oy berish mumkin ${fmtSum(gateCap)} so‘m`,true); return; } }
     if(gross<=0 && sub<=0 && prior<=0){ toast('Bu xodimga maosh hisoblanmagan — avval maoshini kiriting',true); return; }
+    // (egasi, 2026-12-26) karta / naqd: shu qismdan ortiq — so'raladi (ikkinchi qism bank yoki kassadan ham berilib, ikki marta to'lanmasin)
+    const myPart=parts.split ? partOf(mthNow()) : '', partLeft=myPart==='card' ? parts.cardLeft : parts.cashLeft;
+    if(myPart && paid>partLeft+0.5 && !confirm(myPart==='card'
+        ? `⚠️ ${tn}: kartaga o‘tkaziladigan qismdan qolgani ${fmtSum(partLeft)} so‘m, siz ${fmtSum(paid)} so‘m yozyapsiz.\n\nOrtig‘i naqd qismidan kamayadi. Davom etilsinmi?`
+        : `⚠️ ${tn}: naqd qismidan qolgani ${fmtSum(partLeft)} so‘m, siz ${fmtSum(paid)} so‘m naqd beryapsiz.\n\nQolgan ${fmtSum(parts.cardLeft)} so‘m bankdan kartaga o‘tkazilishi kerak edi — u ham o‘tkazilsa, ikki marta berilgan bo‘ladi. Davom etilsinmi?`)) return;
     const btn=$('#sp-do'); btn.disabled=true; btn.textContent='Saqlanmoqda…';
     // Audit M6: takrorlik tekshiruvi O'QILMASA — JIM davom etmaymiz (yutib yuborilgan xato ikki marta
     //   to'lovga olib kelardi). O'qilmasa bloklaymiz; o'qilsa — ogohlantiramiz.
@@ -12332,10 +12443,11 @@ async function openSalaryPayout(opts){
       const kdoc=(kassa&&kassa.docId) ? kassa : ((rec&&rec.cashDocId) ? { docId:rec.cashDocId } : null);
       const mth=(rec&&rec.method) || (!rec && $('#sp-method') && $('#sp-method').value) || (!rec && $('#sp-hmethod') && $('#sp-hmethod').value) || '';
       const isOfs=mth==='offset';
+      const othLeft=!parts.split ? 0 : (partOf(mth)==='card' ? parts.cashLeft : (isOfs ? 0 : parts.cardLeft));   // ikkinchi qism (karta / naqd) hali berilmagan
       const how=mth==='card' ? 'karta / bank orqali' : isOfs ? 'o‘zaro hisob (o‘quv to‘lovi hisobiga)' : 'naqd';
       toast(isOfs?'O‘zaro hisob rasmiylashtirildi ✓':'Maosh berildi ✓');
       $('#modal').innerHTML=`<div class="modal-h"><h3>${isOfs?'✓ O‘zaro hisob rasmiylashtirildi':'✓ Maosh berildi'}</h3><button class="x" id="m-x2">×</button></div>
-        <div class="modal-b"><div class="small" style="background:#eef3f1;border-radius:10px;padding:12px;font-weight:700">${esc(tn)} · ${esc(mLabel(mm))} — ${how} <b>${fmtSum(pd)}</b> so‘m${co>0?`<br><span style="color:#B45309;font-weight:400">Keyingi oyga qoldiq: ${fmtSum(co)} so‘m</span>`:(co<0?`<br><span style="color:#B45309;font-weight:400">Ortiqcha berildi: ${fmtSum(-co)} so‘m (keyingi oydan ayiriladi)</span>`:'')}</div>
+        <div class="modal-b"><div class="small" style="background:#eef3f1;border-radius:10px;padding:12px;font-weight:700">${esc(tn)} · ${esc(mLabel(mm))} — ${how} <b>${fmtSum(pd)}</b> so‘m${co>0?(othLeft>0.5&&co>=othLeft-0.5?`<br><span style="color:#175CD3;font-weight:400">Shu oydan yana qoladi: ${mth==='card'?'naqd qismi':'karta qismi'} ${fmtSum(othLeft)} so‘m</span>`+(co-othLeft>0.5?`<br><span style="color:#B45309;font-weight:400">Keyingi oyga qoldiq: ${fmtSum(co-othLeft)} so‘m</span>`:''):`<br><span style="color:#B45309;font-weight:400">Keyingi oyga qoldiq: ${fmtSum(co)} so‘m</span>`):(co<0?`<br><span style="color:#B45309;font-weight:400">Ortiqcha berildi: ${fmtSum(-co)} so‘m (keyingi oydan ayiriladi)</span>`:'')}</div>
         ${kdoc?`<div class="small" style="margin-top:8px;background:#E8F1FD;color:#175CD3;border-radius:8px;padding:8px 10px;font-weight:600">${isOfs
             ? `O‘zaro hisob dalolatnomasi${kdoc.no?` № O‘H-${esc(String(kdoc.no))}`:''} yozildi — chop eting: rahbar, bosh buxgalter va xodim imzolaydi. Kassadan pul chiqmadi; o‘quv to‘lovi «To‘lovlar»da «O‘zaro hisob» usuli bilan ko‘rinadi.`
             : `Kassa chiqim orderi${kdoc.no?` № ${esc(String(kdoc.no))}`:''} yozildi — chop eting, xodim «Oldim» qatoriga imzo qo‘yadi.`}</div>`
@@ -12372,7 +12484,9 @@ async function openSalaryPayout(opts){
       if(saved){ showDone(saved); return; }
       showStale({ message: curKey==null ? 'Xodim o‘chirilgan.' : `Xodimning hozirgi ID’si: «${curKey}».` }); return; }
     const myRef=(p.kind==='teacher'?'teachers':'staff')+':'+String(p.refId);
-    if(exDocs.some(d=>{ const x=d.data()||{}; return String(x.month)===String(mm) && (x.payeeRef==null || String(x.payeeRef)===myRef); }) && !confirm(`⚠️ ${tn} ga ${mLabel(mm)} oyi uchun maosh ALLAQACHON berilgan.\nBu — takror bo‘lishi mumkin. Yana berilsinmi?`)){ btn.disabled=false; btn.textContent=btnLbl(); return; }
+    if(exDocs.some(d=>{ const x=d.data()||{}; return String(x.month)===String(mm) && (x.payeeRef==null || String(x.payeeRef)===myRef)
+        && !(myPart && (x.method==='card')!==(myPart==='card')); }) && !confirm(   // karta / naqd bo'lingan oyda ikkinchi qismi — takror emas
+      `⚠️ ${tn} ga ${mLabel(mm)} oyi uchun maosh ALLAQACHON berilgan.\nBu — takror bo‘lishi mumkin. Yana berilsinmi?`)){ btn.disabled=false; btn.textContent=btnLbl(); return; }
     // payeeRef — KIMGA (jadval:qator id): oyna ochilgandan keyin uning ID'si o'zgarsa / bo'shagan ID boshqa odamga berilsa
     //   baza rad etadi (id-guards.sql 5-band) — maosh eski ID'ning YANGI egasiga jim yozilmaydi.
     const spRow={ teacherId:String(tid), payeeRef:(p.kind==='teacher'?'teachers':'staff')+':'+String(p.refId), teacherName:tn, month:mm, gross, advance:adv, deduction:ded, subBonus:Math.round(sub), net:monthRemainder, carryIn:Math.round(prior), paid, carryOut, date:dt };

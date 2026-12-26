@@ -131,11 +131,12 @@ create view public.salary_payments_acc with (security_barrier = true) as
 
 -- 2e) Vedomost qatorlari: summalar va holat; davomat tafsiloti (details: kelmagan / kechikkan kunlar, ta'til, kasallik),
 --     workedMin va Direktor izohi — yo'q (details'dan faqat «Kamera ID bor-yo'qligi» — sahifa belgisi uchun).
---     pit — ish haqidan ushlab qolingan JShDS (audit 2026-12-15, A2-F2; payroll-approval.sql) — buxgalter hisobi uchun.
+--     pit — ish haqidan ushlab qolingan JShDS (audit 2026-12-15, A2-F2; payroll-approval.sql) — buxgalter hisobi uchun; "cardDue" — kartaga
+--     o'tkaziladigan qism (egasi, 2026-12-26): bank orqali o'tkazishni buxgalter shu ro'yxat bo'yicha qiladi.
 create view public.payroll_lines_acc with (security_barrier = true) as
   select l.id, l."runId", l."personType", l."personId", l."refId", l.name, l.gross, l.deduction, l."subBonus", l.advance,
          l."carryIn", l.payable, jsonb_strip_nulls(jsonb_build_object('camera', l.details -> 'camera')) as details,
-         l."needsDirector", l."directorOkBy", l."directorOkAt", l.pit
+         l."needsDirector", l."directorOkBy", l."directorOkAt", l.pit, l."cardDue"
     from public.payroll_lines l, (select app.is_accountant() as ok) acc
    where acc.ok;
 

@@ -31,6 +31,16 @@ test('vedomost: muddati o‘tgan — «NUSXA» (har sahifa boshida ham), tayyorl
   const d = text(payrollHtml(RUN, LINES.map(l => Object.assign({ pit: 1000 }, l)), ctx({ mark: { draft: true } }), W));
   assert.ok(d.includes('QORALAMA') && d.includes('imzolanmaydi') && d.includes('JShDS'));
 });
+test('vedomost: karta qismi bor bo‘lsa — «Kartaga» va «Naqd» ustunlari va jami (egasi, 2026-12-26); yo‘q bo‘lsa — avvalgi ko‘rinish', () => {
+  const L = [{ personId: 'IQX-1', name: 'Sinov A', gross: 10000000, payable: 10000000, cardDue: 6000000 }, { personId: 'IQX-2', name: 'Sinov B', gross: 3000000, payable: 3000000, cardDue: 0 }];
+  const h = payrollHtml(RUN, L, ctx({ mark: { mode: 'original' } }), W), t = text(h);
+  assert.ok(t.includes('To‘lanadigan Kartaga Naqd Imzo'), t);
+  assert.ok(t.includes(`${W.fmtMoney(10000000)} ${W.fmtMoney(6000000)} ${W.fmtMoney(4000000)}`) && t.includes(`${W.fmtMoney(13000000)} ${W.fmtMoney(6000000)} ${W.fmtMoney(7000000)}`), t);
+  assert.ok(/Shundan:? kartaga 6 000 000=00 so‘m \(bank orqali\), naqd 7 000 000=00 so‘m \(kassadan\)/.test(t.replace(/\u00a0/g, ' ')), t);
+  const th = h.match(/<thead>[\s\S]*?<\/thead>/)[0].split('<tr>')[2].match(/<th>/g).length, td = h.match(/<tr class="tot">[\s\S]*?<\/tr>/)[0].match(/<td/g).length;
+  assert.equal(th, td); assert.equal(th, (h.match(/<col[ >]/g) || []).length);
+  assert.ok(!/Kartaga|Shundan/.test(text(payrollHtml(RUN, LINES, ctx({ mark: { mode: 'original' } }), W))));
+});
 test('payrollSigns: faqat shu versiya tasdiqlari; qaytarilgandan keyingi vedomostda eski tasdiq chiqmaydi', () => {
   const ret = [...STEPS.slice(0, 3), S('return', 'Sinov Direktor', 'x')];
   assert.deepEqual([payrollSigns(ret).fin, payrollSigns(ret).director, payrollSigns(ret).cashier], [null, null, null]);

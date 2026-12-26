@@ -15,7 +15,8 @@ const P = (() => {
   vm.runInContext(block + '\n;this.__p = { carryBalance, payrollCarryCtx, payMonthState, prStale, prDirPending, prWho,'
     + ' payOtherPaid: typeof payOtherPaid === "function" ? payOtherPaid : null, payGateCap: typeof payGateCap === "function" ? payGateCap : null,'
     + ' payTotalLeft: typeof payTotalLeft === "function" ? payTotalLeft : null, prKeptDiff: typeof prKeptDiff === "function" ? prKeptDiff : null,'
-    + ' prApplyKept: typeof prApplyKept === "function" ? prApplyKept : null, prDiffText: typeof prDiffText === "function" ? prDiffText : null };', ctx);
+    + ' prApplyKept: typeof prApplyKept === "function" ? prApplyKept : null, prDiffText: typeof prDiffText === "function" ? prDiffText : null,'
+    + ' payCardDue, payLineSplit, payHasSplit, payParts, payLineCap };', ctx);
   return ctx.__p;
 })();
 const row = (month, paid, gross, extra) => Object.assign({ teacherId: 'IQX-901', month, paid, gross, advance: 0, deduction: 0, subBonus: 0 }, extra || {});
@@ -262,4 +263,38 @@ test('prWho: ism, bo‘lmasa rol; topilmasa «—» — ichki ID (UUID) hech qac
   assert.equal(P.prWho(uid, {}), '—');
   assert.equal(P.prWho(uid, null), '—');
   assert.equal(P.prWho('', {}), '—');
+});
+
+// ---- karta va naqd qism (egasi, 2026-12-26) — baza: payroll_submit "cardDue" = least(to'lanadigan, kartadagi summa); test-maosh-karta.sql
+test('karta qismi: to‘lanadigandan oshmaydi, belgilanmagan — 0; qolgani naqd', () => {
+  assert.deepEqual([P.payCardDue(6000000, 10000000), P.payCardDue(6000000, 5000000), P.payCardDue(0, 5000000), P.payCardDue(null, 5000000), P.payCardDue(6000000, 0)], [6000000, 5000000, 0, 0, 0]);
+  const x = P.payLineSplit({ payable: 10000000, cardDue: 6000000 }); assert.deepEqual([x.card, x.cash], [6000000, 4000000]);
+  const old = P.payLineSplit({ payable: 3000000, cardDue: null }); assert.deepEqual([old.card, old.cash], [0, 3000000]);
+  assert.equal(P.payHasSplit([{ payable: 1, cardDue: null }, { payable: 1, cardDue: 0 }]), false); assert.equal(P.payHasSplit([{ cardDue: 5 }]), true);
+});
+test('maosh berish: usulga mos summa — avval karta, avval naqd, bo‘lib berish, o‘zaro hisob', () => {
+  const l = { payable: 10000000, cardDue: 6000000 }, pay = (method, paid) => ({ month: '2026-12', method, paid });
+  const g = (pays, cap) => { const x = P.payParts(l, pays, '2026-12', cap); return [x.split, x.cardLeft, x.cashLeft]; };
+  assert.deepEqual(g([], 10000000), [true, 6000000, 4000000]);
+  assert.deepEqual(g([pay('card', 6000000)], 4000000), [true, 0, 4000000]);
+  assert.deepEqual(g([pay('cash', 4000000)], 6000000), [true, 6000000, 0]);
+  assert.deepEqual(g([pay('cash', 1500000)], 8500000), [true, 6000000, 2500000]);
+  assert.deepEqual(g([pay('card', 2000000)], 8000000), [true, 4000000, 4000000]);
+  assert.deepEqual(g([pay('offset', 300000)], 9700000), [true, 6000000, 3700000]);   // o'zaro hisob naqd qismidan
+  assert.deepEqual(g([pay('cash', 10000000)], 0), [true, 0, 0]);                       // hammasi naqd berilgan — kartaga qolmaydi
+  assert.deepEqual(g([{ month: '2026-11', method: 'card', paid: 6000000 }], 10000000), [true, 6000000, 4000000]);   // boshqa oy to'lovi hisobga kirmaydi
+  const n = P.payParts({ payable: 3000000, cardDue: null }, [], '2026-12', 3000000); assert.deepEqual([n.split, n.cardLeft, n.cashLeft], [false, 0, 3000000]);
+});
+test('karta ro‘yxati chegarasi (payLineCap) — oldingi qoldiq, avans, JShDS va berilgani bilan', () => {
+  const line = { runId: '2026-12', personId: 'IQX-901', gross: 10000000, deduction: 200000, subBonus: 100000, pit: 0, payable: 9900000, cardDue: 6000000 };
+  const nov = { runId: '2026-11', personId: 'IQX-901', gross: 5000000, payable: 5000000 };
+  const pr = P.payrollCarryCtx('2026-11', [{ id: '2026-11', status: 'approved' }, { id: '2026-12', status: 'approved' }], [line, nov], [{ teacherId: 'IQX-901', month: '2026-12', amount: 1000000 }]);
+  const p11 = { teacherId: 'IQX-901', month: '2026-11', paid: 4000000 };   // noyabrdan 1 000 000 qolgan
+  assert.equal(P.payLineCap(line, [p11], '2026-12', pr), 9900000);
+  assert.equal(P.payLineCap(line, [p11, { teacherId: 'IQX-901', month: '2026-12', paid: 6000000, method: 'card' }], '2026-12', pr), 3900000);
+  assert.equal(P.payLineCap(line, [Object.assign({}, p11, { paid: 5000000 })], '2026-12', pr), 8900000);   // qoldiq keyin berilgan — chegara ham kamayadi
+});
+test('qayta ochilgan oy: tasdiqlangan qiymatda qolgan qatorda karta qismi o‘sha summadan', () => {
+  const out = P.prApplyKept([{ personId: 'IQX-1', gross: 12000000, deduction: 0, subBonus: 0, advance: 0, carryIn: 0, payable: 12000000, cardPay: 11000000, cardDue: 11000000 }], { 'IQX-1': { gross: 10000000 } }, []);
+  assert.deepEqual([out[0].payable, out[0].cardDue], [10000000, 10000000]);
 });

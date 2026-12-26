@@ -5275,6 +5275,29 @@ mayda summa (1–499 so'm) qolsa, kassa va bank raqamlari mos kelmaydi.
   oynalar jsdom'da (kassa bo'limi haqiqiy lokal PG16 bilan). Haqiqiy brauzer (`tests/kassa-e2e`), telefon va jonli serverda sinalmagan.
 - Aniq summalar bilan sinaydigan eski to'plamlarda (test-kassa, -links, -pay, -report, -race, kassa-e2e urug'i) qadam o'chirilgan.
 
+## 155) Maoshning karta va naqd qismi (reliz 72) — 2026-12-26
+
+Egasi (2026-12-26): xodim maoshining ma'lum miqdori plastik kartaga (bank hisob raqamidan), qolgani kassadan naqd beriladi; misol — 10 000 000 dan
+6 000 000 karta, 4 000 000 naqd.
+
+- **Maosh bitta:** karta va naqd — bir maoshning ikki to'lovi. Vedomost, bosh kitob, JShDS va ijtimoiy soliq, buxgalter ko'rinishi va hisobotlarda to'liq
+  summa turadi. Bir qismini hisobdan tashqarida qoldiradigan belgi yoki filtr yo'q va qo'shilmaydi.
+- **Xodim va o'qituvchi kartasi:** «Shundan kartaga o'tkaziladi (so'm, oyiga)» — `staff."cardPay"`, `teachers."cardPay"` (≥ 0; bo'sh — karta qismi yo'q; maoshdan
+  katta — hammasi kartaga). HR o'zinikini o'zgartira olmaydi; o'zgarishlar tarixida bor. Karta raqami hech qayerda saqlanmaydi.
+- **Vedomost:** `payroll_lines."cardDue" = least(to'lanadigan, cardPay)`, uni `payroll_submit` bazadagi kartadan o'zi qo'yadi. Avval karta qismi to'ladi: avans,
+  ushlanma va oy o'rtasida kelish naqd qismni kamaytiradi, oldingi qoldiq naqdni oshiradi. Karta summasi kunlarga bo'linmaydi. Kartada, navbatda va qog'ozda
+  «Kartaga» / «Naqd» ustunlari (hech kimda karta qismi bo'lmasa — eski ko'rinish). `cardDue` null — relizdan oldin tayyorlangan vedomost, avvalgidek ishlaydi;
+  qaytarilgan oy qayta yuborilganda bo'linadi. Tasdiqlash tartibi (§149) o'zgarmadi.
+- **To'lov:** Direktor tasdig'idan keyin «💳 Kartaga o'tkazish» — ro'yxat (Excel, PDF) va kassir uchun «O'tkazildi deb yozish» (karta to'lovi: kassa orderi yo'q,
+  Dt 6710 Kt 5110 bank tomoni). «Oylik tarqatish» oynasi qolgan qismga mos usul va summani o'zi taklif qiladi; naqd qismi 500 so'mga pastga yaxlitlanadi (§154),
+  qolgani keyingi oyga o'tadi. Jami chegara avvalgidek bazada (`app.salary_payment_gate`); qismdan oshirib yozilsa — oynada tasdiq so'raladi, bazada taqiq yo'q.
+- **Yo'q narsa:** kunlik stavka (kun soni × stavka) va KPI bo'yicha maosh tizimda yo'q — oylik summa, o'qituvchi ustamalari va davomat ushlanmasi bor.
+- **Migratsiya:** uchta ustun (`staff`, `teachers`, `payroll_lines`), `payroll_submit`, `payroll_lines_acc`, o'zgarishlar tarixi. Eski yozuvlar o'zgarmaydi.
+  `app.kassa_version()` va `SERVER_VER` — 71 qoldi. Reliz 71 ustiga qurilgan: undan oldin chiqarilmaydi.
+- **Sinov:** test-maosh-karta.sql 37, pay-carry va fin-docs testlariga qo'shimcha; SQL va JS to'plamlari — yangi xato yo'q; reliz 70 bazasi ustiga ma'lumot bilan ikki
+  marta — yozuvlar o'zgarmadi; superuser bo'lmagan rol bilan 13/13. Haqiqiy Chromium, 1440 va 390 px, lokal PG16: `e2e-karta.cjs` 21/21, `e2e-vedomost.cjs` 32/32
+  (PostgREST va supabase-js o'rnida kichik lokal o'rinbosar bilan). Haqiqiy telefonda va jonli serverda sinalmagan.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

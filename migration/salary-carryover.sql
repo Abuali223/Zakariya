@@ -24,4 +24,17 @@ alter table public.salary_payments add column if not exists paid       numeric; 
 alter table public.salary_payments add column if not exists "carryIn"  numeric;    -- payout vaqtida oldingi qoldiq (ma'lumot)
 alter table public.salary_payments add column if not exists "carryOut" numeric;    -- payoutdan keyingi qoldiq (ma'lumot)
 
+-- MAOSHNING KARTA QISMI (egasi, 2026-12-26): «ma'lum miqdori plastik karta orqali, qolgani naqd» — har xodimga OYIGA kartaga
+--   o'tkaziladigan summa (qo'lga; bo'sh — karta qismi belgilanmagan). Bu — bitta maoshning QANDAY berilishi, xolos: hisoblangan maosh,
+--   vedomost, soliq va bosh kitob butun summadan hisoblanadi (o'zgarmaydi). Bo'linish — payroll-approval.sql (payroll_lines."cardDue").
+alter table public.teachers add column if not exists "cardPay" numeric;
+alter table public.staff    add column if not exists "cardPay" numeric;
+do $$ declare t text; begin
+  foreach t in array array['teachers', 'staff'] loop
+    if not exists (select 1 from pg_constraint where conname = t || '_card_pay_chk') then
+      execute format('alter table public.%I add constraint %I check ("cardPay" is null or "cardPay" >= 0)', t, t || '_card_pay_chk');
+    end if;
+  end loop;
+end $$;
+
 notify pgrst, 'reload schema';
