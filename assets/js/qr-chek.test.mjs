@@ -18,15 +18,15 @@ const LAT = cut('/* PRINT-LATIN:BEGIN', '/* PRINT-LATIN:END');
 function picker({ live = true, pays = [], readFail = false } = {}) {
   const out = [], toasts = [], ko1 = [], btns = {};
   const modal = { innerHTML: '', querySelectorAll(sel) { const at = sel.slice(1, -1); return btns[at] = [...modal.innerHTML.matchAll(new RegExp(at + '="(\\d+)"', 'g'))].map(m => ({ dataset: { [at.slice(5)]: m[1] } })); } };
-  const state = { opened: 0 };
+  const state = { opened: 0, closed: 0 }, ctl = {};
   const c = vm.createContext({ KASSA: { live, on: live, ver: 73 }, console, Date, esc, fmtSom: som, db: {}, collection: () => 0, query: () => 0, where: () => 0,
     getDocs: async () => { if (readFail) throw new Error('tarmoq'); return { docs: pays.map((p, i) => ({ id: p._id || 'p' + i, data: () => p })) }; },
     loadReceiptCfg: async () => ({ width: 80, socialUrl: 'https://misol.test/x' }), qrDataUrl: async t => 'data:image/gif;base64,QR_' + t,
     toast: (m, bad) => toasts.push((bad ? '!' : '') + m), window: { open: () => ({ document: { write: h => out.push(h), close() {} }, focus() {}, print() {} }) }, setTimeout: () => 0,
     finMod: async () => ({ printDocById: async (_, id) => ko1.push(id) }), finCtx: () => ({}), rpc: async () => { throw new Error('chaqirilmasin'); }, errMsg: String,
-    $: s => s === '#modal' ? modal : {}, openModal: () => { state.opened++; }, closeModal() {} });
-  vm.runInContext(LAT.slice(LAT.indexOf('\n')) + '\n' + LBL + '\n' + DAYS + '\n' + PDAY + '\n' + cut('async function openReceiptPicker(rr, who){', '\n/* ---- Modal utils ---- */') + '\n;this.open_ = openReceiptPicker; this.print_ = printReceipt;', c);
-  return { out, toasts, ko1, btns, modal, state, open: async () => { await c.open_({ studentId: 'IQ-9001', month: '2026-12', status: 'paid', amount: 900000, provider: 'cash' }, 'Sinov O‘quvchi'); await tick(); }, print: c.print_ };
+    $: s => s === '#modal' ? modal : (ctl[s] || (ctl[s] = {})), openModal: () => { state.opened++; }, closeModal() { state.closed++; } });
+  vm.runInContext(LAT.slice(LAT.indexOf('\n')) + '\n' + LBL + '\n' + DAYS + '\n' + PDAY + '\n' + cut('async function openReceiptPicker(rr, who, opts){', '\n/* ---- Modal utils ---- */') + '\n;this.open_ = openReceiptPicker; this.print_ = printReceipt;', c);
+  return { out, toasts, ko1, btns, modal, state, ctl, stu: async o => { await c.open_({ studentId: 'IQ-9001' }, 'Sinov O‘quvchi', o); await tick(); }, open: async () => { await c.open_({ studentId: 'IQ-9001', month: '2026-12', status: 'paid', amount: 900000, provider: 'cash' }, 'Sinov O‘quvchi'); await tick(); }, print: c.print_ };
 }
 const pay = (provider, amount, day, x) => Object.assign({ studentId: 'IQ-9001', provider, amount, status: 'applied', createdAt: day + 'T07:00:00Z', raw: { manual: true, date: day } }, x);
 const chekOk = (h, sum, usul, day) => { for (const s of ['TO‘LOV CHEKI', 'Sinov O‘quvchi', som(sum), `>${usul}<`, day, 'QR_https://misol.test/x', '>Fiskal chek emas<']) assert.ok(h.includes(s), s + '\n' + h.slice(-900)); assert.ok(!h.includes('NUSXA')); };
@@ -92,4 +92,29 @@ test('to‘lov paytida: navbatda (serverga o‘tmagan) — kassa ishlayotganda c
   let s = done({ view: v }); assert.ok(!s.els['rp-print'] && s.html.includes('NKM') && s.html.includes('QR kodli chek yozuv o‘tgach'), s.html);
   s = done({ kLive: false, view: v }); assert.ok(s.els['rp-print'] && s.html.includes('Chekni hozir ham chiqarishingiz mumkin'));
   assert.ok(/finishUI\('⚠️ To‘lov o‘tkazilmadi — navbatda',[^\n]*, !kLive\); \}/.test(ADM), 'server qabul qilmagan yozuvga ham chek yo‘q');
+});
+
+// «O'quvchilar» bo'limi (egasi, 2026-12-27; reliz 75; SESSIYA §159): faqat { studentId } bilan, hisob-faktura qatorisiz
+test('o‘quvchi bo‘limidan: chek o‘sha yozuvdan; oy faqat to‘lovda yozilgani; yozuv yo‘q bo‘lsa (kassasiz ham) nol summali chek chiqmaydi', async () => {
+  let s = picker({ pays: [pay('bank', 700000, '2026-12-24', { raw: { manual: true, date: '2026-12-24', forPeriod: '2026-12' } })] }); await s.stu(); chekOk(s.out[0], 700000, 'Bank', '2026-12-24'); assert.ok(s.out[0].includes('Dekabr 2026'));
+  s = picker({ pays: [pay('click', 700000, '2026-12-24')] }); await s.stu(); chekOk(s.out[0], 700000, 'Click', '2026-12-24'); assert.ok(!s.out[0].includes('<td>Oy</td>') && !s.out[0].includes('undefined'));
+  for (const live of [true, false]) { s = picker({ live }); await s.stu(); assert.deepEqual([s.out.length, s.toasts.length], [0, 1]); }
+});
+test('ma’lumotnomadan: tanlash oynasi yopilganda (× va «Yopish») o‘quvchi kartasi qayta ochiladi; «To‘lovlar»dan — faqat yopiladi', async () => {
+  const s = picker({ pays: [pay('cash', 900000, '2026-12-25', { cashDocId: 'doc1' })] }); let back = 0;
+  await s.stu({ onDone: () => back++ }); s.ctl['#m-x'].onclick(); s.ctl['#m-cancel'].onclick(); assert.deepEqual([back, s.state.closed], [2, 2]);
+  await s.open(); s.ctl['#m-x'].onclick(); assert.deepEqual([back, s.state.closed], [2, 3]);
+});
+test('chek tugmasi faqat «To‘lovlar»da chek chiqara oladigan rollarda (qabulxona, O‘IBDO‘, buxgalter — yo‘q); ro‘yxat va ma’lumotnomaga ulangan', () => {
+  const src = cut('function canPayRole(){', '\n'), can = (role, isAdmin) => vm.runInNewContext(src + ';canPayRole()', { SESSION: { role, isAdmin: !!isAdmin } });
+  assert.deepEqual(['kassir', 'finance_mgr', 'treasurer'].map(r => can(r)), [true, true, true]); assert.equal(can('director', true), true);
+  assert.deepEqual(['reception', 'zavuch', 'accountant', 'teacher', 'kurator', 'marketing_mgr', 'nurse', 'hr', ''].map(r => can(r)), Array(9).fill(false));
+  const tabs = vm.runInNewContext(cut('const ROLE_TABS = {', '\n// PKG-11') + ';ROLE_TABS', {});
+  assert.deepEqual(Object.keys(tabs).filter(r => tabs[r].includes('payments')).sort(), ['finance_mgr', 'kassir', 'treasurer'], '«To‘lovlar» bo‘limi bor rollar o‘zgarsa — canPayRole ham');
+  // tugma va uning ishlovchisi: ro'yxat qatori (haqiqiy ifodalar), ma'lumotnoma pastki qatori
+  const row = canChek => vm.runInNewContext('`' + cut("${canChek?`<button class=\"btn sm ghost2\" data-stuchek", '${canNote?') + '`', { canChek, r: { _id: 'st"1' }, esc });
+  assert.ok(row(true).includes('data-stuchek="st&quot;1"') && row(true).includes('🧾')); assert.equal(row(false), '');
+  assert.ok(ADM.includes('const canChek = canPayRole();') && ADM.includes('const canPay = canPayRole();'));
+  assert.ok(/querySelectorAll\('\[data-stuchek\]'\)[^\n]*openReceiptPicker\(\{ studentId:String\(r\.studentId\|\|r\._id\) \}, r\.name\|\|''\)/.test(ADM));
+  assert.ok(/\$\{canPay\?`<button[^\n]*id="rep-pay"[^`]*id="rep-chek"[^`]*`:/.test(ADM) && /\$\('#rep-chek'\)\.onclick=\(\)=>openReceiptPicker\([^\n]*onDone:\(\)=>openStudentReport\(sid, row\)/.test(ADM));
 });

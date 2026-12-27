@@ -5329,7 +5329,7 @@ Egasi (2026-12-26): «Kelajakda serverga zarar yetsa, yoki haker ataka bo'lib ma
 - **Sinov:** haqiqiy Supabase konteynerlari (Postgres 15.8.1.085, GoTrue, Storage), soxta ma'lumot: to'plam → toza bazaga tiklash, 164 jadval teng, 12/12 eski parol,
   5/5 fayl; ustidan zanjir xatosiz. 2-kun qo'shilgan fayl ham qaytdi. `offsite.test.mjs` 10, `zaxira-qoriqchi.test.mjs` 9, `backup-alert.test.cjs` 12. Jonli serverda, haqiqiy Drive va Apps Script'da sinalmagan.
 
-## 158) QR kodli to'lov cheki kassa ishga tushgach ham chiqadi (reliz 74) — 2026-12-27 (saytga hali CHIQARILMAGAN)
+## 158) QR kodli to'lov cheki kassa ishga tushgach ham chiqadi (reliz 74) — 2026-12-27
 
 Egasi (2026-12-27): «Quarcodlik to'lov cheklari to'lov vaqtida va keyinchalik vaqtda chiqarish o'chib ketibdi». Sabab — xato emas, moliya rejasining G1 / F1.13
 qarori: kassa ishga tushgach to'lovchiga termal chek berilmasdi. Egasi qarorni o'zgartirdi («Ha, qaytar»): ikkala joyga ham qaytadi, «Fiskal chek emas» yozuvi bilan.
@@ -5344,6 +5344,17 @@ qarori: kassa ishga tushgach to'lovchiga termal chek berilmasdi. Egasi qarorni o
 - **Baza va server o'zgarmadi** (migratsiya yo'q); `SERVER_VER` avvalgidek. Kassa hisob-kitobi va yozuvlariga tegilmagan.
 - **Sinov:** `qr-chek.test.mjs` 9 — admin.html dagi haqiqiy funksiyalar, to'qima ma'lumot. `e2e-kassa.cjs` va `e2e-kassa2.cjs` yangi qoidaga moslandi, lekin bu muhitda
   brauzer yo'q — ishga tushirilmadi. Haqiqiy brauzerda, termal printerda va jonli saytda sinalmagan.
+
+## 159) QR kodli chek «O'quvchilar» bo'limida ham (reliz 75) — 2026-12-27 (saytga hali CHIQARILMAGAN)
+
+Egasi (2026-12-27): «o'quvchi bo'limida ham bo'lsin».
+
+- **Ro'yxat qatorida** 🧾 va **ma'lumotnoma (📄) ostida** «🧾 To'lov cheki». Oyna va qoidalar bitta — §158 dagi `openReceiptPicker`: har to'lov alohida, naqdda yonida
+  «Kirim orderi», «Fiskal chek emas». Ma'lumotnomadan ochilsa, yopilgach o'quvchi kartasi qaytadi (`opts.onDone`).
+- **Kim ko'radi:** `canPayRole()` — Direktor, kassir, moliya menejeri, g'aznachi («To'lovlar»da chek chiqara oladiganlar). Qabulxona va O'IBDO' da tugma yo'q.
+- **Oy:** bu yerda hisob-faktura qatori yo'q — chekda oy faqat to'lovning o'zida yozilgan bo'lsa chiqadi (Click / Uzum to'lovida «Oy» qatori bo'lmasligi mumkin).
+- **Baza va server o'zgarmadi** (migratsiya yo'q); `SERVER_VER` avvalgidek.
+- **Sinov:** `qr-chek.test.mjs` 12, `stu-report.test.mjs` +1 (haqiqiy funksiyalar, to'qima ma'lumot). Haqiqiy brauzerda, printerda va jonli saytda sinalmagan.
 
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).

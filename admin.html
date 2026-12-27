@@ -1608,6 +1608,8 @@ let KASSA={ on:false, live:false, me:{}, state:null, goLive:null, first:null, ga
 const finMod=name=>import('./assets/js/'+name+'.js');
 // F1.21: buxgalter moliya bo'limlarini faqat KO'RADI — yozish tugmalari yashiriladi (server ham rad etadi).
 function accRO(){ return SESSION.role==='accountant'; }
+// To'lov qabul qilish va QR kodli chek — «To'lovlar» bo'limi bor rollar (buxgalter — faqat ko'rish, chek yo'q); bazada payments o'qish ham shularda.
+function canPayRole(){ return SESSION.isAdmin || SESSION.role==='kassir' || SESSION.role==='finance_mgr' || SESSION.role==='treasurer'; }
 // FD-28 (egasi qarori): tizimdan chiqadigan fayl (CSV, Excel, JSON, A4 hisobot — chop etish / PDF) shaxs ismi bilan faqat Direktorda;
 //   boshqalarga (Moliya menejeri, buxgalter, kassir) — ismsiz nusxa: o'quvchi — ID, xodim — maosh ID'si, fayl nomida «-ismsiz», faylda
 //   «Ismsiz nusxa (FD-28)» izohi; qolgan ustunlar va summalar o'sha (jamlar mos keladi). Ekrandagi ko'rinish o'zgarmaydi (fayl emas).
@@ -5848,6 +5850,7 @@ async function renderStudents(){
   const canWd=!canLife && canWithdrawStudent();   // ⏹️ faqat «Chiqarish» — qabulxona
   const canFin=canSeeStudentFinance();      // qarzdorlik ustuni/filtri — qabulxonaga HAM (ota-onaga xabar uchun)
   const canNote = SESSION.isAdmin || SESSION.role==='kassir' || SESSION.role==='finance_mgr' || SESSION.role==='treasurer' || SESSION.role==='reception';   // 📞 to'lov eslatmasi — to'lov bilan ishlovchilar + qabulxona (ota-onaga xabar uchun)
+  const canChek = canPayRole();   // 🧾 QR kodli to'lov cheki — «To'lovlar»da chek chiqara oladiganlar (qabulxona — yo'q)
   const canDisc = canReqDiscount();   // 💸 chegirma / grant / tavsiya — holat va so'rov (Direktor + Moliya menejeri tasdiqlaydi)
   $('#view').innerHTML = `<div class="page-head"><h2>O‘quvchilar <span id="stu-total" class="chip it" style="font-size:13px;vertical-align:middle">…</span></h2>
     <div class="ph-actions"><input id="stu-search" class="search-inp" placeholder="Qidiruv: ism, ID, JSHSHIR yoki telefon…" autocomplete="off">
@@ -5982,7 +5985,7 @@ async function renderStudents(){
         <td data-label="Davomat %">${esc(r.attendance==null?'':r.attendance)}</td>
         <td data-label="Kod (ota-onaga)">${r._linkCode?'':'<span class="td-na">—</span>'}${r._linkCode?`<code style="font-weight:700;letter-spacing:1px">${esc(r._linkCode)}</code>`:''}${r._linkCode?` <button class="btn sm ghost2" data-copycode="${esc(String(r.studentId||r._id))}|${esc(r._linkCode)}" title="O‘quvchi ID va kodni nusxalash — ota-ona kabinetda «Farzand qo‘shish» uchun">📋</button>`:''}</td>
         ${canFin?`<td data-label="To‘langan">${payCell(r.studentId||r._id)}</td>`:''}
-        <td class="td-actions"><div class="row-actions"><button class="btn sm ghost2" data-report="${esc(r._id)}" title="To‘liq ma’lumotnoma / hisobot">📄</button>${canNote?`<button class="btn sm ghost2" data-note="${esc(r.studentId||r._id)}" data-nm="${esc(r.name||'')}" title="📞 To‘lov eslatmasi (qarzdorga qo‘ng‘iroq)">📞</button>`:''}${canDisc?`<button class="btn sm ghost2" data-disc="${esc(r._id)}" title="Chegirma / grant / tavsiya — holati va so‘rov">💸</button>`:''}${canLife?`<button class="btn sm ghost2" data-status="${esc(r._id)}" title="Holat — Faollashtirish / Muzlatish / Chiqarish / Sinov">⏯️</button>`:''}${(canWd && (r.payStatus||'')!=='chiqdi')?`<button class="btn sm ghost2" data-withdraw="${esc(r._id)}" title="O‘quvchini chiqarish (butunlay ketdi)">⏹️</button>`:''}${canMng?`<button class="btn sm" data-edit="${esc(r._id)}">Tahrir</button>`:''}${canDel?`<button class="btn sm danger" data-del="${esc(r._id)}">O‘chir</button>`:''}</div></td>
+        <td class="td-actions"><div class="row-actions"><button class="btn sm ghost2" data-report="${esc(r._id)}" title="To‘liq ma’lumotnoma / hisobot">📄</button>${canChek?`<button class="btn sm ghost2" data-stuchek="${esc(r._id)}" title="To‘lov cheki — QR kodli (80/58 mm)">🧾</button>`:''}${canNote?`<button class="btn sm ghost2" data-note="${esc(r.studentId||r._id)}" data-nm="${esc(r.name||'')}" title="📞 To‘lov eslatmasi (qarzdorga qo‘ng‘iroq)">📞</button>`:''}${canDisc?`<button class="btn sm ghost2" data-disc="${esc(r._id)}" title="Chegirma / grant / tavsiya — holati va so‘rov">💸</button>`:''}${canLife?`<button class="btn sm ghost2" data-status="${esc(r._id)}" title="Holat — Faollashtirish / Muzlatish / Chiqarish / Sinov">⏯️</button>`:''}${(canWd && (r.payStatus||'')!=='chiqdi')?`<button class="btn sm ghost2" data-withdraw="${esc(r._id)}" title="O‘quvchini chiqarish (butunlay ketdi)">⏹️</button>`:''}${canMng?`<button class="btn sm" data-edit="${esc(r._id)}">Tahrir</button>`:''}${canDel?`<button class="btn sm danger" data-del="${esc(r._id)}">O‘chir</button>`:''}</div></td>
       </tr>`).join('');
       return `<div class="card cls-card"><div class="cls-card-head"><h3>${esc(gradeName(g))}${grp&&grp!=='—'?` «${esc(grp)}»`:''}</h3><span class="chip ${lang==='ru'?'med':'it'}">${esc(langLbl(lang))}</span><span class="cls-count">${list.length} o‘quvchi</span></div><div class="tablewrap"><table><thead><tr>${canDel?`<th class="c" style="width:34px"><input type="checkbox" class="stu-selall" title="Guruhni belgilash"></th>`:''}<th>ID</th><th>Ism</th><th>Ota-ona tel.</th><th>Ball</th><th>Davomat %</th><th>Kod</th>${canFin?`<th>To‘langan${_payMonth?` <span style="font-weight:400;opacity:.65">(${esc(_payMonth)})</span>`:''}</th>`:''}<th></th></tr></thead><tbody>${trs}</tbody></table></div></div>`;
     }).join('') + moreCard;
@@ -6006,6 +6009,7 @@ async function renderStudents(){
       $('#cls-groups').querySelectorAll('.stu-selall').forEach(sa=>sa.addEventListener('change',()=>{ const tbl=sa.closest('table'); if(tbl) tbl.querySelectorAll('.stu-sel').forEach(c=>c.checked=sa.checked); updateBulk(); }));
     }
     $('#cls-groups').querySelectorAll('[data-report]').forEach(b=>b.addEventListener('click',()=>openStudentReport(b.dataset.report, rows.find(r=>r._id===b.dataset.report))));
+    $('#cls-groups').querySelectorAll('[data-stuchek]').forEach(b=>b.addEventListener('click',()=>{ const r=rows.find(x=>x._id===b.dataset.stuchek); if(r) openReceiptPicker({ studentId:String(r.studentId||r._id) }, r.name||''); }));
     $('#cls-groups').querySelectorAll('[data-note]').forEach(b=>b.addEventListener('click',()=>openPayNote(b.dataset.note, b.getAttribute('data-nm'))));
     $('#cls-groups').querySelectorAll('[data-copycode]').forEach(b=>b.addEventListener('click',async()=>{
       const [sid,code]=String(b.dataset.copycode||'').split('|');
@@ -6407,7 +6411,7 @@ async function openStudentReport(sid, row, opts){
     renderMath && renderMath($('#modal .modal-b'));
     // Ma'lumotnoma ostida: «Yopish» o'rniga «💵 To'lov qilish» (× header'да qoladi). To'lov shu yerда
     // qabul qilinsa — apply_payment RPC orqali ketadi -> To'lovlar bo'limida VA ma'lumotnomada aks etadi.
-    const canPay = SESSION.isAdmin || SESSION.role==='kassir' || SESSION.role==='finance_mgr' || SESSION.role==='treasurer';
+    const canPay = canPayRole();
     // 🎓 Rasmiy profil (universitetga, tekshirish QR kodi bilan) — faqat kod bera oladiganlarga (issue_doc_token bilan BIR XIL:
     //   direktor, O'IBDO', qabulxona). Kassir va boshqalar uni ko'rmaydi (D6: o'quvchi ma'lumoti ularga emas; ilgari kassir
     //   QR'siz va «Yutuqlar»siz «rasmiy» hujjat olardi).
@@ -6417,11 +6421,12 @@ async function openStudentReport(sid, row, opts){
     const canSum = SESSION.isAdmin || SESSION.role==='zavuch' || supervisedClasses().has(classKeyOf(s));
     // 📞 To'lov eslatmasi endi ma'lumotnoma ICHIDA emas — «O'quvchilar» ro'yxatidа alohida 📞 tugma
     //   (openPayNote). Bu yerда ko'rsatilmaydi (chop/hisobotга aralashmasin).
-    $('#modal .modal-f').innerHTML = `${canPay?`<button type="button" class="btn gold" id="rep-pay" title="Shu o‘quvchiga to‘lov qabul qilish (Naqd/Bank/Terminal)">💵 To‘lov qilish</button>`:`<button type="button" class="btn ghost" id="m-cancel2">Yopish</button>`}${canSum?`<button type="button" class="btn ghost2" id="rep-ts-toggle">📝 Oylik xulosa</button>`:''}${canProf?`<button type="button" class="btn ghost2" id="rep-prof">🎓 Rasmiy profil</button><button type="button" class="btn ghost2" id="rep-transfer" title="Boshqa maktab so‘rasa yoki o‘qish joyidan — QR kod bilan; telefon, sog‘liq va to‘lov ma’lumotisiz">📨 Ma’lumotnoma</button>`:''}<button type="button" class="btn ghost2" id="rep-print">🖨 Ichki hisobot</button>`;
+    $('#modal .modal-f').innerHTML = `${canPay?`<button type="button" class="btn gold" id="rep-pay" title="Shu o‘quvchiga to‘lov qabul qilish (Naqd/Bank/Terminal)">💵 To‘lov qilish</button><button type="button" class="btn ghost2" id="rep-chek" title="To‘lov cheki — QR kodli (80/58 mm); har to‘lov alohida">🧾 To‘lov cheki</button>`:`<button type="button" class="btn ghost" id="m-cancel2">Yopish</button>`}${canSum?`<button type="button" class="btn ghost2" id="rep-ts-toggle">📝 Oylik xulosa</button>`:''}${canProf?`<button type="button" class="btn ghost2" id="rep-prof">🎓 Rasmiy profil</button><button type="button" class="btn ghost2" id="rep-transfer" title="Boshqa maktab so‘rasa yoki o‘qish joyidan — QR kod bilan; telefon, sog‘liq va to‘lov ma’lumotisiz">📨 Ma’lumotnoma</button>`:''}<button type="button" class="btn ghost2" id="rep-print">🖨 Ichki hisobot</button>`;
     if($('#m-cancel2')) $('#m-cancel2').onclick=closeModal;
     // reload=renderStudents -> to'lovдан keyin «O'quvchilar» ro'yxatидаги «To'langan» ustuni DARHOL yangilanadi
     //   (bo'lim uzilishi yopiladi: bu yerда qilingan to'lov ro'yxatда ham, To'lovlar bo'limида ham aks etadi).
     if($('#rep-pay')) $('#rep-pay').onclick=()=>openRecordPayment(cache.students||[], renderStudents, { sid:String(s.studentId||s._id), name:s.name||'', amount:dueSum, onDone:()=>openStudentReport(sid, row) });
+    if($('#rep-chek')) $('#rep-chek').onclick=()=>openReceiptPicker({ studentId:String(s.studentId||s._id) }, s.name||'', { onDone:()=>openStudentReport(sid, row) });
     $('#rep-print').onclick=()=>{ const live=($('#rep-inner')&&$('#rep-inner').innerHTML)||inner; printHTML(`<!DOCTYPE html><html lang="uz"><head><meta charset="utf-8"><title>${esc(s.name||'O‘quvchi')} — ma’lumotnoma</title>${style}</head><body>${live}</body></html>`); };
     // 🎓 Rasmiy profil uchun o'zlashtirish yig'masi — student_certificate (student-archive.sql; quyidagi 📨 ma'lumotnoma bilan bir xil qoida):
     //   qabulxona baho / davomat / monitoring / xarakteristika jadvallarini o'zi o'qiy olmaydi (D6) — avval uning profilida bu bo'limlar
@@ -16367,7 +16372,9 @@ async function loadReceiptCfg(){ if(RECEIPT) return RECEIPT; RECEIPT={width:80,s
 // Chek: AYNAN BITTA to'lovni chop etadi (invoice UMUMIY summasi EMAS). Bir o'quvchiда bir necha
 //   to'lov bo'lsa (masalan 2 000 000 naqd + 830 000 Click) — har birini ALOHIDA chek qiladi.
 //   Payments yozuvlari (Click/Uzum/naqd/bank/terminal — hammasi 'payments' kolleksiyasida) bo'yicha.
-async function openReceiptPicker(rr, who){
+//   rr — hisob-faktura qatori («To'lovlar») yoki faqat { studentId } («O'quvchilar», ma'lumotnoma: bunda oy faqat to'lovning o'zida yozilgani).
+//   opts.onDone — tanlash oynasi yopilganda (masalan o'quvchi ma'lumotnomasini qayta ochish).
+async function openReceiptPicker(rr, who, opts){
   who = who || (rr.studentName||rr.studentId||'');
   const sid=String(rr.studentId||'');
   const dOf=v=>v?tkDay(v):tkDay(new Date());   // Toshkent sanasi (UTC emas: 00:30 dagi to'lov oldingi kun bo'lib chiqmasin)
@@ -16383,8 +16390,8 @@ async function openReceiptPicker(rr, who){
   const ko1=async p=>{ try{ const m=await finMod('fin-kassa'); await m.printDocById(finCtx(), p.cashDocId); }catch(e){ toast('Chop etib bo‘lmadi: '+String((e&&(e.message||e.code))||''),true); } };
   const prnt=(amount,method,date,period)=>printReceipt({ kind:'income', who, amount, reason:'To‘lov', period:period||rr.month, method, date });
   if(!real.length){   // alohida to'lov yozuvi topilmadi -> invoice umumiy to'langan summasi (eski zaxira; kassa ishlayotganda — yo'q)
-    if(kLive){ toast('Bu o‘quvchida alohida to‘lov yozuvi topilmadi — chek faqat yozilgan to‘lovga chiqadi', true); return; }
     const cum = rr.status==='paid'?(Number(rr.amount)||0):(Number(rr.paidAmount)||0);
+    if(kLive || !(cum>0)){ toast('Bu o‘quvchida alohida to‘lov yozuvi topilmadi — chek faqat yozilgan to‘lovga chiqadi', true); return; }
     prnt(cum, PROV_LBL[rr.provider]||rr.provider||'', tkDay(new Date())); return;
   }
   const perOf=p=>(p&&p.raw&&p.raw.forPeriod)||'';
@@ -16399,7 +16406,8 @@ async function openReceiptPicker(rr, who){
     <div class="modal-b"><div class="small muted" style="margin-bottom:8px"><b>${esc(who)}</b> — har to‘lov <b>ALOHIDA</b> chek chiqadi (umumiy emas).</div>
       <div class="tablewrap"><table><thead><tr><th>Sana</th><th>Usul</th><th>Summa</th><th></th></tr></thead><tbody>${trs}</tbody></table></div></div>
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button></div>`;
-  openModal(); $('#m-x').onclick=closeModal; $('#m-cancel').onclick=closeModal;
+  const done=()=>{ closeModal(); if(opts&&opts.onDone) opts.onDone(); };
+  openModal(); $('#m-x').onclick=done; $('#m-cancel').onclick=done;
   $('#modal').querySelectorAll('[data-rcpt]').forEach(b=>b.onclick=()=>{ const p=real[Number(b.dataset.rcpt)]; if(p) chek(p); });
   $('#modal').querySelectorAll('[data-ko1]').forEach(b=>b.onclick=async()=>{ const p=real[Number(b.dataset.ko1)]; if(!p) return; b.disabled=true; await ko1(p); b.disabled=false; });
 }

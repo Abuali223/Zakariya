@@ -23,7 +23,7 @@ function fn(name) {
   return out.join('\n');
 }
 const topConst = name => AL.find(l => new RegExp(`^const ${name}\\s*=`).test(l)) || '';
-const SRC = [topConst('esc'), topConst('QUARTERS'), topConst('PROV_LBL'), topConst('maskPh'), topConst('SITE_HOST'), ...['fmtSom', 'fmtWhen', 'gradeName', 'classKeyOf', 'supervisedClasses', 'stuHwHtml', 'openStudentReport'].map(fn)].join('\n');
+const SRC = [topConst('esc'), topConst('QUARTERS'), topConst('PROV_LBL'), topConst('maskPh'), topConst('SITE_HOST'), ...['fmtSom', 'fmtWhen', 'gradeName', 'classKeyOf', 'supervisedClasses', 'canPayRole', 'stuHwHtml', 'openStudentReport'].map(fn)].join('\n');
 
 const ROW = { _id: 'IQ-0701', studentId: 'IQ-0701', name: 'Sinov Yetti', grade: 7, classLetter: 'B', lang: 'uz', score: 88 };
 const PRIV = { birthDate: '2015-03-04', pinfl: '12345678901234', parentPhone: '998001112233', address: 'Sinov ko‘chasi 1' };
@@ -42,7 +42,7 @@ const CERT = {
 };
 
 function env({ role = 'reception', isAdmin = false, cert = CERT, certErr = null, rows = { invoices: INV }, roles = null, homeroom = [], assigned = [] } = {}) {
-  const els = {}, calls = { rpc: [], reads: [], printed: [], writes: [], pay: [] };
+  const els = {}, calls = { rpc: [], reads: [], printed: [], writes: [], pay: [], chek: [] };
   // innerHTML / appendChild bilan qo'shilgan id'lar $('#id') bilan topiladi (haqiqiy DOM kabi).
   const reg = h => { const re = /id="([^"]+)"/g; let m; while ((m = re.exec(h))) els['#' + m[1]] = mk(); };
   function mk() {
@@ -59,7 +59,7 @@ function env({ role = 'reception', isAdmin = false, cert = CERT, certErr = null,
     getDoc: async ref => { calls.reads.push(ref.c); return ref.c === 'student_private' ? { exists: () => true, data: () => ({ ...PRIV }) } : { exists: () => false, data: () => ({}) }; },
     getDocs: async q => { calls.reads.push(q.c); return { docs: (rows[q.c] || []).map((d, i) => ({ id: d.id || q.c + i, data: () => ({ ...d }) })) }; },
     rpc: async (name, args) => { calls.rpc.push([name, { ...args }]); if (certErr) throw certErr; return cert; },
-    printHTML: h => calls.printed.push(h), toast: () => {}, cache: {}, renderStudents: () => {}, openRecordPayment: (list, re, o) => calls.pay.push(o),
+    printHTML: h => calls.printed.push(h), toast: () => {}, cache: {}, renderStudents: () => {}, openRecordPayment: (list, re, o) => calls.pay.push(o), openReceiptPicker: (rr, who, o) => calls.chek.push([rr, who, o]),
     setDoc: async ref => { calls.writes.push('set:' + ref.id); }, deleteDoc: async ref => { calls.writes.push('del:' + ref.id); },
     serverTimestamp: () => 'TS', auth: { currentUser: { uid: 'U_T', displayName: 'Sinov Ustoz' } }, errMsg: e => String((e && e.message) || e),
   });
@@ -266,4 +266,13 @@ test('audit 12-15 (D7): 🎓 rasmiy profil — direktordan boshqasida telefon qa
   const q = D.calls.printed[0] || '';
   assert.match(q, /Telefon \(ota\)<\/td><td><b>998001112233<\/b>/, 'direktor chop etganda — avvalgidek');
   assert.doesNotMatch(q, /Sog‘liq holati/);
+});
+
+test('reliz 75: «🧾 To‘lov cheki» — kassir / Direktorda bor (shu o‘quvchi, yopilganda karta qaytadi); qabulxona, O‘IBDO‘ da yo‘q', async () => {
+  for (const o of [{ role: 'kassir' }, { role: 'director', isAdmin: true }]) {
+    const E = env(o); await E.open(); E.els['#rep-chek'].onclick();
+    assert.equal(JSON.stringify(E.calls.chek[0].slice(0, 2)), JSON.stringify([{ studentId: 'IQ-0701' }, 'Sinov Yetti']));
+    const n = E.calls.reads.length; await E.calls.chek[0][2].onDone(); assert.ok(E.calls.reads.length > n && /Sinov Yetti/.test(E.body()), 'karta qayta ochildi');
+  }
+  for (const role of ['reception', 'zavuch']) { const E = env({ role }); await E.open(); assert.equal(E.els['#rep-chek'], undefined, role); }
 });
