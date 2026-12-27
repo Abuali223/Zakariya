@@ -41,6 +41,8 @@ avval uni bajaring. **Kecha yopilmagan bo‘lsa, bugun hujjat yozilmaydi** — a
 1. Onlayn kassa apparatida (NKM) fiskal chek uring — chek to‘lovchiga beriladi.
 2. «To‘lovlar» → «💵 To‘lov»: o‘quvchi, summa, to‘lovchi, **«Fiskal chek №»** (majburiy), usul — naqd → saqlash.
 3. «🖨 Kirim orderi va patta»: patta — to‘lovchiga, order — kassada (imzo qo‘yiladi).
+4. «🧾 Chek chiqarish» — QR kodli chek (termal printer). Unda «Fiskal chek emas» deb yozilgan: fiskal chek baribir beriladi.
+   Bank va terminal to‘lovida ham chiqadi. Keyin kerak bo‘lsa — «To‘lovlar» → o‘quvchi qatoridagi 🧾: chek ham, kirim orderi ham.
 Bir nechta farzand uchun to‘lansa — **har o‘quvchiga alohida fiskal chek** uriladi va har to‘lov o‘z chek raqami bilan kiritiladi
 (bitta chek raqami ikkinchi to‘lovda qabul qilinmaydi; raqamga belgi qo‘shib kiritmang — FD-49).
 Tizim to‘lovni rad etsa (masalan, chek raqami takror) — oyna ochiq qoladi: ma’lumotni tuzatib, o‘sha oynada (o‘sha o‘quvchi uchun)

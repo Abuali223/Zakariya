@@ -125,7 +125,7 @@ const allErrs = [];
     ok('chiqim orderi chop etildi: KO-2, «Berilsin», tasdiqlovchi ismi', p2.some(t => /CHIQIM KASSA ORDERI/.test(t) && /Berilsin: Sinov Ta’minot MChJ/.test(t) && /Uch yuz ming so‘m 00 tiyin/.test(t) && /Oldim/.test(t) && !/[\u0400-\u04FF]/.test(t)), p2.map(t => t.slice(0, 160)));
     ok('qoldiq: 1 000 000 + 250 000 − 300 000', q(`select trim_scale(app.kassa_day_balance(id)) from public.cash_days where desk='main' and status='open'`) === '950000');
 
-    // naqd o'quv to'lovi — «To'lov» shakli: fiskal № majburiy, termal chek o'rniga KO-1 + patta
+    // naqd o'quv to'lovi — «To'lov» shakli: fiskal № majburiy, KO-1 + patta va QR kodli chek (reliz 74)
     await s.tab('payments'); await s.pg.waitForSelector('#pm-body [data-pay]', { timeout: 30000 });
     const inv = (await s.pg.$$eval('#pm-body [data-pay]', bs => bs.map(x => x.dataset.pay)))[0];
     const sid = q(`select "studentId" from public.invoices where id='${inv}'`);
@@ -139,7 +139,7 @@ const allErrs = [];
     await s.pg.fill('#rp-fiscal', 'SINOV-0001'); await s.pg.click('#rp-save');
     await s.pg.waitForFunction(() => /To‘lov qabul qilindi/.test((document.querySelector('#modal .modal-h h3') || {}).textContent || ''), null, { timeout: 25000 }).catch(() => {});
     const body = await s.pg.$eval('#modal', e => e.textContent).catch(() => '');
-    ok('to‘lov qabul qilindi: kirim orderi raqami ko‘rsatildi, termal chek tugmasi yo‘q', /Kassa kirim orderi № 2/.test(body) && !!(await s.pg.$('#rp-ko1')) && !(await s.pg.$('#rp-print')), body.slice(0, 300));
+    ok('to‘lov qabul qilindi: kirim orderi raqami ko‘rsatildi, kirim orderi va QR kodli chek tugmalari bor', /Kassa kirim orderi № 2/.test(body) && !!(await s.pg.$('#rp-ko1')) && !!(await s.pg.$('#rp-print')), body.slice(0, 300));
     const pay = q(`select p.status || ':' || coalesce(p."fiscalNo",'') || ':' || c.no || ':' || c.status || ':' || c.op from public.payments p join public.cash_docs c on c.id = p."cashDocId" where p."studentId"='${sid}' and p.raw->>'manual'='true'`);
     ok('to‘lov + KO-1 bitta tranzaksiyada: applied, fiskal №, K-2', pay === 'applied:SINOV-0001:2:posted:in_tuition', pay);
     await s.pg.click('#rp-ko1'); await s.pg.waitForTimeout(1500);

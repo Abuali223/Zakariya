@@ -167,7 +167,7 @@ const allErrs = [];
     await s.pg.click('#rp-save');
     await s.pg.waitForFunction(() => /navbatga qo‘yildi/.test((document.querySelector('#modal .modal-h h3') || {}).textContent || ''), null, { timeout: 25000 }).catch(() => {});
     const mt = await s.pg.$eval('#modal', e => e.textContent).catch(() => '');
-    ok('yuborilmagan naqd to‘lov navbatda: fiskal № saqlangan, to‘lovchiga tizim varaqasi yo‘q', /navbatga qo‘yildi/.test(mt) && /NKM/.test(mt) && !(await s.pg.$('#rp-print'))
+    ok('yuborilmagan naqd to‘lov navbatda: fiskal № saqlangan, QR kodli chek yozuv o‘tgachgina (tugma yo‘q)', /navbatga qo‘yildi/.test(mt) && /NKM/.test(mt) && !(await s.pg.$('#rp-print'))
       && (await s.pg.evaluate(() => { const a = JSON.parse(localStorage.getItem('iqror_pay_outbox_v1') || '[]'); return a.length === 1 && a[0].extra && a[0].extra.fiscalNo === 'SINOV-0002'; })), mt.slice(0, 300));
     await s.pg.click('#rp-close').catch(() => {});
     await s.kassaReady(); await s.pg.click('#ks-close'); await s.pg.waitForSelector('#kc-counted');

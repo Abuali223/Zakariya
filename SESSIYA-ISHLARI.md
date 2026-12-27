@@ -5329,6 +5329,22 @@ Egasi (2026-12-26): «Kelajakda serverga zarar yetsa, yoki haker ataka bo'lib ma
 - **Sinov:** haqiqiy Supabase konteynerlari (Postgres 15.8.1.085, GoTrue, Storage), soxta ma'lumot: to'plam → toza bazaga tiklash, 164 jadval teng, 12/12 eski parol,
   5/5 fayl; ustidan zanjir xatosiz. 2-kun qo'shilgan fayl ham qaytdi. `offsite.test.mjs` 10, `zaxira-qoriqchi.test.mjs` 9, `backup-alert.test.cjs` 12. Jonli serverda, haqiqiy Drive va Apps Script'da sinalmagan.
 
+## 158) QR kodli to'lov cheki kassa ishga tushgach ham chiqadi (reliz 74) — 2026-12-27 (saytga hali CHIQARILMAGAN)
+
+Egasi (2026-12-27): «Quarcodlik to'lov cheklari to'lov vaqtida va keyinchalik vaqtda chiqarish o'chib ketibdi». Sabab — xato emas, moliya rejasining G1 / F1.13
+qarori: kassa ishga tushgach to'lovchiga termal chek berilmasdi. Egasi qarorni o'zgartirdi («Ha, qaytar»): ikkala joyga ham qaytadi, «Fiskal chek emas» yozuvi bilan.
+
+- **To'lov paytida** («💵 To'lov» natijasi): «🧾 Chek chiqarish» — naqd, bank va terminalda. Naqdda «🖨 Kirim orderi va patta» va fiskal chek № avvalgidek.
+- **Keyin** («To'lovlar» → qatordagi 🧾): har to'lovga «🧾 Chek»; kassa orderi bor to'lovda yonida «🖨 Kirim orderi» (bitta to'lov bo'lsa ham tanlov oynasi ochiladi).
+  O'zaro hisob (ish haqidan) — pul kirimi emas: faqat «Dalolatnoma». Bekor qilingan va qaytarilgan to'lovlar ro'yxatda yo'q (avvalgidek).
+- **Navbatdagi to'lov** (internet yo'q yoki server qabul qilmagan): kassa ishlayotganda chek berilmaydi — yozuv o'tgach 🧾 dan chiqadi (oynada yozilgan).
+- **Noto'g'ri chekning oldi olindi:** to'lovlar o'qilmasa (tarmoq) umumiy summa va bugungi sana bilan chek chiqmaydi — xabar beriladi. Kassa ishlayotganda alohida
+  to'lov yozuvi topilmasa ham chek yo'q.
+- Qayta chop etilgan QR chekda «NUSXA» belgisi yo'q (avval ham yo'q edi; 3 kunlik qoida — ichki hujjatlar va kassa orderlarida).
+- **Baza va server o'zgarmadi** (migratsiya yo'q); `SERVER_VER` avvalgidek. Kassa hisob-kitobi va yozuvlariga tegilmagan.
+- **Sinov:** `qr-chek.test.mjs` 9 — admin.html dagi haqiqiy funksiyalar, to'qima ma'lumot. `e2e-kassa.cjs` va `e2e-kassa2.cjs` yangi qoidaga moslandi, lekin bu muhitda
+  brauzer yo'q — ishga tushirilmadi. Haqiqiy brauzerda, termal printerda va jonli saytda sinalmagan.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

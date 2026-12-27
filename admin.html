@@ -16133,14 +16133,15 @@ async function openRecordPayment(students, reload, pre){
     // Chekdagi sana = kassa/qayta chop etish sanasi (payDay) — uchala joyda bir xil kun.
     // Chek sanasi — server tasdiqlagan kassa kuni (record_manual_payment javobi), bo'lmasa (navbatda / eski server) mijoz hisobi.
     const doReceipt=()=>{ const r=_obResults.get(item.payId); printReceipt({ kind:'income', who:nm, amount, reason:'To‘lov', period:receiptPeriod||period||undefined, method:methLbl, date:(r&&r.day) || payDay({ createdAt:new Date(item.ts).toISOString(), raw:{ manual:true, date } }) }); };
-    // Kassa ishga tushgach (kLive) to'lovchiga tizimdan termal chek berilmaydi: naqdda — fiskal chek (onlayn kassa) va
-    //   kirim orderi pattasi; order raqami server javobida (r.kassa) keladi.
-    const finishUI=(title, bodyHtml)=>{
+    // QR kodli chek kassa ishga tushgach ham chiqadi (egasi, 2026-12-27; reliz 74; SESSIYA §158) — «Fiskal chek emas» yozuvi bilan;
+    //   naqdda fiskal chek (onlayn kassa) va kirim orderi pattasi avvalgidek (order raqami server javobida, r.kassa). Yozuv hali
+    //   serverga o'tmagan bo'lsa (navbat) — kassa ishlayotganda chek berilmaydi (rcpt=false): server rad etishi mumkin.
+    const finishUI=(title, bodyHtml, rcpt=true)=>{
       const r0=_obResults.get(item.payId), k=(r0 && r0.kassa && r0.kassa.docId) ? r0.kassa : null;
       const kDay=k && /^\d{4}-\d{2}-\d{2}$/.test(String(k.day||'')) ? String(k.day).slice(8,10)+'.'+String(k.day).slice(5,7)+'.'+String(k.day).slice(0,4) : '';
       $('#modal').innerHTML=`<div class="modal-h"><h3>${title}</h3><button class="x" id="m-x2">×</button></div>
         <div class="modal-b">${bodyHtml}${k?`<div class="small" style="margin-top:8px;background:#E8F1FD;color:#175CD3;border-radius:8px;padding:8px 10px;font-weight:600">Kassa kirim orderi № ${esc(String(k.no))}${kDay?` · kassa kuni ${esc(kDay)}`:''}${k.late?' · kechikib yozildi (olingan kuni yopilgan)':''}</div>`:''}</div>
-        <div class="modal-f"><button type="button" class="btn ghost" id="rp-close">Yopish</button>${k?`<button type="button" class="btn gold" id="rp-ko1">🖨 Kirim orderi va patta</button>`:''}${kLive?'':`<button type="button" class="btn gold" id="rp-print">🧾 Chek chiqarish</button>`}</div>`;
+        <div class="modal-f"><button type="button" class="btn ghost" id="rp-close">Yopish</button>${k?`<button type="button" class="btn gold" id="rp-ko1">🖨 Kirim orderi va patta</button>`:''}${rcpt?`<button type="button" class="btn gold" id="rp-print">🧾 Chek chiqarish</button>`:''}</div>`;
       const x2=$('#m-x2'); if(x2) x2.onclick=rpDone; const rc=$('#rp-close'); if(rc) rc.onclick=rpDone;
       const rp=$('#rp-print'); if(rp) rp.onclick=doReceipt;
       const ko=$('#rp-ko1'); if(ko) ko.onclick=async()=>{ ko.disabled=true;
@@ -16149,9 +16150,10 @@ async function openRecordPayment(students, reload, pre){
     };
     const okBody=`<div class="small" style="background:#eef6f2;color:#1F9982;border-radius:10px;padding:12px;font-weight:700">${esc(nm)} — ${fmtSom(amount)} (${esc(methLbl)})</div>`
       + (kLive ? (preLive?`<div class="small muted" style="margin-top:8px">Kassa ishlamagan kun sanasi bilan yozildi: kirim orderi va fiskal chek yo‘q (pul komissiya sanashiga kirgan).</div>`
-                 : method==='cash'?`<div class="small muted" style="margin-top:8px">To‘lovchiga onlayn kassaning fiskal cheki va kirim orderi pattasi beriladi.</div>`:'')
+                 : method==='cash'?`<div class="small muted" style="margin-top:8px">To‘lovchiga onlayn kassaning fiskal cheki va kirim orderi pattasi beriladi. QR kodli chek ularning o‘rnini bosmaydi.</div>`
+                 : `<div class="small muted" style="margin-top:8px">Termal printerda (80/58 mm) QR kodli chek chiqarishingiz mumkin.</div>`)
                : `<div class="small muted" style="margin-top:8px">Termal printerda (80/58 mm) chek chiqarishingiz mumkin.</div>`);
-    const queuedBody=`<div class="small" style="background:#f2f4f7;color:#475467;border-radius:10px;padding:12px;font-weight:700">${esc(nm)} — ${fmtSom(amount)} (${esc(methLbl)})</div><div class="small" style="margin-top:8px;color:#B54708;background:#FEF3E2;border-radius:8px;padding:8px 10px">Internet yo‘q. To‘lov saqlandi va ulanish tiklanganda <b>avtomatik</b> yuboriladi (pastda ⏳ ko‘rsatkich). ${kLive ? (preLive?'Kassa ishlamagan kun sanasi — kirim orderisiz yoziladi.':method==='cash'?'To‘lovchiga onlayn kassaning (NKM) cheki beriladi; kassa kirim orderi ulanish tiklangach yoziladi — kunni yopishda bu to‘lov «hali o‘tkazilmagan yozuvlar» qatorida ko‘rsatiladi.':'') : 'Chekni hozir ham chiqarishingiz mumkin.'}</div>`;
+    const queuedBody=`<div class="small" style="background:#f2f4f7;color:#475467;border-radius:10px;padding:12px;font-weight:700">${esc(nm)} — ${fmtSom(amount)} (${esc(methLbl)})</div><div class="small" style="margin-top:8px;color:#B54708;background:#FEF3E2;border-radius:8px;padding:8px 10px">Internet yo‘q. To‘lov saqlandi va ulanish tiklanganda <b>avtomatik</b> yuboriladi (pastda ⏳ ko‘rsatkich). ${kLive ? (preLive?'Kassa ishlamagan kun sanasi — kirim orderisiz yoziladi.':method==='cash'?'To‘lovchiga onlayn kassaning (NKM) cheki beriladi; kassa kirim orderi ulanish tiklangach yoziladi — kunni yopishda bu to‘lov «hali o‘tkazilmagan yozuvlar» qatorida ko‘rsatiladi.':'')+' QR kodli chek yozuv o‘tgach «To‘lovlar»dagi 🧾 tugmasidan chiqadi.' : 'Chekni hozir ham chiqarishingiz mumkin.'}</div>`;
     // 1) AVVAL outbox'ga durdmli yozamiz. obAdd=false -> localStorage ishlamadi (Safari private/kvota).
     const saved=obAdd(item);
     if(!saved){
@@ -16186,8 +16188,8 @@ async function openRecordPayment(students, reload, pre){
       if(!cur.final) failedIds.push(item.payId);   // js-1: tuzatib qayta kiritilsa — almashtiriladi (Direktor hal qiladigani — yo'q)
       toast('Xatolik: '+(cur.lastError||'server rad etdi')+(cur.final?' — «⏳ navbat»dan ko‘ring':' — ma’lumotni tuzatib, «Qabul qilish»ni qayta bosing (shu o‘quvchining rad etilgan yozuvi almashtiriladi) yoki «⏳ navbat»da o‘chiring'),true); obBadge(); }
     else if(cur.lastError){ obBadge(); toast('To‘lov hali o‘tkazilmadi: '+cur.lastError, true);   // server javob berdi, lekin qabul qilmadi (masalan kassa kuni yopilmagan)
-      finishUI('⚠️ To‘lov o‘tkazilmadi — navbatda', `<div class="small" style="background:#FDECEC;color:#B42318;border-radius:10px;padding:12px;font-weight:700">${esc(nm)} — ${fmtSom(amount)} (${esc(methLbl)})</div><div class="small" style="margin-top:8px;color:#B42318">${esc(cur.lastError)}</div><div class="small muted" style="margin-top:8px">Yozuv navbatda turibdi (pastda ⏳). Sabab bartaraf etilgach avtomatik yuboriladi; «⏳ navbat» oynasidan qayta yuborish yoki o‘chirish mumkin. Qayta KIRITMANG — ikki marta yoziladi.</div>`); }
-    else { obBadge(); toast('⏳ Internet yo‘q — navbatga qo‘yildi, ulanganda avtomatik yuboriladi'); finishUI('⏳ To‘lov navbatga qo‘yildi', queuedBody); }
+      finishUI('⚠️ To‘lov o‘tkazilmadi — navbatda', `<div class="small" style="background:#FDECEC;color:#B42318;border-radius:10px;padding:12px;font-weight:700">${esc(nm)} — ${fmtSom(amount)} (${esc(methLbl)})</div><div class="small" style="margin-top:8px;color:#B42318">${esc(cur.lastError)}</div><div class="small muted" style="margin-top:8px">Yozuv navbatda turibdi (pastda ⏳). Sabab bartaraf etilgach avtomatik yuboriladi; «⏳ navbat» oynasidan qayta yuborish yoki o‘chirish mumkin. Qayta KIRITMANG — ikki marta yoziladi.</div>`, !kLive); }
+    else { obBadge(); toast('⏳ Internet yo‘q — navbatga qo‘yildi, ulanganda avtomatik yuboriladi'); finishUI('⏳ To‘lov navbatga qo‘yildi', queuedBody, !kLive); }
   };
 }
 
@@ -16370,40 +16372,40 @@ async function openReceiptPicker(rr, who){
   const sid=String(rr.studentId||'');
   const dOf=v=>v?tkDay(v):tkDay(new Date());   // Toshkent sanasi (UTC emas: 00:30 dagi to'lov oldingi kun bo'lib chiqmasin)
   let pays=[];
-  try{ const s=await getDocs(query(collection(db,'payments'), where('studentId','==',sid))); pays=s.docs.map(d=>({_id:d.id,...d.data()})); }catch(e){}
+  try{ const s=await getDocs(query(collection(db,'payments'), where('studentId','==',sid))); pays=s.docs.map(d=>({_id:d.id,...d.data()})); }
+  catch(e){ toast('To‘lovlar o‘qilmadi — internetni tekshirib, qayta urinib ko‘ring',true); return; }   // o'qilmasa — umumiy summa va bugungi sana bilan noto'g'ri chek chiqmasin
   const real=pays.filter(p=>['canceled','reversed','refunded','failed','pending','prepared','created','unmatched','split'].indexOf(String(p.status||''))<0 && (Number(p.amount)||0)>0 && String(p.provider||'')!=='reattr')   // avans ko'chirish — chek emas
     .sort((a,b)=>String(dOf(b.createdAt)).localeCompare(String(dOf(a.createdAt))));   // eng yangi birinchi
   //   Chekdagi oy — to'lovning O'Z yozuvidagi oy (qo'lda to'lovda raw.forPeriod), bo'lmasa qator oyi.
-  // Kassa ishga tushgach (KASSA.live) to'lovchiga tizimdan termal chek berilmaydi: naqd to'lovda — kassa kirim orderi (KO-1 + patta)
-  //   nusxasi chiqadi; naqdsiz to'lovda — bank / terminal / ilova cheki yetarli.
-  const kLive=KASSA.live;
+  // Kassa ishga tushgach ham QR kodli chek chiqadi (egasi, 2026-12-27; SESSIYA §158); kassa orderi bor to'lovda yonida — «Kirim orderi»
+  //   (KO-1 + patta). O'zaro hisob (ish haqidan) — pul kirimi emas: faqat o'z dalolatnomasi.
+  const kLive=KASSA.live, hasDoc=p=>kLive && !!(p && p.cashDocId), isOfs=p=>String((p&&p.provider)||'')==='offset';
   const ko1=async p=>{ try{ const m=await finMod('fin-kassa'); await m.printDocById(finCtx(), p.cashDocId); }catch(e){ toast('Chop etib bo‘lmadi: '+String((e&&(e.message||e.code))||''),true); } };
-  const prnt=(amount,method,date,period,p)=>{
-    if(kLive){ if(p && p.cashDocId) return ko1(p);
-      toast('Kassa ishga tushgan: to‘lovchiga tizimdan chek berilmaydi (naqdda — fiskal chek va kirim orderi pattasi; naqdsizda — bank / terminal cheki)', true); return; }
-    return printReceipt({ kind:'income', who, amount, reason:'To‘lov', period:period||rr.month, method, date }); };
-  if(!real.length){   // alohida to'lov yozuvi topilmadi -> invoice umumiy to'langan summasi (eski zaxira)
+  const prnt=(amount,method,date,period)=>printReceipt({ kind:'income', who, amount, reason:'To‘lov', period:period||rr.month, method, date });
+  if(!real.length){   // alohida to'lov yozuvi topilmadi -> invoice umumiy to'langan summasi (eski zaxira; kassa ishlayotganda — yo'q)
+    if(kLive){ toast('Bu o‘quvchida alohida to‘lov yozuvi topilmadi — chek faqat yozilgan to‘lovga chiqadi', true); return; }
     const cum = rr.status==='paid'?(Number(rr.amount)||0):(Number(rr.paidAmount)||0);
     prnt(cum, PROV_LBL[rr.provider]||rr.provider||'', tkDay(new Date())); return;
   }
   const perOf=p=>(p&&p.raw&&p.raw.forPeriod)||'';
   const dayOf=p=>payDay(p)||dOf(p.createdAt);   // kassa hisoboti bilan AYNAN bir xil kun (payDay)
-  if(real.length===1){ const p=real[0]; prnt(Number(p.amount)||0, PROV_LBL[p.provider]||p.provider||'', dayOf(p), perOf(p), p); return; }
-  // Bir necha to'lov -> qaysi to'lov cheki kerakligini tanlaymiz (har biri alohida).
+  const chek=p=>prnt(Number(p.amount)||0, PROV_LBL[p.provider]||p.provider||'', dayOf(p), perOf(p));
+  if(real.length===1 && !hasDoc(real[0])){ chek(real[0]); return; }
+  // Bir necha to'lov (yoki kassa orderi bor to'lov) -> qaysi to'lov, qaysi qog'oz kerakligini tanlaymiz (har biri alohida).
   const trs=real.map((p,i)=>`<tr><td>${esc(dayOf(p))}</td><td>${esc(PROV_LBL[p.provider]||p.provider||'—')}</td>
     <td style="text-align:right;font-weight:700">${fmtSom(p.amount)}</td>
-    <td class="td-actions">${kLive ? (p.cashDocId?`<button class="btn sm gold" data-rcpt="${i}">🖨 Kirim orderi</button>`:'<span class="small muted">chek berilmaydi</span>') : `<button class="btn sm gold" data-rcpt="${i}">🧾 Chek</button>`}</td></tr>`).join('');
-  $('#modal').innerHTML=`<div class="modal-h"><h3>🧾 Qaysi to‘lov cheki?</h3><button class="x" id="m-x">×</button></div>
+    <td class="td-actions"><div class="row-actions" style="flex-wrap:wrap;justify-content:flex-end">${isOfs(p)&&hasDoc(p)?'':`<button class="btn sm gold" data-rcpt="${i}">🧾 Chek</button>`}${hasDoc(p)?`<button class="btn sm ghost2" data-ko1="${i}">🖨 ${isOfs(p)?'Dalolatnoma':'Kirim orderi'}</button>`:''}</div></td></tr>`).join('');
+  $('#modal').innerHTML=`<div class="modal-h"><h3>🧾 ${real.length>1?'Qaysi to‘lov cheki?':'To‘lov cheki'}</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b"><div class="small muted" style="margin-bottom:8px"><b>${esc(who)}</b> — har to‘lov <b>ALOHIDA</b> chek chiqadi (umumiy emas).</div>
       <div class="tablewrap"><table><thead><tr><th>Sana</th><th>Usul</th><th>Summa</th><th></th></tr></thead><tbody>${trs}</tbody></table></div></div>
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button></div>`;
   openModal(); $('#m-x').onclick=closeModal; $('#m-cancel').onclick=closeModal;
-  $('#modal').querySelectorAll('[data-rcpt]').forEach(b=>b.onclick=()=>{ const p=real[Number(b.dataset.rcpt)]; if(!p) return; prnt(Number(p.amount)||0, PROV_LBL[p.provider]||p.provider||'', dayOf(p), perOf(p), p); });
+  $('#modal').querySelectorAll('[data-rcpt]').forEach(b=>b.onclick=()=>{ const p=real[Number(b.dataset.rcpt)]; if(p) chek(p); });
+  $('#modal').querySelectorAll('[data-ko1]').forEach(b=>b.onclick=async()=>{ const p=real[Number(b.dataset.ko1)]; if(!p) return; b.disabled=true; await ko1(p); b.disabled=false; });
 }
 async function printReceipt(r){
-  // Kassa ishga tushgach (moliya rejasi, G1): to'lovchiga tizimdan termal chek berilmaydi — fiskal chek (onlayn kassa) va kirim orderi
-  //   pattasi beriladi. Ichki xarajat varaqasi qoladi, lekin «fiskal chek emas» deb belgilanadi.
-  if(KASSA.live && r.kind!=='expense'){ toast('Kassa ishga tushgan: to‘lovchiga tizimdan chek berilmaydi — onlayn kassaning fiskal cheki va kirim orderi pattasi beriladi', true); return; }
+  // To'lovchiga QR kodli chek kassa ishga tushgach ham chiqadi (egasi, 2026-12-27; SESSIYA §158): naqdda fiskal chek va kirim orderi pattasi
+  //   baribir beriladi. Har varaqda «Fiskal chek emas» yozuvi bor (receiptHtml).
   // Ichki varaqa (maosh, avans, xarajat): asl nusxa 3 kun, keyin «NUSXA» — belgini server sanasi belgilaydi va jurnalga yozadi (egasi, 2026-12-24).
   if(r.docKind && r.docId && !r.mode && KASSA.on && Number(KASSA.ver)>=66){
     try{ const mk=await rpc('doc_print_mark',{ p_kind:r.docKind, p_id:String(r.docId) }); r=Object.assign({}, r, { mode:mk.mode }); }
@@ -16442,7 +16444,7 @@ async function receiptHtml(r){
     <div class="big">${fmtSom(r.amount)}</div><div class="hr"></div>
     ${qr?`<img class="qr" src="${qr}" alt="QR">`:''}<div class="c sm">Ijtimoiy tarmoqlarimiz — QR ni skanerlang</div>
     <div class="c sm">${esc(new Date().toLocaleString('uz-UZ'))}</div>
-    ${r.kind==='expense'?'<div class="c sm b" style="margin-top:4px">Fiskal chek emas — ichki hujjat</div>':''}
+    <div class="c sm b" style="margin-top:4px">${r.kind==='expense'?'Fiskal chek emas — ichki hujjat':'Fiskal chek emas'}</div>
   </body></html>`;
   return { html, width };
 }
