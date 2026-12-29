@@ -1796,7 +1796,7 @@ const MC_HINT = { days_open: 'Kunni sanab yoping — ochiq kun bilan davr yopilm
   advances: 'Hisobdorlar avans hisobotini topshiradi yoki qoldiqni qaytaradi',
   advPending: 'Kiritilgan avans hisoboti boshqa 2-ro‘yxat xodimi yoki Direktor tasdiqlaguncha o‘tkazilmaydi; tasdiqlansa xarajat tasdiq kuni bilan yoziladi — oy yopilishidan oldin tasdiqlang yoki rad eting', limit: 'Ortiqcha naqd bankka topshirilishi kerak edi (inkassatsiya)',
   unmatched: 'Tushum o‘quvchiga biriktiriladi («To‘lovlar»)', refunds: 'Kassir qaytarishni beradi yoki Direktor bekor qiladi',
-  payroll: 'Vedomost davr yopilishidan OLDIN tasdiqlanadi — yopilgan oy vedomosti yuborilmaydi, tasdiqlanmaydi va qayta ochilmaydi (o‘sha oy maoshi berilmay qoladi); to‘lanmagan ish haqi keyingi oyga qoldiq bo‘lib o‘tadi', snapshot: 'Direktor oy oxiri suratini oladi', lock: 'Surat bilan birga davr yopiladi' };
+  payroll: 'Vedomost davr yopilishidan OLDIN tasdiqlanadi (boshlangan, lekin tasdiqlanmagan vedomost bilan davr yopilmaydi) — yopilgan oy vedomosti yuborilmaydi, tasdiqlanmaydi va qayta ochilmaydi (o‘sha oy maoshi berilmay qoladi); to‘lanmagan ish haqi keyingi oyga qoldiq bo‘lib o‘tadi', snapshot: 'Direktor oy oxiri suratini oladi', lock: 'Surat bilan birga davr yopiladi' };
 const MC_LVL = { block: 'bad', warn: 'warn', info: 'info', ok: 'ok' };
 const RUN_ST = { none: 'tuzilmagan', draft: 'qoralama', submitted: 'tasdiqqa yuborilgan', approved: 'tasdiqlangan', returned: 'qaytarilgan' };
 export function monthCheckRows(mc) {
@@ -1830,7 +1830,34 @@ export function monthCheckSummary(mc) {
   if (num(mc.blockers) || !mc.ready) return `Davrni yopib bo‘lmaydi${num(mc.blockers) ? `: ${num(mc.blockers)} ta to‘siq` : ''}${mc.readyWhy ? ' — ' + mc.readyWhy : ''}`;
   return w ? `${w} ta ogohlantirish — tuzating yoki izoh bilan qabul qiling; ${who}.` : `Hammasi joyida — ${who}.`;
 }
-async function openPeriodForm() {
+// Davrni yopishda server biriktirilmagan to'lovlar soni va jamini aytib to'xtatsa (fin:unmatched, fin-period.sql) — Direktor o'sha xabarni
+//   ko'rib tasdiqlaydi, so'rov aynan shu son va jam bilan qayta yuboriladi (o'zgargan bo'lsa server yana so'raydi). Boshqa xato — null.
+export function lockAck(e) {
+  if (String((e && e.hint) || '') !== 'fin:unmatched') return null;
+  let d = e.details; if (typeof d === 'string') { try { d = JSON.parse(d); } catch (_) { d = null; } }
+  return d && num(d.unmatched) > 0 && d.unmatchedSum != null ? { unmatched: num(d.unmatched), unmatchedSum: String(d.unmatchedSum) } : null;
+}
+export function lockAckText(e) {
+  return `${errText(e).split(' Baribir yopish uchun')[0]}\n\nShunga qaramay davr yopilsinmi?`;
+}
+async function takeSnapshot(p) {
+  try { return await call('fin_snapshot_take', { p }); }
+  catch (e) { const ack = lockAck(e); if (!ack) throw e; if (!confirm(lockAckText(e))) return null; return await call('fin_snapshot_take', { p: { ...p, ack } }); }
+}
+async function setPeriodLock(through, note) {
+  try { return await call('fin_period_lock', { p_through: through, p_note: note }); }
+  catch (e) { const ack = lockAck(e); if (!ack) throw e; if (!confirm(lockAckText(e))) return null;
+    return await call('fin_period_lock', { p_through: through, p_note: `biriktirilmagan: ${ack.unmatched} ta${note ? '; ' + note : ''}` }); }
+}
+// Surat belgilari: kun tugamasdan yoki (yil yakuni) davr yopilmasdan olingan surat boshlang'ich qoldiq uchun yaramasligi mumkin
+export function snapMarks(x) {
+  x = x || {}; const out = [];
+  if (x.early) out.push('kun tugamasdan olingan — qayta oling');
+  if (x.kind === 'year_end' && !x.early && x.locked === false) out.push('davr yopilmasdan olingan');
+  if (x.late) out.push('kechikib olingan');
+  return out;
+}
+async function openPeriodForm(notes) {
   const m = me();
   $('#modal').innerHTML = `<div class="modal-h"><h3>Davr surati va qulfi</h3><button class="x" id="m-x">×</button></div><div class="modal-b"><div class="loading">Yuklanmoqda…</div></div>`;
   C.openModal(); $('#m-x').onclick = C.closeModal;
@@ -1847,7 +1874,7 @@ async function openPeriodForm() {
       <div id="kpd-mc" style="margin-top:8px"></div></div>` : '';
   const tot = t => { t = t || {}; return `qarzdorlik ${som(t.receivable)} · avans va oldindan to‘lov ${som(num(t.credit) + num(t.prepaid))} · kassa ${som(t.cash)}${num(t.salaryPayable) ? ' · to‘lanmagan ish haqi ' + som(t.salaryPayable) : ''}${num(t.unmatched) ? ' · biriktirilmagan ' + som(t.unmatched) : ''}`; };
   const rows = items.map(x => `<div data-snap="${esc(x.id)}" style="border:1px solid var(--border-2);border-radius:10px;padding:10px 12px;margin-top:8px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(dmy(x.asOf))}</b> <span class="small muted">${esc(SNAP_KIND[x.kind] || x.kind)}${num(x.version) > 1 ? ' · ' + esc(String(x.version)) + '-surat' : ''}</span>${x.late ? ' ' + chip('kechikib olingan', '#B54708', '#FEF3E2') : ''}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(dmy(x.asOf))}</b> <span class="small muted">${esc(SNAP_KIND[x.kind] || x.kind)}${num(x.version) > 1 ? ' · ' + esc(String(x.version)) + '-surat' : ''}</span>${snapMarks(x).map(t => ' ' + chip(t, '#B54708', '#FEF3E2')).join('')}</div>
         <span style="display:flex;gap:6px"><button class="btn sm" data-snap-chk="${esc(x.id)}">Tekshirish</button><button class="btn sm" data-snap-dl="${esc(x.id)}" title="To‘liq suratni fayl sifatida saqlash">⬇ JSON</button></span></div>
       <div class="small muted" style="margin-top:4px">olindi: ${esc(dmy(tkDate(x.takenAt)))} ${esc(hm(x.takenAt))}${x.byName ? ' · ' + esc(x.byName) : ''}${x.note ? ' · ' + esc(x.note) : ''}</div>
       <div class="small" style="margin-top:4px">${esc(tot(x.totals))}</div>
@@ -1855,6 +1882,7 @@ async function openPeriodForm() {
   $('#modal').innerHTML = `<div class="modal-h"><h3>Davr surati va qulfi</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b">
       <div class="small" id="kpd-lock" style="background:#eef3f1;border-radius:10px;padding:10px 12px;font-weight:600">${L.lockedThrough ? `Davr <b>${esc(dmy(L.lockedThrough))}</b> gacha yopilgan — shu sanagacha ${esc(lockScope(sv))}.` : 'Davr yopilmagan: orqaga sanali yozuvlar cheklanmagan (to‘lovda — 31 kungacha).'}</div>
+      ${(notes || []).length ? `<div class="small" id="kpd-warn" style="background:#FEF3E2;color:#B54708;border-radius:10px;padding:10px 12px;margin-top:8px;font-weight:600">Surat olindi. Diqqat:${notes.map(w => `<div style="margin-top:4px">• ${esc(w.message)}</div>`).join('')}</div>` : ''}
       ${mcHtml}
       ${m.director ? `<div style="margin-top:12px"><b>Yangi surat</b>
         <div class="small muted" style="margin-top:2px">Davr oxiridagi holat saqlanadi: o‘quvchilar bo‘yicha qarzdorlik va avanslar, biriktirilmagan tushumlar, kassa qoldig‘i, to‘lanmagan ish haqi. Surat keyin o‘zgarmaydi. O‘quv yili yakuni — 30-iyun holati (o‘quv yili 2-sentyabr – 30-iyun). Moliyaviy yil yakuni — 31-dekabr holati (buxgalteriya hisoboti uchun), yanvar yozuvlari boshlanguncha olinadi.</div>
@@ -1886,8 +1914,9 @@ async function openPeriodForm() {
       const w = rows.filter(r => r.level === 'warn').map(r => `• ${r.label}: ${r.value}`);
       if (!confirm(`${mName} yopilsinmi?\n\n${dmy(mc.to)} kuni oxiridagi holat surati olinadi va davr ${dmy(mc.to)} gacha YOPILADI: shu sanagacha ${lockScope(sv)}.${w.length ? `\n\nDiqqat — ogohlantirishlar (izoh bilan qabul qilinadi):\n${w.join('\n')}` : ''}`)) return;
       lb.disabled = true;
-      try { await call('fin_snapshot_take', { p: { asOf: mc.to, note: `${mName} yakuni`, lock: true } });
-        C.toast(`${mName} yopildi ✓`); await reload().catch(() => {}); if (C.onChange) C.onChange(); await openPeriodForm(); }
+      try { const r = await takeSnapshot({ asOf: mc.to, note: `${mName} yakuni`, lock: true });
+        if (!r) { lb.disabled = false; return; }
+        C.toast(`${mName} yopildi ✓`); await reload().catch(() => {}); if (C.onChange) C.onChange(); await openPeriodForm(r.warnings); }
       catch (e) { lb.disabled = false; C.toast(errText(e), true); }
     };
   };
@@ -1897,10 +1926,11 @@ async function openPeriodForm() {
   const take = $('#kpd-take');
   if (take) take.onclick = async () => {
     if (!day.value) { C.toast('Sanani tanlang', true); return; }
-    if (!confirm(`${dmy(day.value)} kuni oxiridagi holat surati olinsinmi?${lk.checked ? `\n\nDavr ${dmy(day.value)} gacha YOPILADI: shu sanagacha ${lockScope(sv)}.` : ''}`)) return;
+    if (!confirm(`${dmy(day.value)} kuni oxiridagi holat surati olinsinmi?${day.value === today ? `\n\nDIQQAT: ${dmy(day.value)} hali tugamagan — bugungi keyingi yozuvlar suratga kirmaydi. Yil yakuni surati kun tugagach, davrni yopib olinadi.` : !lk.checked && day.value.endsWith('-12-31') ? '\n\nDIQQAT: davr yopilmayapti — keyin shu davrga yozuv kiritilsa surat eskiradi. Yil yakuni surati davrni yopib olinadi.' : ''}${lk.checked ? `\n\nDavr ${dmy(day.value)} gacha YOPILADI: shu sanagacha ${lockScope(sv)}.` : ''}`)) return;
     take.disabled = true;
-    try { const r = await call('fin_snapshot_take', { p: { asOf: day.value, note: $('#kpd-note').value.trim(), lock: !!lk.checked } });
-      C.toast(`Surat olindi ✓${r.late ? ' (kechikib — keyingi kunlar harakati aralashgan bo‘lishi mumkin)' : ''}`); await reload().catch(() => {}); if (C.onChange) C.onChange(); await openPeriodForm(); }
+    try { const r = await takeSnapshot({ asOf: day.value, note: $('#kpd-note').value.trim(), lock: !!lk.checked });
+      if (!r) { take.disabled = false; return; }
+      C.toast(`Surat olindi ✓${r.late ? ' (kechikib — keyingi kunlar harakati aralashgan bo‘lishi mumkin)' : ''}`); await reload().catch(() => {}); if (C.onChange) C.onChange(); await openPeriodForm(r.warnings); }
     catch (e) { take.disabled = false; C.toast(errText(e), true); }
   };
   const sl = $('#kpd-setlock');
@@ -1908,7 +1938,7 @@ async function openPeriodForm() {
     const v = $('#kpd-through').value || null, why = $('#kpd-reason').value.trim();
     if (!confirm(v ? `Davr ${dmy(v)} gacha yopilsinmi?` : 'Davr qulfi olib tashlansinmi?')) return;
     sl.disabled = true;
-    try { await call('fin_period_lock', { p_through: v, p_note: why }); C.toast('Davr qulfi saqlandi ✓'); await reload().catch(() => {}); if (C.onChange) C.onChange(); await openPeriodForm(); }
+    try { if (!await setPeriodLock(v, why)) { sl.disabled = false; return; } C.toast('Davr qulfi saqlandi ✓'); await reload().catch(() => {}); if (C.onChange) C.onChange(); await openPeriodForm(); }
     catch (e) { sl.disabled = false; C.toast(errText(e), true); }
   };
   $('#modal').querySelectorAll('[data-snap-chk]').forEach(b => b.onclick = async () => { b.disabled = true;

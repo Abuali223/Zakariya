@@ -11,6 +11,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-period.sql ALOHIDA ishga tush
 --                                 to'lanmagan ish haqi, berilishi kerak bo'lgan qaytarishlar. O'zgarmaydi (faqat qo'shiladi),
 --                                 SHA-256 xeshi bilan — keyin bosh kitobning boshlang'ich qoldig'i shundan tekshiriladi (F4.4).
 --   fin_snapshot_take(p)        — suratni olish (FAQAT Direktor); xohlasa shu sanagacha davrni yopadi;
+--                                 Yopishdan oldin: kassa kunlari yopilgan, boshlangan oylik vedomost tasdiqlangan, biriktirilmagan to'lovlar soni va
+--                                 jami Direktorga ko'rsatilib tasdiqlangan (app.fin_lock_ready / fin_lock_pay_ready / fin_lock_unmatched_ok);
 --   fin_snapshots_list() / fin_snapshot_get(id) — ro'yxat va to'liq surat (xeshi qayta hisoblanib tekshiriladi; ismlar — faqat Direktorga);
 --   fin_period_lock(date, note) — davr qulfi: shu sanagacha (shu kun ham) pul yozuvlari kiritilmaydi va o'zgartirilmaydi
 --                                 (42501; server — webhook'lar — mustasno). Orqaga surish — faqat sabab bilan.
@@ -32,6 +34,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-period.sql ALOHIDA ishga tush
 alter table public.fin_snapshots add column if not exists "asOfDay" date;
 alter table public.fin_snapshots add column if not exists version int not null default 1 check (version > 0);
 alter table public.fin_snapshots add column if not exists late boolean not null default false;   -- "asOfDay" dan KEYIN olingan: keyingi kunlar harakati aralashgan bo'lishi mumkin
+alter table public.fin_snapshots add column if not exists early boolean not null default false;  -- "asOfDay" hali TUGAMASDAN olingan: kunning keyingi yozuvlari suratda yo'q
+alter table public.fin_snapshots add column if not exists locked boolean;                        -- olingan paytda davr shu kungacha yopilganmidi (null — bu ustundan oldingi surat)
 create unique index if not exists fin_snapshots_day_ver on public.fin_snapshots ("asOfDay", version) where "asOfDay" is not null;
 
 -- ---------- Surat mazmuni ----------
@@ -385,6 +389,58 @@ begin
 end $$;
 revoke all on function app.fin_lock_ready(date) from public, anon, authenticated;
 
+-- Davrni yopishdan oldin: tasdiqlash tartibidagi (config "payrollApprovalFrom" dan) oy vedomosti boshlangan bo'lsa — TASDIQLANGAN bo'lishi
+--   kerak. Yopilgan oy vedomosti yuborilmaydi va tasdiqlanmaydi (app.fin_lock_payroll): tasdiqlanmay yopilsa, o'sha oy maoshi suratga ham,
+--   boshlang'ich qoldiqqa ham (6710) tushmaydi va maosh berish to'xtaydi. Faqat yangi yopilayotgan oylar qaraladi (p_prev — avvalgi qulf).
+--   Istisno — vedomosti hech qachon tasdiqlanmaydigan oy (adashib boshlangan, maosh hisoblanmaydi): Direktor izohga
+--   «vedomostsiz YYYY-MM» deb yozadi (surat izohida / qulf sababida qoladi). p_note null — istisnosiz (oy oxiri ro'yxati).
+create or replace function app.fin_lock_pay_ready(p_through date, p_prev date, p_note text) returns void
+language plpgsql stable security definer set search_path = public, app, pg_temp as $$
+declare r record; v_from text;
+begin
+  if p_through is null then return; end if;
+  select nullif(btrim(coalesce(c."payrollApprovalFrom", '')), '') into v_from from public.config c where c.id = 'finance';
+  if v_from is null then return; end if;
+  for r in select x.id, x.status from public.payroll_runs x
+            where x.id ~ '^\d{4}-(0[1-9]|1[0-2])$' and x.id >= v_from and x.status <> 'approved'
+              and (x.id || '-01')::date + interval '1 month' - interval '1 day' <= p_through
+              and (p_prev is null or (x.id || '-01')::date + interval '1 month' - interval '1 day' > p_prev)
+            order by x.id loop
+    if coalesce(p_note, '') ~* ('vedomostsiz[^0-9]{0,5}' || r.id) then continue; end if;
+    raise exception 'Davrni yopib bo''lmaydi: % oyi vedomosti tasdiqlanmagan (holati: %). Yopilgandan keyin uni tasdiqlab bo''lmaydi va shu oy maoshi berilmay qoladi. Avval vedomost oxirigacha o''tsin: %. Agar bu oyga vedomost umuman kerak bo''lmasa — izohga «vedomostsiz %» deb yozib, qayta bosing',
+      r.id, case r.status when 'returned' then 'qaytarilgan' when 'hr_sent' then 'HR yuborgan, kassir tayyorlamagan' when 'submitted' then 'Moliya menejeri tasdig''ida'
+                          when 'fin_ok' then 'Direktor tasdig''ida' else 'boshlangan, yuborilmagan' end,
+      case r.status when 'fin_ok' then 'Direktor tasdiqlaydi' when 'submitted' then 'Moliya menejeri, keyin Direktor tasdiqlaydi'
+                    when 'hr_sent' then 'kassir tayyorlaydi, Moliya menejeri va Direktor tasdiqlaydi'
+                    else 'HR yuboradi, kassir tayyorlaydi, Moliya menejeri va Direktor tasdiqlaydi' end, r.id
+      using errcode = 'P0001', hint = 'fin:payroll_open';
+  end loop;
+end $$;
+revoke all on function app.fin_lock_pay_ready(date, date, text) from public, anon, authenticated;
+
+-- Davrni yopishdan oldin: shu sanagacha tushgan, o'quvchiga BIRIKTIRILMAGAN to'lovlar (Click, Uzum, bank …) bo'lsa — Direktor soni va
+--   jamini ko'rib, bilib tasdiqlaydi: yopilgach ular biriktirilmaydi, bo'linmaydi va qaytarilmaydi (app.fin_lock_receipt), to'lagan oila
+--   qarzdor bo'lib ko'rinib turadi. To'siq emas (egasi hech qachon topilmaydigan to'lov ham bo'ladi). Tasdiq — ikki yo'ldan biri:
+--     p_ack {unmatched: soni, unmatchedSum: jami} (sahifa oynasi) yoki izohda «biriktirilmagan: N ta» (eski sahifada ham ishlaydi).
+--   Soni o'zgargan bo'lsa — qayta so'raladi. Faqat yangi yopilayotgan kunlar (p_prev — avvalgi qulf). Boshqa tekshiruvlardan keyin chaqiriladi.
+create or replace function app.fin_lock_unmatched_ok(p_through date, p_prev date, p_note text, p_ack jsonb) returns void
+language plpgsql stable security definer set search_path = public, app, pg_temp as $$
+declare v_n int; v_s numeric; v_first date;
+begin
+  if p_through is null then return; end if;
+  select count(*), coalesce(sum(x.amount), 0), min(x.d) into v_n, v_s, v_first
+    from (select p.amount, app.pay_rday(p."createdAt", p."receivedAt", p.raw) as d from public.payments p
+           where coalesce(p.status, '') = 'unmatched' and coalesce(p.amount, 0) > 0) x
+   where x.d <= p_through and (p_prev is null or x.d > p_prev);
+  if v_n = 0 then return; end if;
+  if coalesce(p_ack ->> 'unmatched', '') = v_n::text and coalesce(p_ack ->> 'unmatchedSum', '') = trim_scale(v_s)::text then return; end if;
+  if coalesce(p_note, '') ~* ('biriktirilmagan[^0-9]{0,5}' || v_n || '([^0-9]|$)') then return; end if;
+  raise exception 'O''quvchiga biriktirilmagan to''lovlar bor: % ta, jami % so''m (eng eskisi % kuni). Davr yopilgach ularni o''quvchiga biriktirib ham, qaytarib ham bo''lmaydi (davrni qayta ochmaguncha), to''lagan oila qarzdor bo''lib ko''rinib turadi. Avval «To''lovlar»da biriktiring. Baribir yopish uchun izohga «biriktirilmagan: % ta» deb yozib, qayta bosing',
+    v_n, trim_scale(v_s), to_char(v_first, 'DD.MM.YYYY'), v_n
+    using errcode = 'P0001', hint = 'fin:unmatched', detail = jsonb_build_object('unmatched', v_n, 'unmatchedSum', trim_scale(v_s)::text)::text;
+end $$;
+revoke all on function app.fin_lock_unmatched_ok(date, date, text, jsonb) from public, anon, authenticated;
+
 -- Qulfni o'rnatish: FAQAT Direktor. Oldinga (yangi davrni yopish) — erkin; orqaga yoki olib tashlash (yopilgan davrni qayta ochish)
 --   — faqat sabab bilan (o'zgarishlar tarixida qoladi). Bugungi va kelajakdagi kun yopilmaydi.
 create or replace function public.fin_period_lock(p_through date, p_note text default '') returns jsonb
@@ -399,7 +455,11 @@ begin
   if v_old is not null and (p_through is null or p_through < v_old) and length(v_note) < 5 then
     raise exception 'Yopilgan davrni qayta ochish uchun sababni yozing' using errcode = '22023', hint = 'fin:lock_reason';
   end if;
-  if p_through is not null and (v_old is null or p_through > v_old) then perform app.fin_lock_ready(p_through); end if;
+  if p_through is not null and (v_old is null or p_through > v_old) then
+    perform app.fin_lock_ready(p_through);
+    perform app.fin_lock_pay_ready(p_through, v_old, v_note);
+    perform app.fin_lock_unmatched_ok(p_through, v_old, v_note, null);
+  end if;
   update public.fin_org
      set "lockedThrough" = p_through, "updatedAt" = now(), "updatedBy" = app.uid(),
          extra = coalesce(extra, '{}'::jsonb) || jsonb_build_object('lockNote', v_note, 'lockPrev', v_old)
@@ -410,12 +470,15 @@ revoke all on function public.fin_period_lock(date, text) from public, anon;
 grant execute on function public.fin_period_lock(date, text) to authenticated;
 
 -- ---------- Suratni olish ----------
---   p: asOf ('YYYY-MM-DD' — bugundan kech emas), note, lock (true — shu sanagacha davr ham yopiladi; faqat o'tgan kun uchun)
+--   p: asOf ('YYYY-MM-DD' — bugundan kech emas), note, lock (true — shu sanagacha davr ham yopiladi; faqat o'tgan kun uchun),
+--      ack ({unmatched, unmatchedSum} — biriktirilmagan to'lovlar soni va jamini ko'rib tasdiqlash; app.fin_lock_unmatched_ok)
+--   Javobda warnings — [{kind, message}]: «early» — kun tugamasdan olingan; «unlocked» — yil yakuni surati qulfsiz; «jan_docs» — suratgacha
+--     keyingi davr hujjatlari ham o'tgan (surat hozirgi holatni oladi; yil boshidagi bosh kitob qoldig'ida ular o'zi teskari qo'shiladi).
 create or replace function public.fin_snapshot_take(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
   v_uid text := app.uid(); v_as date; v_today date := app.fin_today(); v_kind text; v_ver int; v_data jsonb; v_hash text; v_id text;
-  v_lock boolean; v_old date;
+  v_lock boolean; v_old date; v_early boolean; v_isl boolean; v_warn jsonb := '[]'::jsonb; v_n int; v_s numeric;
 begin
   if not app.is_admin() then raise exception 'Ruxsat yo''q: davr suratini faqat Direktor oladi' using errcode = '42501'; end if;
   if p is null or jsonb_typeof(p) <> 'object' then raise exception 'Ma''lumot yuborilmagan' using errcode = '22023', hint = 'fin:bad_input'; end if;
@@ -433,6 +496,10 @@ begin
     --   davrda suratda yo'q yozuv qolmaydi. Ochiq kun tekshiruvi ham shundan keyin (bir vaqtda qayta ochilayotgan kun ham ko'rinadi).
     select o."lockedThrough" into v_old from public.fin_org o where o.id = 'main' for update;
     perform app.fin_lock_ready(v_as);   -- yopib bo'lmasa — surat ham olinmaydi (bitta amal)
+    if v_old is null or v_old < v_as then
+      perform app.fin_lock_pay_ready(v_as, v_old, p ->> 'note');
+      perform app.fin_lock_unmatched_ok(v_as, v_old, p ->> 'note', p -> 'ack');
+    end if;
   end if;
   perform pg_advisory_xact_lock(hashtext('iqror_fin_snapshot'));
   -- Turi: 31.12 — moliyaviy (kalendar) yil yakuni (buxgalteriya hisoboti; 'year_end'); 30.06 — o'quv yili yakuni (egasi, 2026-12-20:
@@ -444,9 +511,27 @@ begin
   v_data := app.fin_snapshot_data(v_as);
   v_hash := encode(sha256(convert_to(v_data::text, 'UTF8')), 'hex');
   v_id := 'fs_' || to_char(v_as, 'YYYYMMDD') || '_' || v_ver;
+  v_early := v_today <= v_as;
+  v_isl := v_lock or coalesce((select o."lockedThrough" >= v_as from public.fin_org o where o.id = 'main'), false);
+  if v_early then
+    v_warn := v_warn || jsonb_build_object('kind', 'early', 'message', to_char(v_as, 'DD.MM.YYYY') || ' hali tugamagan: shu kunning keyingi yozuvlari suratda yo''q'
+      || case when v_kind = 'year_end' then '. Yil yakuni uchun kun tugagach, davrni yopib, QAYTA surat oling' else '' end);
+  elsif v_kind = 'year_end' and not v_isl then
+    v_warn := v_warn || jsonb_build_object('kind', 'unlocked', 'message', 'Yil yakuni surati davr yopilmasdan olindi: '
+      || to_char(v_as, 'DD.MM.YYYY') || ' gacha yangi yozuv kiritilsa surat eskiradi — davrni yopib, qayta surat oling');
+  end if;
+  if not v_early then
+    select count(*), coalesce(sum(c.amount), 0) into v_n, v_s from public.cash_docs c join public.cash_desks k on k.id = c.desk
+     where c.status = 'posted' and c."businessDay" > v_as and c.op in ('in_tuition', 'out_refund', 'nc_offset', 'out_salary') and not coalesce(k."isTest", false);
+    if v_n > 0 then
+      v_warn := v_warn || jsonb_build_object('kind', 'jan_docs', 'n', v_n, 'sum', v_s, 'message', 'Suratdan oldin keyingi davrning '
+        || v_n || ' ta kassa hujjati o''tgan (o''quv to''lovi, qaytarish, maosh; jami ' || trim_scale(v_s) || ' so''m): suratdagi qarz, avans va ish haqi ularni ham o''z ichiga oladi'
+        || case when v_kind = 'year_end' then '. Yangi yil boshlang''ich qoldig''ini tuzishda ular o''zi ayirib tashlanadi' else '' end);
+    end if;
+  end if;
   perform app.kassa_flag(true);
-  insert into public.fin_snapshots (id, kind, "asOf", "asOfDay", version, late, payload, hash, note, "createdAt", "createdBy")
-    values (v_id, v_kind, ((v_as + 1)::timestamp at time zone 'Asia/Tashkent') - interval '1 second', v_as, v_ver, v_today > v_as, v_data, v_hash,
+  insert into public.fin_snapshots (id, kind, "asOf", "asOfDay", version, late, early, locked, payload, hash, note, "createdAt", "createdBy")
+    values (v_id, v_kind, ((v_as + 1)::timestamp at time zone 'Asia/Tashkent') - interval '1 second', v_as, v_ver, v_today > v_as, v_early, v_isl, v_data, v_hash,
             left(btrim(coalesce(p ->> 'note', '')), 300), app.fin_now(), v_uid);
   perform app.kassa_flag(false);
   if v_lock then   -- (sozlama qatori boshida FOR UPDATE bilan olingan — v_old o'shandan)
@@ -455,7 +540,7 @@ begin
              extra = coalesce(extra, '{}'::jsonb) || jsonb_build_object('lockNote', 'Davr surati ' || v_id, 'lockPrev', v_old) where id = 'main';
     end if;
   end if;
-  return jsonb_build_object('ok', true, 'id', v_id, 'kind', v_kind, 'asOf', v_as, 'version', v_ver, 'late', v_today > v_as, 'hash', v_hash,
+  return jsonb_build_object('ok', true, 'id', v_id, 'kind', v_kind, 'asOf', v_as, 'version', v_ver, 'late', v_today > v_as, 'early', v_early, 'locked', v_isl, 'warnings', v_warn, 'hash', v_hash,
                             'totals', v_data -> 'totals', 'lockedThrough', (select o."lockedThrough" from public.fin_org o where o.id = 'main'));
 end $$;
 revoke all on function public.fin_snapshot_take(jsonb) from public, anon;
@@ -471,7 +556,7 @@ begin
     'lockNote', (select o.extra ->> 'lockNote' from public.fin_org o where o.id = 'main'),
     'items', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'kind', s.kind, 'asOf', s."asOfDay", 'version', s.version, 'takenAt', s."createdAt",
                                                            'takenBy', s."createdBy", 'byName', app.kassa_names(array[s."createdBy"]) ->> s."createdBy",
-                                                           'late', s.late, 'note', s.note, 'totals', s.payload -> 'totals', 'hash', s.hash)
+                                                           'late', s.late, 'early', s.early, 'locked', s.locked, 'note', s.note, 'totals', s.payload -> 'totals', 'hash', s.hash)
                                          order by s."asOfDay" desc, s.version desc)
                          from public.fin_snapshots s where s."asOfDay" is not null), '[]'::jsonb));
 end $$;
@@ -495,7 +580,7 @@ begin
                             'refundsPending', coalesce((select jsonb_agg(x - 'party' order by o) from jsonb_array_elements(v_data -> 'refundsPending') with ordinality t(x, o)), '[]'::jsonb));
   end if;
   return jsonb_build_object('ok', true, 'id', s.id, 'kind', s.kind, 'asOf', s."asOfDay", 'version', s.version, 'takenAt', s."createdAt", 'takenBy', s."createdBy",
-                            'late', s.late, 'note', s.note, 'totals', s.payload -> 'totals', 'hash', s.hash, 'masked', not v_dir,
+                            'late', s.late, 'early', s.early, 'locked', s.locked, 'note', s.note, 'totals', s.payload -> 'totals', 'hash', s.hash, 'masked', not v_dir,
                             'hashOk', s.hash = encode(sha256(convert_to(s.payload::text, 'UTF8')), 'hex'), 'data', v_data);
 end $$;
 revoke all on function public.fin_snapshot_get(text) from public, anon;

@@ -387,7 +387,7 @@ insert into public.payments (id, "studentId", "invoiceId", provider, amount, sta
   ('p1', null, null, 'click', 500000, 'unmatched', 'Noma''lum', '2026-12-28 10:00+05', null, '2026-12-28 10:00+05');
 set local session_replication_role = origin;
 select zz.clock('2027-01-04 09:00+05');
-select null from (select zz.as('U_DIR', $x$select public.fin_snapshot_take('{"asOf":"2026-12-31","lock":true}')::text$x$),
+select null from (select zz.as('U_DIR', $x$select public.fin_snapshot_take('{"asOf":"2026-12-31","lock":true,"note":"biriktirilmagan: 1 ta"}')::text$x$),
                          zz.as('U_ACC', $x$select public.fin_gl_opening_build('{}')::text$x$),
                          zz.as('U_ACC', $x$select public.fin_gl_opening_set('{"id":"gop_1","rev":1,"controls":[{"account":"4010","debit":500000},{"account":"6390","credit":500000}]}')::text$x$),
                          zz.as('U_DIR', $x$select public.fin_gl_opening_approve('{"id":"gop_1","rev":2}')::text$x$)) x;
@@ -497,8 +497,8 @@ select null from (select zz.as('U_DIR', $x$select public.fin_snapshot_take('{"as
 select zz.chk('E4.1 kechikkan surat: bemor kuni va avans ko''chirmasi uchun tuzatish qatorlari (sverka ularni yanvarda yozadi)',
   zz.q($x$select string_agg(account || ':' || (analytics ->> 'S') || ':' || trim_scale(debit - credit), ',' order by account, analytics ->> 'S', debit - credit)
             from public.gl_opening_lines where "openingId" = 'gop_1' and origin = 'adjust'$x$),
-  '^4010:sB:300000,6310:T-W:120000,6310:sA:-300000$');
-select null from (select zz.as('U_ACC', $x$select public.fin_gl_opening_set('{"id":"gop_1","rev":1,"lines":[{"account":"8720","debit":300000,"note":"Sinov: qolgan qoldiqlar"}],"controls":[{"account":"4010","debit":300000},{"account":"6310","credit":600000},{"account":"8720","debit":300000}]}')::text$x$)) x;
+  '^6310:T-W:120000,6310:sA:-300000,6310:sB:300000$');   -- sB fakturasi yanvarniki: 4010 emas, suratda «oldindan to''langan» 6310 qaytariladi
+select null from (select zz.as('U_ACC', $x$select public.fin_gl_opening_set('{"id":"gop_1","rev":1,"lines":[{"account":"8720","debit":300000,"note":"Sinov: qolgan qoldiqlar"}],"controls":[{"account":"6310","credit":300000},{"account":"8720","debit":300000}]}')::text$x$)) x;
 select zz.chk('E4.2 boshlang''ich qoldiq tasdiqlanadi',
   coalesce(zz.js(zz.as('U_DIR', $x$select public.fin_gl_opening_approve('{"id":"gop_1","rev":2}')::text$x$)) ->> 'ok', 'ERR'), '^true$');
 select zz.clock('2027-01-10 10:00+05');

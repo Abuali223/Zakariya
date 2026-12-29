@@ -123,7 +123,8 @@ insert into public.invoices (id, "studentId", "studentName", month, amount, "pai
   ('i6', 'st1', 'Sinov Bir', '2026-12', 100000, 100000, 'paid', 100000, '{}', '2026-12-01 08:00+05'),
   ('i7', 'st3', 'Sinov Uch', '2026-12', 10000, 10000, 'paid', 10000, '{}', '2026-12-01 08:00+05');
 insert into public.change_log (at, tbl, row_id, op, changes) values
-  ('2027-01-02 11:00+05', 'invoices', 'i5', 'UPDATE', '{"status":["pending","canceled"]}');
+  ('2027-01-02 11:00+05', 'invoices', 'i5', 'UPDATE', '{"status":["pending","canceled"]}'),
+  ('2027-01-02 09:00+05', 'invoices', 'i7', 'UPDATE', '{"status":["pending","paid"],"paidAmount":[0,10000]}');   -- c1: avans dekabr fakturasiga qo'llangan
 insert into public.student_credit (id, "studentId", credit, "updatedAt") values
   ('st1', 'st1', 50000, '2027-01-03 12:00+05'), ('st3', 'st3', 30000, '2027-01-02 09:00+05');
 -- i3 (yanvar fakturasi) dekabrda to'langan: Click 150 000 (taqsimot 6310) + eski naqd 100 000 (taqsimotsiz — kassadan oldingi yo'l; GL-3)
@@ -218,7 +219,7 @@ select zz.chk('B1 surat paytidan keyingi to''lov qayta tuzishda ham hisobga kirm
   zz.as('U_ACC', $x$select public.fin_gl_opening_build('{}') ->> 'rev'$x$) || ' ' || zz.accs(),
   '^2 4010=1010000 ');
 select zz.chk('B2 Direktor 2-suratni qulf bilan oladi — boshlang''ich qoldiq eski suratda',
-  zz.as('U_DIR', $x$select public.fin_snapshot_take('{"asOf":"2026-12-31","lock":true}') ->> 'lockedThrough'$x$) || ' ' || zz.rsn(),
+  zz.as('U_DIR', $x$select public.fin_snapshot_take('{"asOf":"2026-12-31","lock":true,"note":"biriktirilmagan: 1 ta"}') ->> 'lockedThrough'$x$) || ' ' || zz.rsn(),
   '^2026-12-31 control_missing:.*snapshot_newer,unbalanced$');
 select zz.chk('B3 qayta tuzish: 2-surat, p7 endi tuzatish qatori, jamlar o''zgarmadi',
   zz.as('U_ACC', $x$select public.fin_gl_opening_build('{}') ->> 'snapshotId'$x$) || ' ' || zz.accs() || ' '

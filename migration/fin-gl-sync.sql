@@ -219,6 +219,40 @@ language sql immutable set search_path = public, app, pg_temp as $$
 $$;
 revoke all on function app.fin_gl_swap(jsonb) from public, anon, authenticated;
 
+-- Avans ko'chirmasi (reattribute_avans) — boshlanishdan p_to paytigacha: manba, qabul qiluvchi, summa va uning ochiq fakturalariga darhol
+--   qo'llangan qismi (used), amal vaqti. p_sid — faqat shu qabul qiluvchi (bo'sh — hammasi).
+create or replace function app.fin_reattr_used(p_start date, p_to timestamptz, p_sid text default null)
+returns table(id text, sfrom text, sto text, amount numeric, used numeric, at timestamptz)
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select p.id, (select o."studentId" from public.payments o where o.id = left(p.id, length(p.id) - 3) || ':out'), p."studentId", p.amount,
+         greatest(p.amount - (select coalesce(sum(l.delta), 0) from public.credit_ledger l
+                               where l."studentId" = p."studentId" and l.provider = 'reattr' and l.reason in ('overpay', 'applied') and l.at = x.at), 0), x.at
+    from public.payments p
+    cross join lateral (select coalesce((select ap."createdAt" from public.applied_payments ap where ap.id = left(p.id, length(p.id) - 3)), p."createdAt") as at) x
+   where p.provider = 'reattr' and p.id like 'reattr:%:in' and coalesce(p.amount, 0) > 0 and coalesce(p.status, '') in ('applied', 'paid', 'confirmed')
+     and (p_sid is null or p."studentId" = p_sid)
+     and app.pay_rday(p."createdAt", p."receivedAt", p.raw) >= p_start and p."createdAt" <= p_to
+$$;
+revoke all on function app.fin_reattr_used(date, timestamptz, text) from public, anon, authenticated;
+
+-- Bitta amalda (p_at — tranzaksiya vaqti) o'quvchi avansidan qaysi fakturaga qancha qo'llangani: avans jurnalida faktura yozilmaydi,
+--   shuning uchun o'zgarishlar jurnalidan (invoices."paidAmount" o'sishi, shu payt) olinadi; shu amaldagi pul taqsimoti (payment_allocations)
+--   ayiriladi. Jami p_amount ga aniq teng bo'lmasa — hech narsa qaytarmaydi (chaqiruvchi ehtiyot yo'lini tanlaydi).
+create or replace function app.fin_credit_moves(p_sid text, p_at timestamptz, p_amount numeric)
+returns table(inv text, month text, amount numeric)
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  with d as (
+    select i.id, i.month,
+           coalesce((select sum(greatest(0, coalesce(nullif(c.changes -> 'paidAmount' ->> 1, '')::numeric, 0) - coalesce(nullif(c.changes -> 'paidAmount' ->> 0, '')::numeric, 0)))
+                       from public.change_log c
+                      where c.tbl = 'invoices' and c.row_id = i.id and c.op = 'UPDATE' and c.at = p_at and c.changes ? 'paidAmount'), 0)
+           - coalesce((select sum(a."fromCash" + a."fromCredit") from public.payment_allocations a where a."invoiceId" = i.id and a."createdAt" = p_at), 0) as amt
+      from public.invoices i where i."studentId" = p_sid)
+  select d.id, d.month, d.amt from d
+   where d.amt > 0 and abs((select sum(x.amt) from d x where x.amt > 0) - p_amount) < 0.01
+$$;
+revoke all on function app.fin_credit_moves(text, timestamptz, numeric) from public, anon, authenticated;
+
 create or replace function app.fin_gl_sync_want() returns void
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
@@ -311,7 +345,15 @@ begin
                   where a."invoiceId" = r.id and a."createdAt" <= v_sat
                     and not exists (select 1 from public.payments p where a."docId" is null and p.id = split_part(a."paymentId", ':s:', 1)
                                                                       and p."reversedAt" <= v_sat)
-                    and not exists (select 1 from public.cash_docs c where c.id = a."docId" and c."voidedAt" <= v_sat)), 0));
+                    and not exists (select 1 from public.cash_docs c where c.id = a."docId" and c."voidedAt" <= v_sat)), 0)
+                 -- boshlanishdan surat paytigacha AVANSDAN qo'llangan qism: u shu davrda o'z yozuvi bilan (3 / 3b bo'limlar) Dt 6310 Kt 4010
+                 --   qiladi — bu yerda ikkinchi marta yopilmasin
+                 - coalesce((select sum(m.amount) from public.credit_ledger l
+                               cross join lateral app.fin_credit_moves(l."studentId", l.at, -l.delta) m
+                              where l."studentId" = r."studentId" and l.provider = 'credit' and l.reason = 'applied' and coalesce(l.delta, 0) < 0
+                                and l.at >= (v_start::timestamp at time zone 'Asia/Tashkent') and l.at <= v_sat and m.inv = r.id), 0)
+                 - coalesce((select sum(m.amount) from app.fin_reattr_used(v_start, v_sat, r."studentId") u
+                               cross join lateral app.fin_credit_moves(u.sto, u.at, u.used) m where m.inv = r.id), 0));
     end if;
     if v_pre > 0 then
       v_lines := v_lines || app.fin_gl_ln('6310', v_pre, 0, null, v_an || jsonb_build_object('T', 'prepaid')) || app.fin_gl_ln('4010', 0, v_pre, null, v_an);

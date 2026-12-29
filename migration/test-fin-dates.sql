@@ -306,7 +306,7 @@ select zz.chk('K05 davr surati: biriktirilmagan to''lov kuni — tushgan kun (ya
 -- davr qulfi: 30-noyabrgacha yopiladi; 30-noyabrda tushgan biriktirilmagan to'lovni biriktirish — rad, yarim tundan o'tganini (1-dekabr) — ruxsat
 select zz.clock('2026-12-04 10:00+05');
 select zz.chk('K06 Direktor 30-noyabrgacha yopdi',
-  zz.as('U_DIR', $q$select public.fin_period_lock('2026-11-30', 'F3.1 sinovi')::text$q$), '"ok": true');
+  zz.as('U_DIR', $q$select public.fin_period_lock('2026-11-30', 'F3.1 sinovi; biriktirilmagan: 1 ta')::text$q$), '"ok": true');
 select zz.chk('K07 yopilgan kunda (30-noyabr) tushgan biriktirilmagan to''lovni biriktirish — fin:locked',
   zz.as('U_DIR', $q$select public.assign_payment('un_p', 'IQ-0401')::text$q$), '^ERR 42501 .*yopilgan davr');
 select zz.as('U_DIR', $q$select public.assign_payment('click_a', 'IQ-0401')::text$q$) as asg \gset

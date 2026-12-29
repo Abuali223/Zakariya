@@ -228,7 +228,7 @@ select zz.chk('C10 biriktirilmagan tushum (faqat yanvarniki) — warn 50 000; ve
   zz.lv(zz.get('C10'), 'unmatched') || '/' || (zz.item(zz.get('C10'), 'unmatched') ->> 'sum') || '/' || zz.lv(zz.get('C10'), 'payroll') || '/' ||
   (zz.item(zz.get('C10'), 'payroll') ->> 'run') || '/' || (zz.item(zz.get('C10'), 'payroll') ->> 'sum') || '/' || zz.lv(zz.get('C10'), 'snapshot') || '/' || zz.lv(zz.get('C10'), 'lock'),
   '^warn/1/50000/info/1/approved/600000/info/0/info/0$');
-select zz.put('C11s', zz.rpc('U_DIR', 'fin_snapshot_take', '{"asOf":"2027-01-31","lock":true,"note":"Yanvar yakuni"}'));
+select zz.put('C11s', zz.rpc('U_DIR', 'fin_snapshot_take', '{"asOf":"2027-01-31","lock":true,"note":"Yanvar yakuni","ack":{"unmatched":1,"unmatchedSum":"50000"}}'));
 select zz.put('C11', zz.mc('U_DIR', 'main', '2027-01'));
 select zz.chk('C11 oy oxiri surati va qulf: snapshot va lock joyida, locked, canLock yo''q (yopilgan), ready',
   zz.lv(zz.get('C11'), 'snapshot') || '/' || (zz.item(zz.get('C11'), 'snapshot') -> 'snapshot' ->> 'id') || '/' || zz.lv(zz.get('C11'), 'lock') || '/' ||

@@ -109,8 +109,20 @@ set local session_replication_role = origin;
 select zz.clock('2027-01-05 10:00+05');
 
 -- ---------- Qulf ----------
-select zz.chk('L0 Direktor davrni 31.12.2026 gacha yopdi',
-  zz.as('U_DIR', $q$select (public.fin_period_lock('2026-12-31', 'Dekabr yopildi (sinov)') ->> 'lockedThrough')$q$), '^2026-12-31$');
+select zz.chk('L0a boshlangan, lekin tasdiqlanmagan oy vedomosti bilan davr yopilmaydi: qulf ham, qulfli surat ham rad — oy va holati aytiladi',
+  zz.as('U_DIR', $q$select public.fin_period_lock('2026-12-31', 'Dekabr yopildi (sinov)')::text$q$) || ' | '
+  || zz.as('U_DIR', $q$select public.fin_snapshot_take('{"asOf":"2026-12-31","lock":true}')::text$q$) || ' | '
+  || coalesce((select "lockedThrough"::text from public.fin_org where id = 'main'), 'ochiq') || ' | ' || (select count(*) from public.fin_snapshots),
+  '^ERR P0001 \[fin:payroll_open\] .*2026-12 oyi vedomosti tasdiqlanmagan \(holati: Direktor tasdig.ida\).* \| ERR P0001 \[fin:payroll_open\].* \| ochiq \| 0$');
+select zz.chk('L0b oy oxiri ro''yxati ham shuni to''siq qilib ko''rsatadi (yopish tugmasi yo''q)',
+  (select (select (i ->> 'level') || ':' || (i ->> 'run') from jsonb_array_elements(m -> 'items') i where i ->> 'code' = 'payroll') || ' ' || (m ->> 'ready') || ' ' || (m ->> 'canLock')
+          || ' ' || (m ->> 'readyWhy') from (select zz.js(zz.as('U_DIR', $q$select public.kassa_month_check('main', '2026-12')::text$q$)) as m) x),
+  '^block:fin_ok false false .*2026-12 oyi vedomosti tasdiqlanmagan');
+select zz.chk('L0c noyabrgacha (tasdiqlangan oy) yopish — dekabr vedomosti to''sqinlik qilmaydi; keyin qulf olib tashlandi',
+  zz.as('U_DIR', $q$select (public.fin_period_lock('2026-11-30', 'Noyabr') ->> 'lockedThrough')$q$) || ' ' || zz.as('U_DIR', $q$select coalesce(public.fin_period_lock(null, 'Sinov: ochildi') ->> 'lockedThrough', 'ochiq')$q$),
+  '^2026-11-30 ochiq$');
+select zz.chk('L0 Direktor davrni 31.12.2026 gacha yopdi — vedomosti tasdiqlanmaydigan oyni izohda aniq yozib («vedomostsiz 2026-12»)',
+  zz.as('U_DIR', $q$select (public.fin_period_lock('2026-12-31', 'Dekabr yopildi (sinov), vedomostsiz 2026-12') ->> 'lockedThrough')$q$), '^2026-12-31$');
 
 -- ---------- (I) hisob-fakturalar ----------
 select zz.chk('I1 yopilgan oy (dekabr) fakturasini qayta hisoblash — rad (42501, fin:locked), faktura o''zgarmadi',

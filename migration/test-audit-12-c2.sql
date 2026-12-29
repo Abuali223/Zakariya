@@ -253,7 +253,7 @@ select zz.chk('E03 bosh kitob: bo''lingan to''lov taqsimoti mos — «pay_alloc_
 
 -- ===== (F) R4-5: bo'lish yopilgan davr qulfini tekshiradi =====
 select zz.clock('2027-02-03 10:00+05');
-select zz.chk('F01 Direktor yanvarni yopdi (31.01 gacha)', zz.js(zz.as('U_DIR', $q$select public.fin_period_lock('2027-01-31', 'Yanvar yopildi')::text$q$)) ->> 'lockedThrough', '^2027-01-31$');
+select zz.chk('F01 Direktor yanvarni yopdi (31.01 gacha)', zz.js(zz.as('U_DIR', $q$select public.fin_period_lock('2027-01-31', 'Yanvar yopildi; biriktirilmagan: 2 ta')::text$q$)) ->> 'lockedThrough', '^2027-01-31$');
 select zz.chk('F02 yopilgan davr (20.01) tushumini biriktirish ham, BO''LISH ham — rad (fin:locked); hech narsa yozilmadi',
   zz.as('U_KAS', $q$select public.assign_payment('click_c2s02','T-Y')::text$q$) || ' | '
   || zz.as('U_KAS', $q$select public.split_payment('click_c2s03','click','[{"sid":"T-Y","amount":300000},{"sid":"T-Z","amount":300000}]')::text$q$) || ' | '

@@ -2299,7 +2299,8 @@ grant execute on function public.kassa_pay_sheet(text, int) to authenticated;
 --     unmatched    — kuni shu oyga tushgan, o'quvchiga biriktirilmagan tushumlar;
 --     refunds      — Direktor tasdiqlagan, kassadan hali berilmagan qaytarishlar;
 --     payroll      — shu oy vedomosti holati va tasdiqlangan vedomostlar bo'yicha shu oygacha to'lanmagan ish haqi (soni va summasi);
---                    tasdiqlash rejimidagi tugagan oy vedomosti tasdiqlanmagan — warn (davr yopilgach u o'zgarmaydi; reliz 19);
+--                    tasdiqlash rejimidagi tugagan oy vedomosti tasdiqlanmagan — block (davr yopilgach u o'zgarmaydi: app.fin_lock_pay_ready),
+--                    vedomost umuman boshlanmagan — warn;
 --     snapshot     — oy oxiri surati (fin_snapshots, "asOfDay" = oy oxiri);  lock — davr qulfi oy oxirigacha.
 --   Sinov kassasida pul jadvallari bandlari (z, unmatched, payroll, snapshot, lock) — yo'q, block ham yo'q (davr qulfi sinov kassasiga
 --   qaramaydi). ready / readyWhy — davrni oy oxirigacha yopish mumkinmi (app.fin_lock_ready: barcha haqiqiy kassalar); canLock — oy
@@ -2417,6 +2418,7 @@ begin
     v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'payroll', 'run', coalesce(v_run, 'none'), 'n', v_n, 'sum', v_s,
       'approvalFrom', v_pfrom,
       'level', case when v_run = 'approved' and v_n = 0 then 'ok'
+                    when v_ended and v_pfrom is not null and v_m >= v_pfrom and v_run <> 'approved' and not coalesce(v_lock >= v_to, false) then 'block'   -- app.fin_lock_pay_ready
                     when v_ended and v_pfrom is not null and v_m >= v_pfrom and v_run is distinct from 'approved' then 'warn'
                     else 'info' end));
     -- oy oxiri surati va davr qulfi
@@ -2428,7 +2430,7 @@ begin
       'level', case when v_lock >= v_to then 'ok' else 'info' end));
     if v_lock >= v_to then v_ready := true;
     elsif v_ended then
-      begin perform app.fin_lock_ready(v_to); v_ready := true;
+      begin perform app.fin_lock_ready(v_to); perform app.fin_lock_pay_ready(v_to, v_lock, null); v_ready := true;
       exception when others then v_ready := false; v_why := sqlerrm; end;
     end if;
   end if;

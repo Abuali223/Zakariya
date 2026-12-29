@@ -93,7 +93,25 @@ select zz.chk('S0 suratni faqat Direktor oladi (Moliya menejeri, kassir — yo''
 select zz.chk('S0b kelajakdagi sana — rad; bugungi kunni qulf bilan — rad',
   zz.as('U_DIR', $q$select public.fin_snapshot_take('{"asOf":"2027-01-03"}')::text$q$) || ' | ' || zz.as('U_DIR', $q$select public.fin_snapshot_take('{"asOf":"2027-01-02","lock":true}')::text$q$),
   '^ERR 22023 \[fin:bad_input\].* \| ERR 22023 \[fin:lock_day\]');
-select zz.put('S1', zz.as('U_DIR', $q$select public.fin_snapshot_take('{"asOf":"2026-12-31","note":"Yil yakuni (sinov)","lock":true}')::text$q$));
+select zz.chk('S0c biriktirilmagan to''lov bor: qulf (surat bilan ham, alohida ham) soni va jamini aytib rad etadi; noto''g''ri son yoki jam — yana rad; surat yozilmaydi',
+  zz.as('U_DIR', $q$select public.fin_snapshot_take('{"asOf":"2026-12-31","lock":true}')::text$q$) || ' | '
+  || zz.as('U_DIR', $q$select public.fin_snapshot_take('{"asOf":"2026-12-31","lock":true,"ack":{"unmatched":1,"unmatchedSum":"299999"}}')::text$q$) || ' | '
+  || zz.as('U_DIR', $q$select public.fin_period_lock('2026-12-31', 'biriktirilmagan: 11 ta')::text$q$) || ' | '
+  || zz.as('U_DIR', $q$select public.fin_period_lock('2026-12-31')::text$q$) || ' | ' || (select count(*) from public.fin_snapshots),
+  '^ERR P0001 \[fin:unmatched\] .*: 1 ta, jami 300000 so.m .*biriktirilmagan: 1 ta.* \| ERR P0001 \[fin:unmatched\].* \| ERR P0001 \[fin:unmatched\].* \| ERR P0001 \[fin:unmatched\].* \| 0$');
+savepoint s0d;
+select zz.chk('S0d sahifa oynasidagi tasdiq (soni va jami) bilan yopiladi; qulfsiz surat hech narsa so''ramaydi, lekin yil yakuni uchun «qulfsiz» deb belgilanadi',
+  (select (x ->> 'locked') || ':' || (x ->> 'early') || ':' || (x -> 'warnings' -> 0 ->> 'kind') from (select zz.js(zz.as('U_DIR', $q$select public.fin_snapshot_take('{"asOf":"2026-12-31"}')::text$q$)) as x) q) || ' | '
+  || (select (x ->> 'locked') || ':' || (x ->> 'lockedThrough') || ':' || jsonb_array_length(x -> 'warnings') from (select zz.js(zz.as('U_DIR', $q$select public.fin_snapshot_take('{"asOf":"2026-12-31","lock":true,"ack":{"unmatched":1,"unmatchedSum":"300000"}}')::text$q$)) as x) q)
+  || ' | ' || (select string_agg((i ->> 'version') || ':' || (i ->> 'locked'), ',') from jsonb_array_elements(zz.js(zz.as('U_DIR', $q$select public.fin_snapshots_list()::text$q$)) -> 'items') i),
+  '^false:false:unlocked \| true:2026-12-31:0 \| 2:true,1:false$');
+select zz.chk('S0e kun tugamasdan olingan surat — «early» belgisi va ogohlantirish',
+  (select (x ->> 'early') || ':' || (x ->> 'late') || ':' || (x -> 'warnings' -> 0 ->> 'kind') from (select zz.js(zz.as('U_DIR', format($q$select public.fin_snapshot_take('{"asOf":"%s"}')::text$q$, app.fin_today()))) as x) q),
+  '^true:false:early$');
+select jsonb_agg(to_jsonb(r) order by n) as zzkeep from zz.res r \gset
+rollback to savepoint s0d;
+truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
+select zz.put('S1', zz.as('U_DIR', $q$select public.fin_snapshot_take('{"asOf":"2026-12-31","note":"Yil yakuni (sinov), biriktirilmagan: 1 ta","lock":true}')::text$q$));
 select zz.chk('S1 yil yakuni surati: turi, versiya, «keyin olingan» belgisi, davr shu sanagacha yopildi',
   (zz.js(zz.get('S1')) ->> 'kind') || ':' || (zz.js(zz.get('S1')) ->> 'version') || ':' || (zz.js(zz.get('S1')) ->> 'late') || ':' || (zz.js(zz.get('S1')) ->> 'lockedThrough') || ':' || (zz.js(zz.get('S1')) ->> 'id'),
   '^year_end:1:true:2026-12-31:fs_20261231_1$');
@@ -244,7 +262,7 @@ select zz.chk('L8e server (webhook) yopilgan davr to''lovini qaytara oladi — t
   '^reversed \| applied$');
 select zz.put('L8f', zz.as('U_DIR', $q$select public.fin_period_lock('2026-12-19', 'Biriktirilmagan to''lov qaytariladi (sinov)')::text$q$));
 select zz.put('L8f2', zz.as('U_DIR', $q$select public.refund_invoice('payment', 'pu_s1', 250000, 'Egasi topilmadi', false, '', 'rf_l8_0003')::text$q$));
-select zz.put('L8f3', zz.as('U_DIR', $q$select public.fin_period_lock('2026-12-31')::text$q$));
+select zz.put('L8f3', zz.as('U_DIR', $q$select public.fin_period_lock('2026-12-31', 'biriktirilmagan: 2 ta')::text$q$));
 select zz.chk('L8f mavjud tartib: Direktor davrni sababi bilan qayta ochadi — qaytarish o''tadi; davr yana yopiladi',
   (zz.js(zz.get('L8f')) ->> 'lockedThrough') || ' | ' || case when zz.get('L8f2') like '{%' then zz.js(zz.get('L8f2')) ->> 'ok' else zz.get('L8f2') end || ' | '
   || (zz.js(zz.get('L8f3')) ->> 'lockedThrough') || ':' || (select status from public.payments where id = 'pu_s1'),
@@ -298,7 +316,7 @@ select zz.chk('L5b qulfni olib tashlash — sabab bilan; keyin dekabr sanasi bil
 select zz.chk('L6 qulf o''zgarishlari «O''zgarishlar tarixi»ga yozilgan',
   (select (count(*) >= 3)::text from public.change_log c where c.tbl = 'fin_org' and c.changes::text like '%lockedThrough%'), '^true$');
 select zz.chk('L7 kassa holatida davr qulfi ko''rinadi (shakllarda eng erta sana shundan)',
-  left(zz.as('U_DIR', $q$select public.fin_period_lock('2026-12-31')::text$q$), 0) || zz.as('U_KAS', $q$select (public.kassa_state('main') ->> 'lockedThrough')$q$), '^2026-12-31$');
+  left(zz.as('U_DIR', $q$select public.fin_period_lock('2026-12-31', 'biriktirilmagan: 2 ta')::text$q$), 0) || zz.as('U_KAS', $q$select (public.kassa_state('main') ->> 'lockedThrough')$q$), '^2026-12-31$');
 
 -- ---------- (K) davr qulfi va kassa kunlari ----------
 select zz.put('K1', zz.as('U_DIR', $q$select public.kassa_opening_set('{"amount":500000,"startDay":"2026-12-31"}')::text$q$));
@@ -313,7 +331,7 @@ select zz.chk('K3 ochiq kassa kuni bor — davr yopilmaydi (qulf ham, qulfli sur
   || ' | ' || ((select count(*)::text from public.fin_snapshots) = zz.get('K3n'))::text, '^ERR P0001 \[fin:open_day\].*02\.01\.2027.* \| ERR P0001 \[fin:open_day\].* \| true$');
 select zz.put('K4', zz.as('U_KAS', $q$select public.kassa_day_close('{"desk":"main","day":"2027-01-02","counted":510000}')::text$q$));
 select zz.chk('K4 kun sanab yopilgach davr 02.01.2027 gacha yopiladi',
-  (zz.js(zz.get('K4')) -> 'day' ->> 'status') || ' | ' || zz.as('U_DIR', $q$select (public.fin_period_lock('2027-01-02') ->> 'lockedThrough')$q$), '^closed \| 2027-01-02$');
+  (zz.js(zz.get('K4')) -> 'day' ->> 'status') || ' | ' || zz.as('U_DIR', $q$select (public.fin_period_lock('2027-01-02', 'biriktirilmagan: 2 ta') ->> 'lockedThrough')$q$), '^closed \| 2027-01-02$');
 select zz.put('K5', zz.as('U_DIR', $q$select public.kassa_day_reopen('main', '2027-01-02', 'Sanash xatosi')::text$q$));
 select zz.put('K5b', left(zz.as('U_DIR', $q$select public.fin_period_lock('2027-01-01', 'Kassa kunini tuzatish')::text$q$), 0)
   || zz.as('U_DIR', $q$select (public.kassa_day_reopen('main', '2027-01-02', 'Sanash xatosi') -> 'day' ->> 'status')$q$));

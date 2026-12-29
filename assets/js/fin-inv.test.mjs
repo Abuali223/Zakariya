@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as W from './fin-words.js';
 import { countHtml } from './fin-print.js';
-import { lastWorkday, blanksRead, monthCheckRows, monthCheckSummary, controlRows, lockScope } from './fin-kassa.js';
+import { lastWorkday, blanksRead, monthCheckRows, monthCheckSummary, controlRows, lockScope, lockAck, lockAckText, snapMarks } from './fin-kassa.js';
 
 const text = h => h.replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
   .replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
@@ -162,4 +162,17 @@ test('lockScope (F2.8, 2-qism): 19-relizdan qulf matni — fakturalar, avans har
   const r = monthCheckRows({ ended: true, items: [{ code: 'payroll', level: 'warn', run: 'submitted', n: 0, sum: 0, approvalFrom: '2026-11' }] })[0];
   assert.equal(r.level, 'warn'); assert.equal(r.value, 'vedomost — tasdiqqa yuborilgan; to‘lanmagan qoldiq yo‘q');
   assert.ok(r.hint.startsWith('Vedomost davr yopilishidan OLDIN tasdiqlanadi'));
+});
+
+test('davrni yopish: biriktirilmagan to‘lovlar tasdig‘i va surat belgilari', () => {
+  const e = { hint: 'fin:unmatched', details: '{"unmatched": 3, "unmatchedSum": "1200000.5"}', message: 'O‘quvchiga biriktirilmagan to‘lovlar bor: 3 ta, jami 1200000.5 so‘m. Baribir yopish uchun izohga «biriktirilmagan: 3 ta» deb yozib, qayta bosing' };
+  assert.deepEqual(lockAck(e), { unmatched: 3, unmatchedSum: '1200000.5' });
+  assert.ok(lockAckText(e).includes('3 ta, jami 1200000.5') && !lockAckText(e).includes('izohga') && lockAckText(e).endsWith('yopilsinmi?'));
+  assert.equal(lockAck({ hint: 'fin:payroll_open', message: 'x' }), null);            // boshqa to'siq — tasdiq bilan o'tib bo'lmaydi
+  assert.equal(lockAck({ hint: 'fin:unmatched', message: 'x' }), null);               // son kelmasa — xato matni ko'rsatiladi
+  assert.equal(lockAck(null), null);
+  assert.deepEqual(snapMarks({ kind: 'year_end', early: true, locked: false }), ['kun tugamasdan olingan — qayta oling']);
+  assert.deepEqual(snapMarks({ kind: 'year_end', late: true, locked: false }), ['davr yopilmasdan olingan', 'kechikib olingan']);
+  assert.deepEqual(snapMarks({ kind: 'year_end', late: true, locked: true }), ['kechikib olingan']);
+  assert.deepEqual(snapMarks({ kind: 'manual', locked: false }), []); assert.deepEqual(snapMarks({ kind: 'year_end', late: false }), []);   // eski surat (belgisiz)
 });

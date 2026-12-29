@@ -23,9 +23,14 @@ do $iqror_guard$ begin raise exception 'iqror: fin-gl-opening.sql ALOHIDA ishga 
 --          6710 — tasdiqlangan vedomostlar bo'yicha to'lanmagan ish haqi (E — xodim kartasi kaliti, boshqa yozuvlardagi kabi; M).
 --        Tuzatish qatorlari («adjust») — surat kechikib olingani uchun: 1-yanvardan surat olingunicha kelgan va surat paytida amalda
 --          bo'lgan onlayn / bank to'lovlarining taqsimoti (payment_allocations) teskari qo'shiladi (4010 ga qaytadi, 6310 dan ayiriladi,
---          avansdan sarflangani avansga qaytadi); shu oraliqda bekor qilingan eski fakturalar 4010 ga qaytadi (sverka ularni yanvarda
---          bekor qiladi — F4.3); shu oraliqda berilgan dekabr va undan oldingi maosh 6710 ga qaytadi. Shunda yanvar yozuvlari (F4.2,
---          F4.3) boshlang'ich qoldiq ustiga to'g'ri tushadi. Taqsimoti yo'q to'lov — ogohlantirish (buxgalter qo'lda ayiradi).
+--          avansdan sarflangani avansga qaytadi); naqd to'lov (KO-1) va o'zaro hisob — xuddi shunday; shu oraliqda qaytarilgan pul
+--          (fakturadan, avansdan, biriktirilmagan to'lovdan) va provayder qaytargan dekabr to'lovi ham teskari; avansdan yanvar
+--          fakturasiga qo'llangani — 6310 da qoladi (suratda «oldindan to'langan»); shu oraliqda bekor qilingan eski fakturalar 4010 ga
+--          qaytadi (sverka ularni yanvarda bekor qiladi — F4.3); shu oraliqda berilgan dekabr va undan oldingi maosh 6710 ga qaytadi
+--          (eski tartibdagi oylarniki ham). Shunda yanvar yozuvlari (F4.2, F4.3) boshlang'ich qoldiq ustiga to'g'ri tushadi.
+--          Taqsimoti yo'q to'lov — ogohlantirish (buxgalter qo'lda ayiradi).
+--        Surat eskirgan bo'lsa (kun tugamasdan olingan yoki suratdan KEYIN 1-yanvargacha bo'lgan davrga yozuv kirgan) — xato darajasidagi
+--          muammo: tasdiqlanmaydi, Direktor yangi surat oladi va qayta tuziladi (app.fin_gl_open_stale).
 --     3) Buxgalter o'z qoldiqlarini kiritadi: fin_gl_opening_set — qolgan hisobvaraqlar qatorlari (asosiy vositalar, materiallar,
 --          5710 yo'ldagi pul, soliqlar, ustav, taqsimlanmagan foyda …) va NAZORAT jamlari — o'z dasturidagi 31.12 aylanma-saldo
 --          qaydnomasi bo'yicha har hisobvaraq qoldig'i. Tizim qatorlari bor har hisobvaraqqa nazorat jami majburiy; farq bo'lsa —
@@ -177,12 +182,78 @@ language sql stable security definer set search_path = public, app, pg_temp as $
 $$;
 revoke all on function app.fin_gl_open_snap(date) from public, anon, authenticated;
 
+-- Surat eskirganmi: kun tugamasdan olingan yoki undan keyin YOPILAYOTGAN davrga (boshlanishdan oldingi kunlarga) suratdagi raqamlarni
+--   o'zgartiradigan yozuv kirgan. Xato darajasida — tasdiqlab bo'lmaydi; yechimi har doim bitta: Direktor yangi surat oladi (qulf bilan),
+--   boshlang'ich qoldiq qayta tuziladi (yanvar harakatlari o'zi ayiriladi). Xarajat va xodim avansi tizim qismini o'zgartirmaydi
+--   (buxgalter raqamlariga ta'sir qiladi) — ogohlantirish.
+create or replace function app.fin_gl_open_stale(p_start date, p_snap text) returns void
+language plpgsql security definer set search_path = public, app, pg_temp as $$
+declare s public.fin_snapshots%rowtype; v_at timestamptz; v_m text; r record; v_t0 timestamptz := p_start::timestamp at time zone 'Asia/Tashkent';
+        v_from text; v_fix text := ' — surat eskirgan: Direktor «Davr»da yangi surat olsin (davrni yopib), keyin qayta tuzing';
+begin
+  select * into s from public.fin_snapshots x where x.id = p_snap;
+  if not found then return; end if;
+  v_at := s."createdAt"; v_m := to_char(p_start - 1, 'YYYY-MM');
+  if v_at < v_t0 then
+    perform app.fin_gl_open_prob('error', 'snapshot_early', 'snap:' || s.id, null,
+      'Surat ' || to_char(v_at at time zone 'Asia/Tashkent', 'DD.MM.YYYY HH24:MI') || ' da, kun tugamasdan olingan' || v_fix);
+  end if;
+  select nullif(btrim(coalesce(c."payrollApprovalFrom", '')), '') into v_from from public.config c where c.id = 'finance';
+  for r in
+    select 'payments' as k, 'to''lov (eski sanali tushum ham)' as nm, count(*) as n, sum(q.amount) as amt from (
+      select p.amount from public.payments p
+       where coalesce(p.amount, 0) > 0 and app.pay_rday(p."createdAt", p."receivedAt", p.raw) < p_start
+         and ((greatest(p."createdAt", p."receivedAt") > v_at
+               and (app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt") or coalesce(p.status, '') = 'refunded'))
+              -- suratda bor eski sanali tushum keyin bekor qilingan
+              or (p.status = 'canceled' and p.raw ->> 'backfill' = 'true' and p."createdAt" <= v_at and p."statusAt" > v_at))) q
+    union all
+    select 'refunds', 'pul qaytarish', count(*), sum(f.amount) from public.refunds f left join public.cash_docs c on c.id = f."cashDocId"
+     where f."createdAt" > v_at and coalesce(c."businessDay", (f."createdAt" at time zone 'Asia/Tashkent')::date) < p_start
+    union all
+    select 'credit', 'avans harakati', count(*), sum(abs(l.delta)) from public.credit_ledger l where l.at > v_at and l.at < v_t0
+    union all
+    select 'invoices', 'hisob-faktura (yangi, o''chirilgan yoki summasi o''zgargan)', count(*), null from (
+      select i.id from public.invoices i where i.month <= v_m and coalesce(i.amount, 0) > 0 and i."createdAt" > v_at and coalesce(i.status, '') not in ('canceled', 'reversed')
+      union
+      select c.row_id from public.change_log c left join public.invoices i on i.id = c.row_id
+       where c.tbl = 'invoices' and c.at > v_at
+         and ((c.op = 'UPDATE' and i.month <= v_m and (c.changes ? 'amount' or c.changes ? 'month' or c.changes ? 'studentId'
+                                                      or c.changes -> 'status' ->> 0 in ('canceled', 'reversed')
+                                                      or (c.at < v_t0 and c.changes -> 'status' ->> 1 in ('canceled', 'reversed'))))
+              or (c.op = 'DELETE' and c.changes -> 'month' ->> 0 <= v_m and coalesce(c.changes -> 'status' ->> 0, '') not in ('canceled', 'reversed')))) q
+    union all
+    select 'salary', 'maosh to''lovi', count(*), sum(sp.paid) from public.salary_payments sp where sp."createdAt" > v_at and app.fin_text_day(sp.date) < p_start
+    union all
+    select 'payroll', 'oylik vedomost (keyin tasdiqlangan yoki qayta ochilgan)', count(*), null from public.payroll_runs x
+     where v_from is not null and x.id >= v_from and x.id <= v_m and (x."approvedAt" > v_at or x."reopenedAt" > v_at)
+  loop
+    if r.n > 0 then
+      perform app.fin_gl_open_prob('error', 'after_snapshot', 'after:' || r.k, r.amt, 'Suratdan keyin ' || to_char(p_start - 1, 'DD.MM.YYYY')
+        || ' gacha bo''lgan davrga yozuv kirgan: ' || r.nm || ' — ' || r.n || ' ta' || coalesce(', jami ' || trim_scale(r.amt) || ' so''m', '') || v_fix);
+    end if;
+  end loop;
+  for r in
+    select 'expenses' as k, 'xarajat' as nm, count(*) as n, sum(e.amount) as amt from public.expenses e
+     where e."createdAt" > v_at and app.fin_text_day(e.date) < p_start and coalesce(e.kind, '') <> 'accrual' and e.id not like 'payroll\_\_%'
+    union all
+    select 'advances', 'xodim avansi', count(*), sum(a.amount) from public.staff_advances a where a."createdAt" > v_at and app.fin_text_day(a.date) < p_start
+  loop
+    if r.n > 0 then
+      perform app.fin_gl_open_prob('warn', 'after_snapshot_exp', 'after:' || r.k, r.amt, 'Suratdan keyin ' || to_char(p_start - 1, 'DD.MM.YYYY')
+        || ' gacha bo''lgan davrga ' || r.nm || ' kiritilgan: ' || r.n || ' ta, jami ' || trim_scale(r.amt) || ' so''m — tizim qismi o''zgarmaydi, buxgalter o''z qoldiqlarini tekshiradi');
+    end if;
+  end loop;
+end $$;
+revoke all on function app.fin_gl_open_stale(date, text) from public, anon, authenticated;
+
 -- Tizim qismini hisoblash: pg_temp.gl_open_calc (qatorlar) va pg_temp.gl_open_prob (muammolar).
 create or replace function app.fin_gl_open_calc(p_start date, p_snap text) returns void
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare
   s public.fin_snapshots%rowtype; v_m text; v_at timestamptz; v numeric; v_snapcash numeric; v_n int;
   k record; b record; st jsonb; iv jsonb; u jsonb; x jsonb; a record; r record; v_psum numeric; v_gross numeric; v_card jsonb;
+  v_t0 timestamptz := p_start::timestamp at time zone 'Asia/Tashkent'; v_pcard jsonb; v_from text; v_fut numeric; v_known boolean;
 begin
   if to_regclass('pg_temp.gl_open_calc') is null then
     create temp table gl_open_calc (account text, debit numeric, credit numeric, article text, analytics jsonb, origin text, ref text, note text) on commit drop;
@@ -193,6 +264,7 @@ begin
   if not found then return; end if;
   v_m := coalesce(s.payload ->> 'month', to_char(p_start - 1, 'YYYY-MM'));
   v_at := s."createdAt";
+  perform app.fin_gl_open_stale(p_start, p_snap);
 
   -- ===== 5010: kassalar (sinov kassasi — yo'q) =====
   for k in select * from public.cash_desks d where d.active and not coalesce(d."isTest", false) order by d.id loop
@@ -279,13 +351,24 @@ begin
                   else (select 'staff:' || st.id from public.staff st where coalesce(nullif(btrim(st."staffId"), ''), st.id) = pl."personId" order by st.id limit 1)
              end) as card) c
    where c.card is not null;
+  --   Vedomostsiz (eski tartibdagi) oylar: xodim ID raqami bo'yicha kartasi, bo'lmasa — maosh yozuvidagi karta kaliti ("payeeRef").
+  select coalesce(jsonb_object_agg(q.pid, q.card), '{}'::jsonb) into v_pcard
+    from (select z.pid, coalesce(
+             (select 'teachers:' || t.id from public.teachers t where coalesce(nullif(btrim(t."teacherId"), ''), t.id) = z.pid order by t.id limit 1),
+             (select 'staff:' || st.id from public.staff st where coalesce(nullif(btrim(st."staffId"), ''), st.id) = z.pid order by st.id limit 1),
+             (select btrim(sp."payeeRef") from public.salary_payments sp where sp."teacherId" = z.pid and btrim(sp."payeeRef") ~ '^(teachers|staff):.+'
+               order by sp.month desc, sp.date desc, sp.id limit 1)) as card
+            from (select e ->> 'personId' as pid from jsonb_array_elements(coalesce(s.payload -> 'salary', '[]'::jsonb)) e
+                  union select sp."teacherId" from public.salary_payments sp where app.fin_text_day(sp.date) >= p_start and coalesce(sp.month, '') <= v_m) z
+           where coalesce(z.pid, '') <> '') q
+   where q.card is not null;
   for x in select e from jsonb_array_elements(coalesce(s.payload -> 'salary', '[]'::jsonb)) e loop
-    if not v_card ? ((x ->> 'month') || '|' || (x ->> 'personId')) then
+    if not v_card ? ((x ->> 'month') || '|' || (x ->> 'personId')) and not v_pcard ? (x ->> 'personId') then
       perform app.fin_gl_open_prob('warn', 'salary_no_card', 'sal:' || (x ->> 'personId') || ':' || (x ->> 'month'), (x ->> 'due')::numeric,
         'Ish haqi «' || (x ->> 'personId') || '» xodim kartasiga bog''lanmadi — 6710 maosh ID bilan (oy yopishda avans bilan hisob-kitob qilinmaydi)');
     end if;
     perform app.fin_gl_open_add('6710', -(x ->> 'due')::numeric, null,
-      jsonb_build_object('E', coalesce(v_card ->> ((x ->> 'month') || '|' || (x ->> 'personId')), x ->> 'personId'), 'M', x ->> 'month'), 'system',
+      jsonb_build_object('E', coalesce(v_card ->> ((x ->> 'month') || '|' || (x ->> 'personId')), v_pcard ->> (x ->> 'personId'), x ->> 'personId'), 'M', x ->> 'month'), 'system',
       'sal:' || (x ->> 'personId') || ':' || (x ->> 'month'), 'To''lanmagan ish haqi');
     if (x ->> 'due')::numeric < 0 then
       perform app.fin_gl_open_prob('info', 'salary_overpaid', 'sal:' || (x ->> 'personId') || ':' || (x ->> 'month'), (x ->> 'due')::numeric,
@@ -325,8 +408,36 @@ begin
         'Yanvar to''lovida sarflangan avans qaytarildi');
     end if;
   end loop;
+  -- (a0) naqd to'lov (KO-1) va o'zaro hisob dalolatnomasi — o'sha qoida, taqsimoti hujjat bilan (payment_allocations."docId"). Hujjat bosh
+  --     kitobga o'z kassa kuni bilan yoziladi (F4.2), shuning uchun faqat boshlanishdan keyingi kun hujjatlari. Surat paytigacha bekor
+  --     qilingani — ta'siri yo'q (o'quvchi hisobi to'lovdan oldingi holatga qaytgan).
+  for a in select al.*, c.op, c.no, i.month as imonth, coalesce(c."sourceSnapshot" ->> 'allocation', 'exact') as amode
+             from public.cash_docs c
+             join public.cash_desks kd on kd.id = c.desk and not coalesce(kd."isTest", false)
+             join public.payment_allocations al on al."docId" = c.id
+             left join public.invoices i on i.id = al."invoiceId"
+            where c.op in ('in_tuition', 'nc_offset') and c.status in ('posted', 'void') and c."businessDay" >= p_start
+              and c."postedAt" <= v_at and not coalesce(c."voidedAt" <= v_at, false)
+            order by c.id, al.id loop
+    v := coalesce(a."fromCash", 0) + case when coalesce(a.account, '4010') <> '6310' then coalesce(a."fromCredit", 0) else 0 end;
+    if (a."invoiceId" is not null and a.imonth > v_m) or (a."invoiceId" is null and a.account = '6310') then
+      perform app.fin_gl_open_add('6310', v, null, jsonb_build_object('S', a."studentId"), 'adjust', 'doc:' || a."docId",
+        'Surat paytigacha qabul qilingan yanvar naqd to''lovi ayirildi');
+    else
+      perform app.fin_gl_open_add('4010', v, null, jsonb_build_object('S', a."studentId", 'INV', a."invoiceId", 'M', a.imonth), 'adjust', 'doc:' || a."docId",
+        'Surat paytigacha qabul qilingan yanvar naqd to''lovi ayirildi');
+    end if;
+    if coalesce(a.account, '4010') <> '6310' and coalesce(a."fromCredit", 0) <> 0 then
+      perform app.fin_gl_open_add('6310', -a."fromCredit", null, jsonb_build_object('S', a."studentId"), 'adjust', 'doc:' || a."docId",
+        'Yanvar naqd to''lovida sarflangan avans qaytarildi');
+    end if;
+    if a.amode <> 'exact' then
+      perform app.fin_gl_open_prob('warn', 'jan_doc_split', 'doc:' || a."docId", v,
+        'Yanvar naqd to''lovi (№ ' || coalesce(a.no::text, '—') || ', o''quvchi ' || a."studentId" || ') taqsimoti aniq emas: butun summa 4010 ga qaytarildi — qarz (4010) va avans (6310) orasidagi bo''linishni buxgalter tekshiradi');
+    end if;
+  end loop;
   for r in select p.id, p.amount from public.payments p
-            where (lower(coalesce(p.provider, '')) = 'bank'
+            where (lower(coalesce(p.provider, '')) = 'bank' or (lower(coalesce(p.provider, '')) = 'cash' and p."cashDocId" is null)
                    or exists (select 1 from public.fin_channels c where c.id <> 'cit' and lower(coalesce(p.provider, '')) = any (c.providers)))
               and coalesce(p.status, '') not in ('unmatched', 'split') and coalesce(p."studentId", '') <> ''
               and app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
@@ -337,13 +448,49 @@ begin
     perform app.fin_gl_open_prob('warn', 'jan_pay_manual', 'pay:' || r.id, r.amount,
       'Yanvar to''lovining taqsimoti yo''q — suratdagi ta''sirini buxgalter qo''lda ayiradi («To''lovlar» ro''yxati)');
   end loop;
-  -- (a2) pulsiz avans qo'llash (sverka 3-bo'limi: Dt 6310 Kt 4010) surat paytigacha
+  -- (a1) boshlanishdan OLDIN kelgan to'lovni provayder 1-yanvardan surat paytigacha qaytargan: suratda qarz qayta ochilgan, qaytarish
+  --     yozuvi esa yanvarda (sverka: payment / rev) — pul qismi teskari (avansdan qo'llangan qism qaytarishda tiklanmaydi)
+  for r in select p.id, p.amount, p."studentId" from public.payments p
+            where coalesce(p.status, '') = 'reversed' and p."reversedAt" >= v_t0 and p."reversedAt" <= v_at
+              and (lower(coalesce(p.provider, '')) = 'bank'
+                   or exists (select 1 from public.fin_channels c where c.id <> 'cit' and lower(coalesce(p.provider, '')) = any (c.providers)))
+              and app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
+              and app.pay_rday(p."createdAt", p."receivedAt", p.raw) < p_start
+            order by p.id loop
+    v_known := false;
+    for a in select al.*, i.month as imonth from public.payment_allocations al left join public.invoices i on i.id = al."invoiceId"
+              where al."docId" is null and split_part(al."paymentId", ':s:', 1) = r.id and al."createdAt" <= v_at order by al.id loop
+      v_known := true;
+      if (a."invoiceId" is not null and a.imonth > v_m) or (a."invoiceId" is null and a.account = '6310') then
+        perform app.fin_gl_open_add('6310', -a."fromCash", null, jsonb_build_object('S', a."studentId"), 'adjust', 'pay:' || r.id,
+          'Surat paytigacha provayder qaytargan dekabr to''lovi (yanvar yozuvi)');
+      else
+        perform app.fin_gl_open_add('4010', -a."fromCash", null, jsonb_build_object('S', a."studentId", 'INV', a."invoiceId", 'M', a.imonth), 'adjust',
+          'pay:' || r.id, 'Surat paytigacha provayder qaytargan dekabr to''lovi (yanvar yozuvi)');
+      end if;
+    end loop;
+    if not v_known and coalesce(r."studentId", '') = '' then
+      perform app.fin_gl_open_add('6390', -r.amount, null, jsonb_build_object('PAY', r.id), 'adjust', 'pay:' || r.id,
+        'Surat paytigacha provayder qaytargan aniqlanmagan tushum (yanvar yozuvi)');
+    elsif not v_known then
+      perform app.fin_gl_open_prob('warn', 'jan_pay_manual', 'pay:' || r.id, r.amount,
+        'Yanvarda qaytarilgan dekabr to''lovining taqsimoti yo''q — suratdagi ta''sirini buxgalter qo''lda ayiradi («To''lovlar» ro''yxati)');
+    end if;
+  end loop;
+  -- (a2) pulsiz avans qo'llash (sverka 3-bo'limi: Dt 6310 Kt 4010) surat paytigacha. Boshlanish oyi (va keyingi oy) fakturasiga
+  --     qo'llangani teskari qilinmaydi: suratda u «oldindan to'langan» bo'lib allaqachon 6310 da. Qaysi fakturaga ketgani —
+  --     app.fin_credit_moves (o'zgarishlar jurnali); aniqlanmasa — avvalgidek (dekabr qarziga) va ogohlantirish.
   for r in select l.* from public.credit_ledger l
             where l.provider = 'credit' and l.reason = 'applied' and coalesce(l.delta, 0) < 0
-              and l.at >= (p_start::timestamp at time zone 'Asia/Tashkent') and l.at <= v_at order by l.id loop
-    perform app.fin_gl_open_add('4010', -r.delta, null, jsonb_build_object('S', r."studentId"), 'adjust', 'cl:' || r.id,
+              and l.at >= v_t0 and l.at <= v_at order by l.id loop
+    select coalesce(sum(m.amount) filter (where m.month > v_m), 0), count(*) > 0 into v_fut, v_known from app.fin_credit_moves(r."studentId", r.at, -r.delta) m;
+    if not v_known then
+      perform app.fin_gl_open_prob('warn', 'credit_apply_unknown', 'cl:' || r.id, -r.delta, 'O''quvchi ' || r."studentId"
+        || ': yanvarda qo''llangan avans qaysi oy fakturasiga ketgani aniqlanmadi — dekabr qarziga deb olindi; yanvar fakturasiga ketgan bo''lsa 4010 va 6310 ni buxgalter kamaytiradi');
+    end if;
+    perform app.fin_gl_open_add('4010', -r.delta - v_fut, null, jsonb_build_object('S', r."studentId"), 'adjust', 'cl:' || r.id,
       'Surat paytigacha avansdan qoplangan qarz qaytarildi');
-    perform app.fin_gl_open_add('6310', r.delta, null, jsonb_build_object('S', r."studentId"), 'adjust', 'cl:' || r.id,
+    perform app.fin_gl_open_add('6310', r.delta + v_fut, null, jsonb_build_object('S', r."studentId"), 'adjust', 'cl:' || r.id,
       'Surat paytigacha qo''llangan avans qaytarildi');
   end loop;
   -- (a2b) audit 2026-12-17 (R4-2, R6-6): sverkaning yangi avans manbalari surat paytigacha — ular yanvarda yoziladi, suratda esa allaqachon
@@ -355,32 +502,73 @@ begin
     perform app.fin_gl_open_add('6310', r.delta, null, jsonb_build_object('S', r."studentId"), 'adjust', 'cl:' || r.id,
       'Surat paytigacha avansga qaytarilgan bemor kunlari ayirildi');
   end loop;
-  for r in select p.id, p."studentId" as sto, p.amount,
-                  (select o."studentId" from public.payments o where o.id = left(p.id, length(p.id) - 3) || ':out') as sfrom,
-                  greatest(p.amount - (select coalesce(sum(l.delta), 0) from public.credit_ledger l
-                                        where l."studentId" = p."studentId" and l.provider = 'reattr' and l.reason in ('overpay', 'applied')
-                                          and l.at = coalesce((select ap."createdAt" from public.applied_payments ap where ap.id = left(p.id, length(p.id) - 3)),
-                                                              p."createdAt")), 0) as used
-             from public.payments p
-            where p.provider = 'reattr' and p.id like 'reattr:%:in' and coalesce(p.amount, 0) > 0
-              and coalesce(p.status, '') in ('applied', 'paid', 'confirmed')
-              and app.pay_rday(p."createdAt", p."receivedAt", p.raw) >= p_start and p."createdAt" <= v_at
-            order by p.id loop
+  for r in select * from app.fin_reattr_used(p_start, v_at) q order by q.id loop
     continue when coalesce(r.sfrom, '') = '' or coalesce(r.sto, '') = '';
+    select coalesce(sum(m.amount) filter (where m.month > v_m), 0), count(*) > 0 into v_fut, v_known from app.fin_credit_moves(r.sto, r.at, r.used) m;
+    if r.used > 0 and not v_known then
+      perform app.fin_gl_open_prob('warn', 'credit_apply_unknown', 'pay:' || r.id, r.used, 'O''quvchi ' || r.sto
+        || ': yanvarda ko''chirilgan avans qaysi oy fakturasiga ketgani aniqlanmadi — dekabr qarziga deb olindi; yanvar fakturasiga ketgan bo''lsa 4010 va 6310 ni buxgalter kamaytiradi');
+    end if;
     perform app.fin_gl_open_add('6310', -r.amount, null, jsonb_build_object('S', r.sfrom), 'adjust', 'pay:' || r.id,
       'Surat paytigacha ko''chirilgan avans manbaga qaytarildi');
-    perform app.fin_gl_open_add('6310', r.amount - r.used, null, jsonb_build_object('S', r.sto), 'adjust', 'pay:' || r.id,
+    perform app.fin_gl_open_add('6310', r.amount - r.used + v_fut, null, jsonb_build_object('S', r.sto), 'adjust', 'pay:' || r.id,
       'Surat paytigacha ko''chirilgan avans qabul qiluvchidan ayirildi');
-    perform app.fin_gl_open_add('4010', r.used, null, jsonb_build_object('S', r.sto), 'adjust', 'pay:' || r.id,
+    perform app.fin_gl_open_add('4010', r.used - v_fut, null, jsonb_build_object('S', r.sto), 'adjust', 'pay:' || r.id,
       'Surat paytigacha ko''chirilgan avansdan qoplangan qarz qaytarildi');
   end loop;
-  -- (a3) kassa: surat olingunicha yanvar kassa hujjatlari — o'quvchi to'lovi bo'lsa buxgalter ayiradi
-  for r in select d.desk, d.day, d."docCount" from public.cash_days d join public.cash_desks kd on kd.id = d.desk
-            where not coalesce(kd."isTest", false) and d.day >= p_start and d.day <= (v_at at time zone 'Asia/Tashkent')::date
-              and coalesce(d."docCount", 0) > 0 order by d.desk, d.day loop
-    perform app.fin_gl_open_prob('warn', 'jan_cash_docs', 'desk:' || r.desk || ':' || r.day, null,
-      'Kassa «' || r.desk || '» ' || to_char(r.day, 'DD.MM') || ': surat olingunicha ' || r."docCount"
-      || ' ta hujjat — o''quvchi to''lovi bo''lsa buxgalter ayiradi');
+  -- (a2c) eski (boshlanishdan oldingi oy) faktura narxi tushgan yoki holat bo'yicha bekor bo'lib, ortiqcha to'lov avansga o'tgan (sverka
+  --     3b (c): yanvarda Dt 4010 Kt 6310) — shu ko'chish teskari. Narx tuzatmasining o'zi dekabrniki (suratdagi yangi summa).
+  for r in select l.*, (select i.id from public.invoices i where i."studentId" = l."studentId" and i.month = l.month
+                         order by (i.id = l."studentId" || '__' || l.month) desc, i.id limit 1) as inv
+             from public.credit_ledger l
+            where l.provider = 'recompute' and l.reason = 'recompute' and coalesce(l.delta, 0) > 0 and coalesce(l.month, '') <= v_m
+              and l.at >= v_t0 and l.at <= v_at order by l.id loop
+    perform app.fin_gl_open_add('4010', -r.delta, null, jsonb_build_object('S', r."studentId", 'INV', r.inv, 'M', r.month), 'adjust', 'cl:' || r.id,
+      'Surat paytigacha avansga o''tgan ortiqcha to''lov (yanvar yozuvi)');
+    perform app.fin_gl_open_add('6310', r.delta, null, jsonb_build_object('S', r."studentId"), 'adjust', 'cl:' || r.id,
+      'Surat paytigacha avansga o''tgan ortiqcha to''lov (yanvar yozuvi)');
+  end loop;
+  -- (a2d) qo'lda tuzatilgan avans (add_credit / adjust_credit): bosh kitobga avtomatik yozilmaydi (PR-20 — qo'lda jurnal), qaysi davrniki
+  --     ekanini tizim bilmaydi — suratdagi holat qoladi, buxgalter hal qiladi
+  for r in select l.* from public.credit_ledger l
+            where l.at >= v_t0 and l.at <= v_at and coalesce(l.provider, '') = '' and coalesce(l.delta, 0) <> 0 and coalesce(l.reason, '') <> 'sick_refund'
+              and not exists (select 1 from public.refunds f where f.target = 'credit' and f."studentId" = l."studentId" and f."createdAt" = l.at)
+            order by l.id loop
+    perform app.fin_gl_open_prob('warn', 'jan_credit_manual', 'cl:' || r.id, r.delta, 'O''quvchi ' || r."studentId" || ' avansi '
+      || to_char(r.at at time zone 'Asia/Tashkent', 'DD.MM.YYYY') || ' kuni qo''lda tuzatilgan (' || trim_scale(r.delta)
+      || ' so''m) va boshlang''ich qoldiqqa kirgan — yangi yil tuzatmasi bo''lsa buxgalter ayiradi');
+  end loop;
+  -- (a4) qaytarilgan pul (naqd KO-2, bank, karta) surat paytigacha: fakturadan — qarz qayta ochilgan, avansdan — avans kamaygan,
+  --     biriktirilmagan to'lovdan — 6390 dan chiqqan; bosh kitobda bu yanvar yozuvi (kassa hujjati / bank qatori). Naqd qaytarish kuni —
+  --     hujjatning kassa kuni.
+  for r in select f.*, i.month as imonth, p.id as pid, app.pay_rday(p."createdAt", p."receivedAt", p.raw) as pday
+             from public.refunds f
+             left join public.cash_docs c on c.id = f."cashDocId"
+             left join public.invoices i on f.target = 'invoice' and i.id = f."targetId"
+             left join public.payments p on f.target = 'payment' and p.id = f."targetId"
+            where coalesce(f.amount, 0) > 0 and f."createdAt" <= v_at
+              and coalesce(c."businessDay", (f."createdAt" at time zone 'Asia/Tashkent')::date) >= p_start
+            order by f.id loop
+    if r.target = 'invoice' and coalesce(r.imonth, r.month, '') <= v_m then
+      perform app.fin_gl_open_add('4010', -r.amount, null, jsonb_build_object('S', r."studentId", 'INV', r."targetId", 'M', r.imonth), 'adjust', 'rf:' || r.id,
+        'Surat paytigacha fakturadan qaytarilgan pul (yanvar yozuvi)');
+    elsif r.target in ('invoice', 'credit') then
+      perform app.fin_gl_open_add('6310', -r.amount, null, jsonb_build_object('S', r."studentId"), 'adjust', 'rf:' || r.id,
+        'Surat paytigacha avansdan qaytarilgan pul (yanvar yozuvi)');
+    elsif r.target = 'payment' and r.pday < p_start then
+      perform app.fin_gl_open_add('6390', -r.amount, null, jsonb_build_object('PAY', r.pid), 'adjust', 'rf:' || r.id,
+        'Surat paytigacha qaytarilgan aniqlanmagan tushum (yanvar yozuvi)');
+    end if;
+  end loop;
+  -- (a3) kassa: surat olinguncha o'tgan yanvar hujjatlari (haqiqiy hujjatlar soni — kun hali yopilmagan bo'lsa ham)
+  for r in select c.desk, c."businessDay" as day, count(*) as n, sum(c.amount) as amt
+             from public.cash_docs c join public.cash_desks kd on kd.id = c.desk
+            where not coalesce(kd."isTest", false) and c."businessDay" >= p_start and c.op in ('in_tuition', 'out_refund', 'nc_offset', 'out_salary')
+              and c.status in ('posted', 'void') and c."postedAt" <= v_at and not coalesce(c."voidedAt" <= v_at, false)
+            group by 1, 2 order by 1, 2 loop
+    perform app.fin_gl_open_prob('info', 'jan_cash_docs', 'desk:' || r.desk || ':' || r.day, r.amt,
+      'Kassa «' || r.desk || '» ' || to_char(r.day, 'DD.MM') || ': surat olinguncha ' || r.n
+      || ' ta hujjat (o''quv to''lovi, qaytarish, o''zaro hisob, maosh) — tuzatish qatorlari bilan ayirildi');
   end loop;
 
   -- (b) eski (boshlanishdan oldingi oy) faktura 1-yanvardan surat paytigacha bekor qilingan — sverka uni yanvarda bekor qiladi
@@ -404,15 +592,23 @@ begin
     end if;
   end loop;
 
-  -- (c) dekabr va undan oldingi maosh 1-yanvardan surat paytigacha berilgan
+  -- (c) dekabr va undan oldingi maosh 1-yanvardan surat paytigacha berilgan. Suratdagi qarz (app.salary_owed) xodimning HAMMA oylarini
+  --     yig'adi: tasdiqlash tartibidan oldingi oyda — maosh yozuvining o'zi, tasdiqlash tartibida — vedomosti tasdiqlangan oy. Shu
+  --     qarzni kamaytirgan har to'lov teskari qo'shiladi (vedomost qatori bor-yo'qligidan qat'i nazar).
+  select nullif(btrim(coalesce(c."payrollApprovalFrom", '')), '') into v_from from public.config c where c.id = 'finance';
   for r in select sp."teacherId" as pid, sp.month, sum(coalesce(sp.paid, 0)) as paid
              from public.salary_payments sp
-            where app.fin_text_day(sp.date) >= p_start and sp."createdAt" <= v_at and coalesce(sp.month, '') <= v_m
-              and exists (select 1 from public.payroll_lines l join public.payroll_runs pr on pr.id = l."runId"
-                           where pr.status = 'approved' and l."runId" = sp.month and l."personId" = sp."teacherId")
+            where app.fin_text_day(sp.date) >= p_start and sp."createdAt" <= v_at and coalesce(sp.month, '') <> '' and sp.month <= v_m
+              and coalesce(sp."teacherId", '') <> ''
+              and (v_from is null or sp.month < v_from or exists (select 1 from public.payroll_runs pr where pr.id = sp.month and pr.status = 'approved'))
             group by sp."teacherId", sp.month order by 1, 2 loop
-    perform app.fin_gl_open_add('6710', -r.paid, null, jsonb_build_object('E', coalesce(v_card ->> (r.month || '|' || r.pid), r.pid), 'M', r.month),
+    perform app.fin_gl_open_add('6710', -r.paid, null, jsonb_build_object('E', coalesce(v_card ->> (r.month || '|' || r.pid), v_pcard ->> r.pid, r.pid), 'M', r.month),
       'adjust', 'sal:' || r.pid || ':' || r.month, 'Surat paytigacha berilgan maosh qaytarildi (yanvar to''lovi)');   -- E — karta (A2-F4)
+  end loop;
+  for r in select x.id, x.status from public.payroll_runs x
+            where v_from is not null and x.id >= v_from and x.id <= v_m and x.status <> 'approved' order by x.id loop
+    perform app.fin_gl_open_prob('warn', 'payroll_open', 'run:' || r.id, null,
+      r.id || ' oyi vedomosti tasdiqlanmagan — shu oy maosh qarzi 6710 ga kirmagan');
   end loop;
 
   -- (d) tasdiqlangan, kassadan berilmagan qaytarishlar — buxgalter hal qiladi (avansda turgan bo'lsa — 6310 da bor)
@@ -562,7 +758,7 @@ begin
   select * into o from public.gl_openings x where x.id = v_id;
   return jsonb_build_object(
     'start', v_start, 'asOf', v_start - 1, 'today', app.fin_today(),
-    'snapshots', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'version', s.version, 'takenAt', s."createdAt", 'late', s.late,
+    'snapshots', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'version', s.version, 'takenAt', s."createdAt", 'late', s.late, 'early', s.early, 'locked', s.locked,
                                                                'hashOk', s.hash = encode(sha256(convert_to(s.payload::text, 'UTF8')), 'hex'),
                                                                'totals', s.payload -> 'totals') order by s.version desc)
                              from public.fin_snapshots s where s."asOfDay" = v_start - 1), '[]'::jsonb),
@@ -796,6 +992,11 @@ begin
   perform app.fin_gl_open_calc(o."glStart", o."snapshotId");
   if app.fin_gl_open_fp_calc() <> app.fin_gl_open_fp_stored(o.id) then
     raise exception 'Tuzilgandan keyin ma''lumot o''zgargan — boshlang''ich qoldiqni qayta tuzing' using errcode = '22023', hint = 'fin:gl_opening_stale';
+  end if;
+  -- tuzilgandan keyin suratni eskirtirgan yozuv kirgan bo'lsa (qatorlar o'zgarmagan bo'lsa ham)
+  if exists (select 1 from pg_temp.gl_open_prob q where q.level = 'error') then
+    raise exception 'Boshlang''ich qoldiq tayyor emas: %', (select string_agg(q.message, '; ' order by q.kind, q.ref) from pg_temp.gl_open_prob q where q.level = 'error')
+      using errcode = '22023', hint = 'fin:gl_opening_stale';
   end if;
 
   -- yozuvlar: har hisobvaraq — bitta (400 qatordan ko'p — bo'laklar), qarshi tomoni 0000 (balansdan tashqari — 0000 siz)
