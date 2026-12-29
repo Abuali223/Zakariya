@@ -294,6 +294,12 @@ test('vazifalar ajratilishi (sec-1, sec-5): tasdiqlash va pul berish tugmalari �
   assert.deepEqual([canApproveList2(d, dir), canApproveList2(Object.assign({}, d, { partyId: 'staff:st1' }), dir)], [true, false], 'pul oluvchi 2-ro‘yxat xodimi — Direktor imzolaydi');
   assert.equal(canApproveList2(Object.assign({}, d, { requestedBy: 'U_DIR' }), dir), false, 'Direktor o‘zi so‘ragan (CT-07)');
   assert.equal(canApproveList2(Object.assign({}, d, { partyType: 'counterparty' }), dir), false);
+  // So'rovni 2-ro'yxatdagi yagona faol xodim yozgan (me.l2Solo) — tasdiqlaydigan boshqasi yo'q: Direktor; o'zi — yo'q, Direktor kartasiga — yo'q
+  const solo = { uid: 'U_DIR', director: true, cards: ['staff:st7'], l2Cards: [], l2Solo: 'U_FM' }, sd = Object.assign({}, d, { requestedBy: 'U_FM', partyType: 'counterparty', partyId: 'cp1' });
+  assert.deepEqual([canApproveList2(sd, solo), canApproveDoc(sd, solo), canApproveList2(sd, fm)], [true, true, false]);
+  assert.equal(canApproveList2(sd, Object.assign({}, solo, { l2Solo: null })), false, 'boshqa 2-ro‘yxat xodimi bor (yoki eski server) — avvalgidek');
+  assert.equal(canApproveList2(Object.assign({}, sd, { requestedBy: 'U_KAS' }), solo), false, 'kassir so‘rovi — Moliya menejeri tasdiqlaydi');
+  assert.equal(canApproveList2(Object.assign({}, sd, { partyType: 'employee', partyId: 'staff:st7' }), solo), false, 'Direktorning o‘z kartasiga');
   const fmk = { uid: 'U_FMK', list2: true, operator: true }, kas = { uid: 'U_KAS', operator: true };
   const a = { status: 'approved', approvedBy: 'U_FMK', op: 'out_expense', sourceTable: null };
   assert.deepEqual([canPayDoc(a, fmk), canPayDoc(a, kas), canPayDoc(a, { uid: 'U_DIR', director: true })], [false, true, true]);

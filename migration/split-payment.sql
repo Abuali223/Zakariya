@@ -70,10 +70,12 @@ begin
     v_amt := coalesce((v_alloc->>'amount')::numeric, 0);
     if v_amt <= 0 then continue; end if;
     -- kanonik studentId (audit-7 kabi: _id yoki studentId kelishi mumkin).
-    select "studentId" into v_sid from public.students
+    --   O'quvchi topilmasa (shu orada o'chirilgan) — rad, assign_payment dagidek: avval kelgan matnning o'ziga avans yozilib, pul hech qaysi
+    --   o'quvchida ko'rinmasdi. Hali hech narsa yozilmagan.
+    select coalesce(nullif("studentId", ''), id) into v_sid from public.students
       where id = (v_alloc->>'sid') or "studentId" = (v_alloc->>'sid')
       order by (id = (v_alloc->>'sid')) desc limit 1;
-    v_sid := coalesce(nullif(v_sid, ''), v_alloc->>'sid');
+    if v_sid is null then return jsonb_build_object('ok', false, 'reason', 'student-notfound', 'sid', v_alloc->>'sid'); end if;
     v_prev := coalesce((v_agg->>v_sid)::numeric, 0);
     v_agg := jsonb_set(v_agg, array[v_sid], to_jsonb(v_prev + v_amt));   -- QO'SHAMIZ (ustiga yozmaymiz)
     v_total := v_total + v_amt; v_n := v_n + 1;
