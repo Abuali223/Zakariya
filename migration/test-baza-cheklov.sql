@@ -187,6 +187,20 @@ select zz.chk('I1 HR ko''radi, lekin qaror qila olmaydi; boshqalar ko''rmaydi', 
 select zz.as('U_DIR', $q$select public.checkin_hold_decide(array['h1'], true)$q$) || zz.as('U_DIR', $q$select public.checkin_hold_decide(array['h2'], false)$q$) || zz.as('U_DIR', $q$select public.checkin_hold_decide(array['h2'], true)$q$) as i2 \gset
 select zz.chk('I2 qabul — davomatga o''tadi, rad — o''tmaydi; ikkinchi marta qaror yo''q', :'i2' || (select string_agg(id || day, ',') from public.staff_checkins where "personId" = '7') || (select string_agg(decision, ',' order by id) from public.staff_checkins_hold),
   '"n": 1.*"n": 1.*"n": 0.*h12025-01-02accepted,rejected$');
+insert into public.staff_checkins_hold (id, "personId", ts, day) values ('l1', '91', '2029-12-10 08:00+05', '2029-12-10'), ('l2', '92', '2029-12-10 08:00+05', '2029-12-10'),
+  ('l3', '93', '2029-12-10 08:00+05', '2029-12-10'), ('l4', '91', '2030-01-10 08:00+05', '2030-01-10'), ('l5', '91', '2029-12-11 08:00+05', '2029-12-11');   -- 2029-12 vedomosti tasdiqlangan
+set local session_replication_role = replica;
+update public.staff set "cameraId" = '91' where id = 'st1'; update public.students set "cameraId" = '92' where id = 'b2';
+set local session_replication_role = origin;
+select zz.as('U_DIR', $q$select public.checkin_hold_decide(array['l1', 'l4'], true)$q$) as i4 \gset
+select zz.chk('I4 tasdiqlangan oy: xodim skani qabul qilinmaydi (ta''til va belgilar kabi), hech narsa saqlanmaydi', :'i4' || '#' || (select count(*) from public.staff_checkins where id like 'l_') || (select count(*) from public.staff_checkins_hold where id like 'l_' and decision is null),
+  '^ERR 42501.*Oylik vedomost tasdiqlangan \(2029-12 — 1 ta\).*#05$');
+select zz.chk('I5 … hech kimga bog''lanmagan skan ham', zz.as('U_DIR', $q$select public.checkin_hold_decide(array['l3'], true)$q$), '^ERR 42501');
+select zz.as('U_DIR', $q$select public.checkin_hold_decide(array['l2', 'l4'], true)$q$) || zz.as('U_DIR', $q$select public.checkin_hold_decide(array['l1'], false)$q$) as i6 \gset
+select zz.chk('I6 o''quvchi skani, ochiq oy va rad etish — o''tadi', :'i6' || (select string_agg(id, ',' order by id) from public.staff_checkins where id like 'l_'), '"n": 2.*"n": 1.*\}l2,l4$');
+set local session_replication_role = replica; update public.payroll_runs set status = 'returned' where id = '2029-12'; set local session_replication_role = origin;
+select zz.chk('I7 oy qayta ochilgach — qabul qilinadi', zz.as('U_DIR', $q$select public.checkin_hold_decide(array['l5'], true)$q$), '"n": 1');
+set local session_replication_role = replica; update public.payroll_runs set status = 'approved' where id = '2029-12'; set local session_replication_role = origin;
 select zz.chk('I3 sahifa bu jadvalga yoza olmaydi', zz.as('U_DIR', $q$insert into public.staff_checkins_hold (id, "personId", ts, day) values ('h3', '7', now(), '2030-01-01')$q$), '^ERR 42501');
 
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else ' — olindi: ' || coalesce(got, '<null>') || ' | kutilgan: ' || pat end from zz.res order by n;
