@@ -189,14 +189,20 @@ begin
   v_lang := case when p_lang = 'ru' then 'ru' else 'uz' end;
   -- eski, yakunlanmagan seanslarni tozalash (2 kun)
   delete from public.hr_sessions where submitted_at is null and created_at < now() - interval '2 days';
-  if (select count(*) from public.hr_sessions where created_at > now() - interval '10 minutes') >= 300 then
-    return jsonb_build_object('ok', false, 'msg', 'busy');
-  end if;
-  if coalesce(p_invite, '') <> '' then
+  -- Umumiy chegara faqat ommaviy (havolasiz) boshlashga: begona odam uni to'ldirsa ham shaxsiy taklif havolasi ishlayveradi (taklif o'z
+  --   chegarasi bilan). IP bo'yicha chegara — nginx (nginx.conf.example); shuning uchun umumiy son katta.
+  if coalesce(p_invite, '') = '' then
+    if (select count(*) from public.hr_sessions where created_at > now() - interval '10 minutes' and invite_id is null) >= 1500 then
+      return jsonb_build_object('ok', false, 'msg', 'busy');
+    end if;
+  else
     select * into v_inv from public.hr_invites where id = p_invite;
     if not found then return jsonb_build_object('ok', false, 'msg', 'invite_bad'); end if;
     if v_inv.used_at is not null then return jsonb_build_object('ok', false, 'msg', 'invite_used'); end if;
     if v_inv.expires_at is not null and v_inv.expires_at < now() then return jsonb_build_object('ok', false, 'msg', 'invite_expired'); end if;
+    if (select count(*) from public.hr_sessions where invite_id = v_inv.id and created_at > now() - interval '10 minutes') >= 30 then
+      return jsonb_build_object('ok', false, 'msg', 'busy');
+    end if;
     p_position := v_inv.position_id;
   end if;
   select * into v_pos from public.hr_positions where id = p_position and active;
@@ -248,7 +254,7 @@ begin
     return jsonb_build_object('ok', true, 'again', true,
       'app_no', (select app_no from public.hr_applications where id = v_s.application_id));
   end if;
-  if (select count(*) from public.hr_applications where created_at > now() - interval '1 hour') >= 200 then
+  if v_s.invite_id is null and (select count(*) from public.hr_applications where created_at > now() - interval '1 hour' and invite_id is null) >= 200 then
     return jsonb_build_object('ok', false, 'msg', 'busy');
   end if;
   select * into v_pos from public.hr_positions where id = v_s.position_id;
