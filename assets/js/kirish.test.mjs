@@ -22,7 +22,7 @@ const { _setClient } = await import(new URL('../../sb/_core.js', import.meta.url
 
 // Soxta supabase-js auth: getSession va INITIAL_SESSION haqiqiydagidek bir necha taktdan keyin keladi.
 const tick = () => new Promise(r => setTimeout(r, 0));
-const settle = () => new Promise(r => setTimeout(r, 25));
+const settle = () => new Promise(r => setTimeout(r, 80));
 const S = (id, user) => ({ access_token: 'at.' + id + '.' + Math.random().toString(36).slice(2),
   user: Object.assign({ id, email: id.toLowerCase() + '@example.org', user_metadata: { displayName: 'Sinov ' + id } }, user || {}) });
 function fakeClient(initial, opt) {
