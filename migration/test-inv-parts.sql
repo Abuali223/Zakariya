@@ -210,7 +210,53 @@ create temp table kc as
 {"id":"left03.sib.s10old.r0","amount":0,"base":3000000,"pct":0.1,"bonus":"","info":"Aka-uka · 10% + 10 kasal kun (−400000) · 2/21 ish kuni (prorata)","sick":400000,"gross":285714,"parts":{"siblings":28571,"sick":257143}},
 {"id":"left03.sib.s10old.rEx","amount":0,"base":3000000,"pct":0.1,"bonus":"","info":"Aka-uka · 10% + 10 kasal kun (−400000) · 2/21 ish kuni (prorata)","sick":400000,"gross":285714,"parts":{"siblings":28571,"sick":257143}},
 {"id":"left03.sib.s10old.rNew","amount":0,"base":3000000,"pct":0.1,"bonus":"","info":"Aka-uka · 10% + 10 kasal kun (−400000) · 2/21 ish kuni (prorata)","sick":400000,"gross":285714,"parts":{"siblings":28571,"sick":257143}},
-{"id":"left03.sib.s10old.rBoth","amount":0,"base":3000000,"pct":0.1,"bonus":"","info":"Aka-uka · 10% + 10 kasal kun (−400000) · 2/21 ish kuni (prorata)","sick":400000,"gross":285714,"parts":{"siblings":28571,"sick":257143}}
+{"id":"left03.sib.s10old.rBoth","amount":0,"base":3000000,"pct":0.1,"bonus":"","info":"Aka-uka · 10% + 10 kasal kun (−400000) · 2/21 ish kuni (prorata)","sick":400000,"gross":285714,"parts":{"siblings":28571,"sick":257143}},
+{"id":"full.mon92.y","amount":900000,"base":1999997,"pct":0.2,"bonus":"","info":"Monitoring 90–99 · 20% (o‘tgan oy) + 10 kasal kun (−400000) · Referral −300000 · Yaxlitlash +2","sick":400000,"gross":1999999,"parts":{"monitoring20":399999,"sick":400000,"referral":300000}},
+{"id":"full.new100no.y","amount":900000,"base":1999997,"pct":0.2,"bonus":"","info":"Monitoring 90+ · 20% (100 ball bonusi tasdiqlanmagan) + 10 kasal kun (−400000) · Referral −300000 · Yaxlitlash +2","sick":400000,"gross":1999999,"parts":{"monitoring20":399999,"sick":400000,"referral":300000}},
+{"id":"full.contractOdd.y","amount":334500,"base":1234567.5,"pct":0,"bonus":"","info":"Kontrakt (belgilangan summa) · Referral −900000 · Yaxlitlash −67.5","sick":0,"gross":1234500,"parts":{"referral":900000}},
+{"id":"join16.none.y","amount":1326000,"base":3333333,"pct":0,"bonus":"","info":"3 kasal kun (−120000) · 11/21 ish kuni (prorata) · Referral −300000 · Yaxlitlash −32","sick":120000,"gross":1746000,"parts":{"sick":120000,"referral":300000}},
+{"id":"join16.sib.y","amount":243000,"base":1999997,"pct":0.1,"bonus":"","info":"Aka-uka · 10% + 10 kasal kun (−400000) · 11/21 ish kuni (prorata) · Referral −300000 · Yaxlitlash +144","sick":400000,"gross":1047761,"parts":{"siblings":104761,"sick":400000,"referral":300000}},
+{"id":"join16.mon92.y","amount":857000,"base":3000000,"pct":0.2,"bonus":"","info":"Monitoring 90–99 · 20% (o‘tgan oy) + 10 kasal kun (−400000) · 11/21 ish kuni (prorata) · Yaxlitlash −143","sick":400000,"gross":1571286,"parts":{"monitoring20":314286,"sick":400000}},
+{"id":"join16.new95.y","amount":377000,"base":3333333,"pct":0.2,"bonus":"","info":"Monitoring 90–99 · 20% (o‘tgan oy) + 3 kasal kun (−120000) · 11/21 ish kuni (prorata) · Referral −900000 · Yaxlitlash +175","sick":120000,"gross":1746207,"parts":{"monitoring20":349207,"sick":120000,"referral":900000}},
+{"id":"join16.new100no.y","amount":557000,"base":3000000,"pct":0.2,"bonus":"","info":"Monitoring 90+ · 20% (100 ball bonusi tasdiqlanmagan) + 10 kasal kun (−400000) · 11/21 ish kuni (prorata) · Referral −300000 · Yaxlitlash −143","sick":400000,"gross":1571286,"parts":{"monitoring20":314286,"sick":400000,"referral":300000}},
+{"id":"join16.tchild.y","amount":472500,"base":2950000,"pct":0.5,"bonus":"","info":"Xodim farzandi 50% · 11/21 ish kuni (prorata) · Referral −300000 · Yaxlitlash −119","sick":0,"gross":1545119,"parts":{"teacher_child":772619,"referral":300000}},
+{"id":"join16.contract.y","amount":147500,"base":2000000,"pct":0,"bonus":"","info":"Kontrakt (belgilangan summa) · 11/21 ish kuni (prorata) · Referral −900000 · Yaxlitlash −119","sick":0,"gross":1047500,"parts":{"referral":900000}},
+{"id":"join16.contractOdd.y","amount":346500,"base":1234567.5,"pct":0,"bonus":"","info":"Kontrakt (belgilangan summa) · 11/21 ish kuni (prorata) · Referral −300000 · Yaxlitlash −178","sick":0,"gross":646500,"parts":{"referral":300000}},
+{"id":"join16.fallback.y","amount":1009500,"base":2500000,"pct":0,"bonus":"","info":"11/21 ish kuni (prorata) · Referral −300000 · Yaxlitlash −24","sick":0,"gross":1309500,"parts":{"referral":300000}},
+{"id":"left03.sib.y","amount":17000,"base":3000000,"pct":0.1,"bonus":"","info":"Aka-uka · 10% + 6 kasal kun (−240000; yana 4 kun keyingi fakturada) · 2/21 ish kuni (prorata) · Yaxlitlash −143","sick":240000,"gross":285571,"parts":{"siblings":28571,"sick":240000}},
+{"id":"left03.new95.y","amount":32500,"base":1999997,"pct":0.2,"bonus":"","info":"Monitoring 90–99 · 20% (o‘tgan oy) + 3 kasal kun (−120000) · 2/21 ish kuni (prorata) · Yaxlitlash +119","sick":120000,"gross":190595,"parts":{"monitoring20":38095,"sick":120000}},
+{"id":"left03.tchild.y","amount":158500,"base":3333333,"pct":0.5,"bonus":"","info":"Xodim farzandi 50% · 2/21 ish kuni (prorata) · Yaxlitlash −230","sick":0,"gross":317230,"parts":{"teacher_child":158730}},
+{"id":"left03.contract.y","amount":190500,"base":2000000,"pct":0,"bonus":"","info":"Kontrakt (belgilangan summa) · 2/21 ish kuni (prorata) · Yaxlitlash +24","sick":0,"gross":190500,"parts":{}},
+{"id":"frz20.none.y","amount":2023000,"base":3000000,"pct":0,"bonus":"","info":"3 kasal kun (−120000) · 15/21 ish kuni (prorata) · Yaxlitlash +143","sick":120000,"gross":2143000,"parts":{"sick":120000}},
+{"id":"frz20.sib.y","amount":596500,"base":2950000,"pct":0.1,"bonus":"","info":"Aka-uka · 10% + 10 kasal kun (−400000) · 15/21 ish kuni (prorata) · Referral −900000 · Yaxlitlash +71","sick":400000,"gross":2107214,"parts":{"siblings":210714,"sick":400000,"referral":900000}},
+{"id":"frz20.mon92.y","amount":1205000,"base":3333333,"pct":0.2,"bonus":"","info":"Monitoring 90–99 · 20% (o‘tgan oy) + 10 kasal kun (−400000) · 15/21 ish kuni (prorata) · Referral −300000 · Yaxlitlash +239","sick":400000,"gross":2381191,"parts":{"monitoring20":476191,"sick":400000,"referral":300000}},
+{"id":"frz20.new95.y","amount":1294500,"base":3000000,"pct":0.2,"bonus":"","info":"Monitoring 90–99 · 20% (o‘tgan oy) + 3 kasal kun (−120000) · 15/21 ish kuni (prorata) · Referral −300000 · Yaxlitlash +214","sick":120000,"gross":2143071,"parts":{"monitoring20":428571,"sick":120000,"referral":300000}},
+{"id":"frz20.new100no.y","amount":605000,"base":3333333,"pct":0.2,"bonus":"","info":"Monitoring 90+ · 20% (100 ball bonusi tasdiqlanmagan) + 10 kasal kun (−400000) · 15/21 ish kuni (prorata) · Referral −900000 · Yaxlitlash +239","sick":400000,"gross":2381191,"parts":{"monitoring20":476191,"sick":400000,"referral":900000}},
+{"id":"frz20.tchild.y","amount":114500,"base":1999997,"pct":0.5,"bonus":"","info":"Xodim farzandi 50% · 15/21 ish kuni (prorata) · Referral −600000 · Yaxlitlash +215","sick":0,"gross":1428784,"parts":{"teacher_child":714284,"referral":600000}},
+{"id":"frz20.contract.y","amount":1128500,"base":2000000,"pct":0,"bonus":"","info":"Kontrakt (belgilangan summa) · 15/21 ish kuni (prorata) · Referral −300000 · Yaxlitlash −71","sick":0,"gross":1428500,"parts":{"referral":300000}},
+{"id":"frz20.contractOdd.y","amount":882000,"base":1234567.5,"pct":0,"bonus":"","info":"Kontrakt (belgilangan summa) · 15/21 ish kuni (prorata) · Yaxlitlash +166","sick":0,"gross":882000,"parts":{}},
+{"id":"frz20.fallback.y","amount":1785500,"base":2500000,"pct":0,"bonus":"","info":"15/21 ish kuni (prorata) · Yaxlitlash −214","sick":0,"gross":1785500,"parts":{}},
+{"id":"pause.none.y","amount":1227500,"base":2950000,"pct":0,"bonus":"","info":"3 kasal kun (−120000) · 16/21 ish kuni (prorata) · Referral −900000 · Yaxlitlash −119","sick":120000,"gross":2247500,"parts":{"sick":120000,"referral":900000}},
+{"id":"pause.sib.y","amount":1585500,"base":3333333,"pct":0.1,"bonus":"","info":"Aka-uka · 10% + 10 kasal kun (−400000) · 16/21 ish kuni (prorata) · Referral −300000 · Yaxlitlash −214","sick":400000,"gross":2539468,"parts":{"siblings":253968,"sick":400000,"referral":300000}},
+{"id":"pause.mon92.y","amount":519000,"base":1999997,"pct":0.2,"bonus":"","info":"Monitoring 90–99 · 20% (o‘tgan oy) + 10 kasal kun (−400000) · 16/21 ish kuni (prorata) · Referral −300000 · Yaxlitlash −46","sick":400000,"gross":1523761,"parts":{"monitoring20":304761,"sick":400000,"referral":300000}},
+{"id":"pause.new95.y","amount":1678000,"base":2950000,"pct":0.2,"bonus":"","info":"Monitoring 90–99 · 20% (o‘tgan oy) + 3 kasal kun (−120000) · 16/21 ish kuni (prorata) · Yaxlitlash −95","sick":120000,"gross":2247524,"parts":{"monitoring20":449524,"sick":120000}},
+{"id":"pause.new100no.y","amount":519000,"base":1999997,"pct":0.2,"bonus":"","info":"Monitoring 90+ · 20% (100 ball bonusi tasdiqlanmagan) + 10 kasal kun (−400000) · 16/21 ish kuni (prorata) · Referral −300000 · Yaxlitlash −46","sick":400000,"gross":1523761,"parts":{"monitoring20":304761,"sick":400000,"referral":300000}},
+{"id":"pause.tchild.y","amount":843000,"base":3000000,"pct":0.5,"bonus":"","info":"Xodim farzandi 50% · 16/21 ish kuni (prorata) · Referral −300000 · Yaxlitlash +143","sick":0,"gross":2285857,"parts":{"teacher_child":1142857,"referral":300000}},
+{"id":"pause.contract.y","amount":1524000,"base":2000000,"pct":0,"bonus":"","info":"Kontrakt (belgilangan summa) · 16/21 ish kuni (prorata) · Yaxlitlash +190","sick":0,"gross":1524000,"parts":{}},
+{"id":"pause.contractOdd.y","amount":40500,"base":1234567.5,"pct":0,"bonus":"","info":"Kontrakt (belgilangan summa) · 16/21 ish kuni (prorata) · Referral −900000 · Yaxlitlash −123","sick":0,"gross":940500,"parts":{"referral":900000}},
+{"id":"pause.fallback.y","amount":1005000,"base":2500000,"pct":0,"bonus":"","info":"16/21 ish kuni (prorata) · Referral −900000 · Yaxlitlash +238","sick":0,"gross":1905000,"parts":{"referral":900000}},
+{"id":"left03.none.s0.r0.y","amount":285500,"base":3000000,"pct":0,"bonus":"","info":"2/21 ish kuni (prorata) · Yaxlitlash −214","sick":0,"gross":285500,"parts":{}},
+{"id":"left03.none.s0.rNew.y","amount":285500,"base":3000000,"pct":0,"bonus":"","info":"2/21 ish kuni (prorata) · Yaxlitlash −214","sick":0,"gross":285500,"parts":{}},
+{"id":"left03.none.s3.r0.y","amount":165500,"base":3000000,"pct":0,"bonus":"","info":"3 kasal kun (−120000) · 2/21 ish kuni (prorata) · Yaxlitlash −214","sick":120000,"gross":285500,"parts":{"sick":120000}},
+{"id":"left03.none.s3.rNew.y","amount":165500,"base":3000000,"pct":0,"bonus":"","info":"3 kasal kun (−120000) · 2/21 ish kuni (prorata) · Yaxlitlash −214","sick":120000,"gross":285500,"parts":{"sick":120000}},
+{"id":"left03.none.s10.r0.y","amount":5500,"base":3000000,"pct":0,"bonus":"","info":"7 kasal kun (−280000; yana 3 kun keyingi fakturada) · 2/21 ish kuni (prorata) · Yaxlitlash −214","sick":280000,"gross":285500,"parts":{"sick":280000}},
+{"id":"left03.none.s10.rNew.y","amount":5500,"base":3000000,"pct":0,"bonus":"","info":"7 kasal kun (−280000; yana 3 kun keyingi fakturada) · 2/21 ish kuni (prorata) · Yaxlitlash −214","sick":280000,"gross":285500,"parts":{"sick":280000}},
+{"id":"left03.sib.s0.r0.y","amount":257000,"base":3000000,"pct":0.1,"bonus":"","info":"Aka-uka · 10% · 2/21 ish kuni (prorata) · Yaxlitlash −143","sick":0,"gross":285571,"parts":{"siblings":28571}},
+{"id":"left03.sib.s0.rNew.y","amount":257000,"base":3000000,"pct":0.1,"bonus":"","info":"Aka-uka · 10% · 2/21 ish kuni (prorata) · Yaxlitlash −143","sick":0,"gross":285571,"parts":{"siblings":28571}},
+{"id":"left03.sib.s3.r0.y","amount":137000,"base":3000000,"pct":0.1,"bonus":"","info":"Aka-uka · 10% + 3 kasal kun (−120000) · 2/21 ish kuni (prorata) · Yaxlitlash −143","sick":120000,"gross":285571,"parts":{"siblings":28571,"sick":120000}},
+{"id":"left03.sib.s3.rNew.y","amount":137000,"base":3000000,"pct":0.1,"bonus":"","info":"Aka-uka · 10% + 3 kasal kun (−120000) · 2/21 ish kuni (prorata) · Yaxlitlash −143","sick":120000,"gross":285571,"parts":{"siblings":28571,"sick":120000}},
+{"id":"left03.sib.s10.r0.y","amount":17000,"base":3000000,"pct":0.1,"bonus":"","info":"Aka-uka · 10% + 6 kasal kun (−240000; yana 4 kun keyingi fakturada) · 2/21 ish kuni (prorata) · Yaxlitlash −143","sick":240000,"gross":285571,"parts":{"siblings":28571,"sick":240000}},
+{"id":"left03.sib.s10.rNew.y","amount":17000,"base":3000000,"pct":0.1,"bonus":"","info":"Aka-uka · 10% + 6 kasal kun (−240000; yana 4 kun keyingi fakturada) · 2/21 ish kuni (prorata) · Yaxlitlash −143","sick":240000,"gross":285571,"parts":{"siblings":28571,"sick":240000}}
 ]$korpus$::jsonb)) as x(id text, amount numeric, base numeric, pct numeric, bonus text, info text,
          sick numeric, gross numeric, parts jsonb);
 create temp table kr as
@@ -329,6 +375,22 @@ select zz.chk('T15 moliya menejeri tarkibni o''zgartira olmaydi: to''g''ridan-to
   zz.as('U_FM', $q$with x as (update public.invoices set "grossAmount" = 2800000, "discountParts" = '{"siblings": 100000}' where id = 'S-2__2026-11' returning id) select count(*)::text from x$q$)
   || ' | ' || zz.as('U_FM', $q$select zz.defupd('S-2__2026-11')$q$) || ' | ' || zz.inv('S-2__2026-11'),
   '^0 \| ERR 42501 .*faqat Direktor yoki «↻ Qayta hisoblash».* \| 3000000\|\{"monitoring20": 600000\}$');
+
+-- Yaxlitlash: yangi faktura summasi naqd pul qadamiga karrali; farq yalpida, izohda «Yaxlitlash ±X» (admin.html roundTuition)
+select zz.chk('T16 yaxlitlangan faktura: sahifa tarkibi saqlanadi; tarkib yuborilmasa — server ham aynan shuni chiqaradi («other» yo''q)',
+  zz.ins('S-16a__2026-11', 1414500, 3000000, 0.1, 'Aka-uka · 10% · 11/21 ish kuni (prorata) · Yaxlitlash +214', 0, 1571643, '{"siblings": 157143}') || zz.inv('S-16a__2026-11') || ' '
+  || zz.ins('S-16b__2026-11', 1414500, 3000000, 0.1, 'Aka-uka · 10% · 11/21 ish kuni (prorata) · Yaxlitlash +214', 0, null, null) || zz.inv('S-16b__2026-11') || ' '
+  || zz.ins('S-16c__2026-11', 1371000, 3000000, 0, '5 kasal kun (−200000) · 11/21 ish kuni (prorata) · Yaxlitlash −429', 200000, null, null) || zz.inv('S-16c__2026-11'),
+  '^ok1571643\|\{"siblings": 157143\} ok1571643\|\{"siblings": 157143\} ok1571000\|\{"sick": 200000\}$');
+select zz.chk('T17 eski (yaxlitlanmagan) va yaxlitlangan faktura: to''lov va qayta to''ldirish (har deploy) summa va tarkibga tegmaydi',
+  zz.ins('S-17__2026-11', 1571429, 3000000, 0, '11/21 ish kuni (prorata)', 0, 1571429, '{}') || ' '
+  || zz.sys($q$update public.invoices set "paidAmount" = 1000000, status = 'partial' where id in ('S-17__2026-11', 'S-16a__2026-11') returning 'ok'$q$) || ' '
+  || zz.sys($q$select (app.inv_parts_backfill() -> 'updated')::text$q$) || ' ' || zz.inv('S-17__2026-11') || ' ' || zz.inv('S-16a__2026-11') || ' '
+  || zz.st('S-16a__2026-11') || ' ' || zz.st('S-17__2026-11'),
+  '^ok ok [0-9]+ 1571429\|\{\} 1571643\|\{"siblings": 157143\} 1414500/partial 1571429/partial$');
+select zz.chk('T18 qayta hisoblash (Direktor): eski fakturaga chegirma berildi — yaxlitlangan yangi summa va tarkib saqlanadi',
+  zz.as('U_DIR', $q$select (public.reprice_invoice('S-17__2026-11', 1414500, '{"discountInfo": "Aka-uka · 10% · 11/21 ish kuni (prorata) · Yaxlitlash +214", "pctApplied": 0.1, "discount": 1585500, "grossAmount": 1571643, "discountParts": {"siblings": 157143}}'::jsonb, false) ->> 'status')$q$)
+  || ' ' || zz.inv('S-17__2026-11'), '^partial 1571643\|\{"siblings": 157143\}$');
 
 -- =====================================================================
 -- (Q) davr qulfi va buxgalter ko'rinishi — kassa moduli bazasida

@@ -347,6 +347,16 @@ select zz.chk('E2 GL-3: bo''lingan to''lov bolalari mart fakturasiga — tushum 
   zz.run() || ' ' || zz.ent(zz.src('payment', 'p21', 'recv')) || ' / ' || zz.ent(zz.src('invoice', 'i21', 'accr')),
   '^[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+ auto 2027-02-15 \| 5710D1000000:IN-01\{CH=pos,PAY=p21\};6310K1000000\{INV=i21,M=2027-03,PAY=p21,S=st2\} / auto 2027-03-01 \| 4010D1000000\{INV=i21,M=2027-03,S=st2\};4010K1000000\{INV=i21,M=2027-03,S=st2\};6310D1000000\{INV=i21,M=2027-03,S=st2,T=prepaid\};9030K1000000:IN-01\{INV=i21,M=2027-03,S=st2\}$');
 
+-- Yaxlitlangan yangi faktura (farq +214 so'm yalpida): 1 571 643 − 157 143 = 1 414 500
+set local session_replication_role = replica;
+insert into public.invoices (id, "studentId", "studentName", month, amount, "paidAmount", status, "billedFrom", "grossAmount", "discountParts", discount, "discountInfo", "createdAt") values
+  ('i31', 'st3', 'Sinov Uch', '2027-03', 1414500, 0, 'pending', '2027-03-01', 1571643, '{"siblings":157143}', 1585500, 'Aka-uka · 10% · 11/21 ish kuni (prorata) · Yaxlitlash +214', '2027-02-01 08:00+05');
+set local session_replication_role = origin;
+select zz.chk('E3 yaxlitlangan faktura: yozuv teng — yalpi daromad, chegirma, 4010 qoldig''i faktura summasiga teng; ogohlantirish yo''q',
+  coalesce(nullif(zz.run(), ''), '-') || ' ' || zz.ent(zz.src('invoice', 'i31', 'accr')) || ' '
+  || zz.q($x$select trim_scale(sum(l.debit - l.credit))::text from public.gl_lines l where l.account = '4010' and l.analytics ->> 'INV' = 'i31'$x$),
+  '^[0-9]+/0/[0-9]+/0/[0-9]+ auto 2027-03-01 \| 4010D1571643\{INV=i31,M=2027-03,S=st3\};4010K157143\{INV=i31,M=2027-03,S=st3\};9030K1571643:IN-01\{INV=i31,M=2027-03,S=st3\};9050D157143:IN-05\{INV=i31,M=2027-03,S=st3,T=siblings\} 1414500$');
+
 select zz.chk('D9 bosh kitob boshlanmagan — sverka hech narsa qilmaydi',
   zz.raw($x$update public.fin_org set extra = coalesce(extra, '{}'::jsonb) || '{"glStart":"2028-01-01"}' where id = 'main' returning id$x$)
   || ' ' || app.fin_gl_sync_night(), '^main bosh kitob hali boshlanmagan \(2028-01-01\)$');

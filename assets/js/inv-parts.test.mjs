@@ -29,10 +29,11 @@ function decl(name) {
 const plain = v => JSON.parse(JSON.stringify(v == null ? null : v));
 const BASE = ['SA_WORKDAYS', 'SA_RULES', 'hmToMin', 'personRules', '_saDate', 'saWorkdaysFor', '_pausesOf', 'inPause', 'billingInterval'];
 const NAMES = [...BASE, 'trackOf', 'priceKeyOf', 'priceOf', 'pmNum', 'fmtSom', 'INV_PART_LBL', 'invPartKind', 'invPartsNorm', 'invPartsSame',
-  'invPartsText', 'computeTuition', 'applyReferral', 'applyReferralUnits', 'reconcileInvoice'];
+  'invPartsText', 'computeTuition', 'applyReferral', 'applyReferralUnits', 'reconcileInvoice',
+  'roundDue', 'invRoundOf', 'roundTuition'];
 const T = (() => {
   const ctx = vm.createContext({ tkDay: d => String(d || '').slice(0, 10) });
-  vm.runInContext(NAMES.map(decl).join('\n') + '\n;this.__t = { computeTuition, applyReferral, applyReferralUnits, reconcileInvoice, invPartKind, invPartsNorm, invPartsSame, invPartsText };', ctx);
+  vm.runInContext(NAMES.map(decl).join('\n') + '\n;this.__t = { computeTuition, applyReferral, applyReferralUnits, reconcileInvoice, invPartKind, invPartsNorm, invPartsSame, invPartsText, roundDue, invRoundOf, roundTuition };', ctx);
   return ctx.__t;
 })();
 const KINDS = ['grant', 'monitoring100', 'monitoring20', 'teacher_child', 'siblings', 'referral', 'sick'];
@@ -90,6 +91,7 @@ function runCase(c) {
   if (t.skip) return { t: plain(t) };
   const pend = Array.from({ length: ref[2] }, (_, k) => `${c.sid}-N${k}`);
   T.applyReferralUnits(t, ref[1], pend, 300000);
+  if (c.step) T.roundTuition(t, c.step);
   return { t: plain(t) };
 }
 // Har talaba holati × har toifa; kasal kun va tavsiya — aniq aylanish bilan (barcha birikmalar yetarlicha qamraladi), narx — sinf bo'yicha.
@@ -105,6 +107,11 @@ const CASES = [];
     n++;
     CASES.push({ id: `${stu}.${cat}.${s[0]}.${r[0]}`, sid: `IQ-${String(1000 + n)}`, stu, cat, g: 0, sick: s[0], ref: r[0] });
   }
+}
+// Yaxlitlangan nusxalar (yangi faktura summasi 500 so'mga karrali) — summasi karrali bo'lmagan har holat
+for (const c of CASES.slice()) {
+  const n = runCase(c).t.net;
+  if (n > 0 && n % 500 !== 0) CASES.push(Object.assign({}, c, { id: c.id + '.y', step: 500 }));
 }
 const ROWS = CASES.map(c => { const { t } = runCase(c); return { c, t }; });
 const corpusRow = ({ c, t }) => ({ id: c.id, amount: t.net, base: t.base, pct: t.pct, bonus: t.bonusRef || '', info: t.info, sick: t.sickAmt,
@@ -124,8 +131,9 @@ test('har faktura: net = yalpi − Σ qismlar AYNAN; qismlar musbat, ma’lum tu
       assert.ok(KINDS.includes(k), `${c.id}: tur ${k}`);
       assert.ok(v > 0 && Number.isFinite(v), `${c.id}: ${k}=${v}`);
     }
-    assert.ok(t.gross >= t.net && t.gross <= t.base, `${c.id}: yalpi ${t.gross}`);
+    assert.ok(t.gross >= t.net && t.gross <= t.base + Math.max(0, t.roundD || 0), `${c.id}: yalpi ${t.gross}`);
     assert.ok(Number.isInteger(t.gross) || c.cat === 'contractOdd', `${c.id}: yalpi butun so‘m`);
+    if (c.step && t.net) assert.equal(t.net % c.step, 0, c.id);
   }
 });
 
@@ -227,6 +235,75 @@ test('generatsiya, qayta hisoblash meta va baza: tarkib yuboriladi va saqlanadi'
   assert.equal(T.invPartKind(1, '', 'monitoring 100 · 100% (o‘tgan oy)'), 'monitoring100', 'katta-kichik harf farqsiz (ILIKE)');
   assert.equal(T.invPartKind(0.5, '', ''), 'teacher_child'); assert.equal(T.invPartKind(0.2, '', ''), 'monitoring20');
   assert.equal(T.invPartKind(0.1, '', ''), 'siblings'); assert.equal(T.invPartKind(0, '', 'Kontrakt (belgilangan summa)'), '');
+});
+
+// ---- Yaxlitlash (yangi faktura summasi naqd pul qadamiga karrali) ----
+test('yaxlitlash qoidasi: eng yaqin 500, yarmi — yuqoriga; 0 — 0; musbat summa 0 ga tushmaydi; asosiy narxdan oshmaydi; 0 qadam — avvalgidek', () => {
+  const B = 3000000, r = (n, b = B, q = 500) => T.roundDue(n, b, q);
+  assert.deepEqual([2266667, 2266749, 2266750, 2266500, 2266249.5, 2266250].map(n => r(n)), [2266500, 2266500, 2267000, 2266500, 2266000, 2266500]);
+  assert.deepEqual([0, 1, 249, 250, 499].map(n => r(n)), [0, 500, 500, 500, 500]);
+  assert.deepEqual([r(2900300, 2900300), r(2900499, 2900499), r(2900200, 2900200), r(300, 300)], [2900000, 2900000, 2900000, 300], 'to‘liq narxdan yuqoriga chiqmaydi');
+  assert.deepEqual([r(2266667, B, 0), r(2266667, B, 1000), r(2266667, B, 100), r(2266667, B, 'x'), r(2266667, B, null)], [2266667, 2267000, 2266700, 2266667, 2266667]);
+});
+const stuY = { _id: 'IQ-9100', studentId: 'IQ-9100', grade: 5, classLetter: 'A', lang: 'uz', name: 'Sinov Yaxlit', payStatus: '' };
+const calc = (o, step, inv) => { const t = T.computeTuition(Object.assign({}, stuY, o.st), o.pv || {}, { month: o.month || '2026-11', priceMap: { 'uz-5': o.price || 3000000 }, flatAmount: 0,
+    sickRate: 40000, sickNewRule: true, sickDaysFn: () => o.sick || 0, sickRefsFn: () => (o.sick ? { N1: DAYS.slice(0, o.sick) } : {}), monScoreFn: () => o.score ?? null, tenHolders: new Set(o.sib ? ['IQ-9100'] : []) });
+  if (!t.skip) { T.applyReferralUnits(t, o.ref || 0, [], 300000); if (step != null) T.roundTuition(t, step, inv); } return plain(t); };
+const invOf = (t, o) => Object.assign({ amount: t.net, paidAmount: 0, status: t.net === 0 ? 'paid' : 'pending', discountInfo: t.info, isGrant: !!t.isGrant, provider: t.isGrant ? 'grant' : '',
+  baseAmount: t.base, grossAmount: t.gross, discountParts: t.parts }, o || {});
+test('misol: 11/21 ish kuni — 1 571 429 → 1 571 500; farq yalpida va izohda, chegirma turlariga qo‘shilmaydi', () => {
+  const o = { st: { activeFrom: '2026-11-16' }, sib: true }, a = calc(o), b = calc(o, 500);
+  assert.equal(a.net, 1414286); assert.equal(b.net, 1414500); assert.equal(b.roundD, 214);
+  assert.equal(b.info, 'Aka-uka · 10% · 11/21 ish kuni (prorata) · Yaxlitlash +214');
+  assert.deepEqual(b.parts, a.parts); assert.equal(b.gross, a.gross + 214); assert.equal(b.discount, b.base - b.net);
+  assert.equal(calc({ st: { activeFrom: '2026-11-16' } }, 500).net, 1571500);
+  assert.equal(calc({}, 500).info, 'Chegirmasiz', 'karrali summa — izoh va summa avvalgidek');
+  const g = calc({ pv: { specialCategory: 'olympiad' }, st: { activeFrom: '2026-11-16' } }, 500); assert.equal(g.net, 0); assert.equal(g.roundD, undefined);
+  assert.deepEqual([T.invRoundOf(b.info), T.invRoundOf('x · Yaxlitlash −167'), T.invRoundOf('Chegirmasiz'), T.invRoundOf(null)], [214, -167, 0, 0]);
+});
+test('tasodifiy taqqoslash: eski va yangi hisob farqi — faqat yaxlitlash, qadamdan kichik; qolgan maydonlar bir xil', () => {
+  let seed = 20261229; const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  let n = 0, moved = 0, up = 0, down = 0;
+  for (let i = 0; i < 6000; i++) {
+    const p2 = x => String(x).padStart(2, '0'), mo = 1 + rnd(12), st = {};
+    if (rnd(3) === 0) st.activeFrom = `2027-${p2(mo)}-${p2(1 + rnd(28))}`;
+    if (rnd(4) === 0) { st.payStatus = ['chiqdi', 'muzlatilgan'][rnd(2)]; st.stopFrom = `2027-${p2(mo)}-${p2(1 + rnd(28))}`; }
+    if (rnd(4) === 0) { const f = 1 + rnd(20); st.pauses = [{ from: `2027-${p2(mo)}-${p2(f)}`, to: `2027-${p2(mo)}-${p2(f + rnd(8))}` }]; }
+    const cat = rnd(8), price = rnd(3) ? 100000 * (15 + rnd(30)) : 1500000 + rnd(2000000);
+    const o = { month: `2027-${p2(mo)}`, st, price, sick: rnd(3) ? 0 : 1 + rnd(10), score: rnd(3) ? null : 85 + rnd(16), sib: !rnd(2), ref: rnd(5) ? 0 : 300000 * (1 + rnd(3)),
+      pv: cat === 0 ? { specialCategory: 'teacher_child' } : cat === 1 ? { specialCategory: 'contract', contractAmount: 1000000 + rnd(2000000) } : cat === 2 ? { specialCategory: 'olympiad' } : {} };
+    const a = calc(o), step = [500, 500, 500, 1000, 100][rnd(5)], b = calc(o, step), z = calc(o, 0);
+    assert.deepEqual(z, a, 'qadam 0 — avvalgidek');
+    if (a.skip) { assert.deepEqual(b, a); continue; }
+    n++; const d = b.net - a.net, w = JSON.stringify([o, step, a.net, b.net]);
+    assert.ok(Math.abs(d) < step, w); assert.equal(b.net % step, 0, w); assert.ok(b.net <= b.base, w); assert.equal(b.net === 0, a.net === 0, w);
+    if (a.net >= step && a.net + step / 2 <= a.base) assert.ok(Math.abs(d) <= step / 2, w);
+    assert.equal(b.net, b.gross - sum(b.parts), w); assert.equal(b.gross - a.gross, d, w); assert.equal(b.discount, b.base - b.net, w);
+    for (const k of Object.keys(a)) if (!['net', 'gross', 'discount', 'info'].includes(k)) assert.deepEqual(b[k], a[k], k + w);
+    assert.equal(T.invRoundOf(b.info), d, w);
+    if (d) { moved++; if (d > 0) up++; else down++; }
+    // eski faktura — qayta hisoblashda o'zgarmaydi; yangisi ham, qadam sozlamasi keyin o'zgarsa ham
+    assert.equal(T.reconcileInvoice(invOf(a), calc(o, step, invOf(a))).changed, false, 'eski ' + w);
+    for (const s2 of [step, 0, 100, 1000]) assert.equal(T.reconcileInvoice(invOf(b), calc(o, s2, invOf(b))).changed, false, 'yangi ' + w);
+  }
+  assert.ok(n > 4000 && moved > 1500 && up > 500 && down > 500, [n, moved, up, down].join());
+});
+test('«↻ Qayta hisoblash»: eski faktura faqat narxi haqiqatan o‘zgarsa yaxlitlanadi; tarkibi yangilansa — summasi o‘sha', () => {
+  const o = { st: { activeFrom: '2026-11-16' } }, old = invOf(calc(o), { status: 'partial', paidAmount: 1571000 });
+  assert.equal(old.amount, 1571429); assert.equal(T.reconcileInvoice(old, calc(o, 500, old)).changed, false, 'qisman to‘langan eski faktura');
+  const cos = T.reconcileInvoice(Object.assign({}, old, { discountParts: { other: 1 } }), calc(o, 500, old));
+  assert.equal(cos.changed, true); assert.equal(cos.amount, 1571429, 'faqat tarkib — summa o‘zgarmaydi');
+  const disc = T.reconcileInvoice(old, calc(Object.assign({ sib: true }, o), 500, old));
+  assert.deepEqual([disc.changed, disc.amount, disc.paidAmount, disc.creditExcess, disc.status], [true, 1414500, 1414500, 156500, 'paid'], 'chegirma berildi — yangi summa yaxlit');
+  const stc = Object.assign({}, invOf(calc(o, 500)), { status: 'canceled', discountInfo: '[holat] chiqgan — shu oy hisob-faktura talab qilinmaydi' });
+  assert.equal(T.reconcileInvoice(stc, calc(o, 500, stc)).amount, 1571500, 'qayta tiklangan faktura — o‘sha summa');
+});
+test('sahifa: yaratish va qayta hisoblash yaxlitlashni tavsiyadan KEYIN qo‘llaydi; qadam serverdan; taxminiy summalar ham shu qoida bilan', () => {
+  assert.match(ADM, /const rRef=applyReferralUnits\(t, existRef\[sid\]\|\|0, pendingRef\[sid\]\|\|\[\], refUnit\);\n\s+const rawDisc=t\.discount; roundTuition\(t, ctx\.step\);/);
+  assert.match(ADM, /roundTuition\(t, ctx\.step, inv\);[^\n]*\n\s+const rc=reconcileInvoice\(inv, t\);/);
+  assert.equal((ADM.match(/roundTuition\(t0?, ctx\.step, inv\)/g) || []).length, 3);
+  assert.equal((ADM.match(/[^.\w]computeTuition\(s, privOf\(sid\)/g) || []).length, 4, 'yangi hisoblash joyi qo‘shilsa — yaxlitlash ham');
+  assert.match(ADM, /const step=await pmInvStep\(\);/); assert.match(ADM, /const ctx=\{ month, step, /);
 });
 
 // ---- Korpus: migration/test-inv-parts.sql bilan bir xil ----
