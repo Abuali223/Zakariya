@@ -77,8 +77,15 @@ test('1000 dan ortiq qator: hammasi, takrorsiz; sahifa o‘rtasidagi xato yutilm
   let c = mijoz({ s: rows });
   const got = ids(await F.getDocs(F.collection(db, 's')));
   assert.equal(got.length, 2300); assert.equal(new Set(got).size, 2300);
-  assert.deepEqual(c.log.map(s => s.rng), [[0, 999], [1000, 1999], [2000, 2999]]);
+  // Tartib so'ralmagan — kalit bo'yicha davom etadi (oxirgi olingan id dan keyingisi): sahifalar orasida qator qo'shilsa / o'chsa ham butun
+  assert.deepEqual(c.log.map(s => [s.rng, s.lim, s.f]), [[null, 1000, []], [null, 1000, [['gt', 'id', 'r00999']]], [null, 1000, [['gt', 'id', 'r01999']]]]);
   assert.ok(c.log.every(s => s.ord.at(-1)[0] === 'id'), 'oxirgi tartib kaliti — id');
+  const o = structuredClone(rows); c = mijoz({ s: o }, { err: (s, n) => { if (n === 2) o.splice(0, 1); return null; } });   // birinchi sahifadan keyin bitta qator o'chdi
+  const g2 = ids(await F.getDocs(F.collection(db, 's'))); assert.ok(g2.includes('r01000') && new Set(g2).size === 2300, 'o‘rtada o‘chgan qator boshqasini tushirib qoldirmaydi');
+  // Tartib so'ralgan — oraliq (offset), oxirgi kalit baribir id
+  c = mijoz({ s: rows }); assert.equal(ids(await Q('s', F.orderBy('k'))).length, 2300);
+  assert.deepEqual(c.log.map(s => s.rng), [[0, 999], [1000, 1999], [2000, 2999]]); assert.ok(c.log.every(s => s.ord.at(-1)[0] === 'id'));
+  c = mijoz({ s: rows }); assert.equal(ids(await Q('s', F.limit(1500))).length, 1500); assert.deepEqual(c.log.map(s => s.lim), [1000, 500]);
   mijoz({ s: rows }, { err: (s, n) => n === 2 ? { code: '57014', message: 'vaqt tugadi' } : null });
   await assert.rejects(F.getDocs(F.collection(db, 's')), e => e.code === '57014');
 });
@@ -147,11 +154,18 @@ test('rpc: javob va xato (kod, hint, details) o‘zgarmay yetadi', async () => {
   await assert.rejects(F.rpc('no', { a: 1 }), e => e.code === '42501' && e.hint === 'fin:x' && e.details === '3');
 });
 
-test('onSnapshot: boshlang‘ich o‘qish, hodisada qayta o‘qish, bekor qilish', async () => {
-  const c = mijoz({ s: [{ id: 'a' }] }), got = [], kut = () => new Promise(r => setTimeout(r, 5));
-  const off = F.onSnapshot(F.collection(db, 's'), s => got.push(s.size)); await kut();
-  assert.equal(c.chans[0].f.table, 's'); c.tables.s.push({ id: 'b' }); c.chans[0].cb(); await kut(); assert.deepEqual(got, [1, 2]);
-  const ch = c.chans[0]; off(); assert.equal(c.chans.length, 0); ch.cb(); await kut(); assert.deepEqual(got, [1, 2]);
+test('onSnapshot: boshlang‘ich o‘qish, hodisada qayta o‘qish (yig‘ilib, bitta), bekor qilish', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); const kut = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
+  const c = mijoz({ s: [{ id: 'a' }] }), got = [], errs = []; let xato = false;
+  const off = F.onSnapshot(F.collection(db, 's'), s => got.push(s.size), e => errs.push(e.code)); await kut();
+  assert.equal(c.chans[0].f.table, 's'); assert.deepEqual(got, [1]);
+  const n = c.log.length; for (const id of ['b', 'c', 'd']) { c.tables.s.push({ id }); c.chans[0].cb(); }
+  await kut(); assert.equal(c.log.length, n, 'hodisalar yig‘iladi — darhol o‘qilmaydi'); t.mock.timers.tick(1200); await kut();
+  assert.deepEqual(got, [1, 4]); assert.equal(c.log.length, n + 1, 'uch hodisaga bitta o‘qish');
+  const from = c.from; c.from = tb => { if (xato) throw Object.assign(new Error('net'), { code: 'net' }); return from(tb); };
+  xato = true; c.chans[0].cb(); t.mock.timers.tick(1200); await kut(); assert.deepEqual([got, errs], [[1, 4], ['net']]);
+  xato = false; c.chans[0].cb(); t.mock.timers.tick(1200); await kut(); assert.deepEqual(got, [1, 4, 4], 'xatodan keyin yana o‘qiydi');
+  const ch = c.chans[0]; ch.cb(); off(); assert.equal(c.chans.length, 0); ch.cb(); t.mock.timers.tick(5000); await kut(); assert.deepEqual(got, [1, 4, 4]);
 });
 
 test('fayl ombori: ommaviy va yopiq bucket', async () => {
