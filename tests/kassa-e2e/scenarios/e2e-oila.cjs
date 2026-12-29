@@ -28,7 +28,7 @@ const errs = [], sp = s => String(s).replace(/[\s\u00a0\u202f]+/g, ' '), PAR = '
   // ---- ota-ona: telefon mos emas
   const P = await login(PAR, '/index.html#kabinet');
   await claim(P, 'IQ-0006'); let t = await P.txt('#kabinet-body');
-  ok('kabinet: so‘rov sinf rahbariga yuborilgani aytiladi', /mos kelmadi — so‘rov sinf rahbariga yuborildi/.test(t) && /IQ-0006 ⏳ Sinf rahbari \(kurator\) tasdig‘i kutilmoqda/.test(t), t);
+  ok('kabinet: so‘rov sinf rahbariga yuborilgani aytiladi', /Hisobingizda telefon raqami yo‘q .*so‘rov sinf rahbariga yuborildi/.test(t) && /IQ-0006 ⏳ Sinf rahbari \(kurator\) tasdig‘i kutilmoqda/.test(t), t);
   ok('bazada: kutilmoqda, bola ma’lumoti ochilmagan', q(`select status || '/' || review from public.child_claims where uid='${PAR}'`) === 'pending/curator' && !/Sinov O‘quvchi 0006/.test(t));
   await claim(P, 'IQ-0007'); await claim(P, 'IQ-0009'); t = await P.txt('#kabinet-body');
   ok('rahbari yo‘q sinf — Direktorga yuborilgani aytiladi', /so‘rov Direktorga yuborildi/.test(t) && /IQ-0009 ⏳ Direktor tasdig‘ini kutmoqda/.test(t), t);
@@ -47,7 +47,7 @@ const errs = [], sp = s => String(s).replace(/[\s\u00a0\u202f]+/g, ' '), PAR = '
 
   // ---- ota-ona natijani ko'radi
   await P.pg.reload(); await P.pg.waitForSelector('[data-sel="IQ-0006"]', { timeout: 20000 }).catch(() => {}); await P.pg.waitForTimeout(700); t = await P.txt('#kabinet-body');
-  ok('kabinet: tasdiqlangan farzand ochildi; rad etilgani va nima qilish kerakligi yozilgan', /Sinov O‘quvchi 0006/.test(t) && /IQ-0007 ✖ Maktab tasdiqlamadi/.test(t) && /telefon raqamini maktabda to‘g‘rilating/.test(t), t.slice(0, 700));
+  ok('kabinet: tasdiqlangan farzand ochildi; rad etilgani va nima qilish kerakligi yozilgan', /Sinov O‘quvchi 0006/.test(t) && /IQ-0007 ✖ Maktab tasdiqlamadi/.test(t) && /telefon raqamingiz bilan ro‘yxatdan o‘tib/.test(t), t.slice(0, 700));
   // karta to'g'rilangach: telefoni mos hisob — darhol
   q(`update public.users set phone='998000000009', email='998000000009@phone.example.org' where id='${ids.R_PAR1}'`); q(`update public.student_private set "parentPhone2"='+998 00 000 00 09 (otasi)' where id='IQ-0002'`);
   const P1 = await login(ids.R_PAR1, '/index.html#kabinet'); await claim(P1, 'IQ-0002'); await P1.pg.waitForTimeout(500);

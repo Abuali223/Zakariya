@@ -70,26 +70,29 @@ test('rasm: katta surat kichraytiriladi; GIF, kichik va o‘qilmagan rasm — as
   assert.match(IDX, /class="avatar photo"><img [^>]*loading="lazy"/);
 });
 
-function gen(todo, create) {
-  const src = cut('      let next=0, doneN=0, failed=null;', '      // Yetishmayotgan ledger qatorlarini');
-  const btn = { log: [], set textContent(v) { this.log.push(v); } }, msg = { innerHTML: '' }, refs = []; let loads = 0;
-  const run = new Function('todo', 'btn', 'pmCreateInvoice', 'setDoc', 'doc', 'db', 'refUnit', 'month', 'serverTimestamp', '$', 'esc', 'errMsg', 'load',
-    `return (async()=>{ let created=0, raced=0, discounted=0, referrals=0; ${src} return {created,raced,discounted,referrals}; })()`);
-  return { btn, msg, refs, loads: () => loads, p: run(todo, btn, create, async r => { refs.push(r); }, (_d, _t, id) => id, {}, 1, '2026-12', () => 0, () => msg, String, e => e.message, () => { loads++; }) };
+function gen(todo, create, yopiq) {   // yopiq — amal davomida «To'lovlar» bo'limi yopilgan
+  const src = cut('      let next=0, doneN=0, failed=null;', '      // Yetishmayotgan ledger qatorlarini'), fail = line('    }catch(e){ pmGenFail(btn, month, e, todo.length'), yord = cut('let PM_MSG=', 'function pmReload(');
+  const btn = { isConnected: !yopiq, log: [], toast: '', set textContent(v) { this.log.push(v); } }, msg = { innerHTML: '' }, refs = []; let loads = 0;
+  const run = new Function('todo', 'btn', 'pmCreateInvoice', 'setDoc', 'doc', 'db', 'refUnit', 'month', 'serverTimestamp', '$', 'esc', 'errMsg', 'pmReload', 'toast',
+    `${yord}; return (async()=>{ let created=0, raced=0, discounted=0, referrals=0; try{ ${src} ${fail} return {created,raced,discounted,referrals,keyin:PM_MSG}; })()`);
+  return { btn, msg, refs, loads: () => loads, p: run(todo, btn, create, async r => { refs.push(r); }, (_d, _t, id) => id, {}, 1, '2026-12', () => 0, () => (yopiq ? null : msg), String, e => e.message, () => { loads++; }, t => { btn.toast = t; }) };
 }
 const T = n => Array.from({ length: n }, (_, i) => ({ id: 'S' + i, sid: 'S' + i, inv: {}, disc: i % 2 === 0, refs: i === 3 ? ['r1'] : [] }));
 test('fakturalar: 8 tadan parallel, har biri bir marta, ko‘rsatkich bilan; boshqa oynada yaratilgani takrorlanmaydi', async () => {
   const seen = {}; let now = 0, peak = 0;
   const g = gen(T(50), async id => { seen[id] = (seen[id] || 0) + 1; peak = Math.max(peak, ++now); await new Promise(r => setTimeout(r, 1)); now--; return id !== 'S7'; });
-  assert.deepEqual(await g.p, { created: 49, raced: 1, discounted: 25, referrals: 1 });
+  assert.deepEqual(await g.p, { created: 49, raced: 1, discounted: 25, referrals: 1, keyin: '' });
   assert.equal(peak, 8); assert.equal(Object.keys(seen).length, 50); assert.ok(Object.values(seen).every(n => n === 1));
   assert.deepEqual(g.refs, ['r1']); assert.ok(g.btn.log.includes('Yaratilmoqda… 50 / 50'));
 });
 test('fakturalar: xatoda yangisi boshlanmaydi, yaratilganlar soni aytiladi, qayta bosish qolganini yaratadi', async () => {
   const have = new Set(); let broken = true;
   const create = async id => { await new Promise(r => setTimeout(r, 1)); if (broken && id === 'S10') throw new Error('uzildi'); if (have.has(id)) return false; have.add(id); return true; };
-  const g = gen(T(100), create); await assert.rejects(g.p, /uzildi/);
-  assert.ok(have.size < 30, String(have.size)); assert.match(g.msg.innerHTML, new RegExp(`${have.size} ta hisob-faktura yaratildi \\(100 tadan\\)`)); assert.equal(g.loads(), 1);
+  const g = gen(T(100), create); await g.p;
+  assert.ok(have.size < 30, String(have.size)); const sabab = n => `Xatolik: uzildi (2026-12: ${n} / 100 ta hisob-faktura yaratildi)`;
+  assert.equal(g.btn.toast, sabab(have.size)); assert.ok(g.msg.innerHTML.includes(sabab(have.size)) && /qolganlari yaratiladi/.test(g.msg.innerHTML)); assert.equal(g.loads(), 1);
+  const n0 = have.size; have.clear(); const y = gen(T(100), create, true), ry = await y.p;   // bo'lim yopiq: sabab va soni — bildirishnomada va keyingi ochilishda
+  assert.equal(y.btn.toast, sabab(have.size)); assert.ok(ry.keyin.startsWith('<b>2026-12:</b>') && ry.keyin.includes(sabab(have.size))); assert.equal(y.msg.innerHTML, ''); assert.ok(n0 > 0);
   broken = false; const before = have.size, r = await gen(T(100), create).p;
   assert.equal(have.size, 100); assert.equal(r.created, 100 - before); assert.equal(r.raced, before);
 });
