@@ -348,9 +348,13 @@ select zz.chk('H08 yuborilmay qolgan fayl 24 soatdan, yashirilgan xabar fayli 30
   zz.q($q$with a as (insert into public.chat_files ("messageId",path,name,mime,size,"classKey",subject,"uploadedBy","createdAt") values (zz.id('y1'),'p1','a','image/png',1,'c','s','u',now()),(zz.id('y2'),'p2','a','image/png',1,'c','s','u',now()),(null,'p3','a','image/png',1,'c','s','u',now()-interval '25 hours'),(null,'p4','a','image/png',1,'c','s','u',now()-interval '2 hours') returning 1) select count(*)::text from a$q$) || '|' ||
   zz.q($q$select string_agg(path, ',' order by path) from app.chat_due_files() where path like 'p_'$q$), '^2\|4\|p1,p3$');
 
+-- ===== I. Tezlik: jsonb / jadval funksiyali RPC'larda JIT o'chiq (aks holda har chaqiruvga 0,3–0,7 s protsessor) =====
+select zz.chk('I01 chat RPC''lari JIT''siz', zz.q($q$select string_agg(p.proname, ',' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace
+  and p.proname in ('chat_rooms','chat_threads','chat_list','chat_send','chat_admin','chat_reports_list') and 'jit=off' = any(p.proconfig)$q$), '^chat_admin,chat_list,chat_reports_list,chat_rooms,chat_send,chat_threads$');
+
 select 'XATO  ' || name || E'\n      olindi: ' || got || E'\n      kutildi: ' || pat from zz.res where not ok order by n;
 select 'test-chat: ' || count(*) filter (where ok) || ' / ' || count(*) from zz.res;
-\set kutilgan 87
+\set kutilgan 88
 do $$ begin if exists (select 1 from zz.res where not ok) then raise exception 'test-chat: XATO bor'; end if; end $$;
 select count(*) = :kutilgan as soni from zz.res \gset
 \if :soni
