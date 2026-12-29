@@ -232,20 +232,23 @@ export async function rpc(fn, params) {
 }
 
 // ---- onSnapshot (boshlang'ich o'qish + realtime) ----
-//   Ketma-ket hodisalar YIG'ILADI: 1,2 soniyada ko'pi bilan bitta qayta o'qish (avval har hodisada butun jadval qayta yuklanardi). Kech kelgan
-//   eski javob yangisining ustiga yozilmaydi (gen). O'qish xatosi onErr ga beriladi; keyingi hodisada yana uriniladi.
+//   Ketma-ket hodisalar YIG'ILADI: 1,2 soniyada ko'pi bilan bitta qayta o'qish (avval har hodisada butun jadval qayta yuklanardi). Bir vaqtda
+//   faqat BITTA o'qish: javob har safar yetkaziladi, o'qish paytida hodisa kelgan bo'lsa (dirty) — tugagach yana o'qiladi. Shuning uchun uzluksiz
+//   hodisa va sekin internetda ham sahifa yangilanib turadi, eski javob yangisini bosmaydi. O'qish xatosi onErr ga; keyingi hodisada yana uriniladi.
 const WATCH_MS = 1200;
 function watchTable(table, read, cb, onErr) {
-  let alive = true, gen = 0, timer = null, ch = null;
+  let alive = true, busy = false, dirty = false, timer = null, ch = null;
+  const plan = () => { if (!alive) return; if (busy) dirty = true; else if (!timer) timer = setTimeout(emit, WATCH_MS); };
   const emit = async () => {
-    timer = null; const g = ++gen;
-    try { const s = await read(); if (alive && g === gen) cb(s); }
-    catch (e) { if (alive && g === gen && typeof onErr === "function") onErr(e); }
+    timer = null; busy = true;
+    try { const s = await read(); if (alive) cb(s); }
+    catch (e) { if (alive && typeof onErr === "function") onErr(e); }
+    finally { busy = false; if (dirty) { dirty = false; plan(); } }
   };
   emit();
   try {
     ch = supabase().channel("c_" + table + "_" + Math.random().toString(36).slice(2))
-      .on("postgres_changes", { event: "*", schema: "public", table }, () => { if (alive && !timer) timer = setTimeout(emit, WATCH_MS); })
+      .on("postgres_changes", { event: "*", schema: "public", table }, plan)
       .subscribe();
   } catch (e) {}
   return () => { alive = false; clearTimeout(timer); try { ch && supabase().removeChannel(ch); } catch (e) {} };

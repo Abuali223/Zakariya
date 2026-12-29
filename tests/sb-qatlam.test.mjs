@@ -169,6 +169,22 @@ test('onSnapshot: boshlang‘ich o‘qish, hodisada qayta o‘qish (yig‘ilib, 
   const ch = c.chans[0]; ch.cb(); off(); assert.equal(c.chans.length, 0); ch.cb(); t.mock.timers.tick(5000); await kut(); assert.deepEqual(got, [1, 4, 4]);
 });
 
+test('onTableChange: sekin o‘qish va uzluksiz hodisa — bir vaqtda bitta o‘qish, javoblar yetib boradi, oxirgisi yangi; bekor qilinsa to‘xtaydi', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); const kut = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
+  const c = mijoz({ s: [] }), got = [], errs = []; let holat = 0, ochiq = 0, eng = 0, soni = 0, xato = false;
+  const read = () => { ochiq++; soni++; eng = Math.max(eng, ochiq); const v = holat, x = xato;
+    return new Promise((ok, no) => setTimeout(() => { ochiq--; x ? no(Object.assign(new Error('net'), { code: 'net' })) : ok(v); }, 2000)); };
+  const off = F.onTableChange(F.collection(db, 's'), read, v => got.push(v), e => errs.push(e.code)), ch = c.chans[0];
+  const yur = async (ms, hodisa) => { for (let i = 0; i < ms; i += 300) { if (hodisa) { holat++; ch.cb(); } t.mock.timers.tick(300); await kut(); } };
+  await yur(12000, true);
+  assert.equal(eng, 1, 'bir vaqtda bitta o‘qish'); assert.ok(got.length >= 3, 'hodisalar to‘xtamasa ham yangilanadi: ' + got); assert.deepEqual(got, [...got].sort((a, b) => a - b));
+  await yur(6000, false); assert.equal(got.at(-1), holat, 'to‘xtagach — oxirgi holat'); const n = soni; await yur(6000, false); assert.equal(soni, n, 'hodisasiz o‘qilmaydi');
+  xato = true; ch.cb(); await yur(1500, false); xato = false; holat++; ch.cb(); await yur(6000, false);
+  assert.deepEqual(errs, ['net']); assert.equal(got.at(-1), holat, 'xato paytida kelgan hodisa ham o‘qiladi');
+  ch.cb(); await yur(1500, false); ch.cb(); const m = soni, g = got.length; off(); await yur(9000, false);
+  assert.equal(soni, m, 'bekor qilingach yangi o‘qish yo‘q'); assert.equal(got.length, g, 'bekor qilingach javob berilmaydi'); assert.equal(c.chans.length, 0);
+});
+
 test('fayl ombori: ommaviy va yopiq bucket', async () => {
   const S = await import(U('sb/firebase-storage.js').href), log = [];
   _setClient({ storage: { from: b => ({ async upload(p, f, o) { log.push([b, p, o.upsert, o.contentType]); return { error: p.includes('bor') && !o.upsert ? { statusCode: '409', message: 'bor' } : null }; },
