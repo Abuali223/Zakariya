@@ -298,7 +298,10 @@ test('fin-kassa.js manbasi: kun yopilgach reliz 61 — hisobotlar oynasi, eski s
   assert.ok(KAS.includes('pm.monthReportHtml(R, printCtx({}, R.desk && R.desk.isTest, null), wm)') && KAS.includes('pm.monthReportSheets(R, printCtx({}, false, null))'));
   assert.ok(KAS.includes("reportFile('oy', (R.desk && R.desk.id) || ST.desk, R.month, named)") && KAS.includes('named = R.masked === false'), 'oylik Excel: ismli — faqat server ruxsat bersa');
   assert.match(KAS, /async function dayXlsx\(day, bookOrNull, fmt\) \{[\s\S]{0,700}const named = !!me\(\)\.director;[\s\S]{0,300}reportFile\('kun', ST\.desk, String\(book\.day\.day \|\| day\), named\)/, 'kun Excel’i / PDF’i: ismli — faqat Direktor (FD-28)');
-  assert.match(KAS, /const SERVER_VER = 71;/, 'sahifa kutadigan server relizi — 71 (naqd pul qadami; kassir hisobotlari 61-relizdan; 62 — «Q» blankalari; 63 — eski sanali tushum va Z-hisobot tekshiruvini o‘chirish; 64 — Google Sheets’dan import; 65 — iyul va avgust ham; 66 — vedomost tasdiqlash tartibi va hujjatlarni qayta chop etish)');
+  // sahifa kutadigan reliz = bazaga qo'yiladigan reliz (raqam qo'lda takrorlanmaydi — har relizda bu sinov eskirib qolardi)
+  const ver = (re, t) => Number((re.exec(t) || [])[1]), pageVer = ver(/const SERVER_VER = (\d+);/, KAS);
+  const dbVer = ver(/function app\.kassa_version\(\)[\s\S]{0,200}?select (\d+)/, read('migration/fin-version.sql'));
+  assert.ok(pageVer >= 71 && pageVer === dbVer, `sahifa kutgan reliz (${pageVer}) = migration/fin-version.sql dagi reliz (${dbVer})`);
 });
 
 // ---------------------------------------------------------------- 4) admin.html: «To‘lovlar» → «Hisobot» kartasini chop etish

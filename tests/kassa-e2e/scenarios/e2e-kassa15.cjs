@@ -246,7 +246,7 @@ const dmy = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
       && await s.modalOpen() && refCnt(Y) === '0', tt);
     await s.closeAny();
     // 4d) fin:locked — o'tgan oy yopildi: shu oy sanali biriktirilmagan to'lovni naqdsiz qaytarish rad etiladi
-    const lk = tryQ(() => asUser(ids.R_DIR, `select public.fin_period_lock('${prevEnd}', 'Sinov: o‘tgan oy yopildi')::text`));
+    const lk = tryQ(() => asUser(ids.R_DIR, `select public.fin_period_lock('${prevEnd}', 'Sinov: o‘tgan oy yopildi; biriktirilmagan: 1 ta')::text`));
     await openRf(`#pm-body [data-refund-pay="${UNM}"]`);
     await s.pg.selectOption('#rf-method', 'bank'); await fillRf(null);
     n = await s.tmark(); await s.pg.click('#rf-do'); await s.waitToast(n, /^Xatolik: /); await btnFree();

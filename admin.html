@@ -10052,8 +10052,8 @@ function payWarnData(C, B, seen){
   (B.lines||[]).forEach(l=>{ const k=l.personType+':'+l.refId, o=row[k], i=l.inputs||{}, noDate=!String(i.activeFrom||'').trim(), x={ id:l.personId, name:l.name||l.personId, noDate };
     const abs=(o&&o.dm&&o.dm.absDays)||[], rate=Number(o&&o.dm&&o.dm.dailyRate)||0, first=(o&&o.firstScan)||'', prev=o?last[String(o.r.cam)]||'':'';
     const before=first ? abs.filter(d=>d<first) : [];
-    if(o && !first && abs.length) W.none.push(Object.assign(x, { days:abs.length, amt:Math.round(abs.length*rate), prev }));
-    else if(before.length && !prev) W.late.push(Object.assign(x, { first, days:before.length, amt:Math.round(before.length*rate) }));
+    if(o && !first && abs.length) W.none.push(Object.assign(x, { days:abs.length, amt:Math.min(l.gross, Math.round(abs.length*rate)), prev }));
+    else if(before.length && !prev) W.late.push(Object.assign(x, { first, days:before.length, amt:Math.min(l.gross, Math.round(before.length*rate)) }));
     if(!noDate || !(l.gross>0) || prev || paid.has(l.personId)) return;
     if(o && first && !before.length && !personRules(o.r).flexible) return;      // oy boshidan skani bor — to'liq oylik to'g'ri
     const cr=created[k]||'';
