@@ -2187,13 +2187,15 @@ async function openProfile(){
       if(!AuthAPI){ msg('Telefon o‘zgartirish hozir mavjud emas.'); return; }
       $p('pf-ph-area').innerHTML=`<input id="pf-newph" type="tel" inputmode="numeric" placeholder="+998 90 123 45 67" value="+998 " style="${INP}">
         <div class="small muted" style="margin-top:4px">SMS kod faqat O‘zbekiston raqamiga (+998) yuboriladi.</div>
+        <input id="pf-ph-cur" type="password" autocomplete="current-password" placeholder="Joriy parolingiz" style="${INP};margin-top:8px">
         <button class="btn gold sm" id="pf-ph-otp" style="margin-top:8px">Kod yuborish</button>`;
       const nph=$p('pf-newph'); if(AuthAPI.bindPhoneInput) AuthAPI.bindPhoneInput(nph); else nph.oninput=()=>{ nph.value=AuthAPI.maskPhone(nph.value); };   // kursor tahrir joyida qoladi
       $p('pf-ph-otp').onclick=async()=>{
         const phone=AuthAPI.normPhone(nph.value); if(!phone){ msg((AuthAPI.phoneHint&&AuthAPI.phoneHint(nph.value))||'Telefon raqam noto‘g‘ri. O‘zbekiston raqamini kiriting: +998 90 123 45 67.'); return; }
         if(phone.slice(0,3)!=='998'){ msg('SMS kod faqat O‘zbekiston raqamlariga yuboriladi — O‘zbekistondagi raqamingizni kiriting.'); return; }
+        const password=$p('pf-ph-cur').value; if(!password){ msg('Joriy parolingizni kiriting — telefonni faqat hisob egasi almashtira oladi.'); return; }
         const jwt=await AuthAPI.currentJwt(); const b=$p('pf-ph-otp'); b.disabled=true; b.textContent='…';
-        const r=await AuthAPI.requestOtp(phone,'change_phone',{jwt}); b.disabled=false; b.textContent='Kod yuborish';
+        const r=await AuthAPI.requestOtp(phone,'change_phone',{jwt,password}); b.disabled=false; b.textContent='Kod yuborish';
         if(!r.ok){ msg(r.error||'Kod yuborilmadi.'); return; }
         $p('pf-ph-area').innerHTML=`${r.smsUncertain?`<div class="small" style="color:#B45309">${esc(r.warning||'SMS kechikishi mumkin.')}</div>`:`<div class="small muted">${pretty(phone)} raqamiga kod yuborildi.</div>`}
           <input id="pf-phcode" type="tel" inputmode="numeric" maxlength="6" placeholder="6 xonali kod" style="${INP};letter-spacing:6px;text-align:center">
@@ -7684,7 +7686,7 @@ async function delDoc(name,id,label){
   const isPay=(name==='teachers'||name==='staff');
   if(isPay){ const r=(cache[name]||[]).find(x=>String(x._id)===String(id)); const pid=r ? String((name==='teachers'?r.teacherId:r.staffId)||'').trim() : '';
     what=`“${label||id}”${pid?` (ID ${pid})`:''}`; }
-  if(!confirm(`${what} — o‘chirilsinmi?\n\n⚠️ Bu amalni ortga qaytarib bo‘lmaydi.${isPay?'\nID pasport kabi — o‘chirilgandan keyin ham hech kimga qayta berilmaydi.':''}${name==='users'?'\n\n⚠️ Bu faqat ro‘yxatdan olib tashlaydi (kirish hisobi qoladi — telefon/parol bilan qayta kira oladi); ishdan ketgan xodim uchun «🚫 Bloklash»ni ishlating.':''}`)) return;
+  if(!confirm(`${what} — o‘chirilsinmi?\n\n⚠️ Bu amalni ortga qaytarib bo‘lmaydi.${isPay?'\nID pasport kabi — o‘chirilgandan keyin ham hech kimga qayta berilmaydi.':''}${name==='users'?'\n\n⚠️ Foydalanuvchi ro‘yxatdan olib tashlanadi, ochiq seanslari yopiladi va telefon/parol bilan kira olmaydi; ishdan ketgan xodim uchun «🚫 Bloklash»ni ishlating.':''}`)) return;
   // O'quvchi kabi muhim yozuvlar uchun ikkinchi tasdiq
   if(name==='students' && !confirm('O‘quvchi va uning maxfiy ma’lumoti (JSHSHIR, telefon) ro‘yxatdan o‘chadi.\nNusxasi arxivda qoladi: direktor «🗑 O‘chirilganlar» orqali tiklashi mumkin (fakturalar va to‘lovlar o‘chmaydi).\nDavom etamizmi?')) return;
   // O'qituvchi/xodimda MAOSH TARIXI (maosh berish / avans) bo'lsa — o'chirish o'rniga «Holat → Ishdan chiqqan» tavsiya etiladi:
@@ -8111,15 +8113,18 @@ async function renderSettings(){
       <span class="chip ${sec.refundPin?'it':''}" style="${sec.refundPin?'background:var(--it-bg);color:var(--teal)':'background:var(--med-bg);color:var(--med-fg)'}">${sec.refundPin?'O‘rnatilgan ✓':'O‘rnatilmagan'}</span></div>
     <p class="small muted" style="margin:0 0 14px">To‘lovni qaytarishda (adashib tushgan to‘lov) shu PIN so‘raladi — faqat direktor biladi. <b>Google bilan kirilsa ham ishlaydi.</b> PIN o‘rnatilmagan bo‘lsa — to‘lovni qaytarish baribir faqat Direktorga ruxsat etiladi, lekin PIN so‘ralmaydi (o‘rnatish tavsiya etiladi). O‘rnatilgan PINni o‘chirib bo‘lmaydi — faqat yangisiga almashtiriladi.</p>
     <form id="sec-form" style="display:flex;flex-direction:column;gap:12px">
+      ${sec.refundPin&&pinRpc?`<div><label>Eski PIN</label><input name="old" id="sec-pin-old" type="password" autocomplete="off" placeholder="hozirgi PIN">
+        <div class="small muted" style="margin-top:4px">PIN unutilgan bo‘lsa: tizimdan chiqib, qaytadan kiring va 10 daqiqa ichida shu maydonni bo‘sh qoldirib yangi PIN saqlang.</div></div>`:''}
       <div><label>Yangi PIN (kamida 4 belgi)</label><input name="pin" id="sec-pin" type="password" autocomplete="new-password" placeholder="${sec.refundPin?'••••  (o‘zgartirish uchun yangisini yozing)':'masalan: 4291'}"></div>
       <div><button class="btn gold" id="sec-save" type="submit">PINni saqlash</button></div>
     </form>`;
   $('#view').appendChild(secCard);
   $('#sec-form').addEventListener('submit', async e=>{ e.preventDefault();
     const pin=$('#sec-pin').value.trim(); if(pin.length<4){ toast('PIN kamida 4 belgi',true); return; }
+    const old=(($('#sec-pin-old')||{}).value||'').trim();
     const b=$('#sec-save'); b.disabled=true; b.textContent='Saqlanmoqda…';
     try{
-      if(pinRpc){ const r=await rpc('refund_pin_set',{ p_pin:pin }); if(!(r&&r.ok)) throw new Error(r&&r.reason==='short'?'PIN kamida 4 belgi':'PIN saqlanmadi'); }
+      if(pinRpc){ const r=await rpc('refund_pin_set', old?{ p_pin:pin, p_old:old }:{ p_pin:pin }); if(!(r&&r.ok)) throw new Error(pinSetErr(r)); }
       else await setDoc(doc(db,'config','security'),{ refundPin:pin, updatedAt:serverTimestamp() },{merge:true});
       toast('PIN saqlandi ✓'); renderSettings(); }
     catch(err){ toast('Xatolik: '+errMsg(err),true); b.disabled=false; b.textContent='PINni saqlash'; } });
@@ -8203,10 +8208,8 @@ async function renderSettings(){
     const b=$('#ai-save2'); b.disabled=true; b.textContent='Saqlanmoqda…';
     const url=$('#ai-url').value.trim(), key=$('#ai-key').value.trim(), enabled=$('#ai-enabled').value==='1';
     try{
-      const cfg={ url, enabled, updatedAt:serverTimestamp() };
-      if(key) cfg.keySet=true;
-      await setDoc(doc(db,'config','ai'), cfg, {merge:true});           // ochiq: manzil, holat, keySet
-      if(key) await setDoc(doc(db,'secrets','ai'), {anthropicKey:key, updatedAt:serverTimestamp()}, {merge:true}); // maxfiy: kalit
+      if(key) await rpc('ai_key_set',{ p_key:key });                    // maxfiy: faqat yoziladi, qaytib o'qilmaydi (migration/ai-key.sql); keySet'ni ham belgilaydi
+      await setDoc(doc(db,'config','ai'), { url, enabled, updatedAt:serverTimestamp() }, {merge:true});   // ochiq: manzil, holat
       toast('AI sozlamalari saqlandi ✓'); renderSettings();
     }catch(err){ toast('Xatolik: '+errMsg(err),true); b.disabled=false; b.textContent='AI sozlamalarini saqlash'; }
   });
@@ -13709,6 +13712,13 @@ async function openAssign(payment, students, reload){
 }
 // Summani o'quvchi balansiga qo'llaydi (waterfall) — to'lov serveri bilan bir xil mantiq.
 // payId berilса — IDEMPOTENT: applied_payments posboni bir to'lovni ikki marta qo'llatmaydi.
+// refund_pin_set javobi → Direktorga tushunarli sabab
+function pinSetErr(r){ const w=(r&&r.reason)||'';
+  return w==='short' ? 'PIN kamida 4 belgi'
+    : w==='old_required' ? 'Eski PIN kodni kiriting. Unutilgan bo‘lsa — tizimdan chiqib, qaytadan kiring va 10 daqiqa ichida yangi PIN saqlang.'
+    : w==='wrong' ? `Eski PIN noto‘g‘ri. Yana ${Number(r.left)||0} ta urinish qoldi.`
+    : w==='locked' ? `Juda ko‘p noto‘g‘ri urinish. ${Math.max(1,Math.ceil((Number(r.wait)||60)/60))} daqiqadan keyin urinib ko‘ring.`
+    : 'PIN saqlanmadi'; }
 // RPC bazada YO'Qmi (eski baza — yangi migratsiya hali qo'llanmagan)? Shunda avvalgi (klient) yo'lga qaytamiz.
 function rpcMissing(e){ const c=String((e&&e.code)||''), m=String((e&&e.message)||''); return c==='PGRST202'||c==='42883'||/Could not find the function|function .* does not exist/i.test(m); }
 async function applyPaymentClient(studentId, amount, provider, payId){
