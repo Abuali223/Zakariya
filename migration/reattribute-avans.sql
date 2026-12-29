@@ -75,6 +75,9 @@ begin
   if coalesce(v_from_credit, 0) < p_amount - 0.5 then
     return jsonb_build_object('ok', false, 'reason', 'insufficient', 'have', coalesce(v_from_credit, 0), 'need', p_amount);
   end if;
+  -- 0,5 so'mgacha yaxlitlash farqi — boridan ortig'i ko'chmaydi: manba avansi manfiyga tushmasin.
+  p_amount := least(p_amount, coalesce(v_from_credit, 0));
+  if p_amount <= 0 then return jsonb_build_object('ok', false, 'reason', 'insufficient', 'have', coalesce(v_from_credit, 0), 'need', p_amount); end if;
 
   -- TAKRORLANISHДАН HIMOYA — endi, VALIDATSIYA O'TGACH (aks holда muvaffaqiyatsiz urinish ham
   --   ref'ni "yoqib" yuborib, keyingi TO'G'RI urinishни {dup} bilan bloklardi). Kanonik v_to bilan.

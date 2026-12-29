@@ -1702,10 +1702,12 @@ begin
                   where k.desk = v_desk and k.year = extract(year from v_today)::int),
     -- kindConfirm — kontragent turini tasdiqlay oladi (buxgalter, Direktor; sec-3); cards — bog'langan xodim kartalari (sec-1: o'ziga beriladigan
     --   pulni tasdiqlamaydi — sahifa tugmani ko'rsatmaydi, server ham rad etadi); l2Cards — Direktorga: 2-ro'yxat xodimlarining kartalari
-    --   (ularga beriladigan pulning 2-ro'yxat bosqichini Direktor imzolaydi); name — joriy foydalanuvchining kassadagi ismi
+    --   (ularga beriladigan pulning 2-ro'yxat bosqichini Direktor imzolaydi); l2Solo — Direktorga: 2-ro'yxatdagi yagona faol xodim (uning o'z
+    --   so'rovini Direktor tasdiqlaydi); name — joriy foydalanuvchining kassadagi ismi
     --   (app.kassa_user_label — email EMAS; ui-10: jurnalga yozilmaydigan chop etishlar ostidagi «chop etdi»)
     'me', jsonb_build_object('uid', v_uid, 'operator', v_op, 'list2', v_l2, 'director', v_dir, 'kindConfirm', v_dir or app.is_accountant(),
-                             'cards', to_jsonb(v_cards), 'l2Cards', to_jsonb(v_l2cards), 'name', app.kassa_names(array[v_uid]) ->> v_uid),
+                             'cards', to_jsonb(v_cards), 'l2Cards', to_jsonb(v_l2cards),
+                             'l2Solo', case when v_dir then app.kassa_l2_solo() end, 'name', app.kassa_names(array[v_uid]) ->> v_uid),
     'accRead', app.acc_read(),   -- F1.21: buxgalterning «To‘lovlar» / «Buxgalteriya» bo'limlari (fin-rights.sql «fin_rights_on»)
     'version', app.kassa_version());   -- modul relizi (fin-version.sql): sahifa o'zi kutgani bilan solishtiradi
 end $$;

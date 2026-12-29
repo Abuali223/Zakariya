@@ -693,6 +693,15 @@ const clickErr = (p, code, note, isComplete) => Object.assign(
 const { isWeakSecret } = require('../server/secret-check.cjs');
 const CLICK_KEY_OK = !isWeakSecret(CLICK.secretKey, 6);
 if (CLICK.secretKey && !CLICK_KEY_OK) console.error('❌ click.secretKey namunadagi matn yoki juda qisqa — Click to‘lovlari RAD etiladi (kabinetdagi haqiqiy kalitni qo‘ying).');
+// So'rov turi (action): prepare — 0, complete — 1. Boshqa turdagi (to'g'ri imzolangan) so'rov — protokol bo'yicha -3, qatorga tegilmaydi.
+const clickActionBad = (p, want) => p.action != null && String(p.action).trim() !== '' && Number(p.action) !== want;
+// sign_time (Toshkent vaqti) — faqat jurnal uchun: bir sutkadan eski bo'lsa ogohlantirish, so'rov HECH QACHON rad etilmaydi.
+function clickOldSign(p, now){
+  const m = String(p.sign_time || '').match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/), t = m ? Date.parse(m[1]+'T'+m[2]+'+05:00') : NaN;
+  const old = Math.abs((now || Date.now()) - t) > 864e5;
+  if(old) console.error('[CLICK] sign_time bir sutkadan ko‘p farq qiladi (so‘rov qabul qilinadi):', String(p.click_trans_id));
+  return old;
+}
 const clickReady = p => CLICK_KEY_OK && (!CLICK.serviceId || String(p.service_id) === String(CLICK.serviceId));
 
 // Audit 2026-12-17 (R8-3): prepare IDEMPOTENT. Avval har prepare qatorni SHARTSIZ qayta yozardi (yangi merchant_prepare_id, holat
@@ -715,6 +724,8 @@ async function handlePrepare(p){
   if(!clickReady(p)) return clickErr(p, -1, 'SIGN CHECK FAILED', false);
   if(CFG.debugClick) console.error('[CLICK-DEBUG]', JSON.stringify({ ct:p.click_trans_id, sid:p.service_id, mti: await maskPayer(String(p.merchant_trans_id||'')), amt:p.amount, act:p.action, st:p.sign_time, sigMatch:(String(p.sign_string||'').toLowerCase()===clickSign(p,false)), hasSecret:!!CLICK.secretKey }));
   if(!tseq(clickSign(p, false), String(p.sign_string||'').toLowerCase())) return clickErr(p, -1, 'SIGN CHECK FAILED', false);
+  if(clickActionBad(p, 0)) return clickErr(p, -3, 'Action not found', false);
+  clickOldSign(p);
   const amount = Number(p.amount);
   if(!(amount > 0)) return clickErr(p, -2, 'Summa mos emas', false);
   const mti = String(p.merchant_trans_id || '');
@@ -763,9 +774,10 @@ async function handlePrepare(p){
   return { click_trans_id:p.click_trans_id, merchant_trans_id:mti, merchant_prepare_id:prepareId, error:0, error_note:'Success' };
 }
 // Shu to'lov tranzaksiyasi allaqachon QO'LLANGANmi? (applied_payments posboni — apply_to_invoice / apply_payment
-//   bir xil jadvalga yozadi). Topilsa — posbon id'si, aks holda null. O'qib bo'lmasa — null (eski xatti-harakat).
+//   bir xil jadvalga yozadi). Topilsa — posbon id'si; null — faqat qator haqiqatan yo'q bo'lsa. O'qib bo'lmasa — XATO yuqoriga (HTTP 500,
+//   provayder qayta yuboradi): «pul qo'llanmagan» deb taxmin qilinsa, bekor so'rovida faktura to'langan, to'lov esa bekor bo'lib qolardi.
 async function appliedGuard(ids){
-  for(const id of ids){ if(!id) continue; try{ const g = await db.collection('applied_payments').doc(String(id)).get(); if(g.exists) return String(id); }catch(e){} }
+  for(const id of ids){ if(!id) continue; const g = await db.collection('applied_payments').doc(String(id)).get(); if(g.exists) return String(id); }
   return null;
 }
 // MUHIM: payments jadvalida YO'Q ustunga yozish (masalan note/appliedTo) -> PostgREST PGRST204 -> BUTUN yozuv
@@ -832,9 +844,22 @@ async function clickCancelRow(p, pay, st){
 async function handleComplete(p){
   if(!clickReady(p)) return clickErr(p, -1, 'SIGN CHECK FAILED', true);
   if(!tseq(clickSign(p, true), String(p.sign_string||'').toLowerCase())) return clickErr(p, -1, 'SIGN CHECK FAILED', true);
+  if(clickActionBad(p, 1)) return clickErr(p, -3, 'Action not found', true);
+  clickOldSign(p);
   const ctx = { open:false, applied:false };
   for(let i = 0; i < 4; i++){ const r = await clickCompleteOnce(p, ctx); if(r !== CLICK_RETRY) return r; }
   throw new Error('click complete: tranzaksiya holati o‘zgarib turibdi — qayta urinib ko‘ring');   // 500 — Click qayta yuboradi
+}
+// Yakunlangan to'lovga kech kelgan bekor so'rovi: Click protokoli bo'yicha javob -4 («avval tasdiqlangan»; bizda qaytarilgan bo'lsa — -9).
+//   Pul ham, holat ham o'zgarmaydi (avtomatik qaytarish yo'q) — qatorga belgi (raw.lateCancelAt) yoziladi: «To'lovlar» → «Click kabineti bilan
+//   solishtiring» ro'yxatida odam tekshiradi. Birinchi so'rov vaqti saqlanadi; belgi yozilmasa — xato (500), Click qayta yuboradi.
+async function clickLateCancel(p, pay, st){
+  if(st === 'reversed') return clickErr(p, -9, 'Transaction cancelled', true);
+  if(!(pay.raw && pay.raw.lateCancelAt)){
+    if(!(await clickSetIf(p.click_trans_id, st, { raw: withRaw(pay, { lateCancelAt: new Date().toISOString(), lateCancelError: Number(p.error) }) }))) return CLICK_RETRY;
+    console.error('[CLICK] yakunlangan to‘lovga bekor so‘rovi keldi — qo‘lda tekshiring:', String(p.click_trans_id));
+  }
+  return clickErr(p, -4, 'Already paid', true);
 }
 async function clickCompleteOnce(p, ctx){
   const ct = String(p.click_trans_id);
@@ -848,7 +873,9 @@ async function clickCompleteOnce(p, ctx){
   //   to'lov shu orada bekor qilingan -> qo'llangan pul qaytariladi, holat 'canceled', javob -9.
   if((cancel && ctx.open && CLICK_RACE.has(st)) || (!cancel && ctx.applied && st === 'canceled')) return clickCancelRow(p, pay, st);
   // Idempotentlik AVVAL: yakuniy holatдаги (CLICK_DONE: paid/applied/unmatched, split/refunded/reversed) to'lovni CANCEL/apply qilmaymiz
-  // (kech kelgan error<0 to'langan to'lovni 'canceled' qilib invoice bilan nomuvofiqlik yaratmasin) — o'zgartirmasdan muvaffaqiyat.
+  // (kech kelgan error<0 to'langan to'lovni 'canceled' qilib invoice bilan nomuvofiqlik yaratmasin) — takror complete: o'zgartirmasdan
+  //   muvaffaqiyat; bekor so'rovi: -4 va tekshirish belgisi (clickLateCancel).
+  if(CLICK_DONE.has(st) && cancel) return clickLateCancel(p, pay, st);
   if(CLICK_DONE.has(st)) return okRes(pay.merchant_confirm_id||confirmId);
   // Audit 2026-12-15 (M1): bekor qilingan to'lov (Direktor «🚫 Bekor» — fin_pay_cancel, yoki Click avval bekor qilgan) muvaffaqiyatli
   //   complete bilan 'unmatched'/'applied'ga qaytmaydi — Click semantikasi bo'yicha -9 (Transaction cancelled). Bekor (error<0) qayta
@@ -857,6 +884,13 @@ async function clickCompleteOnce(p, ctx){
   if(cancel){
     if(st !== 'canceled') ctx.open = true;   // R8-2: shu bekor qatorni yakunlanmagan holda ko'rdi
     return clickCancelRow(p, pay, st);
+  }
+  // Summa prepare'dagidan farq qilsa — protokol bo'yicha -2, pul qo'llanmaydi (avval faktura complete summasi bilan, to'lov yozuvi esa
+  //   prepare summasi bilan qolardi). Qatorga belgi yoziladi — odam Click kabineti bilan solishtiradi.
+  if(Number(pay.amount) > 0 && !(Math.abs(Number(p.amount) - Number(pay.amount)) < 0.01)){
+    if(!(await clickSetIf(ct, st, { raw: withRaw(pay, { amountMismatch: { prepare:Number(pay.amount), complete:Number(p.amount)||0, at:new Date().toISOString() } }) }))) return CLICK_RETRY;
+    console.error('[CLICK] complete summasi prepare summasidan farq qiladi — qo‘lda tekshiring:', ct);
+    return clickErr(p, -2, 'Incorrect parameter amount', true);
   }
   const mode = (pay.raw && pay.raw.mode) || 'precise';
 
@@ -1321,9 +1355,31 @@ async function handleHikEvent(raw){
   return { ok:failed===0, written, skipped, failed, dups, ids };
 }
 
+// Tartibli to'xtash (SIGTERM / SIGINT — serverni yangilash, qayta ishga tushirish): yangi ulanish qabul qilinmaydi, boshlangan so'rovlar (pul
+//   qo'llash va holat yozuvi) oxirigacha bajariladi, keyin jarayon tugaydi. Avval signal so'rov o'rtasida uzib, pul qo'llangan, to'lov yozuvi
+//   esa «prepared» bo'lib qolardi. Ulanish uzilgan bo'lsa ham ish tugashi kutiladi (busy). Cheklov (maxMs) — osilib qolgan so'rov
+//   to'xtashni cheksiz ushlamasin (systemd standarti — 90 s).
+function gracefulServer(handler, maxMs, exit){
+  let busy = 0, stopping = false, closed = false;
+  const done = () => { if(stopping && closed && busy === 0) exit(0); };
+  const server = http.createServer(async (req, res) => {
+    busy++;
+    if(stopping) res.setHeader('Connection', 'close');
+    try{ await handler(req, res); } finally{ busy--; done(); }
+  });
+  const stop = sig => {
+    if(stopping) return; stopping = true;
+    console.error('[STOP]', sig, '— boshlangan so‘rovlar:', busy);
+    server.close(() => { closed = true; done(); });
+    if(server.closeIdleConnections) server.closeIdleConnections();
+    setTimeout(() => { console.error('[STOP] kutish vaqti tugadi — tugamagan so‘rovlar:', busy); exit(1); }, maxMs).unref();
+  };
+  return { server, stop };
+}
+
 if(require.main === module){
   const PORT = Number(CFG.port || 8790);
-  const server = http.createServer(async (req, res) => {
+  const { server, stop } = gracefulServer(async (req, res) => {
     if(req.method === 'GET' && req.url === '/health'){ res.writeHead(200); return res.end('ok'); }
     if(req.method !== 'POST'){ res.writeHead(405); return res.end('POST kutiladi'); }
     const { raw, tooLarge } = await readBody(req);
@@ -1355,9 +1411,10 @@ if(require.main === module){
       }
       else { res.writeHead(404); res.end('not found'); }
     }catch(e){ console.error('Xatolik:', e.message); res.writeHead(500); res.end('xatolik'); }
-  });
+  }, 20000, code => process.exit(code));
+  process.on('SIGTERM', () => stop('SIGTERM')); process.on('SIGINT', () => stop('SIGINT'));
   // FAQAT localhost — nginx (TLS) shu portga proxy qiladi. Provayder webhooklari api.iqror.uz (nginx) orqali keladi.
   server.listen(PORT, '127.0.0.1', () => console.log(`Iqror to'lov serveri tinglayapti 127.0.0.1:${PORT}  (/uzum/{check,create,confirm,reverse,status}, /click/prepare, /click/complete)`));
 }
 
-module.exports = { handlePrepare, handleComplete, handleUzum, uzumAuthOK, clickSign, md5, hikParse, hikEvents, hikFields, hikMapStatus, hikEventId, handleHikEvent, readBody, redactPII, maskPayer };
+module.exports = { handlePrepare, handleComplete, handleUzum, uzumAuthOK, clickSign, md5, hikParse, hikEvents, hikFields, hikMapStatus, hikEventId, handleHikEvent, readBody, redactPII, maskPayer, clickOldSign, gracefulServer };

@@ -47,7 +47,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-guard.sql ALOHIDA ishga tushi
 --    (fin_org.extra kuzatiladi).
 --
 -- 4) Funksiyalar: fin_pay_cancel — «🚫 Bekor» (qo'llanmagan fantom / xato yozuv; avval sahifa payments ga o'zi yozardi — RF-09),
---    fin_pay_rev_done — «✓ Bajarildi» (qo'lda qaytarish ro'yxati; kim — server qo'yadi), fin_guard_report — detektor hisoboti
+--    fin_pay_rev_done — «✓ Bajarildi» (qo'lda qaytarish ro'yxati; kim — server qo'yadi), fin_pay_checked — «✓ Solishtirildi» (Click
+--    kabineti bilan solishtirish ro'yxati; faqat belgi), fin_guard_report — detektor hisoboti
 --    (Direktor), fin_marketing_spend — marketing xarajati oylar bo'yicha (RF-12: marketing «Buxgalteriya» qatorlarini o'qimaydi).
 -- 5) RF-11: g'aznachi = kassa operatori (FD-30): app.is_finance() — Direktor va Moliya menejeri; app.is_cashier() — kassir va g'aznachi
 --    (moliya menejeri huquqlari — faktura yaratish, xarajat, avans qo'shish, qaytarish — g'aznachida yo'q; kassir huquqlari bor).
@@ -286,6 +287,27 @@ begin
 end $$;
 revoke all on function public.fin_pay_rev_done(text) from public, anon;
 grant execute on function public.fin_pay_rev_done(text) to authenticated;
+
+-- «Click kabineti bilan solishtiring» ro'yxati (sahifa: uzoq vaqt yakunlanmagan yoki to'lov serveri belgi qo'ygan to'lovlar — raw.lateCancelAt,
+--   raw.amountMismatch): Direktor kabinet bilan solishtirgach «✓ Solishtirildi» — ro'yxatdan chiqadi. Faqat belgi (raw.checkedAt / checkedBy):
+--   holat, summa, faktura va avans o'zgarmaydi. Keyinroq yangi belgi tushsa — qator yana ko'rinadi (sahifa vaqtlarni solishtiradi).
+create or replace function public.fin_pay_checked(p_id text) returns jsonb
+language plpgsql security definer set search_path = public, app, pg_temp as $$
+declare r public.payments%rowtype;
+begin
+  if not app.is_admin() then raise exception 'Ruxsat yo''q: faqat Direktor' using errcode = '42501'; end if;
+  select * into r from public.payments p where p.id = coalesce(p_id, '') for update;
+  if not found then raise exception 'To''lov yozuvi topilmadi' using errcode = '22023', hint = 'pay:not_found'; end if;
+  if not (coalesce(r.status, '') in ('prepared', 'created') or coalesce(r.raw, '{}'::jsonb) ?| array['lateCancelAt', 'amountMismatch']) then
+    raise exception 'Bu to''lov solishtirish ro''yxatida emas (holati o''zgargan) — sahifani yangilang' using errcode = '22023', hint = 'pay:not_check';
+  end if;
+  update public.payments
+     set raw = coalesce(r.raw, '{}'::jsonb) || jsonb_build_object('checkedAt', now(), 'checkedBy', app.uid())
+   where id = r.id;
+  return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.fin_pay_checked(text) from public, anon;
+grant execute on function public.fin_pay_checked(text) to authenticated;
 
 -- ---------- 3) Detektor hisoboti (Direktor) ----------
 --   p_days — davr (1–400 kun, standart 7). Shaxsiy ma'lumot yo'q: yozuv id (to'lov / faktura / o'quvchi ID), ustun nomlari, rol, ism.

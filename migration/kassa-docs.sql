@@ -912,11 +912,19 @@ grant execute on function public.kassa_payout_request(jsonb) to authenticated;
 -- ---------- Tasdiqlash: 2-ro'yxat (≠ so'rovchi, ≠ pul oluvchi xodim) va / yoki Direktor ----------
 --   sec-1: 2-ro'yxat xodimi o'z xodim kartalariga (app.kassa_user_cards — ikkinchi lavozim kartasi ham) beriladigan pulni tasdiqlamaydi —
 --   boshqa 2-ro'yxat xodimi yoki Direktor tasdiqlaydi: pul oluvchi 2-ro'yxat xodimi bo'lsa, 2-ro'yxat bosqichini Direktor ham imzolaydi
---   (2-ro'yxatda boshqa xodim bo'lmasa ham so'rov to'xtab qolmaydi; Direktor tasdig'i ham kerak bo'lsa — o'sha bir tasdiq bilan). Boshqa
+--   (2-ro'yxatda boshqa xodim bo'lmasa ham so'rov to'xtab qolmaydi; Direktor tasdig'i ham kerak bo'lsa — o'sha bir tasdiq bilan). Xuddi
+--   shunday: so'rovni 2-ro'yxatdagi YAGONA faol xodim yozgan bo'lsa (app.kassa_l2_solo) — uni tasdiqlaydigan boshqa odam yo'q. Boshqa
 --   hujjatlarda 2-ro'yxat bosqichi Direktorniki emas. Direktorning o'z kartasiga — Direktor tasdig'i bosqichi (u eng yuqori vakolat).
 --   sec-3: yuridik shaxsga naqd «Xarajat»
 --   qoidasi tasdiqda HOZIRGI holat bo'yicha qayta baholanadi — kontragent turi so'rovdan keyin o'zgargan bo'lsa ham so'rov Direktor
 --   tasdig'ini kutadi (Direktor ham shu payt tasdiqlay oladi).
+--   2-ro'yxatdagi yagona faol xodim uid'i (boshqasi bo'lsa yoki umuman yo'q bo'lsa — NULL).
+create or replace function app.kassa_l2_solo() returns text
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select case when count(*) = 1 then min(u.id) end from public.users u
+   where u.role in ('finance_mgr', 'accountant') and coalesce(nullif(u.status, ''), 'active') = 'active'
+$$;
+revoke all on function app.kassa_l2_solo() from public, anon, authenticated;
 create or replace function public.kassa_doc_approve(p_id text, p_note text default '') returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare v_uid text := app.uid(); v_doc public.cash_docs%rowtype; v_dup boolean := false; v_due boolean;
@@ -951,9 +959,13 @@ begin
     update public.cash_docs set "approvedBy" = v_uid, "approvedAt" = now(), "needsDirector" = "needsDirector" or v_due,
            "orgCash" = case when v_due then true else "orgCash" end
      where id = p_id;
-  elsif app.is_admin() and v_doc."needsList2" and v_doc."approvedBy" is null and v_doc."partyType" = 'employee'
-        and exists (select 1 from public.users u where u.role in ('finance_mgr', 'accountant') and v_doc."partyId" = any(app.kassa_user_cards(u.id))) then
-    -- sec-1: pul oluvchi — 2-ro'yxat xodimi (o'zi tasdiqlay olmaydi): 2-ro'yxat bosqichini Direktor imzolaydi, kerak bo'lsa Direktor bosqichini ham
+  elsif app.is_admin() and v_doc."needsList2" and v_doc."approvedBy" is null
+        and ((v_doc."partyType" = 'employee'
+              and exists (select 1 from public.users u where u.role in ('finance_mgr', 'accountant') and v_doc."partyId" = any(app.kassa_user_cards(u.id))))
+             or (v_doc."requestedBy" = app.kassa_l2_solo()
+                 and not (v_doc."partyType" = 'employee' and v_doc."partyId" = any(app.kassa_user_cards(v_uid))))) then
+    -- sec-1: pul oluvchi — 2-ro'yxat xodimi (o'zi tasdiqlay olmaydi) yoki so'rovchi — 2-ro'yxatdagi yagona xodim (tasdiqlaydigan boshqasi
+    --   yo'q): 2-ro'yxat bosqichini Direktor imzolaydi, kerak bo'lsa Direktor bosqichini ham. Direktorning o'z kartasiga — bu yo'l bilan emas
     if v_doc."requestedBy" = v_uid then   -- CT-07
       raise exception 'O''zingiz so''ragan hujjatni o''zingiz tasdiqlay olmaysiz' using errcode = '42501', hint = 'kassa:self_approve';
     end if;

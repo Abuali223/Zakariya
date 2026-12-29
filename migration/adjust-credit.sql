@@ -39,6 +39,8 @@ begin
   end if;
   v_new := coalesce(p_new_credit, 0);
   if v_new < 0 then return jsonb_build_object('ok', false, 'reason', 'neg'); end if;
+  -- Yaroqsiz (NaN / cheksiz — Postgresda har qanday sondan katta) va aql bovar qilmas katta summa yozilmaydi: balans yig'indisi buzilardi.
+  if v_new > 1e10 then return jsonb_build_object('ok', false, 'reason', 'bad-amount'); end if;
 
   -- Kanonik studentId (audit-7 kabi): _id yoki studentId kelishi mumkin.
   select "studentId" into v_sid from public.students where id = p_sid or "studentId" = p_sid order by (id = p_sid) desc limit 1;

@@ -31,13 +31,15 @@ export const fiscalReq = (r, ptype) => !!r && (r.fiscalRequired === true || (!!p
 export const orgCashParty = (op, ptype, cp, noBasis) => op === 'out_expense' && ((ptype === 'counterparty' && cpIsOrg(cp)) || (ptype === 'other' && !noBasis));
 // Vazifalar ajratilishi (sec-1, sec-5; server — kassa_doc_approve, kassa_doc_pay): 2-ro'yxat xodimi o'zi so'ragan va o'z xodim kartalariga
 //   (me.cards — ikkinchi lavozim kartasi ham) beriladigan pulni tasdiqlamaydi; pul oluvchi 2-ro'yxat xodimi bo'lsa (me.l2Cards — faqat
-//   Direktorga), 2-ro'yxat bosqichini Direktor imzolaydi; o'zi (2-ro'yxat sifatida) tasdiqlagan so'rov pulini bermaydi. Sof funksiyalar
+//   Direktorga) yoki so'rovchi 2-ro'yxatdagi yagona faol xodim bo'lsa (me.l2Solo — faqat Direktorga; Direktorning o'z kartasiga — yo'q),
+//   2-ro'yxat bosqichini Direktor imzolaydi; o'zi (2-ro'yxat sifatida) tasdiqlagan so'rov pulini bermaydi. Sof funksiyalar
 //   (fin-kassa.test.mjs).
 export const canApproveList2 = (d, m) => {
   if (!(d && m && d.status === 'draft' && d.needsList2 && !d.approvedBy && d.requestedBy !== m.uid)) return false;
   const emp = d.partyType === 'employee' && !!d.partyId;
   if (m.list2) return !(emp && (m.cards || []).includes(d.partyId));
-  return !!(m.director && emp && (m.l2Cards || []).includes(d.partyId));
+  if (!m.director) return false;
+  return (emp && (m.l2Cards || []).includes(d.partyId)) || (!!m.l2Solo && d.requestedBy === m.l2Solo && !(emp && (m.cards || []).includes(d.partyId)));
 };
 //   g11 (sec-1): so'rovni yolg'iz tasdiqlagan xodim (2-ro'yxat tasdig'isiz — qaytarish, ta'sischi mablag'i) pulini bermaydi / qabul qilmaydi;
 //   Direktor o'ziga (me.cards — bog'langan xodim kartalari) beriladigan chiqim pulini bermaydi (FD-48) — kassir beradi. Kassir o'ziga boshqa
