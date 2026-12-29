@@ -27,7 +27,7 @@ function decl(name) {
   return out.join('\n');
 }
 const plain = v => JSON.parse(JSON.stringify(v == null ? null : v));   // vm kontekstidagi qiymat -> oddiy obyekt
-const BASE = ['SA_WORKDAYS', 'SA_RULES', 'hmToMin', 'personRules', '_saDate', 'saWorkdaysFor', '_pausesOf', 'inPause', 'billingInterval'];
+const BASE = ['SA_WORKDAYS', 'SA_RULES', 'hmToMin', 'personRules', '_saDate', 'saWorkdaysFor', '_pausesOf', 'inPause', 'billingInterval', 'payFraction'];
 
 // ---- computeTuition (fakturadagi kasal kun) ----
 const T = (() => {
