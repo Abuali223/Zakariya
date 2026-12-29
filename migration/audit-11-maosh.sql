@@ -326,6 +326,6 @@ begin
                             'badIds', to_jsonb(coalesce(v_bad, '{}')), 'stale', to_jsonb(v_stale), 'notice', to_jsonb(v_msg));
 end $$;
 revoke all on function app.payroll_deploy_notice() from public, anon, authenticated;
-do $a5n$ begin perform app.payroll_deploy_notice(); end $a5n$;
+-- Chaqiruv — run-all.sql oxirida, commit'dan KEYIN (sekin o'qish jadvallar qulfini uzaytirmasin).
 
 notify pgrst, 'reload schema';

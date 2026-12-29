@@ -28,6 +28,8 @@
 \set ON_ERROR_STOP on
 begin;
 set local iqror.migrating = '1';
+-- BIRINCHI: hamma jadvalni bir martada qulflash (doim birinchi qator — chain.sh tekshiradi)
+\ir chain-lock.sql
 \ir schema.sql
 \ir supabase-grants.sql
 \ir rls.sql
@@ -231,4 +233,7 @@ set local iqror.migrating = '1';
 \ir rls-plpgsql.sql
 \ir rls-initplan.sql
 commit;
+-- >>> COMMITDAN KEYIN (chain.sh ham shu bo'limni oladi): faqat O'QIYDIGAN, sekin tekshiruvlar — jadvallar qulfsiz, sayt kutmaydi.
+do $iqror_after$ begin perform app.payroll_deploy_notice(); exception when others then raise notice 'OGOHLANTIRISH: maosh qoldig''i tekshiruvi bajarilmadi (%)', sqlerrm; end $iqror_after$;
+-- <<< COMMITDAN KEYIN
 \echo '✅ To''liq baza qurildi (barcha migratsiyalar qo''llandi).'
