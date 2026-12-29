@@ -39,7 +39,7 @@ test('blok bitta; uchala bo‘lim sinf tanlanmaganda umumiy ko‘rinishni chizad
   assert.match(ADM, /teacher:\['homework','chat','monitoring','profile'\], zavuch:\['homework','monitoring',/, 'ROLE_TABS o‘zgarmagan');
   assert.match(ADM, /if\(SESSION\.gradesOn && \['teacher','zavuch'\]\.includes\(SESSION\.role\) && !base\.includes\('grades'\)\)/);
   assert.match(ADM, /if\(tab==='grades'\) return SESSION\.gradesOn \? renderGrades\(\) : renderHomework\(\);/, 'o‘chiq — eski manzil «Uy vazifalari»ga');
-  assert.match(ADM, /gradesOn=!!\(ac\.exists\(\) && \(ac\.data\(\)\|\|\{\}\)\.gradesEnabled===true\)/, 'faqat aniq true yoqadi');
+  assert.match(ADM, /acP = .*'config','academic'.*\(d\.data\(\)\|\|\{\}\)\.gradesEnabled===true\), \(\)=>false\);[\s\S]*const gradesOn = await acP;/, 'faqat aniq true yoqadi');
   assert.match(ADM, /setDoc\(doc\(db,'config','academic'\), \{ gradesEnabled:on \}, \{merge:true\}\)/, 'Direktor Sozlamalarda yoqadi');
   assert.match(ADM, /const rows=gradesOverview\(gvisKeys\.map\(/);
   assert.doesNotMatch(ADM, /go\('grades'/);

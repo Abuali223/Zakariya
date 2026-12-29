@@ -11,9 +11,12 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 458.82 522.7'%3E%3Crect x='0' y='0' width='458.82' height='115.76' fill='%231F9982'/%3E%3Cpolygon points='118.69,411.72 0,288.91 0,175.52 458.82,175.52 458.82,289.07 341.08,410.90 230.28,296.26' fill='%23F6C05E'/%3E%3Cpolygon points='159.91,451.95 230.65,381.21 301.40,451.95 230.65,522.70' fill='%231F9982'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="dns-prefetch" href="https://identitytoolkit.googleapis.com">
+<!-- Modullar zanjiri (sahifa → shim → _core → kutubxona) birdan so'raladi; manzillar pastdagi importlar bilan AYNAN bir xil bo'lsin (sinov: assets/js/panel-kirish.test.mjs) -->
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js?v=2">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js?v=4">
+<link rel="modulepreload" href="/sb/_core.js">
+<link rel="modulepreload" href="/vendor/supabase-js/supabase-js-2.119.2.min.js">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/vendor/katex/katex.min.css">
 <script defer src="/vendor/katex/katex.min.js"></script>
@@ -823,18 +826,23 @@
   <div id="boot" style="min-height:100dvh;display:grid;place-items:center;font-family:var(--sans)">
     <div style="display:flex;flex-direction:column;align-items:center;gap:16px;color:var(--muted)">
       <svg viewBox="0 0 458.82 522.7" fill="none" aria-hidden="true" style="width:42px;height:48px"><rect x="0" y="0" width="458.82" height="115.76" fill="#1F9982"/><polygon points="118.69,411.72 0,288.91 0,175.52 458.82,175.52 458.82,289.07 341.08,410.90 230.28,296.26" fill="#F6C05E"/><polygon points="159.91,451.95 230.65,381.21 301.40,451.95 230.65,522.70" fill="#1F9982"/></svg>
-      <div class="boot-spin"></div>
-      <div style="font-size:14px">Yuklanmoqda…</div>
+      <div class="boot-spin" id="boot-spin"></div>
+      <div style="font-size:14px;text-align:center;max-width:320px;padding:0 16px" id="boot-msg">Yuklanmoqda…</div>
+      <div id="boot-act" style="display:none;gap:10px"><button class="btn gold" type="button" id="boot-retry">↻ Qayta urinish</button><button class="btn" type="button" id="boot-out">Chiqish</button></div>
     </div>
   </div>
   <script>
-    // Zaxira: agar Firebase moduli yuklanmasa (oflayn), 9s dan so'ng login ko'rsatamiz
+    // Zaxira: 9 s da panel ochilmasa. #boot data-st — modul belgilaydi: '' — kod hali kelmagan (kirish oynasi ham ishlamaydi: tugmalari o'chiq,
+    //   shuning uchun u ko'rsatilmaydi — internet sekinligi aytiladi), 'user' — seans bor, hisob o'qilmoqda (kirish oynasi kerak emas),
+    //   'ready' — kod tayyor, lekin seans aniqlanmadi: kirish oynasi ko'rsatiladi.
     setTimeout(function(){ var b=document.getElementById('boot'), a=document.getElementById('app');
-      if(b && b.style.display!=='none' && (!a || a.style.display!=='grid')){ b.style.display='none'; var l=document.getElementById('login'); if(l) l.style.display='grid'; } }, 9000);
+      if(!b || b.style.display==='none' || (a && a.style.display==='grid')) return;
+      if(b.getAttribute('data-st')==='ready'){ b.style.display='none'; var l=document.getElementById('login'); if(l) l.style.display='grid'; return; }
+      var m=document.getElementById('boot-msg'); if(m && !b.getAttribute('data-fail')) m.textContent='Internet sekin — panel yuklanmoqda. Ochilmasa, internetni tekshirib, sahifani yangilang.'; }, 9000);
   </script>
   <!-- ===== LOGIN ===== -->
   <div class="login-wrap" id="login" style="display:none">
-    <form class="login-card stack" id="login-form">
+    <form class="login-card stack" id="login-form" onsubmit="return false">
       <a class="brand" href="./" style="margin-bottom:6px">
         <svg class="mk" viewBox="0 0 458.82 522.7" fill="none" aria-hidden="true"><rect x="0" y="0" width="458.82" height="115.76" fill="#1F9982"/><polygon points="118.69,411.72 0,288.91 0,175.52 458.82,175.52 458.82,289.07 341.08,410.90 230.28,296.26" fill="#F6C05E"/><polygon points="159.91,451.95 230.65,381.21 301.40,451.95 230.65,522.70" fill="#1F9982"/></svg>
         <span><b>IQROR</b><small>BOSHQARUV PANELI</small></span>
@@ -848,9 +856,9 @@
         <input id="pass" type="password" autocomplete="current-password" required placeholder="••••••••">
       </div>
       <div class="err" id="login-err" style="display:none"></div>
-      <button class="btn gold" type="submit" id="login-btn" style="justify-content:center">Kirish</button>
+      <button class="btn gold" type="submit" id="login-btn" style="justify-content:center" disabled>Yuklanmoqda…</button>
       <div class="small muted" style="text-align:center;margin:2px 0">— yoki —</div>
-      <button class="btn" type="button" id="google-btn" style="justify-content:center">
+      <button class="btn" type="button" id="google-btn" style="justify-content:center" disabled>
         <svg width="17" height="17" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.9 2.4 30.3 0 24 0 14.6 0 6.4 5.4 2.5 13.3l7.9 6.1C12.3 13.2 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-2.8-.4-4.1H24v7.8h12.4c-.3 2.1-1.6 5.2-4.6 7.3l7.1 5.5c4.2-3.9 6.6-9.6 6.6-16.5z"/><path fill="#FBBC05" d="M10.4 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C.9 16.5 0 20.1 0 24s.9 7.5 2.5 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.3 0 11.6-2.1 15.5-5.7l-7.1-5.5c-2 1.4-4.6 2.3-8.4 2.3-6.3 0-11.7-3.7-13.6-9.1l-7.9 6.1C6.4 42.6 14.6 48 24 48z"/></svg>
         Google bilan kirish
       </button>
@@ -2024,11 +2032,30 @@ $('#google-btn').addEventListener('click', async ()=>{
   try{ await googleSignIn(); }
   catch(err){ $('#login-err').textContent='Google kirishda xatolik: '+(err.code||err.message); $('#login-err').style.display='block'; }
 });
+// Kod yuklandi — kirish oynasi endi ishlaydi (undan oldin tugma bosilsa brauzer shaklni o'zi yuborib, sahifa boshidan yuklanardi).
+$('#login-btn').disabled=false; $('#login-btn').textContent='Kirish'; $('#google-btn').disabled=false;
+$('#boot').setAttribute('data-st','ready');
+$('#boot-retry').addEventListener('click', ()=>location.reload());
+$('#boot-out').addEventListener('click', ()=>{ swCachesClear().then(()=>signOut(auth)); });
 
 // Panel qaysi foydalanuvchi uchun qurilgan (yoki qurilmoqda). Himoya qatlami: shim (sb/firebase-auth.js) tinglovchini faqat
 //   foydalanuvchi almashganda chaqiradi, lekin keshdagi eski shim yoki boshqa sabab bilan SHU foydalanuvchi uchun qayta chaqiruv
 //   kelsa ham panel boshidan qurilmaydi: avval har qaytishda xodim birinchi bo'limga tushardi va saqlanmagan kiritish o'chardi.
 let bootUid=null;
+// O'z hisobini (rol) o'qish: tarmoq uzilsa 3 martagacha urinadi. O'qilmasa — XATO tashlanadi: «rol yo'q» deb seans o'chirilmaydi
+//   (2026-12-29: avval bitta so'rov uzilsa xodim tizimdan chiqarilib, «huquqi yo'q» deb yozilardi).
+async function readOwnUser(uid){
+  for(let i=0;;i++){
+    try{ return await getDoc(doc(db,'users',uid)); }
+    catch(e){ if(i>=2 || bootUid!==uid) throw e; await new Promise(r=>setTimeout(r, i?2500:800)); }
+  }
+}
+function bootState(st, fail){
+  const b=$('#boot'); if(!b) return; b.setAttribute('data-st', st);
+  if(!fail) return;
+  b.setAttribute('data-fail','1'); $('#boot-msg').textContent=fail; $('#boot-spin').style.display='none'; $('#boot-act').style.display='flex';
+  $('#login').style.display='none'; b.style.display='grid';
+}
 onAuthStateChanged(auth, async user=>{
   // Audit 2026-12-17 (R9-1): anonim seans — o'quv platformasining (oquv-platforma.html) o'z hisobi, panel uchun «kirilmagan» holat:
   //   kirish oynasi ko'rsatiladi, seans CHIQARILMAYDI (avval «panelga kirish huquqi yo'q» deb uni chiqarib, platforma sinxronini uzardi).
@@ -2038,13 +2065,21 @@ onAuthStateChanged(auth, async user=>{
   if(!user){ bootUid=null; try{ VIEW_GEN++; }catch(e){} try{ chatStop(); if(CHAT_TIMER){ clearInterval(CHAT_TIMER); CHAT_TIMER=null; } CHAT_KEEP={}; }catch(e){} try{ SALES_OPEN.clear(); SALES_OPEN_UID=''; }catch(e){} try{ const v=$('#view'); if(v) v.innerHTML=''; }catch(e){} show('login'); return; }
   if(bootUid===user.uid) return;
   bootUid=user.uid;
+  bootState('user');
+  // Bir-biriga bog'liq bo'lmagan uch o'qish birdan boshlanadi (avval navbat bilan kutilardi). Muharrir va «Baholar» — ikkilamchi: o'qilmasa — yo'q.
+  const nsP = getDoc(doc(db,'notify_settings','general')).then(d=>d.exists(), ()=>false);
+  const acP = getDoc(doc(db,'config','academic')).then(d=>!!(d.exists() && (d.data()||{}).gradesEnabled===true), ()=>false);
   const tok = await user.getIdTokenResult().catch(()=>null);
   // Rol MANBAI — users.role (yagona haqiqat). Eski (legacy) superuser claim'i bo'lsa,
   // endi u DIREKTORga ishora qiladi (superuser 'admin'dan 'director'ga ko'chdi).
   let role = '', uStatus = '';
   let assignedClasses = [], assignedSubjects = [], homeroomClasses = [], extraRoles = [];
   let uName = '';   // sarlavhada e-mail o'rniga ism-familiya (Direktor tekshiruvi C); e-mail — sichqoncha ustida (title)
-  try{ const ud = await getDoc(doc(db,'users',user.uid)); if(ud.exists()){ const d=ud.data(); uName=String(d.name||((d.firstName||'')+' '+(d.lastName||'')).trim()||'').trim(); if(d.role) role=d.role; uStatus=String(d.status||''); if(Array.isArray(d.assignedClasses)) assignedClasses=d.assignedClasses; if(Array.isArray(d.assignedSubjects)) assignedSubjects=d.assignedSubjects; if(Array.isArray(d.homeroomClasses)) homeroomClasses=d.homeroomClasses; if(Array.isArray(d.extraRoles)) extraRoles=d.extraRoles; } }catch(e){}
+  let ud; try{ ud = await readOwnUser(user.uid); }
+  catch(e){ if(bootUid!==user.uid) return; bootUid=null; loginAttempted=false;
+    bootState('user', 'Hisobingiz o‘qilmadi — internetni tekshirib, qayta urining. Siz tizimdan chiqarilmadingiz, parolni qayta kiritish shart emas.'); return; }
+  if(bootUid!==user.uid) return;   // kutish paytida chiqildi yoki boshqa hisob kirdi
+  { if(ud.exists()){ const d=ud.data(); uName=String(d.name||((d.firstName||'')+' '+(d.lastName||'')).trim()||'').trim(); if(d.role) role=d.role; uStatus=String(d.status||''); if(Array.isArray(d.assignedClasses)) assignedClasses=d.assignedClasses; if(Array.isArray(d.assignedSubjects)) assignedSubjects=d.assignedSubjects; if(Array.isArray(d.homeroomClasses)) homeroomClasses=d.homeroomClasses; if(Array.isArray(d.extraRoles)) extraRoles=d.extraRoles; } }
   if(!role && tok && tok.claims && tok.claims.admin) role='director';
   // Telefon bilan ro'yxatdan o'tgan o'qituvchi admin TASDIG'ini kutadi (status='pending');
   //   bloklangan hisob — kirmaydi. (Mavjud email adminlarда status bo'sh -> ta'sir qilmaydi.)
@@ -2087,13 +2122,12 @@ onAuthStateChanged(auth, async user=>{
   //   email — audit uchun (yozuvlarda «kim» qildi: createdBy/by maydonlari SESSION.email||role oladi).
   // Xabarnoma muharriri (Direktor tayinlagan, notify_settings 'general'.editors): RLS faqat muharrirga qatorni ko'rsatadi.
   //   SESSION'dan OLDIN aniqlanadi — seans bir martada to'liq o'rnatilsin (tablar shu qiymat bilan quriladi).
-  let notifyEditor=false;
-  if(role!=='director'){ try{ const ns=await getDoc(doc(db,'notify_settings','general')); notifyEditor=ns.exists(); }catch(e){ notifyEditor=false; } }
+  const notifyEditor = role!=='director' && await nsP;
   // Faol lavozim — shu brauzerda tanlangani (sarlavhadagi «Rol: … ▾»): bo'limlar va tugmalar shu lavozim bo'yicha; bazada
   //   huquq — barcha faol lavozimlar birlashmasi (app.role_set). Tanlangani olib tashlangan bo'lsa — asosiy (birinchi) lavozim.
   // «Baholar» (choraklik baho jurnali) — ixtiyoriy modul: config/academic.gradesEnabled (Direktor «Sozlamalar»da yoqadi; standart o'chiq).
-  let gradesOn=false;
-  try{ const ac=await getDoc(doc(db,'config','academic')); gradesOn=!!(ac.exists() && (ac.data()||{}).gradesEnabled===true); }catch(e){ gradesOn=false; }
+  const gradesOn = await acP;
+  if(bootUid!==user.uid) return;
   let active = panelRoles[0];
   try{ const sv=localStorage.getItem('iqror_active_role:'+user.uid); if(sv && panelRoles.includes(sv)) active=sv; }catch(e){}
   SESSION = { role:active, primaryRole:role, roles:panelRoles, isAdmin: (role==='director'), email:(user.email||user.displayName||''), assignedClasses, assignedSubjects, homeroomClasses, notifyEditor, gradesOn };
@@ -2135,7 +2169,7 @@ document.addEventListener('keydown', e=>{
 async function openProfile(){
   if(document.getElementById('prof-modal')) return;
   const u=auth.currentUser; if(!u){ toast('Avval tizimga kiring',true); return; }
-  let ud={}; try{ const d=await getDoc(doc(db,'users',u.uid)); if(d.exists()) ud=d.data()||{}; }catch(e){}
+  let ud={}; try{ const d=await getDoc(doc(db,'users',u.uid)); if(d.exists()) ud=d.data()||{}; }catch(e){ toast('Profil o‘qilmadi — internetni tekshirib, qayta oching',true); return; }
   const curPhone=String(ud.phone||'').replace(/\D/g,'');
   // «Sotuvchi» — ism-familiyani o'zi o'zgartirmaydi (baza ham rad etadi: sales-role.sql users_sales_identity_guard).
   const nameLocked=String(ud.role||'')==='sales';

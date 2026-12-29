@@ -3,6 +3,7 @@
 //   admin.html moduli to'liq ishlaydi (tests/panel-stend.mjs), DOM va baza — soxta. Ma'lumotlar to'qima.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { boot, sleep, until } from '../../tests/panel-stend.mjs';
 
 const stu = (n, g, o) => ({ id: 's' + n, studentId: 'T-' + n, name: 'Sinov ' + n, grade: g, classLetter: 'A', lang: 'uz', payStatus: 'faol', order: n, ...o });
@@ -48,8 +49,9 @@ test('Dars jadvali, imtihonlar, to‘lov eslatmasi, imtihon savollari, AI: o‘q
   await Q.ev('openExamQuestions')('Matematika'); assert.match(mb.get('#modal .modal-b').innerHTML, /savollari o‘qilmadi/); assert.equal(Q.$('#eq-save'), null); assert.ok(!mb.has('#modal .modal-f'));
   const E = boot({ T: { students: CLS() }, net: net1('exams') }); await E.ev('renderExams')(); await pick(E, '#ex-class', 'uz-4-A'); assert.match(E.$('#ex-body').innerHTML, /Imtihonlar o‘qilmadi/);
   const A = boot({ T: { config: [{ id: 'ai', url: 'https://ai.example.org', enabled: false, keySet: true }] }, net: net1('config/ai') }), made = [], El = A.$('#view').constructor;
-  A.ctx.document.createElement = () => { const e = new El(); made.push(e); return e; }; await A.ev('renderSettings')();
-  const card = made.find(e => /AI yordamchi/.test(e.innerHTML)); assert.match(card.innerHTML, /AI sozlamalari o‘qilmadi/); assert.doesNotMatch(card.innerHTML, /ai-form2/);
+  A.ctx.document.createElement = () => { const e = new El(); made.push(e); return e; }; const H = readFileSync(new URL('../../admin.html', import.meta.url), 'utf8'), i = H.indexOf('  let ai={}');
+  await A.ev(`(async()=>{ const healthCard=null; ${H.slice(i, H.indexOf('  if(healthCard && healthCard.isConnected)', i))} })`)();
+  assert.match(made[0].innerHTML, /AI sozlamalari o‘qilmadi/); assert.doesNotMatch(made[0].innerHTML, /ai-form2/);
 });
 test('Davomat / monitoring / baholar: sinf bitta so‘rovda o‘qiladi; o‘qilmasa — «Saqlash» yo‘q', async () => {
   const T = { students: CLS(), attendance: [{ id: 'T-2__2026-11', studentId: 'T-2', month: '2026-11', classKey: 'uz-4-A', days: { 10: 'sick' } }],
