@@ -5461,6 +5461,8 @@ Rejaning 3-bosqichi (§161 dagi topshiriq bo'yicha).
   almashtiradi: «kiritilgan ✓», bo'sh qoldirilsa o'zgarmaydi; O'IBDO' — faqat belgi; ota-ona kabineti avvalgidek. Ma'lumot KO'CHIRILMADI: jadvalni Direktor va ota-ona
   o'qiydi, qabulxona va O'IBDO' — `student_private_open`, hamshira — `student_docs` ko'rinishini; qabulxona `student_private_put` bilan yozadi. `student_private` ga yangi
   ustun qo'shilsa, ko'rinishga ham ongli qo'shiladi (sinov eslatadi). Sinov: `test-student-docs.sql`, `assets/js/stu-docs.test.mjs`, ssenariy `hj`.
+- **Qayta tekshiruvdan keyin (sahifa):** telefonsiz (Google, email) ota-ona hisobiga kabinetda alohida tushuntirish; referral daftari (`referral_ledger`) har qanday oy hisobidan OLDIN tiklanadi —
+  avval yozuvi uzilib qolgan tavsiya keyingi oyda ikkinchi marta ayirilishi mumkin edi (o'tgan takrorlar bo'lsa, tuzatilmaydi); jonli sanoqlar bir vaqtda bitta o'qish qiladi.
 
 **Xodimlar sezadigani:** qabulxona yoki O'IBDO' chop etgan ma'lumotnoma va rasmiy profilda JSHSHIR va metrika o'rnida chiziq (qo'lda yoziladi yoki Direktor chop etadi); ular
 JSHSHIR bo'yicha qidira olmaydi, takroriy JSHSHIR tekshiruvi («⚠️ Sifat») — Direktorda; yangilanishdan oldin ochilgan qabulxona sahifasi telefonlarni ko'rsatmaydi va saqlashda
