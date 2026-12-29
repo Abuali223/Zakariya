@@ -27,12 +27,27 @@ function mapUser(u) {
     _raw: u,
   };
 }
+const AUTH_CODES = {
+  invalid_credentials: "auth/invalid-credential", user_not_found: "auth/user-not-found",
+  user_already_exists: "auth/email-already-in-use", email_exists: "auth/email-already-in-use",
+  weak_password: "auth/weak-password", same_password: "auth/same-password",
+  email_address_invalid: "auth/invalid-email", email_address_not_authorized: "auth/email-not-sent",
+  email_not_confirmed: "auth/email-not-confirmed", user_banned: "auth/user-banned",
+  signup_disabled: "auth/operation-not-allowed", email_provider_disabled: "auth/operation-not-allowed",
+  session_not_found: "auth/session-expired", session_expired: "auth/session-expired", otp_expired: "auth/session-expired",
+};
 function mapErr(e) {
   const msg = (e && e.message) || String(e);
   const err = new Error(msg);
   err.status = e && e.status;
   const m = msg.toLowerCase();
-  err.code = (e && e.code) ||
+  // Supabase kodi -> sahifalar kutadigan (Firebase) kod. 2026-12-29: avval Supabase kodi o'zicha o'tib, ekranda «Xatolik: invalid_credentials»
+  //   chiqardi. Ro'yxatda yo'q kod o'zgarishsiz qoladi; asl kod — err.sbCode.
+  const raw = String((e && e.code) || "");
+  err.sbCode = raw;
+  if (/fetch|network|load failed/i.test(msg) || (e && e.name === "AuthRetryableFetchError")) { err.code = "auth/network-request-failed"; return err; }
+  if (raw === "validation_failed") { err.code = m.includes("password") ? "auth/weak-password" : "auth/invalid-email"; return err; }
+  err.code = AUTH_CODES[raw] || (raw && (/rate_limit$/.test(raw) ? "auth/too-many-requests" : raw)) ||
     (m.includes("invalid login") || m.includes("credential") ? "auth/invalid-credential" :
      m.includes("already registered") || m.includes("exists") ? "auth/email-already-in-use" :
      m.includes("password") ? "auth/weak-password" :
@@ -96,7 +111,12 @@ export async function signInWithEmailAndPassword(_auth, email, password) {
 export async function createUserWithEmailAndPassword(_auth, email, password) {
   const { data, error } = await supabase().auth.signUp({ email, password });
   if (error) throw mapErr(error);
-  return { user: mapUser(data.user) };
+  // Serverda email tasdig'i yoqilgan bo'lsa SEANS KELMAYDI: hisob ochiladi, lekin odam kirmagan bo'ladi — needsConfirm (sahifa shuni aytadi).
+  //   Band email uchun server ataylab xato bermaydi, faqat identities bo'sh keladi.
+  if (!data.session && data.user && Array.isArray(data.user.identities) && !data.user.identities.length) {
+    const err = new Error("User already registered"); err.code = "auth/email-already-in-use"; throw err;
+  }
+  return { user: mapUser(data.user), needsConfirm: !data.session };
 }
 
 export function onAuthStateChanged(_auth, cb) {

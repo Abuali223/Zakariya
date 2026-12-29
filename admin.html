@@ -13,8 +13,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Modullar zanjiri (sahifa → shim → _core → kutubxona) birdan so'raladi; manzillar pastdagi importlar bilan AYNAN bir xil bo'lsin (sinov: assets/js/panel-kirish.test.mjs) -->
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js">
-<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js?v=2">
-<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js?v=4">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js?v=3">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js?v=5">
 <link rel="modulepreload" href="/sb/_core.js">
 <link rel="modulepreload" href="/vendor/supabase-js/supabase-js-2.119.2.min.js">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -891,8 +891,8 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
-import { getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, onAuthStateChanged, signOut, updatePassword, updateProfile, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js?v=2";   // ?v — yangi shim keshdan emas (onAuthStateChanged faqat foydalanuvchi almashganda, signOut — shu qurilma)
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection as fsCollection, getDocs, getDoc, query, where, orderBy, limit, doc, setDoc, updateDoc, addDoc, createDoc, deleteDoc, deleteField, serverTimestamp, writeBatch, onSnapshot, rpc } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js?v=4";   // ?v — yangi shim (createDoc) keshdan emas
+import { getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, onAuthStateChanged, signOut, updatePassword, updateProfile, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js?v=3";   // ?v — yangi shim keshdan emas (onAuthStateChanged faqat foydalanuvchi almashganda, signOut — shu qurilma)
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection as fsCollection, getDocs, getDoc, query, where, orderBy, limit, doc, setDoc, updateDoc, addDoc, createDoc, deleteDoc, deleteField, serverTimestamp, writeBatch, getCountFromServer, onTableChange, rpc } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js?v=5";   // ?v — yangi shim (onTableChange) keshdan emas
 
 // /sb shim firebaseConfig'ni e'tiborsiz qoldiradi (Supabase — sb-config.js). Dummy qiymatlar:
 const firebaseConfig = { apiKey:"x", authDomain:"x", projectId:"x", storageBucket:"x", messagingSenderId:"x", appId:"x", measurementId:"x" };
@@ -2011,7 +2011,9 @@ $('#login-form').addEventListener('submit', async e=>{
     else if(c==='acct-status')m=err.message||'Kirib bo‘lmadi. Administratorga murojaat qiling.';
     // Email bilan kirish: GoTrue taqig'i («🚫 Bloklash») — xom inglizcha «User is banned» o'rniga.
     else if(c.includes('banned')||/user is banned/i.test(String(err.message||'')))m='Hisobingiz bloklangan. Administratorga murojaat qiling.';
-    else if(c.includes('too-many'))m=err.message||'Juda ko‘p urinish. Birozdan so‘ng qayta urining.';
+    else if(c==='too-many')m=err.message||'Juda ko‘p urinish. Birozdan so‘ng qayta urining.';   // auth-server — aniq vaqti bilan
+    else if(c.includes('too-many'))m='Juda ko‘p urinish. Birozdan so‘ng qayta urining.';
+    else if(c.includes('email-not-confirmed'))m='Email hali tasdiqlanmagan — pochtangizga kelgan havolani bosing yoki administratorga murojaat qiling.';
     else if(c.includes('invalid-email'))m='Email formati noto‘g‘ri.';
     else if(c.includes('network'))m='Tarmoq xatosi. Internetni tekshiring.';
     $('#login-err').textContent=m; $('#login-err').style.display='block';
@@ -2583,12 +2585,17 @@ function watchBadges(){
   chatWatch();
   badgeUnsub.forEach(u=>{ try{u();}catch(e){} }); badgeUnsub=[];
   if(!SESSION.isAdmin){ if($('#btn-bell')) $('#btn-bell').style.display='none'; return; }
-  // Qabul arizalari (enrollments) — faqat ko'rilmagan (yangi kelgan) lar hisobda
-  badgeUnsub.push(onSnapshot(collection(db,'enrollments'), snap=>{ const seen=enrollSeenAt(); const n=snap.docs.filter(d=>{ const x=d.data()||{}; const t=Date.parse(x.created||x.ts||'')||0; return t>seen; }).length; BADGES.enrollments=n; setTabBadge('enrollments', n); updateBell(); }, ()=>{}));
-  // O'qituvchi arizalari (applications) — hali baholanmaganlari
-  badgeUnsub.push(onSnapshot(collection(db,'applications'), snap=>{ const n=snap.docs.filter(d=>((d.data()||{}).status||'submitted')!=='graded').length; BADGES.applications=n; setTabBadge('applications', n); updateBell(); }, ()=>{}));
+  // Faqat SONI so'raladi (avval har o'zgarishda uch jadval to'liq — arizalar imtihon javoblari bilan — qayta yuklanardi).
+  const cnt=q=>getCountFromServer(q).then(x=>x.data().count);
+  // Qabul arizalari (enrollments) — faqat ko'rilmagan (yangi kelgan) lar hisobda; «ko'rilgan» vaqti har safar qayta o'qiladi
+  badgeUnsub.push(onTableChange(collection(db,'enrollments'), ()=>cnt(query(collection(db,'enrollments'), where('created','>',new Date(enrollSeenAt()).toISOString()))),
+    n=>{ BADGES.enrollments=n; setTabBadge('enrollments', n); updateBell(); }));
+  // O'qituvchi arizalari (applications) — hali baholanmaganlari (holati bo'sh qator ham — shuning uchun ayirma)
+  badgeUnsub.push(onTableChange(collection(db,'applications'), async()=>{ const [all,gr]=await Promise.all([cnt(collection(db,'applications')), cnt(query(collection(db,'applications'), where('status','==','graded')))]); return Math.max(0, all-gr); },
+    n=>{ BADGES.applications=n; setTabBadge('applications', n); updateBell(); }));
   // Ishga qabul (HR) anketalari — hali ko'rilmagan (status='new'); qo'ng'iroqcha umumiy soniga qo'shilmaydi (u qabul/tanlovga olib boradi)
-  badgeUnsub.push(onSnapshot(collection(db,'hr_applications'), snap=>{ const n=snap.docs.filter(d=>((d.data()||{}).status||'new')==='new').length; BADGES.hrrecruit=n; setTabBadge('hrrecruit', n); }, ()=>{}));
+  badgeUnsub.push(onTableChange(collection(db,'hr_applications'), ()=>cnt(query(collection(db,'hr_applications'), where('status','==','new'))),
+    n=>{ BADGES.hrrecruit=n; setTabBadge('hrrecruit', n); }));
 }
 
 /* ---- Firestore helpers ----
@@ -8639,12 +8646,13 @@ async function smsLogCard(el, _g){
     <div id="sl-body"><div class="loading">Yuklanmoqda…</div></div>`;
   let students=[]; try{ students=await loadCol('students'); }catch(e){}
   const nameOf={}; students.forEach(s=>{ const n=s.name||s.fullName||''; if(s.studentId) nameOf[s.studentId]=n; nameOf[s._id||s.id]=nameOf[s._id||s.id]||n; });
+  const SL_MAX=5000;   // bir oyda shundan ko'p bo'lsa — eng yangi shunchasi sanaladi va bu ekranda aytiladi
   const load=async()=>{
     const mon=$('#sl-month').value||cm, ty=$('#sl-type').value, st=$('#sl-st').value, body=$('#sl-body');
     const [y,m]=mon.split('-').map(Number); const start=`${mon}-01T00:00:00+05:00`, nx=m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,'0')}`, end=`${nx}-01T00:00:00+05:00`;
     body.innerHTML='<div class="loading">Yuklanmoqda…</div>';
     let rows=[];
-    try{ const snap=await getDocs(query(collection(db,'sms_log'), where('createdAt','>=',start), where('createdAt','<',end), orderBy('createdAt','desc'), limit(3000)));
+    try{ const snap=await getDocs(query(collection(db,'sms_log'), where('createdAt','>=',start), where('createdAt','<',end), orderBy('createdAt','desc'), limit(SL_MAX)));
       rows=snap.docs.map(d=>Object.assign({ id:d.id }, d.data())); }
     catch(e){ body.innerHTML=`<div class="empty">Xatolik: ${esc(e.code||e.message)}</div>`; return; }
     if(_g!==VIEW_GEN) return;
@@ -8654,10 +8662,10 @@ async function smsLogCard(el, _g){
     const errTxt=e=>{ const t=String(e||'').replace(/^rejected: /,''); if(!t) return ''; if(/moderat|модерац|шаблон/i.test(t)) return 'Eskiz: matn tasdiqlangan shablonga mos emas'; if(/bad_phone:intl/.test(t)) return 'Chet el raqami (SMS faqat +998)'; if(/bad_phone/.test(t)) return 'Telefon noto‘g‘ri'; if(/balance|баланс|limit/i.test(t)) return 'Eskiz: balans/limit'; return t.slice(0,80); };
     const MAX=300;
     body.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
-        <span class="chip">Jami: <b>${rows.length}</b></span>${Object.entries(SMS_ST_UZ).map(([k,v])=>bySt[k]?`<span class="chip" style="background:${v[1]};color:${v[2]}">${esc(v[0])}: <b>${bySt[k]}</b></span>`:'').join('')}
+        <span class="chip">Jami: <b>${rows.length}${rows.length>=SL_MAX?'+':''}</b></span>${Object.entries(SMS_ST_UZ).map(([k,v])=>bySt[k]?`<span class="chip" style="background:${v[1]};color:${v[2]}">${esc(v[0])}: <b>${bySt[k]}</b></span>`:'').join('')}
         ${Object.entries(SMS_TYPE_UZ).map(([k,v])=>byTy[k]?`<span class="chip">${esc(v)}: ${byTy[k]}</span>`:'').join('')}
         ${rows.some(r=>r.channel==='telegram')?`<span class="chip" style="background:#E0F2FE;color:#0369A1">✈️ Telegram: <b>${rows.filter(r=>r.channel==='telegram').length}</b></span>`:''}</div>
-      <div class="small muted" style="margin-bottom:8px">Tinch soatda (tunda) to‘xtatilgan xabarlar jurnalga yozilmaydi — ular keyingi ish vaqtida yuboriladi. «Noaniq» — Eskiz javobi kelmagan (SMS ketgan bo‘lishi mumkin; qayta yuborilmaydi).</div>
+      ${rows.length>=SL_MAX?`<div class="small" style="margin-bottom:8px;color:#B45309">Bu oyda ${SL_MAX} tadan ko‘p xabar bor — sonlar eng yangi ${SL_MAX} tasi bo‘yicha.</div>`:''}<div class="small muted" style="margin-bottom:8px">Tinch soatda (tunda) to‘xtatilgan xabarlar jurnalga yozilmaydi — ular keyingi ish vaqtida yuboriladi. «Noaniq» — Eskiz javobi kelmagan (SMS ketgan bo‘lishi mumkin; qayta yuborilmaydi).</div>
       ${shown.length?`<div class="tablewrap"><table><thead><tr><th>Vaqt</th><th>Tur</th><th>O‘quvchi</th><th>Oy</th><th>Raqam</th><th>Holat</th><th>Izoh</th></tr></thead><tbody>${shown.slice(0,MAX).map(r=>{ const s=SMS_ST_UZ[r.status]||[r.status||'?','#EEE','#333'];
           return `<tr><td data-label="Vaqt" class="small">${esc(admDT(r.createdAt))}</td><td data-label="Tur">${esc(SMS_TYPE_UZ[r.type]||r.type||'')}${r.type==='remind'?'<div class="small muted">qo‘lda</div>':''}<div class="small" style="color:${r.channel==='telegram'?'#0369A1':'var(--muted)'}">${r.channel==='telegram'?'✈️ Telegram':'📱 SMS'}</div></td>
             <td data-label="O‘quvchi">${esc(nameOf[r.studentId]||r.studentId||'—')}</td><td data-label="Oy" class="small">${esc(r.month||'')}</td>
