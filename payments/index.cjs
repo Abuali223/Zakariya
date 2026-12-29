@@ -1015,7 +1015,7 @@ async function uzCheck(b){
 }
 async function uzCreate(b){
   if(String(b.serviceId) !== String(UZUM.serviceId)) return uzFail(UZ.INVALID_SERVICE);
-  const raw = uzInvoiceId(b.params); if(!raw) return uzFail(UZ.NOT_ENOUGH_PARAMS);
+  const raw = uzInvoiceId(b.params); if(!raw || !(Number(b.amount) > 0)) return uzFail(UZ.NOT_ENOUGH_PARAMS);
   const { inv, via } = await resolveInvoiceByCode(raw); if(!inv) return uzFail(UZ.NOT_FOUND);
   if(inv.status === 'paid') return uzFail(UZ.ALREADY_PAID);
   if(inv.status === 'reversed' || inv.status === 'canceled') return uzFail(UZ.CANCELLED);   // qaytarilgan/bekor -> qayta to'lanmaydi
@@ -1193,6 +1193,9 @@ async function uzStatus(b){
   return { serviceId: UZUM.serviceId, transId: b.transId, status: map[pay.status] || 'CREATED' };
 }
 async function handleUzum(op, body){
+  // create / confirm / reverse / status — transId shart: usiz hamma so'rov bitta «uzum_undefined» yozuviga tushib, bir-birini bosardi
+  if(['create', 'confirm', 'reverse', 'status'].includes(op) && !String((body && body.transId) == null ? '' : body.transId).trim())
+    return uzFail(String(body && body.serviceId) !== String(UZUM.serviceId) ? UZ.INVALID_SERVICE : UZ.NOT_ENOUGH_PARAMS);
   switch(op){
     case 'check':   return uzCheck(body);
     case 'create':  return uzCreate(body);
@@ -1295,13 +1298,19 @@ function hikEvents(raw){
 function hikParse(raw){ return hikEvents(raw)[0] || { personId:'', name:'', status:'unknown', ts:'', serial:'', raw:null }; }
 function hikDay(ts){ const m=String(ts||'').match(/^(\d{4}-\d{2}-\d{2})/); if(m) return m[1];
   try{ return new Date(ts||Date.now()).toISOString().slice(0,10); }catch(e){ return new Date().toISOString().slice(0,10); } }
-// Istalgan vaqtni Asia/Tashkent (+05:00, DST yo'q) formatiga keltiradi:
+// Terminal vaqti server soatidan qancha farq qilishi mumkin: eski — 7 kun (hik.maxLateDays; terminal internetsiz turib, keyin yuboradi),
+//   kelajakda — 1 kun (soati biroz oldinda bo'lsa yozilaveradi). Tashqarisi — 'old' / 'future': davomatga emas, kutish ro'yxatiga.
+const HIK_LATE_MS = (Number(HIK.maxLateDays) > 0 ? Number(HIK.maxLateDays) : 7) * 864e5, HIK_AHEAD_MS = 864e5;
+function hikOutOfRange(tsStr, nowMs){ const t = Date.parse(tsStr); return t < nowMs - HIK_LATE_MS ? 'old' : t > nowMs + HIK_AHEAD_MS ? 'future' : ''; }
+// Istalgan vaqtni Asia/Tashkent (+05:00, DST yo'q) formatiga keltiradi (taqvimda yo'q sana, masalan 31-fevral — null):
 //   tz-ko'rsatilgan (Z yoki ±offset) -> o'sha instant +05:00 da; naive (offsetsiz) -> allaqachon mahalliy.
+function hikRealDay(m){ const d=new Date(Date.UTC(+m[1], +m[2]-1, +m[3])); return d.getUTCMonth()===+m[2]-1 && d.getUTCDate()===+m[3] && !(+m[4]>23 || +m[5]>59 || +m[6]>59); }
 function toTashkent(raw){
   const s=String(raw||'').trim(); if(!s) return null; const p=n=>String(n).padStart(2,'0');
-  if(/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s)){ const d=new Date(s); if(isNaN(d)) return null; const z=new Date(d.getTime()+5*3600000);
+  if(/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s)){ const q=s.match(/^(\d{4})-(\d{2})-(\d{2})/), d=new Date(s); if(isNaN(d) || (q && !hikRealDay(q))) return null; const z=new Date(d.getTime()+5*3600000);
     return `${z.getUTCFullYear()}-${p(z.getUTCMonth()+1)}-${p(z.getUTCDate())}T${p(z.getUTCHours())}:${p(z.getUTCMinutes())}:${p(z.getUTCSeconds())}+05:00`; }
   const m=s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
+  if(m && !hikRealDay(m)) return null;
   if(m) return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]||'00'}+05:00`;
   return null;
 }
@@ -1316,9 +1325,12 @@ function toTashkent(raw){
 //   doimiy 503 (terminal hodisani to'xtovsiz qayta yuboradi). Mazmuni bir xil (shaxs, instant, holat) to'qnashuv — takror (dup), yozilmaydi.
 const hikTsMs=v=>{ const t=Date.parse(String(v==null?'':v)); return isNaN(t) ? null : t; };
 const hikSameTs=(a,b)=>{ const x=hikTsMs(a), y=hikTsMs(b); return (x!=null && y!=null) ? x===y : String(a||'')===String(b||''); };
-async function hikWrite(rec){
-  const col=db.collection('staff_checkins');
-  const same=x=>!!x && String(x.personId||'')===rec.personId && hikSameTs(x.ts, rec.ts) && String(x.status||'')===rec.status;
+async function hikWrite(rec, table){
+  const col=db.collection(table||'staff_checkins');
+  // Vaqti yaroqsiz hodisa server vaqti bilan yoziladi (raw.vaqtXato — qurilma yuborgani): qayta kelganda vaqt boshqa bo'ladi, shu belgi solishtiriladi
+  const bad=o=>o && o.raw && o.raw.vaqtXato!=null ? String(o.raw.vaqtXato) : null;
+  const same=x=>!!x && String(x.personId||'')===rec.personId && String(x.status||'')===rec.status
+    && (bad(rec)!=null ? bad(x)===bad(rec) : hikSameTs(x.ts, rec.ts));
   const alt=rec.id+'_'+crypto.createHash('sha1').update(rec.personId+'|'+rec.ts+'|'+rec.status).digest('hex').slice(0,10);
   for(const id of [rec.id, alt, alt+'_2']){
     try{ await col.doc(id).create(Object.assign({}, rec, { id })); return { id, dup:false }; }
@@ -1330,11 +1342,24 @@ async function hikWrite(rec){
   }
   throw new Error('staff_checkins: id to\'qnashuvi hal bo\'lmadi ('+rec.id+')');
 }
-async function handleHikEvent(raw){
-  const evs=hikEvents(raw);
+// Multipart tana chegara (boundary) bo'yicha bo'laklanadi va rasm bo'laklari tashlanadi: rasm baytlaridagi tasodifiy qo'shtirnoq undan keyingi
+//   JSON'ni «satr ichida» qilib, hodisa jim yo'qolardi. Chegara sarlavhadan, bo'lmasa tananing birinchi qatoridan. Multipart emas — o'zi.
+function hikParts(raw, ctype){
+  const s=String(raw||''); let b=(/boundary="?([^";,\s]+)/i.exec(String(ctype||''))||[])[1];
+  if(!b || !s.includes('--'+b)) b=(/^\s*--([^\r\n]{1,200}?)\s*\r?\n/.exec(s)||[])[1];
+  if(!b) return [s];
+  const out=[];
+  for(const p of s.split('--'+b)){ const m=/^\s*\r?\n?([\s\S]*?)\r?\n\r?\n([\s\S]*)$/.exec(p); if(!m) continue;
+    if(!/content-type:\s*(image|application\/octet-stream|video|audio)/i.test(m[1])) out.push(m[2]); }
+  return out.length ? out : [s];
+}
+async function handleHikEvent(raw, ctype, nowMs){
+  const now=nowMs||Date.now(); let evs=[];
+  for(const p of hikParts(raw, ctype)) evs=evs.concat(hikEvents(p).filter(e=>e.personId || e.ts || e.serial));
+  if(!evs.length){ evs=hikEvents(raw); if(!evs.some(e=>e.personId || e.ts || e.serial)) console.error('[HIK] hodisa o‘qilmadi: '+String(raw||'').length+' belgi, turi '+String(ctype||'—').split(';')[0].slice(0,40)); }   // mazmuni yozilmaydi
   // RAW tana ataylab LOGLANMAYDI — Hik multipart ichida yuz-shabloni (biometrik) / ism bo'lishi mumkin.
   if(HIK.debug) console.error('[HIK-EVENT]', JSON.stringify(evs.map(e=>({pid:e.personId,status:e.status,ts:e.ts,serial:e.serial,device:e.device}))));
-  let written=0, skipped=0, failed=0, dups=0; const ids=[];
+  let written=0, skipped=0, failed=0, dups=0, held=0; const ids=[];
   for(const ev of evs){
     // FAQAT attributlanadigan davomat skani yoziladi: shaxs ID SHART.
     //   Eshik/tizim hodisalari va notanish yuz (employeeNo yo'q) -> o'tkazib yuboriladi.
@@ -1344,15 +1369,23 @@ async function handleHikEvent(raw){
     //   ko'rsatadi. Qurilma UTC (...Z) yuborsa — +5 soat suriladi; +05:00 yuborsa — o'zgarmaydi;
     //   offsetsiz (naive) yuborsa — allaqachon mahalliy deb olinadi. (Ilgari ev.ts as-is saqlanib,
     //   qurilma UTC yuborganda 07:37 -> 02:37 bo'lib ko'rinardi.)
-    const tsStr = toTashkent(ev.ts) || toTashkent(new Date().toISOString());
+    //   Yaroqsiz vaqt (taqvimda yo'q sana) — server vaqti bilan, belgi qo'yib: avval baza rad etib, terminal hodisani to'xtovsiz qayta yuborardi.
+    const okTs = toTashkent(ev.ts), tsStr = okTs || toTashkent(new Date(now).toISOString());
+    const rec = { id, personId:ev.personId, name:ev.name, status:ev.status, ts:tsStr, day:hikDay(tsStr), raw: okTs ? ev.raw : Object.assign({}, ev.raw, { vaqtXato: ev.ts.slice(0,40) }), createdAt: FieldValue.serverTimestamp() };
+    if(!okTs) console.error('[HIK] hodisa vaqti yaroqsiz — server vaqti bilan yozildi:', id);
     try{
-      const w=await hikWrite({ id, personId:ev.personId, name:ev.name, status:ev.status, ts:tsStr, day:hikDay(tsStr), raw:ev.raw, createdAt: FieldValue.serverTimestamp() });
+      const off = okTs ? hikOutOfRange(tsStr, now) : '';
+      if(off){
+        try{ const h=await hikWrite(Object.assign({}, rec, { reason: off }), 'staff_checkins_hold'); if(h.dup) dups++; else { held++; console.error('[HIK] hodisa vaqti shubhali ('+off+') — kutish ro‘yxatiga yozildi:', h.id, tsStr); } ids.push(h.id); continue; }
+        catch(e){ if(!/staff_checkins_hold/.test(String(e && e.message))) throw e; console.error('[HIK] kutish ro‘yxati jadvali yo‘q (baza hali yangilanmagan) — avvalgidek yoziladi'); }
+      }
+      const w=await hikWrite(rec);
       if(w.dup) dups++; else written++;
       ids.push(w.id);
     }catch(e){ failed++; console.error('[HIK] yozishda xato:', e.message); }
   }
   // (A2-F6) birorta skan yozilmasa — ok:false: HTTP javobi 5xx (terminal qayta yuboradi; avval 200 qaytib, skan jim yo'qolardi)
-  return { ok:failed===0, written, skipped, failed, dups, ids };
+  return { ok:failed===0, written, skipped, failed, dups, held, ids };
 }
 
 // Tartibli to'xtash (SIGTERM / SIGINT — serverni yangilash, qayta ishga tushirish): yangi ulanish qabul qilinmaydi, boshlangan so'rovlar (pul
@@ -1405,7 +1438,7 @@ if(require.main === module){
         //   2026-12-22 (№10): namunadagi / qisqa kalit — o'chiq; hik.allowIps berilsa — faqat terminal(lar) IP'sidan.
         if(!HIK_OK || !tseq(seg, HIK.secret) || (HIK_IPS.size && !HIK_IPS.has(clientIp(req)))){ res.writeHead(404); return res.end('not found'); }
         // (audit 2026-12-15, A2-F6) yozilmagan skan bo'lsa — 503: terminal hodisani qayta yuboradi (qayta yozish idempotent — hikWrite)
-        const hr = await handleHikEvent(raw);
+        const hr = await handleHikEvent(raw, req.headers['content-type']);
         if(!hr.ok){ res.writeHead(503, { 'Content-Type':'application/json' }); return res.end(JSON.stringify(hr)); }
         send(hr);
       }

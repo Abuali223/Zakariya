@@ -111,6 +111,7 @@ begin
       -- </kod-havolalari>
     ) as x(tbl, col)
     join information_schema.columns c on c.table_schema = 'public' and c.table_name = x.tbl and c.column_name = x.col
+    order by x.tbl, x.col   -- javob tartibi so'rov rejasiga bog'liq bo'lmasin
   loop
     continue when r.tbl = any(v);
     execute format('select exists (select 1 from public.%I where %I = $1)', r.tbl, r.col) into v_hit using p_id;

@@ -104,6 +104,7 @@ insert into public.users (id, email, name, role, status, verified, "extraRoles",
   ('U_LB','lb@example.org','Sinov Bloklangan Oqituvchi',null,'blocked',true,'[]','["uz-5-A"]','["uz-5-A"]','[]',null,'teacher'),
   ('U_BLK','bk@example.org','Sinov Bloklangan Ota',null,'blocked',true,'[]','[]','[]','[]',null,'parent');
 insert into public.classes (id, grade, lang, letter) values ('uz-5-A',5,'uz','A'), ('uz-7-B',7,'uz','B') on conflict (id) do nothing;
+drop index if exists public.students_studentid_uq;   -- eski bazada uchragan takror ID holatini o'xshatish uchun
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "stopFrom", "order") values
   ('s1','IQ-S01','Sinov Bola Bir',5,'A','uz','',null,1), ('s2','IQ-S02','Sinov Bola Ikki',7,'B','uz','',null,2),
   ('s3','IQ-S03','Sinov Bola Uch',5,'A','uz','',null,3), ('s4','IQ-S04','Sinov Bola Ketgan',7,'B','uz','chiqdi','2026-09-01',4),

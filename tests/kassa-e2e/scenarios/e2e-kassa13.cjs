@@ -25,6 +25,7 @@ const PHONE = '009876543';   // to'qima telefon (+998 00 … — mavjud bo'lmaga
      insert into public.payments (id, "studentId", provider, amount, status, raw, "payerName", "payerPhone", "payerClass", matched, "createdAt")
        values ('e13-unm', '', 'click', 770000, 'unmatched', '{"phone":"+998${PHONE}"}', 'Sinov To''lovchi', '+998${PHONE}', 'Z9Q4KX', false, now())
        on conflict (id) do nothing;
+     delete from public.invoices where "studentId" = 'IQ-0001' and month = '${mon}' and id <> 'e13-inv';   -- bitta oyga bitta faktura (bazada takrorga yo'l yo'q)
      insert into public.invoices (id, "studentId", "studentName", month, amount, "paidAmount", status, "classKey", "sickDaysApplied", "sickAmount", "sickNoteRefs")
        values ('e13-inv', 'IQ-0001', 'Eski Ism', '${mon}', 1500000, 0, 'pending', '4A', 1, 50000, '{"e13sn": ["${today}"]}') on conflict (id) do nothing;
      insert into public.expenses (id, date, month, category, amount, note, method)

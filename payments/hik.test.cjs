@@ -11,10 +11,12 @@
 const fs = require('fs'), path = require('path'), Module = require('module');
 
 const { makeFake } = require('./_fake-sb.cjs');
-const state = { staff_checkins: {} };
+const state = { staff_checkins: {}, staff_checkins_hold: {} };
 // state.__failWrite = N -> keyingi N ta staff_checkins yozuvi (insert / upsert) xato qaytaradi (bazaga ulanish uzilishi)
 const mkClient = () => { const f = makeFake(state); const from0 = f.from.bind(f);
   f.from = t => { const a = from0(t);
+    if (t === 'staff_checkins_hold' && state.__noHold) { const e = { code: 'PGRST205', message: "Could not find the table 'public.staff_checkins_hold' in the schema cache" };
+      return { insert: () => Promise.resolve({ error: e }), upsert: () => Promise.resolve({ error: e }), select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: null, error: e }) }) }) }; }
     if (t === 'staff_checkins') { const ins = a.insert.bind(a), ups = a.upsert.bind(a);
       const fail = () => (state.__failWrite--, Promise.resolve({ error: { message: 'fake: write failed' } }));
       a.insert = o => (state.__failWrite > 0 ? fail() : ins(o));
@@ -28,7 +30,10 @@ const CFGFILE = path.join(__dirname, '_hik-config.json');
 fs.writeFileSync(CFGFILE, JSON.stringify({ backend: 'supabase', supabaseUrl: 'http://x', serviceRoleKey: 'k', hik: { secret: 'SINOVSIR' } }));
 process.env.IQROR_CONFIG = '_hik-config.json';
 
-const { handleHikEvent, hikEvents } = require('./index.cjs');
+const { handleHikEvent: handleHik, hikEvents } = require('./index.cjs');
+// Hodisa vaqtlari 2026-12-14 — sinov qaysi kuni yurgizilsa ham bir xil natija uchun server soati beriladi (H7 oraliqni tekshiradi).
+const T0 = Date.parse('2026-12-14T20:00:00+05:00');
+const handleHikEvent = (raw, ctype, now) => handleHik(raw, ctype, now || T0);
 
 let fails = 0; const ok = (c, m) => { console.log((c ? '✓ ' : '✗ FAIL ') + m); if (!c) fails++; };
 const xml = o => `<?xml version="1.0" encoding="UTF-8"?><EventNotificationAlert>${o.ip ? `<ipAddress>${o.ip}</ipAddress>` : ''}${o.mac ? `<macAddress>${o.mac}</macAddress>` : ''}`
@@ -92,7 +97,37 @@ const byPid = pid => rows().filter(r => r.personId === pid);
   // H5: HTTP yo'li — ok:false bo'lsa 5xx (terminal qayta yuboradi)
   const src = fs.readFileSync(path.join(__dirname, 'index.cjs'), 'utf8');
   const i = src.indexOf("req.url.startsWith('/hik/')"), route = i >= 0 ? src.slice(i, src.indexOf('else {', i)) : '';
-  ok(/const hr = await handleHikEvent\(raw\);/.test(route) && /if\(!hr\.ok\)\{ res\.writeHead\(503/.test(route), '/hik/ yo‘li yozilmagan skan bo‘lsa 503 qaytaradi');
+  ok(/const hr = await handleHikEvent\(raw, req\.headers\['content-type'\]\);/.test(route) && /if\(!hr\.ok\)\{ res\.writeHead\(503/.test(route), '/hik/ yo‘li yozilmagan skan bo‘lsa 503 qaytaradi');
+
+  // H7: terminal vaqti server soatidan ancha farq qilsa — davomatga emas, kutish ro'yxatiga (qayta kelsa ham bitta yozuv)
+  const hold = () => Object.values(state.staff_checkins_hold), at = (ts, serial, pid) => xml({ mac: 'aa:bb:cc:00:00:01', ts, pid: pid || 'C201', name: 'Sinov', serial });
+  const n0 = rows().length, dt = async (ts, s) => { const r = await handleHikEvent(at(ts, s)); return `${r.ok ? 'ok' : '503'}:${r.written}/${r.held}/${r.dups}`; };
+  const h7 = [await dt('2025-01-02T08:00:00+05:00', 701), await dt('1970-01-01T00:00:00Z', 702), await dt('2027-06-01T08:00:00+05:00', 703), await dt('2025-01-02T08:00:00+05:00', 701)];
+  ok(h7.join(' ') === 'ok:0/1/0 ok:0/1/0 ok:0/1/0 ok:0/0/1' && rows().length === n0 && hold().length === 3, 'eski yil, 1970 va kelajak — kutish ro‘yxatida, davomatga yozilmaydi: ' + h7.join(' '));
+  ok(hold().map(x => x.reason).sort().join() === 'future,old,old' && hold().every(x => x.personId === 'C201' && x.day && x.decision == null), 'sababi va kuni yozilgan');
+  const h7b = [await dt('2026-12-08T08:00:00+05:00', 704), await dt('2026-12-14T22:00:00+05:00', 705)];
+  ok(h7b.join(' ') === 'ok:1/0/0 ok:1/0/0', '6 kun kechikkan (internetsiz turgan terminal) va soati 2 soat oldindagi — avvalgidek yoziladi: ' + h7b.join(' '));
+
+  // H8: multipart — rasm JSON'dan oldin kelsa ham hodisa o'qiladi; o'qib bo'lmasa — jurnalda mazmunsiz qator
+  const json = JSON.stringify({ dateTime: '2026-12-14T09:00:00+05:00', macAddress: 'aa:bb:cc:00:00:01', AccessControllerEvent: { employeeNoString: 'C202', name: 'Sinov', attendanceStatus: 'checkIn', serialNo: 801 } });
+  const part = (h, b) => `--chegara42\r\n${h}\r\n\r\n${b}\r\n`, img = 'JFIF " { \\ {{ rasm " baytlari }';
+  const mp = part('Content-Disposition: form-data; name="Picture"; filename="a.jpg"\r\nContent-Type: image/jpeg', img) + part('Content-Disposition: form-data; name="event_log"\r\nContent-Type: application/json', json) + '--chegara42--\r\n';
+  const r80 = await handleHikEvent(mp, 'multipart/form-data; boundary=chegara42'), r81 = await handleHikEvent(mp.replace(/801/, '802'));   // 2-si: sarlavhasiz
+  ok(r80.written === 1 && r81.written === 1 && byPid('C202').length === 2, 'rasm birinchi kelgan hodisa yozildi (chegara sarlavhadan ham, tanadan ham): ' + JSON.stringify([r80.written, r81.written]));
+  const r82 = await handleHikEvent(part('Content-Type: application/json', json.replace('801', '803')) + part('Content-Type: image/jpeg', img) + '--chegara42--', 'multipart/form-data; boundary="chegara42"');
+  ok(r82.written === 1, 'odatdagi tartib (JSON birinchi) — avvalgidek');
+  const errs = [], ce = console.error; console.error = (...a) => errs.push(a.join(' '));
+  const r83 = await handleHikEvent('zz maxfiy matn zz', 'text/plain'); console.error = ce;
+  ok(r83.ok && r83.written === 0 && errs.some(e => /hodisa o‘qilmadi/.test(e)) && !/maxfiy/.test(errs.join()), 'o‘qib bo‘lmagan tana — jurnalda qator bor, mazmuni yo‘q');
+
+  // H9: taqvimda yo'q sana — server vaqti va belgi bilan yoziladi (avval baza rad etib, terminal to'xtovsiz qayta yuborardi)
+  const bad = at('2026-02-31T08:00:00+05:00', 901, 'C203'), r90 = await handleHikEvent(bad), r91 = await handleHikEvent(bad, '', T0 + 6e4);
+  const c3 = byPid('C203');
+  ok(r90.ok && r90.written === 1 && r91.dups === 1 && c3.length === 1 && c3[0].ts === '2026-12-14T20:00:00+05:00' && c3[0].raw.vaqtXato === '2026-02-31T08:00:00+05:00', 'yaroqsiz sana — server vaqti, belgi; qayta kelsa takror yo‘q: ' + JSON.stringify(c3.map(x => [x.ts, x.raw.vaqtXato])));
+  // H10: kutish ro'yxati jadvali hali yo'q (server bazadan oldin yangilangan) — skan yo'qolmaydi, avvalgidek yoziladi
+  state.__noHold = true;
+  const r100 = await handleHikEvent(at('2025-01-03T08:00:00+05:00', 1001, 'C204')); state.__noHold = false;
+  ok(r100.ok && r100.written === 1 && byPid('C204').length === 1, 'jadval yo‘q — avvalgidek yoziladi');
 
   fs.unlinkSync(CFGFILE);
   console.log('\n' + (fails ? ('❌ ' + fails + ' FAILED') : '✅ ALL PASS — terminal skanlari yo‘qolmaydi va bir-birining ustiga yozilmaydi'));

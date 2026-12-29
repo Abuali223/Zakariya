@@ -24,7 +24,6 @@ do $g$ begin
 end $g$;
 -- Bu to'plam qoidalarni aniq summalar bilan (chegaradan 1 so'm ortiq va h.k.) sinaydi — naqd pul qadami (reliz 71, 500 so'm) o'chirilgan;
 --   qadamning o'zi — test-kassa-step.sql
-update public.fin_org set extra = extra || '{"cashStep":0}'::jsonb where id = 'main';
 create schema if not exists zz;
 create or replace function zz.as(p_uid text, p_q text) returns text language plpgsql as $$
 declare r text; v_hint text;
@@ -134,7 +133,7 @@ select zz.chk('S2 qayta yuborish — takror, yangi hujjat yo''q',
   '"dup": true.* / 1$');
 select zz.chk('S2b o''sha kalit, boshqa summa — rad', zz.rpc('U_KAS', 'kassa_salary_pay', zz.sal('sp_IQT-T1_2026-12_n1', 'cash', 'IQT-T1', 'teachers:tch1', '2026-12', 999)), '^ERR 22023 \[kassa:ref_mismatch\]');
 select zz.chk('S3 tasdiqlangan vedomostdan ortiq — rad (qolgan 1 900 000)',
-  zz.rpc('U_KAS', 'kassa_salary_pay', zz.sal('sp_IQT-T1_2026-12_n2', 'cash', 'IQT-T1', 'teachers:tch1', '2026-12', 1900001)), '^ERR 23514 .*berish mumkin: 1900000');
+  zz.rpc('U_KAS', 'kassa_salary_pay', zz.sal('sp_IQT-T1_2026-12_n2', 'cash', 'IQT-T1', 'teachers:tch1', '2026-12', 1900500)), '^ERR 23514 .*berish mumkin: 1900000');
 select zz.chk('S3b atomar: rad etilgan to''lovdan iz yo''q',
   (select count(*) from public.salary_payments where id = 'sp_IQT-T1_2026-12_n2') || '/' || (select count(*) from public.cash_docs where op = 'out_salary') || '/' || zz.bal(), '^0/1/4000000$');
 select zz.chk('S4 Moliya menejeri naqd maosh bera olmaydi', zz.rpc('U_FM', 'kassa_salary_pay', zz.sal('sp_IQT-T1_2026-12_n3', 'cash', 'IQT-T1', 'teachers:tch1', '2026-12', 1000)), '^ERR 42501 \[kassa:cash_role\]');
@@ -528,7 +527,7 @@ select zz.chk('Q0 04.01 yopildi; 06.01: naqd avans 200 000 berildi (avans yozuvi
   '^closed:posted:200000:2027-01$');
 select zz.chk('Q2 rad: oy tanlanmagan; naqd avans qoldig''idan katta (karta avansi 50 000 hisobga olinmaydi); Moliya menejeri kirim yozmaydi; boshqa statiya',
   zz.rpc('U_KAS', 'kassa_receipt', '{"op":"in_staff_return","amount":80000,"partyType":"employee","partyId":"staff:st1","articleId":"OP-08","basis":"Ortiqcha avans qaytdi","clientRef":"q3-000001"}') || ' | '
-  || zz.rpc('U_KAS', 'kassa_receipt', '{"op":"in_staff_return","amount":200001,"month":"2027-01","partyType":"employee","partyId":"staff:st1","articleId":"OP-08","basis":"Ortiqcha avans qaytdi","clientRef":"q3-000001"}') || ' | '
+  || zz.rpc('U_KAS', 'kassa_receipt', '{"op":"in_staff_return","amount":200500,"month":"2027-01","partyType":"employee","partyId":"staff:st1","articleId":"OP-08","basis":"Ortiqcha avans qaytdi","clientRef":"q3-000001"}') || ' | '
   || zz.rpc('U_FM', 'kassa_receipt', '{"op":"in_staff_return","amount":80000,"month":"2027-01","partyType":"employee","partyId":"staff:st1","articleId":"OP-08","basis":"Ortiqcha avans qaytdi","clientRef":"q3-000001"}') || ' | '
   || zz.rpc('U_KAS', 'kassa_receipt', '{"op":"in_staff_return","amount":80000,"month":"2027-01","partyType":"employee","partyId":"staff:st1","articleId":"OP-22","basis":"Ortiqcha avans qaytdi","clientRef":"q3-000001"}') || ' | '
   || (select count(*) from public.cash_docs where op = 'in_staff_return'),
@@ -572,7 +571,7 @@ select zz.chk('Q7 Direktor oyni qayta ochdi — qaytim shu kuni bekor qilindi: m
 --   tasdiqlangan 3 000 000, qolgani 1 400 000
 select zz.put('Qc0', app.salary_carry('IQT-T1', '2027-01')::text);
 select zz.chk('Q8 maosh qaytimi naqd berilgan maoshdan (100 000 + 1 000 000; o''zaro hisob kirmaydi) katta — rad',
-  zz.rpc('U_KAS', 'kassa_receipt', '{"op":"in_staff_return","amount":1100001,"month":"2026-12","partyType":"employee","partyId":"teachers:tch1","articleId":"OP-09","basis":"Ortiqcha maosh qaytdi","clientRef":"q9-000001"}'),
+  zz.rpc('U_KAS', 'kassa_receipt', '{"op":"in_staff_return","amount":1100500,"month":"2026-12","partyType":"employee","partyId":"teachers:tch1","articleId":"OP-09","basis":"Ortiqcha maosh qaytdi","clientRef":"q9-000001"}'),
   '^ERR P0001 \[kassa:staff_over\].*berilgan 1100000 so''m');
 select zz.put('Q9', zz.rpc('U_KAS', 'kassa_receipt', '{"op":"in_staff_return","amount":300000,"month":"2026-12","partyType":"employee","partyId":"teachers:tch1","articleId":"OP-09","basis":"Ortiqcha maosh qaytdi","clientRef":"q9-000001"}'));
 select zz.chk('Q9 maosh qaytdi: Dt 5010 Kt 6710 (OP-09); maosh yozuvi −300 000 (oy hisob qiymatlari o''zgarmagan), qoldiq hisobi +300 000',
@@ -584,7 +583,7 @@ select zz.chk('Q9b kassir oynasi: dekabr naqd maosh berilgan 1 100 000, qaytgan 
   (select (j -> 'salary' ->> 'paid') || '/' || (j -> 'salary' ->> 'returned') || '/' || (j -> 'salary' ->> 'net') || ':' || (j ->> 'locked')
      from (select zz.js(zz.as('U_KAS', $q$select public.kassa_staff_open('main', 'teachers:tch1', '2026-12')::text$q$)) as j) q), '^1100000/300000/800000:true$');
 select zz.chk('Q10 darvoza qaytgan summani ko''radi: berish mumkin 1 700 000 (1 400 000 + qaytgan 300 000), undan ortiq — rad',
-  zz.rpc('U_KAS', 'kassa_salary_pay', zz.sal('sp_IQT-T1_2026-12_q10', 'cash', 'IQT-T1', 'teachers:tch1', '2026-12', 1700001)), '^ERR 23514 .*berish mumkin: 1700000');
+  zz.rpc('U_KAS', 'kassa_salary_pay', zz.sal('sp_IQT-T1_2026-12_q10', 'cash', 'IQT-T1', 'teachers:tch1', '2026-12', 1700500)), '^ERR 23514 .*berish mumkin: 1700000');
 select zz.put('Q10', zz.rpc('U_KAS', 'kassa_salary_pay', zz.sal('sp_IQT-T1_2026-12_q10', 'cash', 'IQT-T1', 'teachers:tch1', '2026-12', 1700000)));
 select zz.chk('Q10b qaytgan maosh qayta berildi — dekabr to''liq yopildi: qoldiq 0',
   (zz.js(zz.get('Q10')) -> 'kassa' ->> 'status') || ':' || trim_scale(app.salary_carry('IQT-T1', '2027-01')) || ':' || zz.get('Qc0'), '^posted:0:1400000$');
@@ -734,7 +733,7 @@ select zz.chk('OC5 shu kunda bekor qilish (ma''lumot qatori bilan ham): faktura 
 -- (RC) crit-2: o'quvchi avansini naqd qaytarish — Direktor so'rovi (= tasdiq), pul kassadan; avans pul berilganda kamayadi
 select zz.chk('RC0 rad: Moliya menejeri; avansdan katta summa; avansi yo''q o''quvchi; noma''lum maqsad',
   zz.rpc('U_FM', 'kassa_refund_request', '{"target":"credit","id":"T-6","amount":100000,"reason":"O''quvchi ketdi","payee":"Sinov Ota Onaevich","clientRef":"rf_rc0_000001"}') || ' | '
-  || zz.rpc('U_DIR', 'kassa_refund_request', '{"target":"credit","id":"T-6","amount":300001,"reason":"O''quvchi ketdi","payee":"Sinov Ota Onaevich","clientRef":"rf_rc0_000002"}') || ' | '
+  || zz.rpc('U_DIR', 'kassa_refund_request', '{"target":"credit","id":"T-6","amount":300500,"reason":"O''quvchi ketdi","payee":"Sinov Ota Onaevich","clientRef":"rf_rc0_000002"}') || ' | '
   || zz.rpc('U_DIR', 'kassa_refund_request', '{"target":"credit","id":"T-2","amount":1000,"reason":"O''quvchi ketdi","payee":"Sinov Ota Onaevich","clientRef":"rf_rc0_000003"}') || ' | '
   || zz.rpc('U_DIR', 'kassa_refund_request', '{"target":"avans","id":"T-6","amount":1000,"reason":"O''quvchi ketdi","payee":"Sinov Ota Onaevich","clientRef":"rf_rc0_000004"}'),
   '^ERR 42501.* \| ERR 22023 \[kassa:credit_over\].*avansi 300000 so''m \| ERR 22023 \[kassa:credit_none\].*avans yo''q \| ERR 22023 \[kassa:bad_input\]');
@@ -789,7 +788,7 @@ select zz.put('RN0p8', (app.kassa_reconcile('2027-01-06', '2027-01-06') -> 'p8')
 select zz.chk('RN0 rad: Moliya menejeri; usul naqd; avansdan katta summa; oluvchi yozilmagan; sabab yo''q',
   zz.rpc('U_FM', 'fin_refund_credit', '{"sid":"T-6","amount":10000,"method":"bank","reason":"O''quvchi ketdi","payee":"Sinov Ota Onaevich","clientRef":"rf_rn0_000001"}') || ' | '
   || zz.rpc('U_DIR', 'fin_refund_credit', '{"sid":"T-6","amount":10000,"method":"cash","reason":"O''quvchi ketdi","payee":"Sinov Ota Onaevich","clientRef":"rf_rn0_000002"}') || ' | '
-  || zz.rpc('U_DIR', 'fin_refund_credit', '{"sid":"T-6","amount":50001,"method":"bank","reason":"O''quvchi ketdi","payee":"Sinov Ota Onaevich","clientRef":"rf_rn0_000003"}') || ' | '
+  || zz.rpc('U_DIR', 'fin_refund_credit', '{"sid":"T-6","amount":50500,"method":"bank","reason":"O''quvchi ketdi","payee":"Sinov Ota Onaevich","clientRef":"rf_rn0_000003"}') || ' | '
   || zz.rpc('U_DIR', 'fin_refund_credit', '{"sid":"T-6","amount":10000,"method":"bank","reason":"O''quvchi ketdi","payee":"Ota","clientRef":"rf_rn0_000004"}') || ' | '
   || zz.rpc('U_DIR', 'fin_refund_credit', '{"sid":"T-6","amount":10000,"method":"card","reason":"","payee":"Sinov Ota Onaevich","clientRef":"rf_rn0_000005"}'),
   '^ERR 42501.* \| ERR 22023 \[kassa:bad_input\].* \| ERR 22023 \[kassa:credit_over\].*avansi 50000 so''m \| ERR 22023 \[kassa:party\].* \| ERR 22023 \[kassa:reason\]');

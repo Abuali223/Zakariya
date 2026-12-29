@@ -160,6 +160,12 @@ const basic = (l, p) => ({ authorization: 'Basic ' + Buffer.from(l + ':' + p).to
   ok(rv6.status === 'REVERSED' && state.payments['uzum_TX6'].status === 'reversed', 'poyga 2: reverse -> REVERSED, to\'lov «reversed»');
   ok(state.invoices['S6__2026-12'].status === 'pending' && Number(state.invoices['S6__2026-12'].paidAmount) === 0, 'poyga 2: confirm qo\'llagan pul qaytarildi — faktura to\'langan qolmadi ★');
 
+  // 5h) majburiy maydonlar: transId (hamma amalda) va summa (create) yo'q — 10005, yozuv yaratilmaydi
+  const n5 = Object.keys(state.payments).length, miss = [];
+  for (const [op, b] of [['create', { params: { invoice: INV }, amount: AMT }], ['create', { params: { invoice: INV }, amount: AMT, transId: ' ' }], ['create', { params: { invoice: INV }, transId: 'TXn' }], ['confirm', {}], ['reverse', {}], ['status', {}]])
+    miss.push((await handleUzum(op, Object.assign({ serviceId: SID }, b))).errorCode);
+  ok(miss.every(c => c === 10005) && Object.keys(state.payments).length === n5 && !state.payments.uzum_undefined, 'transId / summa yo\'q -> 10005, yozuv yo\'q: ' + miss.join(','));
+
   // 6) noma'lum operatsiya
   const un = await handleUzum('foo', { serviceId: SID });
   ok(un.errorCode === 10003, 'noma\'lum op -> 10003');

@@ -232,6 +232,10 @@ set local iqror.migrating = '1';
 \ir doc-prints.sql
 -- 2026-12-24 (egasi): chat — o'qituvchi va o'quvchi, har sinf × fan alohida; fayllar; har 30-iyunda tozalanadi (auth/chat-cleanup.cjs)
 \ir chat.sql
+-- 2026-12-29: noto'g'ri qiymat, takror ID / faktura va to'langan fakturani o'chirish bazaning o'zida to'xtaydi (eski qatorlar tegilmaydi)
+\ir baza-cheklov.sql
+-- 2026-12-29: bitta amalda (yarim yozilmaydigan) saqlashlar: davomat kuni, sinf rahbari, narx jadvali
+\ir bir-amalda.sql
 -- YANGI migratsiyalar SHU QATORDAN YUQORIGA qo'shiladi: rls-timing.sql, rls-plpgsql.sql va rls-initplan.sql doim OXIRGI uch fayl (chain.sh tekshiradi).
 \ir rls-timing.sql
 \ir rls-plpgsql.sql

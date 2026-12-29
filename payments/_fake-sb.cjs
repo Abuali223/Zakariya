@@ -40,7 +40,7 @@ function badRead(table, fields) { const cols = SCHEMA && SCHEMA[table]; if (!Arr
 const TSTZ = {
   applied_payments: ['createdAt'], class_announcements: ['createdAt', 'expiresAt'], credit_ledger: ['at'], invoices: ['paidAt', 'reversedAt', 'createdAt'],
   notify_queue: ['createdAt', 'processedAt'], notify_settings: ['enabledAt', 'updatedAt'], payments: ['createdAt', 'statusAt', 'receivedAt', 'reversedAt'],
-  refunds: ['createdAt'], sms_log: ['createdAt'], staff_checkins: ['ts', 'createdAt'], student_code_prev: ['retiredAt'], student_codes: ['updatedAt'],
+  refunds: ['createdAt'], sms_log: ['createdAt'], staff_checkins: ['ts', 'createdAt'], staff_checkins_hold: ['ts', 'createdAt', 'decidedAt'], student_code_prev: ['retiredAt'], student_codes: ['updatedAt'],
   student_credit: ['updatedAt'], students: ['updatedAt'], telegram_links: ['verifiedAt', 'lastReverifyAt', 'blockedAt', 'createdAt', 'updatedAt'],
 };
 function pgTs(v) {

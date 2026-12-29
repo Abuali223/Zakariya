@@ -144,6 +144,19 @@ begin
   v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'big', 'group', 'review', 'n', jsonb_array_length(v_rows), 'rows', v_rows,
     'level', 'info'));
 
+  -- provayder qaytargan, lekin o'quvchi hisobi hali qo'lda tuzatilmagan to'lovlar («To'lovlar» → qo'lda qaytariladiganlar): shu bo'lsa
+  --   4010 − 6310 solishtiruvi mos kelmaydi va oy qulflanmaydi — sababi shu yerda ko'rinadi (ismsiz: to'lov kaliti, kun, summa)
+  select count(*), coalesce(sum(z.amount), 0),
+         coalesce(jsonb_agg(jsonb_build_object('id', z.id, 'day', z.d, 'amount', z.amount) order by z.d, z.id) filter (where z.rn <= 100), '[]'::jsonb)
+    into v_n, v_s, v_rows
+    from (select y.*, row_number() over (order by y.d, y.id) as rn
+            from (select p.id, p.amount, (coalesce(p."reversedAt", p."createdAt") at time zone 'Asia/Tashkent')::date as d
+                    from public.payments p
+                   where p.status = 'reversed' and p.raw ->> 'needsManualReverse' = 'true' and coalesce(p.raw ->> 'manualReverseDone', '') <> 'true') y
+           where y.d <= v_to) z;
+  v_items := v_items || jsonb_build_array(jsonb_build_object('code', 'mrev', 'group', 'review', 'n', v_n, 'sum', v_s, 'rows', v_rows,
+    'level', case when v_n = 0 then 'ok' else 'warn' end));
+
   select count(*) filter (where x ->> 'level' = 'error'), count(*) filter (where x ->> 'level' = 'warn') into v_n, v_a
     from jsonb_array_elements(v_items) x;
   v_lvl := case when v_n > 0 then 'error' when v_a > 0 then 'warn' else 'ok' end;

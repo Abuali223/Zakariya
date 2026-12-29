@@ -7,13 +7,15 @@
 //   Ma'lumotlar to'qima.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { monthRange, anText, sourceLabel, kindLabel, osvSheet, osvDrill, cardSheet, journalSheet, analysisSheet, fileName, stepLabel, mc1Label, closeSummary, som, payWho, paySummary, taxPayload, payrollSheet, runLabel,
   parseAn, anStr, parseAmt, tplLines, manualPayload, reclassPayload, manualSummary, mcCounts, newReqId,
   subconto, regroup, packCheck, onecSheet, packJournalSheet, packCardsSheet, packAnalysisSheet, packCover, packSheets, packFileName,
   reconKey, reconSummary, reconSheet, RECON_SEC, targetPayload, targetCheckText, targetSummary, targetSheet,
   formsProblems, formsSummary, formsSheets, formsFileName, cfProblems, cfSummary, cfSheets, cfFileName,
   accrualProblems, accrualSummary, accrualSheet, accrualFileName, monLabel,
-  ctlTitle, ctlDetail, controlSummary, controlSheet, controlFileName } from './fin-gl.js';
+  ctlTitle, ctlDetail, controlSummary, controlSheet, controlFileName,
+  openWhy, openSummary, openForm, openPayload, openSheet, openFileName } from './fin-gl.js';
 
 const OSV = { from: '2027-01-01', to: '2027-01-31', account: null, by: null, masked: true, balanced: true,
   rows: [{ account: '4010', name: 'Xaridorlar', key: '', oDt: 0, oKt: 0, tDt: 1500000, tKt: 1100000, cDt: 400000, cKt: 0 },
@@ -549,6 +551,9 @@ test('ctlTitle / ctlDetail: band nomi va qisqa izohi; ism faqat names bo‘lsa (
   assert.equal(ctlDetail(it('adv4230'), { E: { 'staff:s1': 'Sinov Hisobdor' } }), '1 ta, 60 000: Sinov Hisobdor — 60 000 (57 kun)');
   assert.equal(ctlDetail(it('manual')), '2 ta, 130 000');
   assert.equal(ctlDetail(it('late')), 'yo‘q');
+  assert.match(ctlDetail({ code: 'mrev', n: 1, sum: 700000 }), /^1 ta, 700 000 — «To‘lovlar» bo‘limida qo‘lda tuzating/); assert.equal(ctlDetail({ code: 'mrev', n: 0 }), 'yo‘q');
+  assert.notEqual(ctlTitle('mrev'), 'mrev');
+  assert.ok(controlSheet({ ...S, items: [{ code: 'mrev', group: 'review', level: 'warn', n: 1, sum: 5, rows: [{ id: 'p1', day: '2027-01-10', amount: 5 }] }] }).rows.some(r => r[0] === 'p1' && r[1] === '10.01.2027' && r[2] === 5));
   assert.equal(ctlDetail({ code: 'forms', n: 1, diff: 100, tech0000: 0, unmapped: [] }), 'aktiv − passiv 100');
 });
 
@@ -574,4 +579,67 @@ test('controlSheet / controlFileName: bandlar jadvali, tafsilot bo‘limlari, «
   assert.equal(d.rows[d.rows.findIndex(r => r[0] === '4230 — harakatsiz hisobdor qoldiqlari') + 2][0], 'Sinov Hisobdor');
   assert.equal(controlFileName(CT()), 'bosh-kitob-nazorat-2027-02-ismsiz.xlsx');
   assert.equal(controlFileName({ ...CT(), masked: false }), 'bosh-kitob-nazorat-2027-02.xlsx');
+});
+
+// ---------- boshlang'ich qoldiq (F4.4) ----------
+const OP = (x = {}) => ({ start: '2027-01-01', asOf: '2026-12-31', snapshots: [{ id: 's1', version: 1 }], opening: { id: 'gop_1', rev: 3, status: 'draft', note: '', problems: [{ level: 'warn', message: 'Sinov ogohlantirishi', amount: 5000 }],
+  check: { ready: false, reasons: ['control_missing:6310'], debit: 1000, credit: 1000, accounts: [
+    { account: '4010', name: 'Xaridorlar', system: 900, adjust: 100, accountant: 0, total: 1000, lines: 2, required: true, control: 1000, diff: 0, ok: true },
+    { account: '6310', name: 'Avanslar', system: -700, adjust: 0, accountant: 0, total: -700, lines: 1, required: true, control: null, diff: null, ok: false },
+    { account: '8330', name: 'Ustav', system: 0, adjust: 0, accountant: -300, total: -300, lines: 1, required: false, control: null, diff: null, ok: true }] },
+  lines: [{ account: '4010', debit: 900, credit: 0, origin: 'system' }, { account: '4010', debit: 100, credit: 0, origin: 'adjust' }, { account: '6310', debit: 0, credit: 700, origin: 'system' },
+    { account: '8330', debit: 0, credit: 300, origin: 'accountant', articleId: null, analytics: { F: 'cp1' }, note: 'Ustav' }] }, ...x });
+
+test('openWhy: serverdagi har sabab kodi uchun oddiy matn bor', () => {
+  const sql = readFileSync(new URL('../../migration/fin-gl-opening.sql', import.meta.url), 'utf8');
+  const codes = [...new Set([...sql.matchAll(/v_reasons := v_reasons \|\| \(?'([a-z_]+):?'/g)].map(m => m[1]))];
+  assert.ok(codes.length >= 11, codes.join());
+  for (const c of codes) assert.notEqual(openWhy(c + ':4010', '2026-12-31'), c + ':4010', c);
+  assert.equal(openWhy('control_diff:6310'), '6310: buxgalter raqami bilan farq bor');
+  assert.equal(openWhy('constructor'), 'constructor');
+});
+
+test('openSummary: surat yo‘q / tuzilmagan / ish qoldi / tayyor / tasdiqlangan / bekor', () => {
+  assert.match(openSummary(OP({ opening: null, snapshots: [] })).text, /surati hali olinmagan/);
+  assert.match(openSummary(OP({ opening: null })).text, /hali tuzilmagan/);
+  assert.match(openSummary(OP()).text, /1 ta ish qoldi/);
+  const o = OP().opening;
+  assert.equal(openSummary(OP({ opening: { ...o, check: { reasons: [] } } })).tone, 'ok');
+  assert.match(openSummary(OP({ opening: { ...o, status: 'approved', approvedByName: 'Sinov', approvedAt: '2027-01-05T09:00' } })).text, /^Tasdiqlangan — Sinov, 05\.01\.2027$/);
+  assert.match(openSummary(OP({ opening: { ...o, status: 'void', voidReason: 'xato' } })).text, /^Bekor qilingan — xato$/);
+});
+
+test('openForm → openPayload: tomonlar, bo‘sh nazorat yuborilmaydi, 0 yuboriladi, qatorlar aynan qaytadi', () => {
+  const S = OP(), f = openForm(S);
+  assert.equal(f.full, true);
+  assert.deepEqual(f.ctl.map(c => [c.account, c.side, c.amount]), [['4010', 'D', '1 000'], ['6310', 'K', ''], ['8330', 'K', '']]);
+  let r = openPayload(f, S);
+  assert.deepEqual(r.p, { id: 'gop_1', rev: 3, note: '', controls: [{ account: '4010', debit: 1000, credit: 0 }], lines: [{ account: '8330', debit: 0, credit: 300, articleId: null, analytics: { F: 'cp1' }, note: 'Ustav' }] });
+  f.ctl[1].amount = '700,50'; f.ctl[2].amount = '0'; f.lines.push({ side: 'D', account: '', amount: '' });
+  r = openPayload(f, S);
+  assert.deepEqual(r.p.controls.slice(1), [{ account: '6310', debit: 0, credit: 700.5 }, { account: '8330', debit: 0, credit: 0 }]);
+  assert.equal(r.p.lines.length, 1, 'bo‘sh qator tashlanadi');
+});
+
+test('openPayload: xatolar tushunarli; dastur hisoblagan hisobvaraqqa izohsiz qator — yo‘q', () => {
+  const S = OP(), bad = (m, re) => { const f = openForm(S); m(f); assert.match(openPayload(f, S).err || '', re); };
+  bad(f => { f.ctl[0].amount = '12abc'; }, /^4010: nazorat raqami noto‘g‘ri/);
+  bad(f => { f.lines[0].amount = '0'; }, /^1-qator \(8330\): summa/);
+  bad(f => { f.lines[0].account = ''; }, /^1-qator: hisobvaraq/);
+  bad(f => { f.lines[0].an = 'xato'; }, /^1-qator \(8330\): Tahlil/);
+  bad(f => { f.lines.push({ side: 'K', account: '6310', amount: '10', note: '' }); }, /^2-qator: 6310 .*izoh/);
+});
+
+test('openForm: server hamma qatorni bermagan bo‘lsa — qatorlar yuborilmaydi (ko‘rinmagani o‘chib ketmasin)', () => {
+  const S = OP(); S.opening.check.accounts[0].lines = 9000;
+  const f = openForm(S); assert.equal(f.full, false);
+  assert.equal('lines' in openPayload(f, S).p, false);
+});
+
+test('openSheet: jamlar, muammo va qolgan ishlar; fayl nomi', () => {
+  const sh = openSheet(OP(), { org: 'Sinov maktabi' });
+  assert.deepEqual(sh.rows.find(r => r[0] === '4010'), ['4010', 'Xaridorlar', 900, 100, 0, 1000, 1000, 0]);
+  assert.deepEqual(sh.rows.find(r => r[0] === '6310').slice(5), [-700, '', '']);
+  assert.ok(sh.rows.some(r => r[1] === 'Sinov ogohlantirishi' && r[2] === 5000) && sh.rows.some(r => /^6310: buxgalter dasturidagi/.test(r[0])));
+  assert.equal(openFileName(OP()), 'bosh-kitob-boshlangich-qoldiq-2026-12-31.xlsx');
 });

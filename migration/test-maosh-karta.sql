@@ -44,7 +44,7 @@ create or replace function zz.ln(p_m text, p_pid text) returns text language sql
   select trim_scale(payable) || '/' || coalesce(trim_scale("cardDue")::text, '-') || '/' || trim_scale(payable - coalesce("cardDue", 0)) from public.payroll_lines where "runId" = p_m and "personId" = p_pid $$;
 create or replace function zz.pay(p_uid text, p_id text, p_meth text, p_pid text, p_m text, p_paid numeric) returns text language sql as $$
   select zz.as(p_uid, format('with x as (select public.kassa_salary_pay(%L::jsonb) j) select coalesce(j->>''method'', ''bor'') || ''|'' || (j->>''dup'') || ''|'' || coalesce(j->''kassa''->>''no'', ''ordersiz'') from x',
-    jsonb_build_object('id', p_id, 'method', p_meth, 'teacherId', p_pid, 'teacherName', 'Sinov', 'month', p_m, 'paid', p_paid, 'date', '2027-01-05',
+    jsonb_build_object('id', p_id, 'method', p_meth, 'teacherId', p_pid, 'teacherName', 'Sinov', 'month', p_m, 'paid', p_paid, 'date', '2027-01-04',
       'payeeRef', case when p_pid like 'IQT%' then 'teachers:' || (select id from public.teachers where "teacherId" = p_pid) else 'staff:' || (select id from public.staff where "staffId" = p_pid) end))) $$;
 create or replace function zz.bal() returns text language sql as $$
   select coalesce((select trim_scale(app.kassa_day_balance(d.id))::text from public.cash_days d where d.desk = 'main' and d.status = 'open'), 'ochilmagan') $$;

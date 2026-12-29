@@ -113,7 +113,7 @@ do $$ declare v_bad text; begin
 end $$;
 
 -- O'zgarishlar jurnali: xarajatning usuli, statiyasi, kontragenti va hujjati ham (change-log.sql dagi ro'yxat kengaytiriladi)
-select app.chlog_attach('expenses', 'date,month,category,amount,note,method,articleId,counterpartyId,expDocId');
+select app.chlog_attach('expenses', 'date,month,category,amount,note,method,articleId,counterpartyId,expDocId,cashDocId,kind');
 select app.chlog_attach('fin_exp_docs', 'method,date,counterpartyId,docNo,amount,status,voidReason,replacedBy');
 
 -- ---------- Yordamchilar ----------

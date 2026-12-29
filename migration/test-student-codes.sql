@@ -76,7 +76,7 @@ insert into public.invoices (id, "studentId", month, amount) values ('zz_i1', 'I
 insert into public.child_claims (id, uid, "studentId", code) values ('zz_c1', 'U', 'IQ-7001', 'B1');
 insert into public.attendance (id, "studentId", month) values ('zz_a1', 'IQ-7002', '2026-10');   -- moliya emas: avvalgidek o'chadi
 select zz.chk('B1 yozuvi bori (2 jadval) qoldi; davomati bor / yozuvsizi o''chdi', app.student_codes_orphan_cleanup()::text,
-  '{"all": 65, "kept": [{"id": "IQ-7001", "refs": ["invoices", "child_claims"]}], "ghosts": 3, "deleted": 2, "skipped": false}');
+  '{"all": 65, "kept": [{"id": "IQ-7001", "refs": ["child_claims", "invoices"]}], "ghosts": 3, "deleted": 2, "skipped": false}');
 select zz.chk('B2 qayta chaqiruv hech narsani o''zgartirmaydi', app.student_codes_orphan_cleanup() ->> 'deleted' || '|' || zz.ids('IQ-7%'), '0|IQ-7001');
 select zz.chk('B3 tirik o''quvchilar kodi (studentId bo''yicha ham) joyida', (select count(*)::text from public.student_codes where id not like 'IQ-7%'), '62');
 insert into public.student_codes (id, code) values ('', 'B0');

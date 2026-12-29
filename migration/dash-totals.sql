@@ -85,11 +85,45 @@ begin
     -- joriy oy to'lov usullari: [usul, summa] — birinchi uchragan to'lov (id tartibi) bo'yicha, JS obyektidagi kalit tartibi kabi
     'pm', (select coalesce(jsonb_agg(jsonb_build_array(x.k, x.s) order by x.f), '[]'::jsonb)
              from (select rc.k, sum(rc.a) as s, min(rc.id) as f from rc where rc.d between v_from and v_to group by rc.k) x),
-    'today', (select coalesce(sum(rc.a), 0) from rc where rc.d = v_day))
+    'today', (select coalesce(sum(rc.a), 0) from rc where rc.d = v_day),
+    -- provayder qaytargan, o'quvchi hisobi hali qo'lda tuzatilmagan to'lovlar (To'lovlar -> «qo'lda qaytariladigan») — bosh sahifadagi eslatma uchun
+    'mrev', (select jsonb_build_object('n', count(*), 'sum', coalesce(sum(p.amount), 0)) from public.payments p
+              where p.status = 'reversed' and p.raw ->> 'needsManualReverse' = 'true' and coalesce(p.raw ->> 'manualReverseDone', '') <> 'true'))
   into r;
   return r;
 end $$;
 revoke all on function public.dash_fin_totals(text, text[], text) from public, anon;
 grant execute on function public.dash_fin_totals(text, text[], text) to authenticated;
+
+-- fin_rows_lite — Moliya, Buxgalteriya, Arxiv (qarz) va Moliya tekshiruvi ekranlari uchun faktura / to'lov qatorlari YENGIL shaklda: faqat shu
+--   ekranlar ishlatadigan ustunlar, hammasi bitta javobda. Avval har ochilishda butun jadvallar barcha ustunlari bilan 1000 tadan sahifalab
+--   yuklanardi. Hisob-kitob sahifada avvalgidek qoladi (raqamlar o'zgarmaydi) — faqat yuklash yengillashadi. Buxgalter invoices_acc /
+--   payments_acc ko'rinishlarini beradi (fin-rights.sql): payerName ularda yo'q — null.
+--   Ruxsat — jadvalni o'qiy oladigan xodimlar; qatorlar chaqiruvchining o'z huquqi bilan (security invoker): RLS aynan jadvalni o'qigandagidek. Funksiya yo'q bo'lsa sahifa eski yo'l bilan yuklaydi.
+--   Javob: { cols: [...], rows: [[...], ...] } — id tartibida; ustun nomi bir marta (hajm ~4 baravar kam).
+create or replace function public.fin_rows_lite(p_table text) returns json
+language plpgsql stable security invoker set search_path = public, app, pg_temp as $$
+declare r json; v_acc boolean := app.is_accountant();
+begin
+  -- moliya xodimlari — ikkalasi; O'IBDO' va qabulxona — faqat faktura (Arxivdagi qarz ustuni). Qolganlarga bo'sh ro'yxat emas, aniq rad.
+  if not (app.is_admin() or app.is_finance() or app.is_cashier() or v_acc
+          or (coalesce(p_table, '') = 'invoices' and (app.is_zavuch() or app.is_reception()))) then
+    raise exception 'Ruxsat yo''q' using errcode = '42501';
+  end if;
+  if p_table = 'invoices' then
+    execute format($q$select coalesce(json_agg(json_build_array(i.id, i."studentId", i."studentName", i."classKey", i.month, i.amount, i."paidAmount", i.status) order by i.id), '[]'::json)
+                        from public.%I i$q$, case when v_acc then 'invoices_acc' else 'invoices' end) into r;
+    return json_build_object('cols', json_build_array('id', 'studentId', 'studentName', 'classKey', 'month', 'amount', 'paidAmount', 'status'), 'rows', r);
+  elsif p_table = 'payments' then
+    -- raw: faqat to'lov kuni qoidasi (payDay / app.pay_rday) o'qiydigan ikki kalit va faqat qo'lda kiritilgan to'lovda
+    execute format($q$select coalesce(json_agg(json_build_array(p.id, p."studentId", p.provider, p.amount, p.status, p."createdAt", p."receivedAt", p."reversedAt", %s,
+                                      case when p.raw ? 'manual' then jsonb_build_object('manual', p.raw -> 'manual', 'date', p.raw -> 'date') end) order by p.id), '[]'::json)
+                        from public.%I p$q$, case when v_acc then 'null::text' else 'p."payerName"' end, case when v_acc then 'payments_acc' else 'payments' end) into r;
+    return json_build_object('cols', json_build_array('id', 'studentId', 'provider', 'amount', 'status', 'createdAt', 'receivedAt', 'reversedAt', 'payerName', 'raw'), 'rows', r);
+  end if;
+  raise exception 'Noto''g''ri jadval' using errcode = '22023';
+end $$;
+revoke all on function public.fin_rows_lite(text) from public, anon;
+grant execute on function public.fin_rows_lite(text) to authenticated;
 
 notify pgrst, 'reload schema';

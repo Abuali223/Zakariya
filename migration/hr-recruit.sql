@@ -132,6 +132,14 @@ revoke all on public.hr_departments, public.hr_positions, public.hr_invites, pub
 revoke all on public.hr_sessions from authenticated;
 revoke insert, update on public.hr_invites, public.hr_applications from authenticated;
 revoke all on sequence public.hr_app_seq from anon, authenticated;
+-- Yangi anketa belgisi sahifada o'zi yangilansin (audit-4.sql dagi ro'yxat kabi; qatorni faqat RLS ruxsat bergan rol oladi).
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'hr_applications') then
+    alter publication supabase_realtime add table public.hr_applications;
+  end if;
+exception when others then raise notice 'OGOHLANTIRISH: hr_applications jonli yangilanishga qo''shilmadi (%)', sqlerrm;
+end $$;
 
 -- 3) Yordamchilar (ichki) ------------------------------------------------
 -- Savol ko'rinadimi: show_if = {q, op: has|not_has, opt}. Bog'langan savolga javob bo'lmasa — ko'rinmaydi.
@@ -270,7 +278,7 @@ begin
   if v_phone !~ '^998\d{9}$' then return jsonb_build_object('ok', false, 'msg', 'phone'); end if;
   begin v_dob := (v_p->>'dob')::date; exception when others then v_dob := null; end;
   if v_dob is null then return jsonb_build_object('ok', false, 'msg', 'dob'); end if;
-  v_age := extract(year from age(current_date, v_dob))::int;
+  v_age := extract(year from age(app.tashkent_now()::date, v_dob))::int;
   if v_age < 16 or v_age > 75 then return jsonb_build_object('ok', false, 'msg', 'dob'); end if;
   if length(v_addr) < 3 or length(v_addr) > 300 then return jsonb_build_object('ok', false, 'msg', 'address'); end if;
   if coalesce(p_payload->>'consent', '') <> 'true' then return jsonb_build_object('ok', false, 'msg', 'consent'); end if;

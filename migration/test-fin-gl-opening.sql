@@ -114,6 +114,7 @@ insert into public.users (id, email, name, role, status, "extraRoles") values
   ('U_DIR','d@x','Sinov Direktor','director','active','[]'), ('U_ACC','a@x','Sinov Buxgalter','accountant','active','[]'),
   ('U_KAS','k@x','Sinov Kassir','kassir','active','[]')
 on conflict (id) do update set role = excluded.role, status = excluded.status, email = excluded.email, name = excluded.name;
+drop index if exists public.invoices_student_month_uq;   -- sinov bitta oyga bir nechta faktura yozadi (eski yozuvlar holati)
 insert into public.invoices (id, "studentId", "studentName", month, amount, "paidAmount", status, "grossAmount", "discountParts", "createdAt") values
   ('i1', 'st1', 'Sinov Bir', '2026-12', 500000, 200000, 'partial', 500000, '{}', '2026-12-01 08:00+05'),
   ('i2', 'st2', 'Sinov Ikki', '2026-11', 400000, 80000, 'partial', 400000, '{}', '2026-11-01 08:00+05'),
@@ -176,6 +177,8 @@ select zz.chk('A2 kassir tuza olmaydi, holatni ko''rmaydi',
   '^ERR 42501 \[fin:gl_rights\].* \| ERR 42501 \[fin:gl_rights\]');
 select zz.chk('A3 holat: hali boshlang''ich qoldiq yo''q, 0000 = 0',
   (zz.st() -> 'opening')::text || ' ' || (zz.st() ->> 'gl0000') || ' ' || (zz.st() ->> 'start'), '^null 0 2027-01-01$');
+select zz.chk('A3b tugmalar uchun huquq belgisi: buxgalter tuzadi, Direktor tasdiqlaydi ham',
+  (zz.st() ->> 'can') || ' ' || (zz.st('U_DIR') ->> 'can'), '^\{"edit": true, "approve": false\} \{"edit": true, "approve": true\}$');
 -- Direktor 31-dekabr suratini (hozircha qulfsiz) oladi
 select zz.chk('A4 surat olindi (qulfsiz)',
   zz.as('U_DIR', $x$select public.fin_snapshot_take('{"asOf":"2026-12-31"}') ->> 'id'$x$), '^fs_20261231_1$');

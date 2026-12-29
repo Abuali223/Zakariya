@@ -265,9 +265,9 @@ select zz.chk('T6 noto''g''ri shakl (ro''yxat; faqat yalpi; manfiy; noma''lum tu
   || zz.ins('S-6d__2026-11', 2700000, 3000000, 0.1, 'Aka-uka · 10%', 0, 3000000, '{"chegirma": 300000}') || zz.inv('S-6d__2026-11') || ' '
   || zz.ins('S-6e__2026-11', 2620000, 3000000, 0.1, 'Aka-uka · 10% + 2 kasal kun (−80000)', 80000, 3000000, '{"siblings": 260000, "sick": 120000}') || zz.inv('S-6e__2026-11'),
   '^ok3000000\|\{\} ok3000000\|\{\} ok3000000\|\{"siblings": 300000\} ok3000000\|\{"siblings": 300000\} ok3000000\|\{"sick": 80000, "siblings": 300000\}$');
-select zz.chk('T6f manfiy yalpi — mos emas, server chiqaradi (summa ham manfiy bo''lsa ham)',
-  zz.ins('S-6f__2026-11', -300000, 3000000, 0, 'Chegirmasiz', 0, -300000, '{}') || ' ' || zz.inv('S-6f__2026-11'),
-  '^ok 3000000\|\{"other": 3300000\}$');
+select zz.chk('T6f manfiy yalpi — mos emas, server chiqaradi',
+  zz.ins('S-6f__2026-11', 300000, 3000000, 0, 'Chegirmasiz', 0, -300000, '{}') || ' ' || zz.inv('S-6f__2026-11'),
+  '^ok 3000000\|\{"other": 2700000\}$');
 -- bonus qo'riqchisi '' ni NULL qiladi (trigger undan keyin ishlaydi); eski qoidadagi «Monitoring 100» — matn bo'yicha
 select zz.chk('T7 100 % — «Monitoring 100» matni / bonus ishorasi — monitoring100, aks holda grant; qisman oyda yalpi = ulush',
   zz.ins('S-7a__2026-11', 0, 3000000, 1, 'Monitoring 100 · 100% (o‘tgan oy)', 0, null, null, '2026-11', 'paid', '') || zz.inv('S-7a__2026-11') || ' '

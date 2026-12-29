@@ -194,6 +194,7 @@ do $iqror_num$ begin
 end $iqror_num$;
 create unique index if not exists cash_docs_number on public.cash_docs (desk, series, year, no) where no is not null;
 create index if not exists cash_docs_day_idx on public.cash_docs ("dayId");
+create index if not exists cash_docs_bday_idx on public.cash_docs (desk, "businessDay");
 create index if not exists cash_docs_status_idx on public.cash_docs (status) where status in ('draft', 'approved');
 create index if not exists cash_docs_source_idx on public.cash_docs ("sourceTable", "sourceId") where "sourceId" is not null;
 create index if not exists cash_docs_party_idx on public.cash_docs ("partyType", "partyId");

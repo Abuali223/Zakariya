@@ -208,6 +208,17 @@ async function claimSms(id, rec) {
       return !error && (data || []).length === 1; } catch (e2) { return false; }
   }
 }
+// Natijasi noma'lum qolganlar: yuborish o'rtasida jarayon o'chgan ('sending', 1 soatdan eski). Qayta yuborilmaydi (ketgan bo'lishi mumkin) —
+//   faqat jurnalda alohida ko'rinadi: soni va turlari (raqam va matnsiz).
+async function logStuck() {
+  const sb = db._sb; if (!sb) return;
+  try {
+    const { data, error } = await sb.from('sms_log').select('id,type,createdAt').eq('status', 'sending').limit(1000); if (error) throw error;
+    const old = (data || []).filter(r => Date.now() - Date.parse(r.createdAt) > 3600e3); if (!old.length) return;
+    const by = {}; old.forEach(r => { const k = r.type || '—'; by[k] = (by[k] || 0) + 1; });
+    log(`⚠️ «Yuborilmoqda» holatida qolgan xabarlar: ${old.length} ta (${Object.entries(by).map(([k, n]) => k + ' ' + n).join(', ')}) — natijasi noma'lum, qayta yuborilmaydi. Eskiz kabinetidan tekshiring.`);
+  } catch (e) { log('Qolib ketgan xabarlar tekshirilmadi:', String((e && e.message) || e).slice(0, 150)); }
+}
 async function unclaimSms(id) { try { await db.collection('sms_log').doc(id).delete(); } catch (e) { log('unclaim xato:', e.message); } }
 async function markSms(id, patch) { try { await db.collection('sms_log').doc(id).update(patch); } catch (e) { log('markSms xato:', e.message); } }
 // Bitta SMS — status: sent | failed (aniq ketmagan) | unknown (ketgan bo'lishi mumkin) — payments/sms.cjs sendStatus.
@@ -431,7 +442,7 @@ async function runQueue(eskiz, phones, dry, plan, rows) {
     if (STOP) break;
     const P = q.type === 'payment' ? plan.payment : plan.announce;
     if (!P || !P.enabled) { if (!dry) await markQueue(q, 'skipped', 'tur o‘chirilgan'); skipN++; continue; }
-    if (!P.inWindow && !dry) { laterN++; continue; }                       // tinch soat — keyingi run
+    if (!dry && !(P.inWindow && inWindow(P.window))) { laterN++; continue; }   // tinch soat — keyingi run (run davomida boshlansa ham: har xabardan oldin tekshiriladi)
     if (Date.now() - Date.parse(q.createdAt || 0) > 3 * 864e5) { if (!dry) await markQueue(q, 'skipped', 'eskirgan (3 kundan oshgan)'); skipN++; continue; }
     const pl = q.payload || {};
     if (q.type === 'announce') {
@@ -515,6 +526,7 @@ async function loadAutoPlan(dry) {
   await initTg();
   const args = process.argv.slice(2);
   const dry = SMS.dryRun === true || args.includes('--dry');
+  await logStuck();
   const mode = (args.find(a => !a.startsWith('--')) || 'both').toLowerCase();   // auto | new | debt | both
   // auto: avval sozlama (arzon) — bu run'da yuboriladigan tur bo'lmasa Eskiz'ga ham murojaat qilinmaydi.
   let plan = null, queue = [];

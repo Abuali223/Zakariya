@@ -367,7 +367,7 @@ select zz.chk('G2 marketolog «Buxgalteriya» qatorlarini ko''rmaydi (F2.9, RF-1
 select zz.chk('G3 o''zgarishlar jurnali: hujjat (kiritildi, bekor qilindi) va xarajat qatori (usul, statiya, hujjat bilan)',
   (select count(*) from public.change_log where tbl = 'fin_exp_docs' and row_id = zz.get('B1id') and op in ('INSERT', 'UPDATE')) || ' | '
   || (select string_agg(k, ',' order by k) from public.change_log c, jsonb_object_keys(c.changes) k where c.tbl = 'expenses' and c.row_id = zz.get('Fd') || '_1' and c.op = 'INSERT'),
-  '^2 \| amount,articleId,category,counterpartyId,date,expDocId,method,month,note$');
+  '^2 \| amount,articleId,category,counterpartyId,date,expDocId,kind,method,month,note$');
 
 -- ---------- Natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else '  (olindi: ' || coalesce(left(got, 600), '<null>') || ' ; kutilgan: ' || pat || ')' end

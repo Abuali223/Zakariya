@@ -94,7 +94,7 @@ create table if not exists public.gl_opening_lines (
   constraint gl_opening_lines_side_chk check ((debit <> 0) <> (credit <> 0)),
   constraint gl_opening_lines_no_uq unique ("openingId", "lineNo")
 );
-create index if not exists gl_opening_lines_op_idx on public.gl_opening_lines ("openingId");
+drop index if exists public.gl_opening_lines_op_idx;   -- gl_opening_lines_no_uq ("openingId", …) shu ishni bajaradi
 
 do $$ declare t text; begin
   foreach t in array array['gl_openings', 'gl_opening_lines'] loop
@@ -758,6 +758,7 @@ begin
   select * into o from public.gl_openings x where x.id = v_id;
   return jsonb_build_object(
     'start', v_start, 'asOf', v_start - 1, 'today', app.fin_today(),
+    'can', jsonb_build_object('edit', app.fin_gl_open_rights(), 'approve', app.is_admin()),   -- faqat tugmalar uchun; huquqni har RPC o'zi tekshiradi
     'snapshots', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'version', s.version, 'takenAt', s."createdAt", 'late', s.late, 'early', s.early, 'locked', s.locked,
                                                                'hashOk', s.hash = encode(sha256(convert_to(s.payload::text, 'UTF8')), 'hex'),
                                                                'totals', s.payload -> 'totals') order by s.version desc)

@@ -262,7 +262,7 @@ select zz.chk('H04d o''qituvchi / qabulxona / O''IBDO'' — har bir son faqat bo
   || ' ' || zz.as('U_ZAV', $q$select concat_ws('|', h ->> 'credit', h ->> 'payments') from (select public.student_history('IQ-2149') h) x$q$),
   '^1\|1\|1\|1\|0\|null 1\|1\|1\|0 1\|1$');
 select zz.chk('H04e tarixsiz ID — boshqa xodimga ham hammasi 0 (yangi ID tekshiruvi o''tkazadi)',
-  zz.as('U_REC', $q$select (select string_agg(e.value::text, '' order by e.key) from jsonb_each(public.student_history('IQ-9999')) e)$q$), '^0+null0+$');
+  zz.as('U_REC', $q$select (select string_agg(e.value::text, '' order by e.key) from jsonb_each(public.student_history('IQ-9999')) e)$q$), '^0+(null0+){2}$');
 select zz.chk('H05 tarixsiz (xato yaratilgan) o''chirilgan o''quvchi — arxiv tufayli «private» ≥ 1 (ID qo''lda ham berilmaydi)',
   zz.as('U_DIR', $q$select ((public.student_history('IQ-2150') ->> 'private')::int >= 1)::text$q$), '^true$');
 -- har bir yangi manba alohida: raqam har safar kattaroq, har qo'shilgandan keyin funksiya (Direktor nomidan) shu raqamni qaytarishi kerak

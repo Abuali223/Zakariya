@@ -19,7 +19,6 @@ do $g$ begin
 end $g$;
 -- Bu to'plam qoidalarni aniq summalar bilan (chegaradan 1 so'm ortiq va h.k.) sinaydi — naqd pul qadami (reliz 71, 500 so'm) o'chirilgan;
 --   qadamning o'zi — test-kassa-step.sql
-update public.fin_org set extra = extra || '{"cashStep":0}'::jsonb where id = 'main';
 create schema if not exists zz;
 create or replace function zz.as(p_uid text, p_q text) returns text language plpgsql as $$
 declare r text; v_hint text;
@@ -80,6 +79,7 @@ insert into public.users (id, email, role, status, "extraRoles") values
 on conflict (id) do update set role = excluded.role, status = excluded.status, email = excluded.email;
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "order", pauses) values
   ('s1','T-1','Sinov A',5,'A','uz','',1,'[]'), ('s2','T-2','Sinov B',5,'A','uz','',2,'[]');
+drop index if exists public.invoices_student_month_uq;   -- sinov bitta oyga bir nechta faktura yozadi (eski yozuvlar holati)
 insert into public.invoices (id, "studentId", "studentName", month, amount, "paidAmount", status) values
   ('ia','T-1','Sinov A','2026-12',1000000,0,'pending'), ('ib','T-1','Sinov A','2027-01',1000000,0,'pending'),
   ('ic','T-1','Sinov A','2027-02',1000000,0,'pending');
