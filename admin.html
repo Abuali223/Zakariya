@@ -1643,6 +1643,9 @@ function cashStepBind(el, on, tail){ if(!el) return ()=>{};
     box.innerHTML=near.length?`Naqd pul ${esc(fmtSom(st))}ga karrali bo‘ladi: `+near.map(n=>`<button type="button" class="btn sm" data-stepv="${n}">${esc(fmtSom(n))}</button>`).join(' ')+(tail?`<div class="muted" style="font-weight:500;margin-top:2px">${esc(tail(v, near))}</div>`:''):'';
     box.querySelectorAll('[data-stepv]').forEach(b=>b.onclick=ev=>{ ev.preventDefault(); el.value=pmAmtShow(b.dataset.stepv); el.dispatchEvent(new Event('input',{bubbles:true})); }); };
   el.addEventListener('input', upd); upd(); return upd; }
+// Yangi hisob-faktura yaxlitlanadigan qadam — o'sha sozlama, kassa ishga tushganidan qat'i nazar (faqat taxminiy ko'rsatishlar uchun; fakturani
+//   yaratish va qayta hisoblashda qadam serverdan yangidan o'qiladi — pmInvStep).
+function invStepNow(){ const s=KASSA.state, v=(s&&s.cashStep!=null)?s.cashStep:KASSA.step, n=Number(v); return v==null||!Number.isFinite(n)||n<0 ? 500 : n; }
 function kassaCashOk(){ return !KASSA.live || !!(KASSA.me && (KASSA.me.operator || KASSA.me.director)); }
 // Kassa ishga tushishidan OLDINGI sana bilan naqd yozuv (crit-1, ishga-tushirish §4): kechikib topilgan yozuvni faqat Direktor
 //   haqiqiy sanasi bilan kiritadi — kassa hujjatisiz (bu pul boshlang'ich qoldiq sanashidan oldin harakatlangan). Server ham
@@ -4784,7 +4787,7 @@ APPROVAL_QUEUES.push({ key:'bonus', title:'100 ball bonuslari', roles:['director
     const byId={}; students.forEach(s=>{ byId[String(s.studentId||s._id)]=s; });
     let priceMap={}; try{ const pt=await getDocs(collection(db,'price_table')); pt.docs.forEach(d=>{ priceMap[d.id]=Number((d.data()||{}).amount)||0; }); }catch(e){}
     const who=sid=>{ const s=byId[String(sid)]; return s?`<b>${esc(s.name||sid)}</b> <span class="small muted">· ${esc(classLabelOf(s))}</span>`:`<b>${esc(sid)}</b>`; };
-    const money=sid=>{ const s=byId[String(sid)]; const p=s?priceOf(priceMap, s):0; return (isFinite(p)&&p>0)?`keyingi oy fakturasi to‘liq (≈ ${esc(fmtSom(p))}) bekor bo‘ladi`:'keyingi oy fakturasi to‘liq bekor bo‘ladi'; };
+    const money=sid=>{ const s=byId[String(sid)]; const p=s?priceOf(priceMap, s):0; return (isFinite(p)&&p>0)?`keyingi oy fakturasi to‘liq (≈ ${esc(fmtSom(roundDue(p, p, invStepNow())))}) bekor bo‘ladi`:'keyingi oy fakturasi to‘liq bekor bo‘ladi'; };
     if(!props.length && !cands.length){ el.innerHTML='<div class="empty">Kutilayotgan bonus yo‘q ✓</div>'; return; }
     const pc=b=>{ const over=b.decideDeadline && new Date(b.decideDeadline).getTime()<Date.now();
       return `<div class="card" style="padding:12px 16px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div>${who(b.studentId)}</div><div>${b.late?'<span class="chip" title="O‘IBDO‘ muddatidan kech taklif qilgan">kech taklif</span>':''}</div></div>
@@ -5024,13 +5027,15 @@ function discNeedsMe(r, slot, uid){ if(!r || r.status!=='pending') return false;
 function discImpactTxt(r, s, priceMap, appr){
   if(!s) return '—'; const m=r.fromMonth||curMonth(); const base=priceOf(priceMap, s), okBase=isFinite(base)&&base>0;
   const eff=discountEffective(appr, m); const cur=(eff.bySid[String(r.studentId)]||{})[discGroup(r.kind)]||null;
-  const priceBy=(k,p)=>{ if(k==='teacher_child') return okBase?Math.round(base*0.5):NaN; if(k==='olympiad'||k==='social') return 0; if(k==='contract') return Number((p||{}).contractAmount)||0; return okBase?base:NaN; };
-  if(discGroup(r.kind)==='cat'){ const before=cur?priceBy(cur.kind, cur.params):(okBase?base:NaN), after=priceBy(r.kind, r.params);
+  const rnd=(v,b)=>roundDue(v, b, invStepNow());   // fakturadagi kabi yaxlitlangan summa
+  const priceBy=(k,p)=>{ if(k==='teacher_child') return okBase?rnd(Math.round(base*0.5), base):NaN; if(k==='olympiad'||k==='social') return 0; if(k==='contract'){ const ca=Number((p||{}).contractAmount)||0; return rnd(ca, ca); } return okBase?rnd(base, base):NaN; };
+  const sib10=okBase ? rnd(base, base)-rnd(Math.round(base*0.9), base) : 0;
+  if(discGroup(r.kind)==='cat'){ const before=cur?priceBy(cur.kind, cur.params):(okBase?rnd(base, base):NaN), after=priceBy(r.kind, r.params);
     if(!isFinite(before)||!isFinite(after)) return r.kind==='contract'?`kontrakt: ${fmtSom(after)}/oy (sinf narxi jadvalda yo‘q)`:'sinf narxi jadvalda yo‘q';
     const d=after-before; return `${esc(m)} fakturasi: ${fmtSom(before)} → <b>${fmtSom(after)}</b>${d<0?` (−${fmtSom(-d)}/oy)`:(d>0?` (+${fmtSom(d)}/oy)`:' (o‘zgarmaydi)')} <span class="muted">· asosiy narx bo‘yicha; monitoring/aka-uka/kasal kun alohida</span>`; }
   if(!okBase) return 'aka-uka 10% — sinf narxi jadvalda yo‘q';
-  if(r.kind==='sibling_force') return `aka-uka 10%: ≈ −${fmtSom(Math.round(base*0.1))}/oy <span class="muted">(boshqa chegirma bo‘lmasa)</span>`;
-  if(r.kind==='sibling_exclude') return `aka-uka 10% berilmaydi: ≈ +${fmtSom(Math.round(base*0.1))}/oy <span class="muted">(avtomatik olayotgan bo‘lsa)</span>`;
+  if(r.kind==='sibling_force') return `aka-uka 10%: ≈ −${fmtSom(sib10)}/oy <span class="muted">(boshqa chegirma bo‘lmasa)</span>`;
+  if(r.kind==='sibling_exclude') return `aka-uka 10% berilmaydi: ≈ +${fmtSom(sib10)}/oy <span class="muted">(avtomatik olayotgan bo‘lsa)</span>`;
   return 'aka-uka chegirmasi oila bo‘yicha avtomatik hisoblanadi';
 }
 APPROVAL_QUEUES.push({ key:'discount', title:'Chegirma va grant so‘rovlari', roles:['director','finance_mgr'],
@@ -14615,6 +14620,30 @@ function applyReferralUnits(t, existAmt, pendingIds, unit){
     if(t.net===0){ t.status='paid'; } }
   return { applied, usedIds };
 }
+// YAXLITLASH (egasi, 2026-12-29): YANGI hisob-faktura summasi naqd pul qadamiga (kassadagi sozlama — 500 so'm; 0 — yaxlitlanmaydi) karrali —
+//   naqd to'lagan oila bir necha yuz so'm qarzdor bo'lib qolmasin. BIR marta, hamma chegirma, prorata, kasal kun va tavsiyadan KEYINGI yakuniy
+//   summaga: eng yaqin karraliga, teng yarmi (250) — yuqoriga. 0 — 0 qoladi (grant). Musbat summa 0 ga tushmaydi (kamida bir qadam) va asosiy
+//   narxdan oshmaydi (oshsa — pastki karrali; narxning o'zi qadamdan kichik — yaxlitlanmaydi). Farq har doim bir qadamdan kichik.
+function roundDue(net, base, step){ const n=Number(net)||0, q=Number(step)||0, b=Number(base);
+  if(!(q>0) || !(n>0)) return n;
+  let r=Math.max(q, Math.round(n/q)*q);
+  if(isFinite(b) && b>0 && r>b) r=Math.floor(b/q)*q;
+  return r>0 ? r : n; }
+// Fakturadagi yaxlitlash farqi — izohdan («Yaxlitlash −167»; baza ham shundan o'qiydi: inv-parts.sql). Yo'q — 0.
+function invRoundOf(info){ const m=/Yaxlitlash ([+−-])(\d+(?:\.\d+)?)/.exec(String(info||'')); return m ? (m[1]==='+'?1:-1)*Number(m[2]) : 0; }
+// computeTuition + applyReferralUnits natijasiga yaxlitlashni qo'llaydi. Farq chegirma emas — yalpi summaga (daromadga) qo'shiladi:
+//   net = gross − Σ parts saqlanadi; izohda alohida ko'rinadi. inv — mavjud faktura (qayta hisoblash): yaxlitlanmagan hisob o'zgarmagan bo'lsa
+//   uning O'Z yaxlitlashi (eski fakturada — yo'q) saqlanadi, ya'ni faqat yaxlitlash sababli faktura summasi O'ZGARMAYDI (qadam sozlamasi
+//   o'zgarganda ham); narxi haqiqatan o'zgargani — yangi qoida bilan yaxlitlanadi.
+function roundTuition(t, step, inv){
+  if(!t || t.skip) return t;
+  const had=inv ? invRoundOf(inv.discountInfo) : 0;
+  const same=!!inv && inv.amount!=null && inv.amount!=='' && Math.abs(Number(inv.amount)-had-t.net)<=0.5;
+  const d=same ? had : roundDue(t.net, t.base, step)-t.net;
+  if(!d) return t;
+  t.net+=d; t.discount-=d; if(t.gross!=null) t.gross+=d; t.roundD=d;
+  t.info=((t.info && t.info!=='Chegirmasiz')?t.info+' · ':'')+`Yaxlitlash ${d>0?'+':'−'}${Math.abs(d)}`;
+  return t; }
 // Mavjud hisob-fakturaga yangi net (chegirmalar bilan) qo'llaydi — QISMAN/to'liq to'langanni ham hisobga oladi.
 // paidAmount faqat kamayadi: net < to'langan bo'lsa ortiqcha qism avansga (credit) o'tadi.
 function reconcileInvoice(inv, t){
@@ -14697,6 +14726,11 @@ function sickExemptCat(invs){
   return '';
 }
 const SICK_EXEMPT_LBL={ teacher_child:'xodim farzandi (50%)', contract:'kontrakt', olympiad:'grant (olimpiada / ijtimoiy)' };
+// Faktura yaxlitlanadigan qadam — KRITIK (o'qilmasa XATO: noto'g'ri qadam bilan faktura yozilmasin). Kassa funksiyasi yo'q (eski baza) — 0, avvalgidek.
+async function pmInvStep(){
+  try{ const s=await rpc('kassa_state', { p_desk:'main' }), v=s?s.cashStep:null, n=Number(v); return v==null||!Number.isFinite(n)||n<0 ? 500 : n; }
+  catch(e){ if(rpcMissing(e)) return 0; throw e; }
+}
 // held — shu oy aka-uka slotini to'langan fakturasi bilan ushlab turgan o'quvchilar (sibSlotHeld, Set; audit 2026-12-15, A3-F3).
 async function pmLoadCtx(month, students, amount, held){
   // KRITIK o'qishlar — xato bo'lsa TASHLAYDI (tashqi try/catch xatoni ko'rsatadi; jimgina noto'g'ri narx/chegirma yo'q).
@@ -14710,6 +14744,7 @@ async function pmLoadCtx(month, students, amount, held){
     if(sid && _id && sid!==_id && privMap[_id] && !privMap[sid]) privMap[sid]=privMap[_id]; });
   const privRawOf=sid=>privMap[sid]||{};
   const priceMap={}; { const pt=await getDocs(collection(db,'price_table')); pt.docs.forEach(d=>{ priceMap[d.id]=Number((d.data()||{}).amount)||0; }); }
+  const step=await pmInvStep();   // faktura summasi yaxlitlanadigan qadam
   // Ikkilamchi — xato bo'lsa xavfsiz default (kasal=0, referral yo'q).
   let sickRate=40000, sickFrom='', bonusFrom='', discFrom='', refUnit=300000; try{ const c=await getDoc(doc(db,'config','finance')); if(c.exists()){ const cd=c.data()||{};
     if(Number(cd.sickRate)>0) sickRate=Number(cd.sickRate); sickFrom=String(cd.sickApprovalFrom||'').trim(); bonusFrom=String(cd.bonusApprovalFrom||'').trim();
@@ -14831,7 +14866,7 @@ async function pmLoadCtx(month, students, amount, held){
     //   qisman to'ldirilган jadvalda zaxira-narxli aka-uka 10% ololmay qolardi. Endi computeTuity bilan bir xil.
     return (isFinite(Number(amount)) && Number(amount)>0); };
   const { tenHolders, conflicts, famBill } = computeSiblingSet(students, privOf, s=>monScoreFn(s.studentId||s._id), canBill, s=>monPctOf(s.studentId||s._id), (held && held.size) ? (sid=>held.has(String(sid))) : null);
-  const ctx={ month, priceMap, flatAmount:amount, priceEmpty:!Object.keys(priceMap).length, sickRate, tenHolders, sickDaysFn:sid=>sickNewRule?((sickNote[sid]||{}).n||0):(sickMap[sid]||0),
+  const ctx={ month, step, priceMap, flatAmount:amount, priceEmpty:!Object.keys(priceMap).length, sickRate, tenHolders, sickDaysFn:sid=>sickNewRule?((sickNote[sid]||{}).n||0):(sickMap[sid]||0),
     sickRefsFn:sid=>sickNewRule?((sickNote[sid]||{}).refs||{}):{}, sickNewRule, monScoreFn, monMonth, bonusNewRule, monFullFn, bonusFn };
   return { privOf, priceMap, sickRate, tenHolders, conflicts, famBill, ctx, ledger, monMonth, refOpts, discNewRule, priceEmpty:!Object.keys(priceMap).length };
 }
@@ -15662,7 +15697,7 @@ async function renderPayments(){
       const repairLedger=[];
       snap.docs.forEach(d=>{ const x=d.data()||{}; (Array.isArray(x.referralUsedIds)?x.referralUsedIds:[]).forEach(nid=>{
         if(nid && !ledgerIds.has(String(nid))){ ledgerIds.add(String(nid)); repairLedger.push({id:String(nid), referrerId:String(x.studentId||'')}); } }); });
-      let created=0, discounted=0, referrals=0, raced=0; const skipped=[], fallbackList=[], sickCarryList=[], sickLostList=[];
+      let created=0, discounted=0, rounded=0, referrals=0, raced=0; const skipped=[], fallbackList=[], sickCarryList=[], sickLostList=[];
       const todo=[];   // R8-4: yaratiladigan fakturalar — pastda bittadan INSERT (pmCreateInvoice)
       for(let i=0;i<students.length;i+=400){
         students.slice(i,i+400).forEach(s=>{ const sid=s.studentId||s._id; const id=`${sid}__${month}`; if(existing.has(id))return;
@@ -15673,6 +15708,7 @@ async function renderPayments(){
           if(t.sickCarry>0) sickCarryList.push(`${s.name||sid} (${t.sickCarry} kun)`);
           if(t.sickLost>0) sickLostList.push(`${s.name||sid} (−${fmtSom(t.sickLost)})`);
           const rRef=applyReferralUnits(t, existRef[sid]||0, pendingRef[sid]||[], refUnit);
+          const rawDisc=t.discount; roundTuition(t, ctx.step);   // yakuniy summa — naqd pul qadamiga karrali
           const inv={ studentId:sid, studentName:s.name||sid, classKey:classKeyOf(s), month,
             amount:t.net, baseAmount:t.base, discount:t.discount, discountInfo:t.info, isGrant:!!t.isGrant,
             grossAmount:t.gross, discountParts:t.parts,   // F2.7: faktura tarkibi (baza tekshiradi, mos kelmasa o'zi hisoblaydi)
@@ -15681,13 +15717,13 @@ async function renderPayments(){
             referralUsedIds:rRef.usedIds,   // qaysi referrallar BU invoice'da ishlatilgani (repair/audit uchun)
             status:t.status, provider:t.isGrant?'grant':'', paidAmount:0, createdAt:serverTimestamp() };
           if(t.status==='paid') inv.paidAt=serverTimestamp();
-          todo.push({ id, sid, inv, disc:t.discount>0, refs:rRef.usedIds }); });
+          todo.push({ id, sid, inv, disc:rawDisc>0, rnd:!!t.roundD, refs:rRef.usedIds }); });
       }
       // R8-4: har faktura — sof INSERT; shu orada boshqa oyna yaratgan bo'lsa (23505) — tegilmaydi (to'lovi saqlanadi), uning referral
       //   qatorlari ham yozilmaydi (o'sha oyna yozadi). Referral ledgeri faktura yaratilgandan KEYIN darhol (avvalgidek shu faktura bilan).
       for(const x of todo){
         if(!(await pmCreateInvoice(x.id, x.inv))){ raced++; continue; }
-        created++; if(x.disc) discounted++;
+        created++; if(x.disc) discounted++; if(x.rnd) rounded++;
         for(const nid of x.refs){ await setDoc(doc(db,'referral_ledger',String(nid)), {referrerId:x.sid, amount:refUnit, month, appliedAt:serverTimestamp()}); referrals++; }
       }
       // Yetishmayotgan ledger qatorlarini tiklaymiz (REPAIR — mavjud invoice'lar uchun).
@@ -15714,6 +15750,7 @@ async function renderPayments(){
       // --- Hisobot ---
       const parts=[];
       parts.push(created?`${created} ta hisob-faktura yaratildi${discounted?` (${discounted} tasida chegirma)`:''}.`:'Yangi hisob-faktura yaratilmadi (barchasi mavjud yoki o‘tkazildi).');
+      if(rounded) parts.push(`${rounded} tasida summa ${fmtSom(ctx.step)}ga karrali qilib yaxlitlandi.`);
       if(referrals) parts.push(`${referrals} tavsiya bonusi × ${fmtSom(refUnit)} chegirma qo‘llandi.`);
       if(settled) parts.push(`${settled} o‘quvchida avans qo‘llandi.`);
       if(raced) parts.push(`${raced} ta hisob-faktura shu orada boshqa oyna / qurilmada yaratilgan — tegilmadi.`);
@@ -15784,6 +15821,7 @@ async function renderPayments(){
         if(t.sickCarry>0) sickCarryN++;   // A2-08: sig'magan kasal kunlar — keyingi fakturaga (yangi qoida) / qoplanmagan (eski)
         if(t.sickLost>0) sickLostL.push(`${s.name||sid} (−${fmtSom(t.sickLost)})`);
         const rRef=applyReferralUnits(t, existRef[sid]||0, pendingRef[sid]||[], refUnit);
+        roundTuition(t, ctx.step, inv);   // eski (yaxlitlanmagan) faktura faqat yaxlitlash sababli o'zgarmaydi
         const rc=reconcileInvoice(inv, t);
         if(!rc.changed && !isStCanceled(inv)) return;   // o'zgarish yo'q
         work.push({ d, inv, sid, s, t, rRef, rc }); });
@@ -15798,19 +15836,19 @@ async function renderPayments(){
       const decInfo=[];
       paidDocs.forEach(d=>{ const inv=d.data()||{}; const sid=inv.studentId; const s=byId[sid]; if(!s) return;
         const t=computeTuition(s, privOf(sid), ctx); if(t.skip) return;
-        const rRef=applyReferralUnits(t, existRef[sid]||0, [], refUnit);
+        const rRef=applyReferralUnits(t, existRef[sid]||0, [], refUnit); roundTuition(t, ctx.step, inv);
         const paid=cashPaidOf(inv), net=Math.round(t.net); if(!(net < paid)) return;
         const item={ d, inv, sid, s, t, rRef, rc:{ isGrant:!!t.isGrant, amount:net }, paid, net, name:s.name||sid };
         const oldPct=Number(inv.pctApplied)||0, oldInfo=String(inv.discountInfo||'');
         // ANIQ tekshiruv: aka-uka chegirmasiz qayta hisoblangan narx (o'sha kasal kun, prorata, referral bilan) to'langan
         //   summaga TENG bo'lsin — ya'ni farq FAQAT kechikib qo'llangan 10% (holat/prorata/kasal o'zgarishi aralashmasin).
         const t0=computeTuition(s, privOf(sid), Object.assign({}, ctx, { tenHolders:new Set() }));
-        if(!t0.skip) applyReferralUnits(t0, existRef[sid]||0, [], refUnit);
+        if(!t0.skip){ applyReferralUnits(t0, existRef[sid]||0, [], refUnit); roundTuition(t0, ctx.step, inv); }
         const sibOnly = t.pct===0.10 && /Aka-uka/.test(String(t.info||'')) && oldPct===0 && !/Aka-uka|Monitoring|grant|Grant/.test(oldInfo)
           && !t0.skip && t0.pct===0 && Math.abs(Math.round(t0.net)-paid)<=1
           && (inv.baseAmount==null || inv.baseAmount==='' || Math.round(Number(inv.baseAmount))===Math.round(t.base))
           && Math.round(Number(inv.sickAmount)||0)===Math.round(Number(t.sickAmt)||0)
-          && (famBill && famBill[sid]||0)>=3 && net>0 && (paid-net)<=Math.round(t.base*0.10)+1;
+          && (famBill && famBill[sid]||0)>=3 && net>0 && (paid-net)<=Math.round(t.base*0.10)+1+(Number(ctx.step)||0);   // + yaxlitlash farqi
         (sibOnly ? dec : decInfo).push(item); });
       let doDec=false;
       if(dec.length){ const tot=dec.reduce((a,x)=>a+(x.paid-x.net),0);

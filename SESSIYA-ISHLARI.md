@@ -5401,6 +5401,9 @@ Rejaning 2-bosqichi (§161 dagi topshiriq bo'yicha).
 - **Click:** 1 soatdan ortiq tugallanmagan, kech bekor qilingan va summasi mos kelmagan qatorlar «Click kabineti bilan solishtiring» ro'yxatida (Direktor, moliya menejeri, buxgalter); pul
   o'zi qo'llanmaydi va qaytarilmaydi. Xizmat to'xtatilganda boshlangan so'rovlar tugatiladi. Click kabinetida to'langan, bu yerda tugallanmagan to'lov qo'lda kiritilmaydi — Click'dan qayta
   yuborish so'raladi.
+- **Yangi fakturalar 500 so'mga yaxlitlanadi** (egasi, 2026-12-29): yakuniy summa — kassadagi naqd pul qadamiga (`cashStep`; 0 — yaxlitlanmaydi) eng yaqin karrali, 250 — yuqoriga; 0 — 0,
+  musbat summa kamida bir qadam, asosiy narxdan oshmaydi. Farq chegirma emas: yalpida va izohda («Yaxlitlash −167»). Mavjud fakturalar o'zgarmaydi («↻ Qayta hisoblash»da ham —
+  faqat narxi haqiqatan o'zgargani yaxlitlanadi). `admin.html` `roundDue` / `roundTuition`, `inv-parts.sql`; sinov: `inv-parts.test.mjs`, k24.
 - **Kirish va hisoblar:** telefon almashtirishda joriy parol; o'chirilgan hisob seansi yopiladi; «pending» / «blocked» Direktor huquqsiz (bo'sh holat — avvalgidek faol).
 - **Ariza va imtihon:** serverdagi tekshiruv va chegaralar bilan (eski sahifadan kelgan ariza ham shu tekshiruvdan o'tadi).
 - **Qaytarish PIN'i:** o'rnatilgan bo'lsa serverda ham talab qilinadi; almashtirishda eski PIN. PIN yo'q bo'lsa — avvalgidek.

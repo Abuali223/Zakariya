@@ -8,7 +8,7 @@ do $iqror_guard$ begin raise exception 'iqror: inv-parts.sql ALOHIDA ishga tushi
 -- inv-parts.sql — HISOB-FAKTURA TARKIBI (moliya ish rejasi F2.7, qaror FD-32). Har fakturada yalpi summa va chegirmalar turlari
 --   bo'yicha: bosh kitob (4-bosqich) Dt 4010 Kt 9030 (yalpi) va Dt 9050 Kt 4010 (chegirma turi bo'yicha; bemor kuni — 9030 storno)
 --   provodkalarini va DT analitikasini (4.3) shundan oladi. Pul summasi (amount) O'ZGARMAYDI (CON-02) — tarkib uni tushuntiradi:
---     amount = "grossAmount" − Σ "discountParts".
+--     amount = "grossAmount" − Σ "discountParts". Yangi fakturada yakuniy summa naqd pul qadamiga yaxlitlanadi — farq (± bir necha yuz so'm) yalpida.
 --   "grossAmount" — yalpi: asosiy narx (narx jadvali / kontrakt / zaxira summa); oy o'rtasida kelgan-ketganda — ish kunlari ulushi
 --     (prorata — kamroq daromad, chegirma emas; FD-32). 100 % grantda ham ulush bilan (yalpi = grant qismi, summa 0).
 --   "discountParts" — {tur: so'm}, faqat musbat qismlar. Turlar:
@@ -29,8 +29,9 @@ do $iqror_guard$ begin raise exception 'iqror: inv-parts.sql ALOHIDA ishga tushi
 --     • yuborilgan tarkib qoidalarga mos bo'lsa — saqlanadi (0 qismlar olib tashlanadi);
 --     • mos bo'lmasa yoki yuborilmagan bo'lsa (eski sahifa, to'lov serveri, qo'lda yozuv) — server SAQLANGAN maydonlardan o'zi chiqaradi
 --       (app.inv_parts_infer): asosiy narx, foiz, kasal kun summasi, izohdagi «a/b ish kuni (prorata)» va «Referral −X» — admin.html
---       bilan aynan bir xil yaxlitlash (JavaScript Math.round, IEEE double). Faktura yozuvi tarkib sababli HECH QACHON rad etilmaydi
---       (tarkib — hisobga oid ma'lumot, pul amali to'xtamasin): mos kelmagan yuborilgan tarkib — WARNING va serverda qayta hisoblanadi;
+--       bilan aynan bir xil yaxlitlash (JavaScript Math.round, IEEE double); «Yaxlitlash ±X» (yangi faktura summasi naqd pul qadamiga
+--       karrali — admin.html roundTuition): farq chegirma emas, yalpi summaga qo'shiladi. Faktura yozuvi tarkib sababli HECH QACHON
+--       rad etilmaydi (tarkib — hisobga oid ma'lumot, pul amali to'xtamasin): mos kelmagan yuborilgan tarkib — WARNING va serverda qayta hisoblanadi;
 --     • summa / chegirma maydonlari yoki izoh o'zgarganda saqlangan tarkib endi mos kelmasa — qayta chiqariladi; mos kelsa — tegilmaydi
 --       (holat bo'yicha bekor qilishda — «[holat] …» izohi — summa, foiz va tarkib o'zgarmaydi, 100 % turi ham saqlanadi);
 --     • ikkala ustunni NULL qilish — «server qayta hisoblasin» (ogohlantirishsiz; quyidagi to'ldirish shundan foydalanadi).
@@ -105,7 +106,7 @@ declare
   a numeric := coalesce(p_amount, 0); b numeric := p_base; p numeric := coalesce(p_pct, 0); i text := coalesce(p_info, '');
   k text := app.inv_parts_kind(p_pct, p_bonus, p_info); m text[]; f float8 := 1; pr boolean := false;
   q numeric; n1 numeric; g numeric; c numeric := 0; s numeric := 0; r numeric := 0; x numeric; d numeric; t numeric;
-  v jsonb := '{}'::jsonb;
+  v jsonb := '{}'::jsonb; y numeric := 0;
 begin
   -- Asosiy narx yo'q (chegirma ustunlaridan oldingi faktura): tarkib — faqat summa.
   if b is null or b <= 0 then return jsonb_build_object('g', a, 'p', '{}'::jsonb, 'x', true); end if;
@@ -122,7 +123,9 @@ begin
   if k is not null and g - n1 > 0 then c := g - n1; else g := n1; end if;
   if coalesce(p_sick, 0) > 0 then s := least(p_sick, n1); end if;
   select coalesce(sum(z[1]::numeric), 0) into r from regexp_matches(i, 'Referral [−-]([0-9]+)', 'g') z;
-  x := n1 - s - r - a;
+  m := regexp_match(i, 'Yaxlitlash ([+−-])([0-9]+(?:\.[0-9]+)?)');   -- yakuniy summani yaxlitlash farqi — yalpida
+  if m is not null then y := case when m[1] = '+' then 1 else -1 end * m[2]::numeric; end if;
+  x := n1 - s - r + y - a; g := g + y;
   if abs(x) < 0.5 then
     g := g - x; x := 0;   -- yaxlitlash qoldig'i (kasrli eski summa) — yalpiga
   elsif x < 0 then        -- chegirma summadan katta ko'rsatilgan: kasal kun, tavsiya, toifa qismi tartibida kamaytiriladi

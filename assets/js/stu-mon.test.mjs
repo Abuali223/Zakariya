@@ -27,7 +27,7 @@ const NAMES = ['SA_WORKDAYS', 'SA_RULES', 'hmToMin', 'personRules', '_saDate', '
   'trackOf', 'priceKeyOf', 'priceOf', 'pmNum', 'fmtSom', 'INV_PART_LBL', 'invPartKind', 'invPartsNorm', 'invPartsSame', 'invPartsText',
   'computeTuition', 'applyReferral', 'applyReferralUnits', 'reconcileInvoice', 'pmNormPhone', 'pmValidPhone', 'pmSurnameStems',
   'computeSiblingSet', 'sibSlotHeld', 'statusSkipCertain', 'prevMonthStr', 'classKeyOf', 'monSlug', 'MON_SLUG_ALIAS', 'monCanon',
-  'MON_DISC_SUBJECTS', 'monDiscountSlugs', 'discGroup', 'discountEffective', 'discApplyEff', 'sickNoteDays', 'pmLoadCtx'];
+  'MON_DISC_SUBJECTS', 'monDiscountSlugs', 'discGroup', 'discountEffective', 'discApplyEff', 'sickNoteDays', 'pmInvStep', 'pmLoadCtx'];
 const plain = v => JSON.parse(JSON.stringify(v == null ? null : v));
 // Soxta baza: { kolleksiya: { hujjat id: ma'lumot } } — shim'dagi kabi where('f','==' | 'in' | '>', v).
 function load(DB) {
@@ -43,6 +43,7 @@ function load(DB) {
     },
     getDoc: async r => { const d = (DB[r.name] || {})[r.id]; return { id: r.id, exists: () => !!d, data: () => (d ? plain(d) : undefined) }; },
     tkDay: d => String(d || '2026-12-17').slice(0, 10),
+    rpc: async () => ({ cashStep: 500 }), rpcMissing: () => false,
     console,
   };
   const ctx = vm.createContext(fake);
@@ -148,4 +149,21 @@ test('R2-5: faktura yaratish konteksti (pmLoadCtx) — arxiv ro‘yxatda bo‘ls
   const nets = ACT.map(s => { const t = X.computeTuition(s, r.privOf(s.studentId), r.ctx); return [s.studentId, t.net, t.info]; });
   assert.deepEqual(nets, [['IQ-9510', 2700000, 'Aka-uka · 10%'], ['IQ-9520', 2700000, 'Aka-uka · 10%'], ['IQ-9530', 2700000, 'Aka-uka · 10%']]);
   assert.ok(!r.conflicts.some(c => /Oila hajmi/.test(c)), r.conflicts.join(' | '));
+});
+
+// ---- Faktura yaxlitlanadigan qadam — serverdan yangidan; o'qilmasa — xato (faktura noto'g'ri qadam bilan yozilmaydi), funksiya yo'q — 0 ----
+test('pmInvStep: kassa sozlamasi; kalit yo‘q — 500; funksiya yo‘q — 0; tarmoq xatosi — xato', async () => {
+  const run1 = (rpc, missing) => { const c = vm.createContext({ rpc, rpcMissing: () => missing }); vm.runInContext(decl('pmInvStep') + '\n;this.f = pmInvStep;', c); return c.f(); };
+  assert.deepEqual([await run1(async () => ({ cashStep: 1000 })), await run1(async () => ({ cashStep: 0 })), await run1(async () => ({}))], [1000, 0, 500]);
+  assert.equal(await run1(async () => { throw new Error('404'); }, true), 0);
+  await assert.rejects(run1(async () => { throw new Error('Failed to fetch'); }, false), /Failed to fetch/);
+});
+// ---- «Pul ta'siri» (chegirma so'rovi) — yangi fakturadagi bilan bir xil yaxlitlangan summa ----
+test('discImpactTxt: oldin → keyin summalari fakturadagidek yaxlit', () => {
+  const c = vm.createContext({ curMonth: () => '2027-01', esc: String, KASSA: { state: { cashStep: 500 } } });
+  vm.runInContext(['trackOf', 'priceKeyOf', 'priceOf', 'fmtSom', 'discGroup', 'discountEffective', 'roundDue', 'invStepNow', 'discImpactTxt'].map(decl).join('\n') + '\n;this.f = discImpactTxt;', c);
+  const s = stu('IQ-1401', 5, 'A'), f = (kind, price, params) => c.f({ kind, studentId: 'IQ-1401', params: params || {}, fromMonth: '2027-01' }, s, { 'uz-5': price }, []).replace(/[\u00a0\u202f]/g, ' ');
+  assert.match(f('teacher_child', 2900500), /2 900 500 so‘m → <b>1 450 500 so‘m<\/b>/);
+  assert.match(f('contract', 2900300, { contractAmount: 2111167 }), /2 900 000 so‘m → <b>2 111 000 so‘m<\/b>/);
+  assert.match(f('sibling_force', 2999000), /≈ −300 000 so‘m\/oy/);   // 2 999 000 → 2 699 100 → 2 699 000
 });

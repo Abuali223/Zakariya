@@ -9,7 +9,9 @@
 //   2) Faktura qatori izohida tarkib («Yalpi … · xodim farzandi −…»).
 //   3) IQ-0015 ga xodim farzandi toifasi → «↻ Qayta hisoblash»: reprice_invoice meta da tarkib, baza yangi tarkibni saqlagan; tarkibi o'zgarmagan
 //      yangi fakturalar qayta yozilmagan (bazadan o'qilgan tarkib hisoblangan bilan bir xil deb topilgan).
-//   4) Sahifa xatolari yo'q.
+//   4) Yaxlitlash: qadam 0 bilan yaratilgan («eski») faktura 1 so'mgacha aniq; qadam 500 — yangi faktura 500 ga karrali, farq izohda va yalpida;
+//      qayta generatsiya va «↻ Qayta hisoblash» eski fakturaga faqat yaxlitlash sababli tegmaydi, narxi haqiqatan o'zgargani — yaxlit.
+//   5) Sahifa xatolari yo'q.
 //   Yangi stend bilan (bash stand.sh reset dev):  node scenarios/e2e-kassa24.cjs
 const E = require('../lib/common.cjs'); const fs = require('fs');
 const OUT = E.OUT;
@@ -109,6 +111,29 @@ const norm = p => { const o = {}; Object.keys(p || {}).sort().forEach(k => { if 
       && b15.gross === 2500000 && norm(b15.parts) === norm({ teacher_child: 1250000 }) && b15.amount === 1250000, [r15, b15]);
   const again = reprices.filter(x => x && ['IQ-0003', 'IQ-0006', 'IQ-0009', 'IQ-0012'].some(s => x.p_id === `${s}__${P}`)).map(x => x.p_id);
   ok('tarkibi o‘zgarmagan yangi fakturalar qayta yozilmadi (bazadan o‘qilgan tarkib hisoblangan bilan bir xil)', again.length === 0 && dialogs.length >= 1, [again, dialogs.length]);
+
+  // ---- 4) yaxlitlash
+  const kontrakt = (sid, sum, del) => q(`set session_replication_role = replica; update public.student_private set "specialCategory" = 'contract', "contractAmount" = ${sum} where id = '${sid}';
+     ${del ? `delete from public.invoices where id = '${sid}__${P}';` : ''} set session_replication_role = origin;`);
+  const qadam = v => q(`set session_replication_role = replica; update public.fin_org set extra = ${v == null ? `coalesce(extra, '{}'::jsonb) - 'cashStep'` : `coalesce(extra, '{}'::jsonb) || '{"cashStep": ${v}}'`} where id = 'main'; set session_replication_role = origin;`);
+  const bos = async (sel, re) => { await pg.$eval('#pm-genmsg', e => { e.textContent = ''; }); await pg.click(sel);
+    await pg.waitForFunction(([s, r]) => { const b = document.querySelector(s); return b && !b.dataset.busy && new RegExp(r).test((document.querySelector('#pm-genmsg') || {}).textContent || ''); }, [sel, re], { timeout: 60000 });
+    return nb(await pg.$eval('#pm-genmsg', e => e.textContent)); };
+  qadam(0); kontrakt('IQ-0009', 2000333, true);
+  const g0 = await bos('#pm-gen', 'yaratildi|yaratilmadi'), eski = inv('IQ-0009');
+  ok('qadam 0: faktura avvalgidek 1 so‘mgacha (2 000 333 − tavsiya 300 000 = 1 700 333)', eski && eski.amount === 1700333 && !/Yaxlitlash/.test(eski.info) && !/yaxlitlandi/.test(g0), [eski, g0]);
+  qadam(null); kontrakt('IQ-0003', 2111167, true); kontrakt('IQ-0015', 1234333, false);
+  const g1 = await bos('#pm-gen', 'yaratildi|yaratilmadi'), y3 = inv('IQ-0003');
+  ok('qadam 500: yangi faktura 2 111 167 → 2 111 000; farq izohda va yalpida, summa = yalpi − Σ qismlar; xulosada aytiladi',
+    y3 && y3.amount === 2111000 && y3.gross === 2111000 && norm(y3.parts) === '{}' && y3.info === 'Kontrakt (belgilangan summa) · Yaxlitlash −167' && /1 tasida summa 500 so‘mga karrali qilib yaxlitlandi/.test(g1), [y3, g1]);
+  ok('qayta generatsiya eski fakturaga tegmadi', JSON.stringify(inv('IQ-0009')) === JSON.stringify(eski), inv('IQ-0009'));
+  reprices.length = 0; await bos('#pm-recalc', 'qayta hisoblandi');
+  const y15 = inv('IQ-0015'), ids4 = () => reprices.map(x => x && x.p_id).filter(x => SIDS.some(s => x === `${s}__${P}`)).sort().join();
+  ok('«↻ Qayta hisoblash»: eski (1 700 333) va yangi yaxlit faktura qayta yozilmadi; narxi o‘zgargani — yaxlit (1 234 333 → 1 234 000)',
+    ids4() === `IQ-0015__${P}` && y15.amount === 1234000 && JSON.stringify(inv('IQ-0009')) === JSON.stringify(eski) && JSON.stringify(inv('IQ-0003')) === JSON.stringify(y3), [ids4(), y15, inv('IQ-0009')]);
+  qadam(1000); reprices.length = 0; await bos('#pm-recalc', 'qayta hisoblandi');
+  ok('qadam sozlamasi o‘zgarsa ham (1 000) mavjud fakturalar o‘zgarmaydi', ids4() === '' && inv('IQ-0015').amount === 1234000, ids4());
+  qadam(null);
 
   ok('sahifa xatolari yo‘q', allErrs.length === 0, allErrs);
   await b.close();
