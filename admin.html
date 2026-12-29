@@ -1888,6 +1888,27 @@ function canManageStaffCol(){ return SESSION.isAdmin || SESSION.role==='hr'; }
 function canPaySalary(){ return SESSION.isAdmin || SESSION.role==='kassir' || SESSION.role==='treasurer'; }
 // O'quvchi yozuvini boshqara oladimi (qo'shish/tahrir/o'chir/import). Kassir — FAQAT ko'rish.
 function canManageStudents(){ return SESSION.isAdmin || SESSION.role==='admin' || SESSION.role==='admin_head' || SESSION.role==='zavuch' || SESSION.role==='reception'; }
+// STU-DOCS:BEGIN
+// BOLANING HUJJAT RAQAMLARI (JSHSHIR, metrika) va SOG'LIQ IZOHI (egasi, 2026-12-29; migration/student-docs.sql): qiymatini faqat Direktor
+//   (va «Tibbiyot»da hamshira) ko'radi. Qabulxona kiritadi / almashtiradi — «kiritilgan ✓» ko'rinadi, qiymat bazadan kelmaydi; O'IBDO' — belgini.
+//   Boshqa maxfiy maydonlar (telefon, manzil, ota-ona) avvalgidek. O'qish: privRead (Direktor — jadval, boshqalar — student_private_open
+//   ko'rinishi), yozish: privWrite (qabulxona — student_private_put RPC). Bazada ular hali yo'q (eski baza) — avvalgi yo'l bilan.
+const STU_DOC_K=['pinfl','metrika','health'], STU_DOC_HAS={ pinfl:'hasPinfl', metrika:'hasMetrika', health:'hasHealth' };
+function canReadStuDocs(){ return !!SESSION.isAdmin; }
+const stuDocHidden=k=>STU_DOC_K.includes(k) && !canReadStuDocs();
+const stuDocHas=(p,k)=>{ const x=p||{}; return x[STU_DOC_HAS[k]]===true || String(x[k]==null?'':x[k]).trim()!==''; };
+let _privOpenOff=false;   // true — ko'rinish bazada yo'q (eski baza)
+async function privRead(run){
+  if(canReadStuDocs() || _privOpenOff) return run('student_private');
+  try{ return await run('student_private_open'); }
+  catch(e){ const c=String((e&&e.code)||''); if(!(c==='PGRST205' || c==='42P01' || /Could not find the table|does not exist/i.test(String((e&&e.message)||'')))) throw e;
+    _privOpenOff=true; return run('student_private'); }
+}
+async function privWrite(id, patch){
+  if(!canReadStuDocs()){ try{ return await rpc('student_private_put', { p_id:String(id), p_patch:patch }); }catch(e){ if(!rpcMissing(e)) throw e; } }
+  return setDoc(doc(db,'student_private',id), patch, {merge:true});
+}
+// STU-DOCS:END
 // Yangi o'quvchi KARTASINI yaratish (INSERT) — bazadagi students_ins bilan AYNAN bir xil: direktor yoki qabulxona (asosiy yoki
 //   qo'shimcha lavozim — app.is_reception rol to'plamini ko'radi). Ma'muriyat rahbari / O'IBDO' uchun baza INSERT'ni rad etadi: «Qabul»dagi
 //   «✅ Qabul qilish» ular uchun formani ochmaydi (avval to'liq to'ldirilgan forma saqlashda RLS xatosi bilan yo'qolardi).
@@ -5972,7 +5993,7 @@ async function openDataQuality(){
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button></div>`;
   openModal(); $('#m-x').onclick=closeModal; $('#m-cancel').onclick=closeModal;
   let studs, privs;
-  try{ [studs, privs] = await Promise.all([ loadCol('students','order'), getDocs(collection(db,'student_private')) ]); }
+  try{ [studs, privs] = await Promise.all([ loadCol('students','order'), privRead(c=>getDocs(collection(db,c))) ]); }
   catch(e){ const b=$('#dq-body'); if(b) b.innerHTML=`<div class="empty">Xatolik: ${esc(e.code||e.message)}</div>`; return; }
   const pmap={}; privs.docs.forEach(d=>{ pmap[d.id]=d.data()||{}; });
   const list=studs.map(s=>{ const id=s._id||s.id; return Object.assign({}, pmap[id]||{}, s, {_id:id}); });   // telefon/pinfl/contract -> student_private
@@ -6008,6 +6029,7 @@ async function openDataQuality(){
     + sect('⚠️ Kontrakt — summa kiritilmagan', '#B54708', '«Kontrakt» toifasi tanlangan, lekin oylik summa yo‘q → fakturaga tushmaydi (o‘tkazib yuboriladi). Tuzatish: «💸 Chegirma so‘rash» → «Kontrakt» (summa bilan; Direktor va Moliya menejeri tasdiqlaydi).', contractNoAmt)
     + collHtml
     + dupHtml
+    + (canReadStuDocs() ? '' : `<div class="small muted" style="margin-top:6px">ℹ️ Takroriy JSHSHIR — Direktor ochganda tekshiriladi (raqamlar qabulxonaga ko‘rinmaydi).</div>`)
     + (noPhone.length ? `<div class="small muted" style="margin-top:6px">ℹ️ ${noPhone.length} o‘quvchida ota-ona telefoni umuman yo‘q (ixtiyoriy — lekin aka-uka chegirmasi va kabinet uchun kerak).</div>` : '');
   b.querySelectorAll('[data-dqfix]').forEach(btn=>btn.onclick=()=>{ const id=btn.getAttribute('data-dqfix'); const row=list.find(x=>x._id===id); closeModal(); openForm('students', row); });
 }
@@ -6021,7 +6043,7 @@ async function renderStudents(){
   const canChek = canPayRole();   // 🧾 QR kodli to'lov cheki — «To'lovlar»da chek chiqara oladiganlar (qabulxona — yo'q)
   const canDisc = canReqDiscount();   // 💸 chegirma / grant / tavsiya — holat va so'rov (Direktor + Moliya menejeri tasdiqlaydi)
   $('#view').innerHTML = `<div class="page-head"><h2>O‘quvchilar <span id="stu-total" class="chip it" style="font-size:13px;vertical-align:middle">…</span></h2>
-    <div class="ph-actions"><input id="stu-search" class="search-inp" placeholder="Qidiruv: ism, ID, JSHSHIR yoki telefon…" autocomplete="off">
+    <div class="ph-actions"><input id="stu-search" class="search-inp" placeholder="Qidiruv: ism, ID${canReadStuDocs()?', JSHSHIR':''} yoki telefon…" autocomplete="off">
       <select id="stu-fgrade" class="search-inp" style="max-width:160px"><option value="">Barcha sinflar</option>${[0,1,2,3,4,5,6,7,8,9,10,11].map(g=>`<option value="${g}">${gradeName(g)}</option>`).join('')}<option value="13">Variativ</option></select>
       <select id="stu-flang" class="search-inp" style="max-width:130px"><option value="">Barcha tillar</option><option value="uz">O‘zbek</option><option value="ru">Rus</option></select>
       ${canFin?`<input type="month" id="stu-fmonth" class="search-inp" style="max-width:150px" title="Qarzdorlik oyi — eski oylarni ham tanlash mumkin" value="${curMonth()}">
@@ -6209,7 +6231,7 @@ async function renderStudents(){
   (async()=>{
     let ps,fs,cs;
     try{ [ps,fs,cs] = await Promise.all([
-      TO9(getDocs(collection(db,'student_private'))),
+      TO9(privRead(c=>getDocs(collection(db,c)))),
       canMng?Promise.resolve(null):TO9(getDocs(collection(db,'student_phones'))),
       TO9(getDocs(collection(db,'student_codes'))),
     ]); }catch(e){ return; }
@@ -6466,7 +6488,7 @@ async function openStudentReport(sid, row, opts){
     //   ota-ona). Boshqa lavozimlar (qabulxona, kassir, moliya) uchun bo'lim «ko'rsatilmaydi» — «Ma'lumot yo'q» noto'g'ri xulosa bermasin.
     const ckS=classKeyOf(s), canHw=SESSION.isAdmin || SESSION.role==='zavuch' || (SESSION.assignedClasses||[]).includes(ckS) || supervisedClasses().has(ckS);
     const [privD, attSnap, monSnap, invSnap, hwmSnap, sumSnap, charSnap, noteSnap, achSnap, RC] = await Promise.all([
-      getDoc(doc(db,'student_private',sid)).then(d=>d.exists()?d.data():{}).catch(()=>({})),
+      privRead(c=>getDoc(doc(db,c,sid))).then(d=>d.exists()?d.data():{}).catch(()=>({})),
       getDocs(query(collection(db,'attendance'), where('studentId','==',qid))).catch(()=>({docs:[]})),
       getDocs(query(collection(db,'monitoring'), where('studentId','==',qid))).catch(()=>({docs:[]})),
       getDocs(query(collection(db,'invoices'), where('studentId','==',qid))).catch(()=>({docs:[]})),
@@ -6553,12 +6575,17 @@ async function openStudentReport(sid, row, opts){
     // D7: ota-ona raqami TO'LIQ faqat direktorga. Boshqalarga (qabulxona, O'IBDO', kassir…) oynada ham, «🖨 Ichki hisobot»da ham
     //   NIQOBLI (maskPh) — chop etish / PDF raqamni qurilmaga saqlash yo'li edi (JORIY-ETISH-REJA D7 bandi; audit 2026-12-15).
     const PH=k=>{ const v=P(k); return v ? (SESSION.isAdmin ? v : (maskPh(v)||'—')) : '—'; };
+    // Hujjat raqamlari va sog'liq izohi — qiymati faqat Direktorga (stuDocHidden). Qabulxona / O'IBDO' oynada «kiritilgan ✓» ni ko'radi; rasmiy
+    //   hujjatda (profil, ma'lumotnoma) o'rniga chiziq — qo'lda yoziladi yoki hujjatni Direktor chop etadi. Boshqa rollarda — avvalgidek «—».
+    const docCell=k=>!stuDocHidden(k) ? (P(k)||'—') : !(STU_DOC_HAS[k] in privD || P(k)) ? '—' : stuDocHas(privD,k) ? 'kiritilgan ✓ (qiymatini Direktor va hamshira ko‘radi)' : 'kiritilmagan';
+    const DOC_LINE='______________________', docPaper=k=>stuDocHidden(k) ? DOC_LINE : (P(k)||'—');
+    const docPaperNote=()=>{ if(stuDocHidden('pinfl')) toast('JSHSHIR va metrika hujjatda bo‘sh chiziq bilan chiqadi: qo‘lda yozing yoki hujjatni Direktor chop etsin'); };
     // To'liq bio — barcha maydonlar student_private'dan (maxfiy, faqat admin/zavuch/ota-ona)
     const bioRows=[
       ['O‘quvchi ID',s.studentId||s._id],['Familiya, ism, sharif',s.name||'—'],
-      ['Tug‘ilgan sana',fmtBD(P('birthDate'))],['JSHSHIR',P('pinfl')||'—'],['Metrika seriyasi',P('metrika')||'—'],
+      ['Tug‘ilgan sana',fmtBD(P('birthDate'))],['JSHSHIR',docCell('pinfl')],['Metrika seriyasi',docCell('metrika')],
       ['Sinf',clsName],['Yo‘nalish',s.track||'—'],['Qaysi maktabdan kelgan',P('prevSchool')||'—'],
-      ['Yashash manzili',P('address')||'—'],['Kim bilan yashaydi',P('livesWith')||'—'],['Sog‘liq holati',P('health')||'—'],
+      ['Yashash manzili',P('address')||'—'],['Kim bilan yashaydi',P('livesWith')||'—'],['Sog‘liq holati',docCell('health')],
       ['Qiziqishlari',P('interests')||'—'],['To‘garaklar',P('clubs')||'—'],['Vasiy',P('guardian')||'—'],
       ['Ota',parentLine('fatherName','fatherWork')],['Ona',parentLine('motherName','motherWork')],
       ['Telefon (ota)',PH('parentPhone')],['Telefon (ona)',PH('parentPhone2')]
@@ -6663,7 +6690,9 @@ async function openStudentReport(sid, row, opts){
       let qrURL=''; try{ if(okTok && typeof qrcode!=='undefined'){ const q=qrcode(0,'M'); q.addData(verifyURL); q.make(); qrURL=q.createDataURL(4,10); } }catch(e){}
       // D8: universitetga beriladigan rasmiy profilda sog'liq ma'lumoti YO'Q (JSHSHIR qoladi). Ichki hisobotda (xodimlar uchun) qoladi.
       //   D7: ota-ona raqamlari — faqat direktor chop etganda; boshqalarda qatorlar umuman chiqmaydi (rasmiy hujjatda niqobli raqam emas).
-      const bio=bioRows.filter(x=>x[0]!=='Sog‘liq holati' && (SESSION.isAdmin || !/^Telefon \(/.test(x[0])));
+      const bio=bioRows.filter(x=>x[0]!=='Sog‘liq holati' && (SESSION.isAdmin || !/^Telefon \(/.test(x[0])))
+        .map(x=>x[0]==='JSHSHIR'?[x[0],docPaper('pinfl')]:x[0]==='Metrika seriyasi'?[x[0],docPaper('metrika')]:x);
+      docPaperNote();
       const profInner=`
         <div class="p-head">${emblem}
           <div><div class="p-name">IQROR ACADEMY</div><div class="p-sub">IT va tibbiyot yo‘nalishlari bo‘yicha xususiy maktab</div><div class="p-addr">${SITE_URL}</div></div>
@@ -6771,8 +6800,8 @@ async function openStudentReport(sid, row, opts){
                   : `Ushbu ma’lumotnoma <b>${nm}</b>${bdTxt} Iqror Academy xususiy maktabida${afOk?` <b>${fmtD(afD)}</b> dan`:''}${exitD?` <b>${fmtD(exitD)}</b> gacha`:''} tahsil olganini tasdiqlaydi (oxirgi sinf: <b>${esc(clsNat)}</b>).`)
           : `Ushbu ma’lumotnoma <b>${nm}</b>${bdTxt} hozirda Iqror Academy xususiy maktabida <b>${esc(clsNat)}</b>da tahsil olayotganini tasdiqlaydi.${pending&&exitD?` Chiqish sanasi: <b>${fmtD(exitD)}</b>.`:''}`;
         const persRows=[
-          ['O‘quvchi ID',s.studentId||s._id],['Familiya, ism, sharif',s.name||'—'],['Tug‘ilgan sana',bd||'—'],['JSHSHIR',P('pinfl')||'—'],
-          ['Metrika (tug‘ilganlik guvohnomasi)',P('metrika')||'—'],['Yashash manzili',P('address')||'—'],
+          ['O‘quvchi ID',s.studentId||s._id],['Familiya, ism, sharif',s.name||'—'],['Tug‘ilgan sana',bd||'—'],['JSHSHIR',docPaper('pinfl')],
+          ['Metrika (tug‘ilganlik guvohnomasi)',docPaper('metrika')],['Yashash manzili',P('address')||'—'],
           ['Ota',parentLine('fatherName','fatherWork')],['Ona',parentLine('motherName','motherWork')],['Vasiy',P('guardian')||'—']
         ];
         const eduRows=[
@@ -6801,6 +6830,7 @@ async function openStudentReport(sid, row, opts){
           if(ach.length) achHTML=`<div class="p-sec">${charHTML?'5':'4'}. Yutuqlar</div><ul style="margin:4px 0;padding-left:20px">${ach.map(o=>{ const what=[o.name, o.subject&&o.name?`(${o.subject})`:o.subject].filter(Boolean).join(' ');
             const tail=[LV[o.level]||o.level, RS[String(o.result)]||o.result].filter(Boolean).join(' — ');
             return `<li style="margin:3px 0">${o.date?`<b>${esc(String(o.date))}:</b> `:''}${esc(what)}${tail?' — '+esc(tail):''}</li>`; }).join('')}</ul>`; }
+        docPaperNote();
         const trInner=`
           <div class="p-head">${emblem}
             <div><div class="p-name">IQROR ACADEMY</div><div class="p-sub">IT va tibbiyot yo‘nalishlari bo‘yicha xususiy maktab</div><div class="p-addr">${SITE_URL}</div></div>
@@ -7018,7 +7048,7 @@ function openForm(name, row, prefill, afterSaveCb){
     $('#modal').innerHTML=`<div class="modal-h"><h3>Tahrirlash — ${esc(s.title)}</h3><button class="x" id="m-x">×</button></div><div class="modal-b" id="m-loading" data-gen="${g}"><div class="loading">${esc(row.name||row._id)} — yuklanmoqda…</div></div>`;
     openModal(); $('#m-x').onclick=closeModal;
     const live=()=>{ const el=document.getElementById('m-loading'); return g===_openGen && !!el && el.dataset.gen===String(g); };
-    getDoc(doc(db, s.privateCol, row._id)).then(d=>{ const pd=(d && d.exists()) ? (d.data()||{}) : null;
+    privRead(c=>getDoc(doc(db, c, row._id))).then(d=>{ const pd=(d && d.exists()) ? (d.data()||{}) : null;
       if(pd) Object.keys(pd).forEach(k=>{ if(k!=='id' && row[k]==null) row[k]=pd[k]; });
       _privLoaded.add(row); return true; }, e=>{
       if(live()){ $('#m-loading').innerHTML=`<div class="empty">⚠️ Maxfiy ma’lumotlarni (telefon, manzil, JSHSHIR…) o‘qib bo‘lmadi${e&&(e.code||e.message)?` (${esc(e.code||e.message)})`:''} — forma ochilmadi.</div><div style="display:flex;gap:8px;justify-content:center"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn gold" id="m-retry">Qayta urinish</button></div>`;
@@ -7078,6 +7108,10 @@ function openFormNow(name, row, prefill, afterSaveCb){
         <div class="pid-fix" data-k="${f.k}" style="display:none;margin-top:6px"></div>
         <p class="small muted" style="margin:6px 0 0">${isEdit?'ID pasport raqami kabi — o‘zgartirilmaydi (maosh, avans, qoldiq shu ID bilan bog‘langan).':'ID avtomatik beriladi; keyin o‘zgarmaydi va o‘chirilgandan keyin ham boshqa odamga qayta berilmaydi.'}</p></div>`; }
     if(f.t==='discinfo') return discPanelHtml(f, isEdit, row);
+    // Hujjat raqami / sog'liq izohi: ko'rish huquqi yo'q rolga qiymat chiqmaydi — faqat «kiritilgan» belgisi; yangisini yozish mumkin.
+    if(isEdit && name==='students' && stuDocHidden(f.k)){ const has=stuDocHas(row, f.k);
+      return `<div><label>${esc(f.l)}${has?' <span class="chip it" data-dochas="'+f.k+'">kiritilgan ✓</span>':''}</label><input name="${f.k}" type="text" value="" autocomplete="off" ${f.inputmode?`inputmode="${f.inputmode}"`:''} ${f.maxlength?`maxlength="${f.maxlength}"`:''} placeholder="${has?'almashtirish uchun yangisini yozing':esc(f.placeholder||'')}">
+        <p class="small muted" style="margin:6px 0 0">${has?'Qiymatni faqat Direktor va hamshira ko‘radi. Bo‘sh qoldirsangiz — o‘zgarmaydi.':'Kiritilmagan. Saqlangach qiymatini faqat Direktor va hamshira ko‘radi.'}</p></div>`; }
     if(f.t==='select'){
       // Bazadagi qiymat variantlar ichida bo'lmasa (eski/qo'lda yozilgan) — u «joriy qiymat» sifatida tanlangan qoladi:
       //   aks holda brauzer birinchi variantni tanlab, boshqa maydon tahririda bu qiymat JIM almashib ketardi.
@@ -7381,14 +7415,16 @@ function openFormNow(name, row, prefill, afterSaveCb){
         try{ const fd=await getDoc(doc(db,name,row._id)); fresh=fd.exists()?(fd.data()||{}):null; }
         catch(e2){ toast('Yozuvni bazadan tekshirib bo‘lmadi (tarmoq) — qayta urinib ko‘ring',true); stop(); return; }
         if(!fresh){ toast('Bu yozuv bazada topilmadi — boshqa joyda o‘chirilgan bo‘lishi mumkin. Sahifani yangilang (o‘zgarishlar saqlanmadi).',true); stop(); return; }
-        if(s.privateCol){ try{ const pd=await getDoc(doc(db,s.privateCol,row._id)); curPriv=pd.exists()?(pd.data()||{}):{}; }catch(_){ curPriv=null; } }
+        if(s.privateCol){ try{ const pd=await privRead(c=>getDoc(doc(db,c,row._id))); curPriv=pd.exists()?(pd.data()||{}):{}; }catch(_){ curPriv=null; } }
         patch={}; Object.keys(data).forEach(k=>{ if(_changed(k, data[k], rawEmpty)) patch[k]=data[k]; });
         // Biznes ID: o'quvchi — qulflangan, HECH QACHON yozilmaydi (faqat bazada bo'sh bo'lsa hujjat kaliti bilan to'ldiriladi);
         //   o'qituvchi/xodim — o'zgartirilsa rekey_payroll_id orqali (pastda), aks holda yozilmaydi.
         if(s.docId){ delete patch[s.docId]; if(fresh[s.docId]==null || fresh[s.docId]==='') patch[s.docId]=row._id; }
         if(s.autoId && !s.docId) delete patch[s.autoId.field];   // ID — faqat rekey_payroll_id orqali (pastda); oddiy PATCH bilan HECH QACHON
         if(s.privateCol){ privPatch={};
-          s.privateFields.forEach(k=>{ if(_renderedPriv.has(k) && _changed(k, privData[k], rawEmpty)) privPatch[k]=privData[k]; }); }
+          //   Qiymati ko'rsatilmaydigan maydon (hujjat raqami, sog'liq izohi): bo'sh qoldirilgani — «tegilmadi», o'chirish emas.
+          s.privateFields.forEach(k=>{ if(stuDocHidden(k) && String(privData[k]==null?'':privData[k]).trim()==='') return;
+            if(_renderedPriv.has(k) && _changed(k, privData[k], rawEmpty)) privPatch[k]=privData[k]; }); }
         // Bazadagi qiymat oyna ochilgandagidan farq qiladimi (boshqa joyda o'zgartirilgan)?
         const conflicts=[], critical=[];
         const chk=(obj, src)=>{ Object.keys(obj).forEach(k=>{
@@ -7522,10 +7558,10 @@ function openFormNow(name, row, prefill, afterSaveCb){
               // + aka-uka GURUHLASH kirishlari (ota/ona F.I.Sh va telefon): bular o'zgarsa butun oilaning 10%
               //   chegirmasi o'zgarishi mumkin -> shu oy hisob-fakturalarini qayta hisoblash kerak.
               if(name==='students'){ ['specialCategory','contractAmount','siblingDiscount','referrerId','fatherName','motherName','parentPhone','parentPhone2'].forEach(k=>{ if(k in privPatch) billingChanged=true; }); }
-              await setDoc(doc(db,s.privateCol,savedId), privPatch, {merge:true});
+              await privWrite(savedId, privPatch);
             }
           } else if(Object.keys(privData).length){
-            await setDoc(doc(db,s.privateCol,savedId), privData, {merge:true});
+            await privWrite(savedId, privData);
           }
         }
         catch(err){
@@ -9141,7 +9177,7 @@ async function renderArchive(opts){
     <p class="small muted" style="margin:-8px 0 14px">Chiqarilgan va maktabni bitirgan o‘quvchilar. Ular faol ro‘yxat va sonlarda hisoblanmaydi; barcha ma’lumoti (davomat, monitoring, uy vazifalari, to‘lovlar, ota-ona bog‘lanishi) saqlanadi. Boshqa maktab so‘rasa — «📨 Ma’lumotnoma» (QR kod bilan tekshiriladi; telefon, sog‘liq va to‘lov ma’lumotisiz).</p>
     <div class="card" style="padding:12px 16px;margin-bottom:12px">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
-        <input id="ar-q" class="search-inp" placeholder="Qidiruv: ism, ID, JSHSHIR yoki telefon…" autocomplete="off" value="${esc(opts.q||'')}">
+        <input id="ar-q" class="search-inp" placeholder="Qidiruv: ism, ID${canReadStuDocs()?', JSHSHIR':''} yoki telefon…" autocomplete="off" value="${esc(opts.q||'')}">
         <select id="ar-type" class="search-inp" style="max-width:180px"><option value="">Hammasi</option><option value="left">Chiqarilganlar</option><option value="grad">🎓 Bitiruvchilar</option></select>
         <select id="ar-grade" class="search-inp" style="max-width:150px"><option value="">Barcha sinflar</option>${[0,1,2,3,4,5,6,7,8,9,10,11].map(g=>`<option value="${g}">${gradeName(g)}</option>`).join('')}<option value="13">Variativ</option></select>
         <label class="small" style="display:flex;flex-direction:column;gap:3px">Chiqqan: dan<input type="date" id="ar-f" style="${F}"></label>
@@ -9196,7 +9232,7 @@ async function renderArchive(opts){
   draw();
   // Fonda: maxfiy maydonlar (JSHSHIR bo'yicha qidiruv, CSV) va qolgan qarz — sahifa darhol chiziladi, kelgach qayta chiziladi.
   const privP=(async()=>{ const ids=arc.map(s=>String(s._id));
-    for(let i=0;i<ids.length;i+=50){ try{ const sn=await getDocs(query(collection(db,'student_private'), where('id','in',ids.slice(i,i+50)))); sn.docs.forEach(d=>{ priv[d.id]=d.data()||{}; }); }catch(e){ return false; } }
+    for(let i=0;i<ids.length;i+=50){ try{ const sn=await privRead(c=>getDocs(query(collection(db,c), where('id','in',ids.slice(i,i+50))))); sn.docs.forEach(d=>{ priv[d.id]=d.data()||{}; }); }catch(e){ return false; } }
     return true; })();
   privP.then(()=>draw());
   (async()=>{ try{ const iv=await finRows('invoices'); const m={};
@@ -9555,6 +9591,19 @@ const SA_WORKDAYS=[1,2,3,4,5];
 const SA_RULES = { workStartMin: 8*60, workEndMin: 17*60, lateGraceMin: 10, earlyGraceMin: 10, latePenalty: 20000, earlyPenalty: 20000,
   allowedBreakMin: 60,      // kuniga ruxsat etilgan tanaffus (daqiqa) — shundan oshig'i jarimalanadi
   breakPenaltyPerHour: 0 }; // oshiqcha tanaffus jarimasi (so'm/soat) — 0 = jarima yo'q (admin sozlaydi)
+// TUSHLIK YARIM KUNDA USHLANMAYDI (egasi, 2026-12-29) — SHU oydan boshlab; oldingi oylar qayta hisoblansa ham eski qoida bilan chiqadi.
+//   Kunlik norma tushliksiz (masalan 08:00–17:00 → 480 daqiqa), kelmagan vaqt esa soat bo'yicha tushlik bilan sanalardi: 12:00 da ketgan
+//   xodimdan 5 soat ushlanardi. Sozlamada tushlikning faqat uzunligi bor (soati yo'q), shuning uchun u smenaning O'RTASIDA deb olinadi
+//   (08:00–17:00, 60 daqiqa → 12:00–13:00). Kech kelish / erta ketish oralig'i tushlikning qancha qismini qoplasa, shuncha daqiqa
+//   ushlanmaydi; tushlik bir kunda bir marta: skanlar bo'yicha allaqachon olingan tanaffus shu ruxsatdan ayiriladi. Tungi smena — avvalgidek.
+const SA_LUNCH_FROM='2027-01';
+//   Kun boshidan daqiqalarda: smena boshi / oxiri, kelgan va ketgan vaqt (null — kech / erta yo'q). Qaytaradi: tushlikning kech va erta qismi.
+function saLunchCut(startMin, endMin, breakMin, cameMin, leftMin){
+  const b=Math.max(0, Math.min(breakMin, endMin-startMin)), l0=startMin+Math.floor((endMin-startMin-b)/2), l1=l0+b;
+  const late=cameMin==null?0:Math.max(0, Math.min(cameMin,l1)-l0);
+  const early=leftMin==null?0:Math.min(b-late, Math.max(0, l1-Math.max(leftMin,l0)));
+  return { late, early };
+}
 // Kechikish / erta ketish jarima summalari — admin config/finance'da sozlaydi («Narxlar» bo'limi).
 //   Yo'q bo'lsa standart (20 000). 0 ham mumkin (jarimani o'chirish). SA_RULES ustига yoziladi ->
 //   personRules/attMetrics shundan oladi (hammaga amal qiladi). Davomat/maosh hisobidan OLDIN chaqiriladi.
@@ -9741,7 +9790,7 @@ function attMetrics(byDay, leaveSet, month, salary, person, breakMarks, camDown,
   const hourRate=Math.round(perMin*60);                                            // soatlik stavka (ko'rsatish uchun)
   const empty={ absent:0,absDays:[],late:0,early:0,lateMin:0,earlyMin:0,breakMin:0,excessBreakMin:0,
     dailyRate,perMin,hourRate,monthlyMin,scheduledMin:0,workedMin:0,
-    absenceAmt:0,lateAmt:0,earlyAmt:0,breakAmt:0,partialAmt:0,unpaidLeave:0,unpaidLeaveAmt:0,total:0,fullWD };
+    absenceAmt:0,lateAmt:0,earlyAmt:0,breakAmt:0,partialAmt:0,unpaidLeave:0,unpaidLeaveAmt:0,total:0,fullWD,lunchMin:0 };
   // Holat (sinov/muzlatilgan/chiqdi/faollashtirish) -> faqat FAOL oraliqdagi kunlar hisobga olinadi.
   let aStart=null, aEnd=null;
   if(person){ const bi=billingInterval(person, month);
@@ -9755,7 +9804,8 @@ function attMetrics(byDay, leaveSet, month, salary, person, breakMarks, camDown,
     if(breakMarks instanceof Set) return breakMarks.has(ds)?{type:'excused',awayMin:0}:null;
     const m=breakMarks[ds]; if(!m) return null;
     return { type:(m.type==='personal'?'personal':'excused'), awayMin:Math.max(0,Number(m.awayMin)||0) }; };
-  let absent=0, lateDays=0, earlyDays=0, lateMin=0, earlyMin=0, breakMin=0, missMin=0, scheduledMin=0, camDownN=0, unpaidLeave=0; const absDays=[];   // absDays — yo'qlama kunlari ro'yxati (ogohlantirish uchun)
+  let absent=0, lateDays=0, earlyDays=0, lateMin=0, earlyMin=0, breakMin=0, missMin=0, scheduledMin=0, camDownN=0, unpaidLeave=0, lunchMin=0; const absDays=[];   // absDays — yo'qlama kunlari ro'yxati (ogohlantirish uchun)
+  const lunchFree=(`${mm[1]}-${mm[2]}`>=SA_LUNCH_FROM) && !R.overnight;   // yarim kunda tushlik ushlanmaydi (SA_LUNCH_FROM; tungi smena — avvalgidek)
   for(let dd=1; dd<=last; dd++){ const ds=`${month}-${String(dd).padStart(2,'0')}`; if(ds>=today) break;   // bugun tugamagan -> hisobga olinmaydi
     const w=new Date(y,mo-1,dd).getDay(); if(!R.workDays.has(w)) continue;                                 // faqat SHAXSIY ish kuni
     if(aStart && ds<aStart) continue;                                                                      // hali faol emas (ishga kirmagan/muzlatilgan)
@@ -9796,16 +9846,18 @@ function attMetrics(byDay, leaveSet, month, salary, person, breakMarks, camDown,
     const io=scans.filter(x=>x.status==='in'||x.status==='out'); const lastIO=io.length?io[io.length-1]:null;
     const camOff=!!(camDown && camDown.has(ds));   // kamera shu kuni ishonchsiz — avtomatik kech/erta/tanaffus kesilmaydi (faqat qo'lda belgi)
     //   Tungi smenada ertasi kun skani (__nx) — +24 soat (A2-F7): kech kelish / erta ketish smena boshi va oxiriga nisbatan.
-    let lm=0; if(!camOff && kel0){ const kel=saMin(kel0.ts); if(kel!=null){ lm=Math.max(0, kel+(kel0.__nx?1440:0) - R.workStartMin); lm=Math.max(0, lm - R.lateGraceMin); } }   // kech daqiqa (grace keyin)
-    let em=0; if(!camOff && lastIO && lastIO.status==='out'){ const ket=saMin(lastIO.ts); if(ket!=null){ em=Math.max(0, endAbs - (ket+(lastIO.__nx?1440:0))); em=Math.max(0, em - R.earlyGraceMin); } }   // erta ketish daqiqa
+    const kelM=(!camOff && kel0)?saMin(kel0.ts):null, ketM=(!camOff && lastIO && lastIO.status==='out')?saMin(lastIO.ts):null;
+    const lunch=lunchFree?saLunchCut(R.workStartMin, endAbs, R.allowedBreakMin, kelM, ketM):{late:0,early:0};   // kelmagan oraliqqa tushgan tushlik
+    let lm=0; if(kelM!=null){ lm=Math.max(0, kelM+(kel0.__nx?1440:0) - R.workStartMin); lm=Math.max(0, lm - lunch.late - R.lateGraceMin); }   // kech daqiqa (grace keyin)
+    let em=0; if(ketM!=null){ em=Math.max(0, endAbs - (ketM+(lastIO.__nx?1440:0))); em=Math.max(0, em - lunch.early - R.earlyGraceMin); }   // erta ketish daqiqa
     // Ish vaqtidagi chiqib-kelish: «Sababli» -> 0; «O'z hisobidan» -> awayMin; belgisiz -> kamera (oshiqcha tanaffus).
     //   Kamera tanaffusi — faqat shu kunning ish vaqti oynasi ichida (audit 2026-12-15, A2-F1: scanBreakMin; tungi smenada — ertasi kungacha).
     let bkm=0;
     if(bm && bm.type==='personal') bkm=bm.awayMin;
     else if(bm || camOff) bkm=0;
-    else { const d0=Date.parse(ds+'T00:00:00Z'); bkm=Math.max(0, scanBreakMin(scans, { from:d0+R.workStartMin*60000, to:d0+endAbs*60000 }) - R.allowedBreakMin); }
+    else { const d0=Date.parse(ds+'T00:00:00Z'); bkm=Math.max(0, scanBreakMin(scans, { from:d0+R.workStartMin*60000, to:d0+endAbs*60000 }) - (R.allowedBreakMin - lunch.late - lunch.early)); }   // tushlik kuniga bir marta
     if(lm>0) lateDays++; if(em>0) earlyDays++;
-    lateMin+=lm; earlyMin+=em; breakMin+=bkm;
+    lateMin+=lm; earlyMin+=em; breakMin+=bkm; lunchMin+=lunch.late+lunch.early;
     missMin += Math.min(dailyMin, lm+em+bkm);   // kunlik kesim bir kunlik normadan oshmaydi
   }
   const absenceAmt=Math.round(absent*dailyRate);
@@ -9816,8 +9868,10 @@ function attMetrics(byDay, leaveSet, month, salary, person, breakMarks, camDown,
   const workedMin=Math.max(0, scheduledMin - (absent+unpaidLeave)*dailyMin - missMin);   // haqiqatda ishlangan sof daqiqa
   return { absent, absDays, late:lateDays, early:earlyDays, lateMin, earlyMin, breakMin, excessBreakMin:breakMin,
     dailyRate, perMin, hourRate, monthlyMin, scheduledMin, workedMin,
-    absenceAmt, lateAmt, earlyAmt, breakAmt, partialAmt, unpaidLeave, unpaidLeaveAmt, total, fullWD, camDown:camDownN };
+    absenceAmt, lateAmt, earlyAmt, breakAmt, partialAmt, unpaidLeave, unpaidLeaveAmt, total, fullWD, camDown:camDownN, lunchMin };
 }
+// Hisobot ostidagi izoh (faqat qoida amaldagi oylarda).
+function saLunchNote(mon){ return String(mon||'')>=SA_LUNCH_FROM ? ' Yarim kun ishlaganda tushlik ushlanmaydi: kelmagan vaqt smena o‘rtasidagi tushlikni qoplasa, o‘sha daqiqalar ayirilmaydi (tungi smenada — avvalgidek).' : ''; }
 // Ta'til yozuvlari -> attMetrics uchun kun xaritasi {kun -> {paid, type}} (faqat [mS, mE] oralig'i). D5: paid bazada turdan
 //   aniqlanadi (leave-paid.sql); eski/bo'sh qiymatda turdan: 'ruhsat' — haqsiz. Bir kunda ikki yozuv bo'lsa — haqsizi ustun.
 function leavePaidOf(l){ if(l && typeof l.paid==='boolean') return l.paid; return String((l&&l.type)||'ruhsat')!=='ruhsat'; }
@@ -10912,7 +10966,7 @@ async function renderStaffAttendance(){
     ${NM?'':`<div class="fd28">${esc(fd28Note('xodimlar maosh ID’si bilan, lavozim va ruxsat / kasallik sababi chiqmaydi', 'Direktor va HR’da'))}</div>`}
     <table><thead><tr><th>№</th><th>${NM?'Xodim':'Xodim (maosh ID)'}</th><th>Ishlagan<br>kun</th><th>Ish vaqti</th><th>Tanaffus</th><th>Ruxsat<br>(haqsiz)</th><th>Haqli<br>ta’til</th><th>Ruxsatsiz</th><th>O‘rt.<br>kelish</th><th>Kechikish<br>(kun)</th><th>Erta ketish<br>(kun)</th><th>Ushlanma</th><th>O‘rin-<br>bosarlik</th><th>Nominal<br>oylik</th><th>Oylik<br>(hisob)</th></tr></thead>
     <tbody>${trs}</tbody><tfoot>${tfoot}</tfoot></table>
-    <p class="note"><b>Oylik SOATBAY:</b> soatlik stavka = oylik ÷ (oydagi ish kunlari × kunlik sof soat). <b>Ushlanma</b> = yo‘qlama (to‘liq kun) + kech kelish (${SA_RULES.lateGraceMin} daq grace keyin) + erta ketish (${SA_RULES.earlyGraceMin} daq grace keyin) + «O‘z hisobidan» chiqish. «Sababli» chiqish kesilmaydi. <b>O‘rinbosarlik</b> = kelmagan o‘qituvchi o‘rniga dars o‘tib bergan o‘qituvchi(lar)ga HAR o‘tilgan dars uchun qat'iy haq (standart 40 000 so‘m) qo‘shiladi — kelmaganning maoshiga bog‘liq emas. <b>Oylik (hisob)</b> = nominal oylik (prorata) − ushlanma + o‘rinbosarlik ± oldingi oylardan qolgan qoldiq (avval kam berilgan maosh keyingi oyga to‘planib boradi; avans alohida).</p>
+    <p class="note"><b>Oylik SOATBAY:</b> soatlik stavka = oylik ÷ (oydagi ish kunlari × kunlik sof soat). <b>Ushlanma</b> = yo‘qlama (to‘liq kun) + kech kelish (${SA_RULES.lateGraceMin} daq grace keyin) + erta ketish (${SA_RULES.earlyGraceMin} daq grace keyin) + «O‘z hisobidan» chiqish. «Sababli» chiqish kesilmaydi.${saLunchNote(mon)} <b>O‘rinbosarlik</b> = kelmagan o‘qituvchi o‘rniga dars o‘tib bergan o‘qituvchi(lar)ga HAR o‘tilgan dars uchun qat'iy haq (standart 40 000 so‘m) qo‘shiladi — kelmaganning maoshiga bog‘liq emas. <b>Oylik (hisob)</b> = nominal oylik (prorata) − ushlanma + o‘rinbosarlik ± oldingi oylardan qolgan qoldiq (avval kam berilgan maosh keyingi oyga to‘planib boradi; avans alohida).</p>
     ${camDown&&camDown.size?`<p class="note"><b>📷 Kamera ishlamagan kunlar:</b> ${[...camDown].sort().map(d=>esc(d.slice(8))+'.'+esc(d.slice(5,7))).join(', ')} — shu kunlari ishlashi kerak bo‘lganlarning 30% dan kami kamerada ko‘ringan (kamera yoki internet uzilgan). Skani yo‘q xodimga yo‘qlama yozilmadi va kech/erta ketish avtomatik kesilmadi; o‘rinbosar yozilgan kelmagan xodim — yo‘qlama.</p>`:''}
     ${lvSorted&&lvSorted.length?`<h2>Oydagi ruxsat / kasalliklar (${lvSorted.length} ta)</h2>
     <table><thead><tr><th>№</th><th>${NM?'Xodim':'Xodim (maosh ID)'}</th><th>Tur</th><th>Dan</th><th>Gacha</th>${NM?'<th>Sabab</th>':''}</tr></thead><tbody>${lvRows}</tbody></table>`:''}
@@ -10944,7 +10998,7 @@ async function renderStaffAttendance(){
         <td data-label="O‘rt. kelish" style="font-variant-numeric:tabular-nums">${o.avg||'<span class="muted">—</span>'}</td>
         <td data-label="Kechikish" style="font-variant-numeric:tabular-nums">${o.dm.late?`<span style="color:#B45309">${o.dm.late}</span>`:'<span class="muted">—</span>'}</td>
         <td data-label="Erta ketish" style="font-variant-numeric:tabular-nums">${o.dm.early?`<span style="color:#B45309">${o.dm.early}</span>`:'<span class="muted">—</span>'}</td>
-        <td data-label="Ushlanma" style="font-variant-numeric:tabular-nums" title="Ishladi ${Math.floor((o.dm.workedMin||0)/60)}s ${Math.round((o.dm.workedMin||0)%60)}d / ${Math.floor((o.dm.monthlyMin||0)/60)}s norma · soatiga ${fmtSom(o.dm.hourRate||0)} — Yo‘qlama ${o.dm.absent} kun (${fmtSom(o.dm.absenceAmt||0)})${o.dm.unpaidLeave?` + haqsiz ta’til ${o.dm.unpaidLeave} kun (${fmtSom(o.dm.unpaidLeaveAmt||0)})`:''}${((o.dm.lateMin||0)+(o.dm.earlyMin||0)+(o.dm.breakMin||0))?` + qisman ${fmtSom(o.dm.partialAmt||0)} (${[(o.dm.lateMin?`kech ${o.dm.lateMin}d`:''),(o.dm.earlyMin?`erta ${o.dm.earlyMin}d`:''),(o.dm.breakMin?`o‘z hisobidan ${o.dm.breakMin}d`:'')].filter(Boolean).join(' · ')})`:''}">${o.dm.total?`<b style="color:#B42318">${fmtSom(o.dm.total)}</b>`:'<span class="muted">—</span>'}</td>
+        <td data-label="Ushlanma" style="font-variant-numeric:tabular-nums" title="Ishladi ${Math.floor((o.dm.workedMin||0)/60)}s ${Math.round((o.dm.workedMin||0)%60)}d / ${Math.floor((o.dm.monthlyMin||0)/60)}s norma · soatiga ${fmtSom(o.dm.hourRate||0)} — Yo‘qlama ${o.dm.absent} kun (${fmtSom(o.dm.absenceAmt||0)})${o.dm.unpaidLeave?` + haqsiz ta’til ${o.dm.unpaidLeave} kun (${fmtSom(o.dm.unpaidLeaveAmt||0)})`:''}${((o.dm.lateMin||0)+(o.dm.earlyMin||0)+(o.dm.breakMin||0))?` + qisman ${fmtSom(o.dm.partialAmt||0)} (${[(o.dm.lateMin?`kech ${o.dm.lateMin}d`:''),(o.dm.earlyMin?`erta ${o.dm.earlyMin}d`:''),(o.dm.breakMin?`o‘z hisobidan ${o.dm.breakMin}d`:''),(o.dm.lunchMin?`tushlik ${o.dm.lunchMin}d ushlanmadi`:'')].filter(Boolean).join(' · ')})`:''}">${o.dm.total?`<b style="color:#B42318">${fmtSom(o.dm.total)}</b>`:'<span class="muted">—</span>'}</td>
         <td data-label="O‘rinbosarlik" style="font-variant-numeric:tabular-nums" title="${o.subBonus?`O‘rnini bosib dars o‘tdi (${o.subDays} dars): ${esc(o.subFor.map(f=>`${f.name||'—'} ${f.day||''} ${f.lbl||''} (+${fmtSom(f.rate)})`).join(', '))}`:(o.coveredBy?`O‘rniga dars o‘tildi: ${esc(o.coveredBy.map(c=>`${c.name||'—'} ${c.day||''}`).join(', '))}`:'')}">${o.subBonus?`<b style="color:#1F7A4D">+${fmtSom(o.subBonus)}</b><div class="small muted">${o.subDays} dars</div>`:(o.coveredBy?`<span class="small muted">${esc((o.coveredBy.map(c=>c.name).filter(Boolean)[0])||'o‘rinbosar')} o‘tdi</span>`:'<span class="muted">—</span>')}</td>
         <td data-label="Oylik (hisob)" style="font-variant-numeric:tabular-nums" title="Hisoblangan oylik = nominal ${fmtSom(o.gross)} − ushlanma ${fmtSom(o.dm.total||0)}${o.subBonus?` + o‘rinbosarlik ${fmtSom(o.subBonus)}`:''}${o.priorBalance?` ${o.priorBalance>0?'+':'−'} oldingi qoldiq ${fmtSom(Math.abs(o.priorBalance))}`:''} (avans alohida)">${(o.gross||o.subBonus||o.priorBalance)?`<b style="color:#1F9982">${fmtSom(o.totalDue)}</b>${(o.subBonus||o.priorBalance)?`<div class="small muted">oylik ${fmtSom(o.baseNet)}${o.subBonus?` + o‘rin. ${fmtSom(o.subBonus)}`:''}${o.priorBalance?` ${o.priorBalance>0?'+':'−'} qoldiq ${fmtSom(Math.abs(o.priorBalance))}`:''}</div>`:''}`:'<span class="muted">—</span>'}${canPaySalary()&&(o.gross>0||o.totalDue>0)?` <button class="btn sm gold" data-paysal="${esc(o.r.payId)}" data-payref="${esc(o.r.refType)}:${esc(o.r.refId)}" title="Oylik berish + chek (shu xodimga)">💵 Oylik</button>`:''}${canEdit?` <button class="btn sm" data-editperson="${esc(o.r.refType)}:${esc(o.r.refId)}" title="Xodimni tahrirlash">✏️</button>`:''}</td></tr>`).join('');
     // Oydagi ruhsat/kasallik ro'yxati (ko'rish + o'chirish)
@@ -10961,7 +11015,7 @@ async function renderStaffAttendance(){
       <div class="cls-card-head"><h3>${esc(mon)}</h3><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="cls-count">${roster.length} xodim · ish kunlari (shu kungacha): ${workSet.size} (Dush–Juma)${monHol.length?` · 🎉 bayram / ta’til: ${holRuns(monHol).map(g=>esc((g.from===g.to?g.from.slice(8):g.from.slice(8)+'–'+g.to.slice(8))+' '+g.name)).join(', ')}`:''}</span>${roster.length?`<button class="btn sm gold" id="sa-pdf" title="Oylik davomat hisobotini PDF/chop etish — kechikish, tanaffus, ushlanma, oylik">🖨 PDF / Hisobot</button>`:''}</div></div>
       ${!roster.length?`<div class="empty" style="padding:20px">Xodimlarga «Kamera ID» kiriting — hisobot shundan keyin chiqadi.</div>`:
       `<div class="tablewrap"><table><thead><tr><th>Xodim</th><th>Ishlagan kun</th><th>Ish vaqti</th><th>Tanaffus</th><th>Ruxsat (haqsiz)</th><th>Haqli ta’til</th><th>Ruxsatsiz</th><th>O‘rt. kelish</th><th>Kechikish</th><th>Erta ketish</th><th>Ushlanma</th><th>O‘rinbosarlik</th><th>Oylik (hisob)</th></tr></thead><tbody>${bodyHtml}</tbody></table></div>
-      <div class="small muted" style="padding:10px 16px"><b>Oylik SOATBAY hisoblanadi:</b> soatlik stavka = oylik ÷ (oydagi ish kunlari × kunlik sof soat). Kunlik sof soat = ish vaqti − ruxsat etilgan tanaffus (masalan 08:00–17:00, 1 soat tushlik → 8 soat). Xodim qancha soat ishlasa — shuncha oylik. <b>Ushlanma</b> = ishlamagan vaqt shu soatbay stavkada: yo‘qlama (to‘liq kun) + kech kelish (${SA_RULES.lateGraceMin} daq grace keyin) + erta ketish (${SA_RULES.earlyGraceMin} daq grace keyin) + «O‘z hisobidan» chiqish (kiritilgan daqiqa). «Sababli» chiqish — kesilmaydi. <b>«O‘rinbosarlik»</b> = kelmagan o‘qituvchi o‘rniga dars o‘tib bergan o‘qituvchi(lar)ga HAR o‘tilgan dars uchun qat'iy haq (standart <b>40 000 so‘m</b>, «Narx jadvali»da sozlanadi) qo‘shiladi. Bir kunda bir nechta o‘qituvchi bo‘lishi mumkin — har biri o‘z dars soni uchun. Kelmaganning o‘sha kungi oyligi davomat orqali alohida to‘liq ushlanadi. Kunlik hisobotda, «Kelmadi» qatorida «↪ O‘rnini bosgan» tugmasi bilan belgilanadi. <b>Oylik (hisob)</b> = nominal oylik (holat/sana bo‘yicha prorata) − ushlanma + o‘rinbosarlik ± <b>oldingi oylardan qolgan qoldiq</b> (avval kam berilgan maosh kelasi oyga to‘planib boradi — «Maosh berish»da haqiqatda berilgan summa kiritiladi). «Ruxsatsiz» = ish kuni bo‘lib kelmagan va ruxsat/kasallik kiritilmagan kunlar. <b>Xodimga shaxsiy ish vaqti/ish kunlari belgilansa — o‘shalar qo‘llanadi</b> (xodim kartochkasida). Maosh berishda avtomatik ayiriladi (tahrirlasa bo‘ladi).</div>`}
+      <div class="small muted" style="padding:10px 16px"><b>Oylik SOATBAY hisoblanadi:</b> soatlik stavka = oylik ÷ (oydagi ish kunlari × kunlik sof soat). Kunlik sof soat = ish vaqti − ruxsat etilgan tanaffus (masalan 08:00–17:00, 1 soat tushlik → 8 soat). Xodim qancha soat ishlasa — shuncha oylik. <b>Ushlanma</b> = ishlamagan vaqt shu soatbay stavkada: yo‘qlama (to‘liq kun) + kech kelish (${SA_RULES.lateGraceMin} daq grace keyin) + erta ketish (${SA_RULES.earlyGraceMin} daq grace keyin) + «O‘z hisobidan» chiqish (kiritilgan daqiqa). «Sababli» chiqish — kesilmaydi.${saLunchNote(mon)} <b>«O‘rinbosarlik»</b> = kelmagan o‘qituvchi o‘rniga dars o‘tib bergan o‘qituvchi(lar)ga HAR o‘tilgan dars uchun qat'iy haq (standart <b>40 000 so‘m</b>, «Narx jadvali»da sozlanadi) qo‘shiladi. Bir kunda bir nechta o‘qituvchi bo‘lishi mumkin — har biri o‘z dars soni uchun. Kelmaganning o‘sha kungi oyligi davomat orqali alohida to‘liq ushlanadi. Kunlik hisobotda, «Kelmadi» qatorida «↪ O‘rnini bosgan» tugmasi bilan belgilanadi. <b>Oylik (hisob)</b> = nominal oylik (holat/sana bo‘yicha prorata) − ushlanma + o‘rinbosarlik ± <b>oldingi oylardan qolgan qoldiq</b> (avval kam berilgan maosh kelasi oyga to‘planib boradi — «Maosh berish»da haqiqatda berilgan summa kiritiladi). «Ruxsatsiz» = ish kuni bo‘lib kelmagan va ruxsat/kasallik kiritilmagan kunlar. <b>Xodimga shaxsiy ish vaqti/ish kunlari belgilansa — o‘shalar qo‘llanadi</b> (xodim kartochkasida). Maosh berishda avtomatik ayiriladi (tahrirlasa bo‘ladi).</div>`}
     </div>
     <div class="card" style="margin-top:16px">
       <div class="cls-card-head"><h3>Oydagi ruxsat / kasalliklar</h3><span class="cls-count">${lvSorted.length} ta</span></div>
@@ -11453,7 +11507,7 @@ const CHLOG_FLD={ specialCategory:'Toifa', contractAmount:'Kontrakt summasi', si
   preparedBy:'Tayyorlagan', prepNote:'Tayyorlovchi izohi', approvedBy:'Tasdiqlagan', returnNote:'Qaytarish sababi', totals:'Jami',
   version:'Versiya', runId:'Oy', personId:'Xodim ID', payable:'To‘lanadigan', cardDue:'Shundan kartaga', needsDirector:'Direktor tasdig‘i kerak', directorOkBy:'Direktor tasdiqlagan',
   method:'To‘lov usuli', cashDocId:'Kassa hujjati', payee:'Kimga berildi', payerName:'To‘lovchi (matni)', receivedAt:'Pul tushgan vaqt', reversedAt:'Qaytarilgan vaqt', articleId:'Statiya', counterpartyId:'Kontragent',
-  expDocId:'Xarajat hujjati', parentPhone:'Ota telefoni', parentPhone2:'Ona telefoni', exitReason:'Chiqish sababi', exitAt:'Chiqqan sana', capacity:'O‘rinlar soni', updatedAt:'Yangilangan vaqt', updatedBy:'Kim yangilagan', createdAt:'Yaratilgan vaqt', createdBy:'Kim yaratgan' };
+  expDocId:'Xarajat hujjati', parentPhone:'Ota telefoni', parentPhone2:'Ona telefoni', pinfl:'JSHSHIR', metrika:'Metrika', health:'Sog‘liq izohi', exitReason:'Chiqish sababi', exitAt:'Chiqqan sana', capacity:'O‘rinlar soni', updatedAt:'Yangilangan vaqt', updatedBy:'Kim yangilagan', createdAt:'Yaratilgan vaqt', createdBy:'Kim yaratgan' };
 const CHLOG_OP={ INSERT:'qo‘shildi', UPDATE:'o‘zgardi', DELETE:'o‘chirildi' };
 const CHLOG_PM=Object.assign({ card:'Karta / bank' }, PROV_LBL);   // usul (method / provider) — nomi bilan
 function chlogVal(v){
@@ -12793,7 +12847,7 @@ async function openSalaryPayout(opts){
     const dm=attMetrics(byDay, leaveSet, mm, Number(p.salary)||0, p, breakMarks, camDown, covered)||{total:0,absent:0,late:0,early:0,lateMin:0,earlyMin:0,breakMin:0,excessBreakMin:0,workedMin:0,monthlyMin:0,hourRate:0,absenceAmt:0,lateAmt:0,earlyAmt:0,breakAmt:0};
     if(inp) inp.value=String(dm.total||0);
     if(info){ const hh=m=>`${Math.floor((m||0)/60)}s ${Math.round((m||0)%60)}d`;
-      const comp=[(dm.lateMin?`kech ${dm.lateMin}d`:''),(dm.earlyMin?`erta ${dm.earlyMin}d`:''),(dm.breakMin?`o‘z hisobidan ${dm.breakMin}d`:'')].filter(Boolean).join(' · ');
+      const comp=[(dm.lateMin?`kech ${dm.lateMin}d`:''),(dm.earlyMin?`erta ${dm.earlyMin}d`:''),(dm.breakMin?`o‘z hisobidan ${dm.breakMin}d`:''),(dm.lunchMin?`tushlik ${dm.lunchMin}d ushlanmadi`:'')].filter(Boolean).join(' · ');
       info.innerHTML=`<b>Ishladi ${hh(dm.workedMin)}</b> / ${hh(dm.monthlyMin)} norma · soatiga ${fmtSum(dm.hourRate)}`
         +`<br>Ushlanma ${fmtSum(dm.total||0)}: yo‘qlama ${dm.absent} kun (${fmtSum(dm.absenceAmt)})`
         +(dm.unpaidLeave?` + haqsiz ta’til (o‘z arizasi bilan) ${dm.unpaidLeave} kun (${fmtSum(dm.unpaidLeaveAmt||0)})`:'')
@@ -14304,7 +14358,7 @@ async function renderPriceTable(){
       <label>O‘rinbosarlik — 1 dars haqi (so‘m)<input type="text" inputmode="numeric" id="pt-lesson" value="${grp(lessonRate)}" style="text-align:right"></label>
       <label>Tushlik/tanaffus (daq/kun)<input type="text" inputmode="numeric" id="pt-brkmin" value="${grp(allowBreak)}" style="text-align:right"></label>
       <label>&nbsp;<button class="btn gold" id="pt-save" style="width:100%">Saqlash</button></label>
-    </div><div class="small muted" id="pt-msg" style="margin-top:8px"><b>Kasal kun stavkasi</b> — o‘quvchining har bir kasal kuni uchun keyingi oy fakturasidan ayiriladigan summa: ${sickFrom?`${esc(sickFrom)} oy fakturasidan boshlab — faqat hamshira kiritib Moliya menejeri tasdiqlagan ma’lumotnoma kunlari (undan oldingi oylar — davomatdagi «Bemor» belgisi)`:'o‘tish oyi belgilanmaguncha — davomatdagi «Bemor» belgisi, keyin — faqat tasdiqlangan ma’lumotnoma kunlari'}. Faqat to‘lov hisoblangan kunlar uchun; barcha oddiy o‘quvchilarga (chegirmasiz ham, aka-uka 10%, monitoring 20%) qo‘llanadi — grant (100%), kontrakt va xodim farzandiga (50%) qo‘llanmaydi. Ma’lumotnoma kunlaridan fakturaga sig‘maganlari keyingi fakturaga o‘tadi (ketgan o‘quvchiga — «Tasdiqlash» → «Bemor kunlari» → «Avansga qaytarish»). <b>Tushlik/tanaffus (daq/kun)</b> — kuniga haq to‘lanmaydigan tanaffus (masalan tushlik, 60 daq); kunlik sof ish soati = (ish vaqti − shu tanaffus). Davomat ushlanmasi SOATBAY hisoblanadi: soatlik stavka = oylik ÷ (oydagi ish kunlari × kunlik sof soat); kech/erta/«o‘z hisobidan»/yo‘qlama shu stavkada ayiriladi (alohida jarima summasi YO‘Q). Barcha xodim/o‘qituvchilarga amal qiladi; shaxsiy ish vaqti kartochkada belgilanadi.</div></div>
+    </div><div class="small muted" id="pt-msg" style="margin-top:8px"><b>Kasal kun stavkasi</b> — o‘quvchining har bir kasal kuni uchun keyingi oy fakturasidan ayiriladigan summa: ${sickFrom?`${esc(sickFrom)} oy fakturasidan boshlab — faqat hamshira kiritib Moliya menejeri tasdiqlagan ma’lumotnoma kunlari (undan oldingi oylar — davomatdagi «Bemor» belgisi)`:'o‘tish oyi belgilanmaguncha — davomatdagi «Bemor» belgisi, keyin — faqat tasdiqlangan ma’lumotnoma kunlari'}. Faqat to‘lov hisoblangan kunlar uchun; barcha oddiy o‘quvchilarga (chegirmasiz ham, aka-uka 10%, monitoring 20%) qo‘llanadi — grant (100%), kontrakt va xodim farzandiga (50%) qo‘llanmaydi. Ma’lumotnoma kunlaridan fakturaga sig‘maganlari keyingi fakturaga o‘tadi (ketgan o‘quvchiga — «Tasdiqlash» → «Bemor kunlari» → «Avansga qaytarish»). <b>Tushlik/tanaffus (daq/kun)</b> — kuniga haq to‘lanmaydigan tanaffus (masalan tushlik, 60 daq); kunlik sof ish soati = (ish vaqti − shu tanaffus). Davomat ushlanmasi SOATBAY hisoblanadi: soatlik stavka = oylik ÷ (oydagi ish kunlari × kunlik sof soat); kech/erta/«o‘z hisobidan»/yo‘qlama shu stavkada ayiriladi (alohida jarima summasi YO‘Q). ${esc(SA_LUNCH_FROM)} oyidan: yarim kun ishlaganda tushlik (smena o‘rtasi) ushlanmaydi. Barcha xodim/o‘qituvchilarga amal qiladi; shaxsiy ish vaqti kartochkada belgilanadi.</div></div>
     ${SESSION.isAdmin?`<div class="small" style="font-weight:800;letter-spacing:.3px;margin:6px 0 8px;color:#475467">TASDIQ QOIDALARI — faqat Direktor o‘zgartiradi (o‘tish oyidan boshlab baza fakturani tekshiradi)</div>
     <div class="card" style="margin-bottom:14px;padding:14px 20px"><div class="att-controls">
       <label>Chegirma va grant — Direktor + Moliya menejeri tasdig‘i bilan, qaysi oy fakturasidan<input type="month" id="pt-discfrom" value="${esc(discFrom)}"></label>
@@ -15349,8 +15403,12 @@ function openHealthCard(students){
     $('#hc-body').textContent='Yuklanmoqda…';
     let h={}; try{ const d=await getDoc(doc(db,'student_health',String(s.studentId||s._id))); if(d.exists()) h=d.data()||{}; }
     catch(e){ $('#hc-body').textContent='Xatolik: '+errMsg(e); return; }
+    // Hujjat raqamlari va qabulda yozilgan sog'liq izohi (student_docs — Direktor va hamshira; faqat ko'rish). Ko'rinish yo'q (eski baza) — chiqmaydi.
+    let dv=null, dErr=''; try{ const d=await getDoc(doc(db,'student_docs',String(s._id))); dv=d.exists()?(d.data()||{}):{}; }
+    catch(e){ if(!/PGRST205|42P01/.test(String((e&&e.code)||''))) dErr=errMsg(e); }
     if(cur!==s) return;
-    $('#hc-body').innerHTML=`${L('Allergiya', `<input id="hc-al" value="${esc(h.allergies||'')}" style="${fld}">`)}${L('Surunkali kasallik', `<input id="hc-ch" value="${esc(h.chronic||'')}" style="${fld}">`)}
+    const dRow=(t,v)=>`<div>${t}: <b>${esc(String(v==null?'':v).trim()||'kiritilmagan')}</b></div>`;
+    $('#hc-body').innerHTML=`${dErr?`<div class="small" style="color:#B42318">Hujjat raqamlari o‘qilmadi: ${esc(dErr)}</div>`:dv?`<div id="hc-docs" class="small" style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;line-height:1.7">${dRow('JSHSHIR',dv.pinfl)}${dRow('Metrika',dv.metrika)}${dRow('Qabulda yozilgan sog‘liq izohi',dv.health)}</div>`:''}${L('Allergiya', `<input id="hc-al" value="${esc(h.allergies||'')}" style="${fld}">`)}${L('Surunkali kasallik', `<input id="hc-ch" value="${esc(h.chronic||'')}" style="${fld}">`)}
       ${L('Doimiy dori', `<input id="hc-md" value="${esc(h.medications||'')}" style="${fld}">`)}${L('Izoh', `<textarea id="hc-nt" rows="3" style="${fld}">${esc(h.note||'')}</textarea>`)}
       ${h.updatedAt?`<div class="small muted" style="margin-top:6px">Oxirgi o‘zgarish: ${esc(tkDay(h.updatedAt))}</div>`:''}`;
     $('#hc-save').disabled=false; });

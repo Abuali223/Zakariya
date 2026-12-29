@@ -5446,8 +5446,19 @@ Rejaning 3-bosqichi (§161 dagi topshiriq bo'yicha).
   sabab). Sinfda faol hisobli rahbar bo'lmasa yoki so'rov rahbarning o'z hisobidan bo'lsa — Direktor. Bola boshqa hisobga bog'langan yoki so'ragan xodim kodlarni ko'rsa — avvalgidek Direktor.
   Rad etilsa, ota-ona kabinetida ko'radi; karta to'g'rilangach kodni qayta kiritsa darhol ulanadi. Chegara: hisobda 5 ta kutilayotgan, kuniga 10 ta, bitta bola bo'yicha 30 kunda 3 ta. Mavjud
   bog'lanishlar o'zgarmadi. Qoldiq: kartadagi telefonni qabulxona o'zgartira oladi (tarixda ko'rinadi).
+- **Tushlik yarim kunda ushlanmaydi (egasi, 2026-12-29) — faqat 2027-yanvar oyidan** (`SA_LUNCH_FROM`, admin.html): sozlamada tushlikning soati yo'q, uzunligi bor
+  («Narx jadvali» → 60 daq), shuning uchun u smenaning o'rtasi deb olinadi (08:00–17:00 → 12:00–13:00). Kelmagan oraliq tushlikni qoplasa — shuncha daqiqa ayirilmaydi,
+  kuniga bir marta. Kunlik haq 200 000: 12:00 da ketgan — 120 833 → 95 833; 13:00 da kelgan — 120 833 → 95 833; 12:30 da ketgan — 108 333 → 95 833; 10:00 da kelgan —
+  45 833 (o'zgarmaydi); 11:00–12:00 tanaffusga chiqib, 12:01 da ketgan — 120 417 (o'zgarmaydi, tanaffusini olgan). 2026-dekabr va oldingi oylar, tungi smena, erkin
+  ish soati, «O'z hisobidan» daqiqalari va kamera ishlamagan kunlar — avvalgidek. Hisob faqat sahifada (bazada nusxasi yo'q). Sinov: `assets/js/tushlik.test.mjs`.
+- **Bolaning JSHSHIR, metrika va sog'liq izohi (egasi, 2026-12-29; `student-docs.sql`)** — qiymatini faqat Direktor va hamshira («Sog'liq kartasi») ko'radi. Qabulxona kiritadi /
+  almashtiradi: «kiritilgan ✓», bo'sh qoldirilsa o'zgarmaydi; O'IBDO' — faqat belgi; ota-ona kabineti avvalgidek. Ma'lumot KO'CHIRILMADI: jadvalni Direktor va ota-ona
+  o'qiydi, qabulxona va O'IBDO' — `student_private_open`, hamshira — `student_docs` ko'rinishini; qabulxona `student_private_put` bilan yozadi. `student_private` ga yangi
+  ustun qo'shilsa, ko'rinishga ham ongli qo'shiladi (sinov eslatadi). Sinov: `test-student-docs.sql`, `assets/js/stu-docs.test.mjs`, ssenariy `hj`.
 
-**Xodimlar sezadigani:** o'quvchini o'chirishda to'lanmagan qarz summasi aytiladi, tarixi o'qilmasa — alohida ogohlantirish; bosh sahifadagi «To'lovlar» plitkasida va «Nazorat»da
+**Xodimlar sezadigani:** qabulxona yoki O'IBDO' chop etgan ma'lumotnoma va rasmiy profilda JSHSHIR va metrika o'rnida chiziq (qo'lda yoziladi yoki Direktor chop etadi); ular
+JSHSHIR bo'yicha qidira olmaydi, takroriy JSHSHIR tekshiruvi («⚠️ Sifat») — Direktorda; yangilanishdan oldin ochilgan qabulxona sahifasi telefonlarni ko'rsatmaydi va saqlashda
+xato beradi (hech narsa o'chmaydi) — sahifani yangilash kerak; o'quvchini o'chirishda to'lanmagan qarz summasi aytiladi, tarixi o'qilmasa — alohida ogohlantirish; bosh sahifadagi «To'lovlar» plitkasida va «Nazorat»da
 tuzatilmagan qaytgan to'lovlar; karta orqali maoshda 31 kundan eski yoki kelajakdagi sana rad etiladi; o'rinbosarlikda kun va oy mos bo'lishi shart; tasdiqlangan oyda boshlangan
 ta'til keyingi oyga o'tsa, xabar keyingi oydan kiritishni aytadi; to'langan fakturani o'chirish o'rniga «↩ Qaytarish».
 
@@ -5463,6 +5474,7 @@ ta'til keyingi oyga o'tsa, xabar keyingi oydan kiritishni aytadi; to'langan fakt
 - `fin_rows_lite(text)` — aks holda eski «Kassa tekshiruvi» funksiyalar sonini 1 ta ortiq deydi.
 - rad etilgan so'rovlar: `update public.child_claims set status = 'revoked' where status = 'rejected'` — aks holda eski claim_child ularni qayta ocholmaydi. `child_claims.review`,
   `child_claim_attempts.req` ustunlari va `child_claim_queue()`, `credit_move_kids(text)` qolsa zarari yo'q.
+- `student-docs.sql` — hech narsa olinmaydi: oldingi zanjir o'qish qoidalarini o'zi tiklaydi (sinaldi, ma'lumot aynan bir xil), ko'rinishlar va funksiya qolsa zarari yo'q.
 - Zarari yo'q, qolsa ham bo'ladi: `attendance_mark_day`, `class_supervisor_set`, `price_table_save`, `checkin_hold_decide`, nusxa triggerlari (`trg_archive_deleted`), yangi
   indekslar. `staff_checkins_hold` va `change_log_fails` o'chirilmaydi — avval kutayotgan skanlar ko'rib chiqiladi.
 

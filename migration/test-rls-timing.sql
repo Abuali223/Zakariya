@@ -277,11 +277,11 @@ select zz.chk('R02 sotuvchi: student_private / students — darvoza filtrning BI
   (:'r_pr' ~ 'Filter: \(\$0 AND ')::text || ' ' || (:'r_st' ~ 'Filter: \(\$0 AND ')::text, '^true true$');
 
 -- ========== (F) ko'rinish huquqlari ==========
-select zz.chk('F01 ko''rinish (karta / telefon / o''quvchi): Direktor hammasi; qabulxona karta + telefon; moliya va kassir — telefon; sinf xodimi — o''z sinfi o''quvchilari; ota-ona — o''ziniki; sotuvchi va farzandsiz — 0',
+select zz.chk('F01 ko''rinish (karta / telefon / o''quvchi): Direktor hammasi; qabulxona — telefon (karta: student_private_open); moliya va kassir — telefon; sinf xodimi — o''z sinfi o''quvchilari; ota-ona — o''ziniki; sotuvchi va farzandsiz — 0',
   (select string_agg(u || '=' || zz.as(u, 'select count(*)::text from public.student_private') || '/' || zz.as(u, 'select count(*)::text from public.student_phones')
                      || '/' || zz.as(u, 'select count(*)::text from public.students'), ' ' order by u)
      from unnest(array['U_DIR','U_REC','U_FM','U_KAS','U_TCH','U_HM','U_PA','U_PB','U_SAL','U_PAR0','U_BL','U_NUR','U_ACC']) u),
-  '^U_ACC=0/0/0 U_BL=0/0/0 U_DIR=8/8/7 U_FM=0/8/0 U_HM=0/0/1 U_KAS=0/8/0 U_NUR=0/0/0 U_PA=3/3/2 U_PAR0=0/0/0 U_PB=1/1/1 U_REC=8/8/7 U_SAL=0/0/0 U_TCH=0/0/2$');
+  '^U_ACC=0/0/0 U_BL=0/0/0 U_DIR=8/8/7 U_FM=0/8/0 U_HM=0/0/1 U_KAS=0/8/0 U_NUR=0/0/0 U_PA=3/3/2 U_PAR0=0/0/0 U_PB=1/1/1 U_REC=0/8/7 U_SAL=0/0/0 U_TCH=0/0/2$');
 select zz.chk('F02 davomat / baho / tibbiy / e''lon: ota-ona — farzandlari, fan o''qituvchisi — o''z sinfi bahosi (davomat — sinf rahbari / kurator), sotuvchi — 0',
   (select string_agg(u || '=' || zz.as(u, 'select count(*)::text from public.attendance') || '/' || zz.as(u, 'select count(*)::text from public.grades')
                      || '/' || zz.as(u, 'select count(*)::text from public.my_sick_notes') || '/' || zz.as(u, 'select count(*)::text from public.my_nurse_visits')

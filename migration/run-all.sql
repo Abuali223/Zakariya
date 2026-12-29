@@ -238,6 +238,7 @@ set local iqror.migrating = '1';
 \ir bir-amalda.sql
 -- 2026-12-29 (egasi): avans faqat aka-ukaga (Moliya menejeri); telefoni kartaga mos kelmagan ota-ona hisobini sinf rahbari tasdiqlaydi
 \ir oila-qoidalar.sql
+\ir student-docs.sql
 -- YANGI migratsiyalar SHU QATORDAN YUQORIGA qo'shiladi: rls-timing.sql, rls-plpgsql.sql va rls-initplan.sql doim OXIRGI uch fayl (chain.sh tekshiradi).
 \ir rls-timing.sql
 \ir rls-plpgsql.sql

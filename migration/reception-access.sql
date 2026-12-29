@@ -54,6 +54,8 @@ create policy students_upd on public.students for update using (app.is_admin() o
 -- student_private (maxfiy: JSHSHIR, metrika/tug'ilganlik guvohnomasi, manzil, ota-ona…): reception
 --   O'QIY (hujjatlar bor-yo'qligini ko'rish + tahrirда qayta o'qish) va YOZA (kiritish/tahrir) oladi.
 --   O'CHIRISH (priv_del) O'ZGARMAYDI — direktorда.
+--   DIQQAT (2026-12-29): student-docs.sql bu uch qoidani toraytiradi — qabulxona va O'IBDO' jadvalning o'zini o'qimaydi (hujjat raqamlari va
+--   sog'liq izohisiz student_private_open ko'rinishi, yozish — student_private_put).
 drop policy if exists priv_sel on public.student_private;
 create policy priv_sel on public.student_private for select
   using (app.is_admin() or app.is_zavuch() or app.is_reception() or app.owns_student_doc(id));
