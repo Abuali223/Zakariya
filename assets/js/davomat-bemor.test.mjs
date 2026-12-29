@@ -242,7 +242,7 @@ test('A3-F7: manbasiz avans — avvalgidek «Ortiqcha (soxta)»', async () => {
 const P = (() => {
   const T0 = '2026-11-18';
   const ctx = vm.createContext({ todayStr: () => T0, pidKey: v => String(v == null ? '' : v), computeSalary: () => ({ total: 0 }), db: {} });
-  const names = [...BASE, 'scanBreakMin', 'SA_NOT_ARRIVAL', 'saArrival', 'tzHMParts', 'saMin', 'saWallMs', 'saShiftScans', 'attMetrics', 'leavePaidOf', 'leaveDayMap', 'dailyRateFor', 'dailyWorkMinFor',
+  const names = [...BASE, 'scanBreakMin', 'SA_NOT_ARRIVAL', 'saArrival', 'tzHMParts', 'saMin', 'saWallMs', 'saShiftScans', 'SA_LUNCH_FROM', 'saLunchCut', 'attMetrics', 'leavePaidOf', 'leaveDayMap', 'dailyRateFor', 'dailyWorkMinFor',
     'SUB_LESSON_RATE_DEFAULT', 'subCredit', 'carryBalance', 'salaryNum', 'CAMDOWN_MIN_RATIO', 'camDownDays', 'saAgg', 'saPresent', 'saBuildRoster', 'saExpandDays',
     'payrollComputeMonth', 'dv2Dow', 'dv2StaffToday'];
   vm.runInContext('let SA_HOLIDAYS=new Map(), SA_HOLIDAYS_OK=true, SALARY_RATES_OK=true;\n' + names.map(decl).join('\n') +

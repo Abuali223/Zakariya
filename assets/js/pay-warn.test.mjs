@@ -29,7 +29,7 @@ function mk(T, today, days) {
     rpc: async (fn, a) => { ctx.__rpc.push([fn, plain(a)]); if (days instanceof Error) throw days; return { days: days || {} }; } });
   ctx.__rpc = [];
   const names = ['fmtSom', 'tkDay', 'addDaysStr', 'SA_WORKDAYS', 'SA_RULES', 'SA_RULES_DEFAULTS', 'hmToMin', 'personRules', '_saDate', 'saWorkdaysFor', '_pausesOf', 'inPause', 'billingInterval', 'payFraction',
-    'SALARY_DEFAULTS', 'salaryNum', 'computeSalary', 'loadPayees', 'PID_INVIS', 'pidCanon', 'pidKey', 'scanBreakMin', 'SA_NOT_ARRIVAL', 'saArrival', 'tzHMParts', 'saMin', 'saWallMs', 'saShiftScans', 'attMetrics',
+    'SALARY_DEFAULTS', 'salaryNum', 'computeSalary', 'loadPayees', 'PID_INVIS', 'pidCanon', 'pidKey', 'scanBreakMin', 'SA_NOT_ARRIVAL', 'saArrival', 'tzHMParts', 'saMin', 'saWallMs', 'saShiftScans', 'SA_LUNCH_FROM', 'saLunchCut', 'attMetrics',
     'leavePaidOf', 'leaveDayMap', 'dailyRateFor', 'dailyWorkMinFor', 'SUB_LESSON_RATE_DEFAULT', 'subCredit', 'CAMDOWN_MIN_RATIO', 'camDownDays', 'saAgg', 'saPresent', 'saBuildRoster', 'saExpandDays',
     'payrollComputeMonth', 'payrollCarryLoad', 'payrollBuildLines', 'payrollBuildAll', 'payPrevSeen', 'payrollWarnings'];
   vm.runInContext('let SA_HOLIDAYS=new Map(), SA_HOLIDAYS_OK=true, SALARY_RATES_OK=true, SALARY_RATES=null, SA_RATES_OK=true; async function loadSalaryRates(){} async function loadSaRates(){ return true; }\n'
