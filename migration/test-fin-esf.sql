@@ -81,6 +81,7 @@ insert into public.students (id, "studentId", name, grade, "classLetter") values
 insert into public.fin_counterparties (id, kind, name, stir, active, "createdAt", "contractNo", "contractDate") values
   ('cpo', 'org', 'Sinov Zavod MChJ', '000000201', true, '2026-12-01 09:00+05', '12/27', '2027-01-05'),
   ('cps', 'supplier', 'Sinov Ta''minotchi', '000000101', true, '2026-12-01 09:00+05', '', null);
+drop index if exists public.invoices_student_month_uq;   -- sinov bitta oyga bir nechta faktura yozadi (eski yozuvlar holati)
 insert into public.invoices (id, "studentId", "studentName", month, amount, status, "createdAt") values
   ('i1', 'st1', 'Karimova Aziza', '2027-02', 500000, 'partial', '2027-02-01 08:00+05'),
   ('i2', 'st2', 'Sinov Ikki', '2027-02', 300000, 'paid', '2027-02-01 08:00+05'),

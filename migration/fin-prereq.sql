@@ -57,6 +57,9 @@ create index if not exists expenses_date_idx on public.expenses (date);
 -- F3.1: kassa kuni oynasi — coalesce("receivedAt", "createdAt") (audit-11-moliya.sql ham shu nom bilan); qaytarilgan kun
 create index if not exists payments_received_idx on public.payments ((coalesce("receivedAt", "createdAt")));
 create index if not exists payments_reversed_idx on public.payments ("reversedAt") where "reversedAt" is not null;
+-- Sahifa so'rovlari: to'lovlar ro'yxati («receivedAt» oralig'i), oy fakturalari — butun jadval o'qilmasin
+create index if not exists payments_received_at_idx on public.payments ("receivedAt");
+create index if not exists invoices_month_idx on public.invoices (month);
 
 -- ---------- F0.12 yagona «tushgan pul» ta'rifi ----------
 -- admin.html: CASH_PAY_ST + isCashPay(p). Pul tushgan holatlar; 'reattr' (avansni o'quvchilar orasida ko'chirish) va bo'lingan

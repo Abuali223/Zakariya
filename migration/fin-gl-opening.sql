@@ -94,7 +94,7 @@ create table if not exists public.gl_opening_lines (
   constraint gl_opening_lines_side_chk check ((debit <> 0) <> (credit <> 0)),
   constraint gl_opening_lines_no_uq unique ("openingId", "lineNo")
 );
-create index if not exists gl_opening_lines_op_idx on public.gl_opening_lines ("openingId");
+drop index if exists public.gl_opening_lines_op_idx;   -- gl_opening_lines_no_uq ("openingId", …) shu ishni bajaradi
 
 do $$ declare t text; begin
   foreach t in array array['gl_openings', 'gl_opening_lines'] loop

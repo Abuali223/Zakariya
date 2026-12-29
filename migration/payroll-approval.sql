@@ -134,7 +134,7 @@ grant select on public.payroll_approved to authenticated;
 grant all on public.payroll_approved to service_role;
 drop policy if exists pa_sel on public.payroll_approved;
 create policy pa_sel on public.payroll_approved for select using (app.can_see_salary());
-create index if not exists payroll_lines_run_idx on public.payroll_lines("runId");
+drop index if exists public.payroll_lines_run_idx;   -- payroll_lines_person_uq ("runId", …) shu ishni bajaradi
 create unique index if not exists payroll_lines_person_uq on public.payroll_lines("runId", "personId");
 alter table public.payroll_runs enable row level security;
 alter table public.payroll_lines enable row level security;
@@ -660,7 +660,11 @@ begin
     else a := j->>'day'; b := a; end if;   -- staff_break_marks, school_holidays
     m := app.payroll_locked_month(a, b);
     if m is not null then
-      raise exception 'Oylik vedomost tasdiqlangan (%): bu oy uchun ta''til, avans, o''rinbosarlik, bayram va chiqib-kelish belgilari o''zgarmaydi — Direktor oyni qayta ochadi', m
+      -- Ta'til / kasallik tasdiqlangan oyda boshlanib, keyingi oyga o'tsa — faqat keyingi qismi yoziladi (avval butun yozuv sababsizdek
+      --   rad etilib, yangi oy kunlari kiritilmay qolardi va yo'qlama bo'lib ushlanardi).
+      raise exception 'Oylik vedomost tasdiqlangan (%): bu oy uchun ta''til, avans, o''rinbosarlik, bayram va chiqib-kelish belgilari o''zgarmaydi — Direktor oyni qayta ochadi%', m,
+        case when tg_table_name = 'staff_leaves' and tg_op = 'INSERT' and left(b, 7) > m and app.payroll_locked_month(to_char((m || '-01')::date + interval '1 month', 'YYYY-MM'), b) is null
+             then '. ' || to_char((m || '-01')::date + interval '1 month', 'YYYY-MM-DD') || ' dan keyingi kunlarni alohida yozuv qilib kiriting' else '' end
         using errcode = '42501';
     end if;
   end loop;

@@ -1585,12 +1585,13 @@ revoke all on function app.kassa_deposit_cfg() from public, anon, authenticated;
 --   jadvaldagi kunlar soni, yuqoriga; jadval yo'q — 1 kun), mingga yuqoriga yaxlitlangan.
 create or replace function app.kassa_limit_hint(p_desk text, p_days int[]) returns jsonb
 language sql stable security definer set search_path = public, app, pg_temp as $$
-  with r as (select coalesce(sum(l.amount), 0) as s
+  with t as materialized (select app.fin_today() as d),   -- bir marta: shart ichida har qator uchun qayta chaqirilmasin (indeks ham ishlaydi)
+       r as (select coalesce(sum(l.amount), 0) as s
                from public.cash_docs c join public.cash_doc_lines l on l."docId" = c.id
               where c.desk = p_desk and c.form = 'KO1' and c.status = 'posted' and l.cash and l.credit not in ('5110', '5710', '5530')
-                and c."businessDay" between app.fin_today() - 92 and app.fin_today() - 1),
+                and c."businessDay" between (select t.d from t) - 92 and (select t.d from t) - 1),
        d as (select count(*) as n from public.cash_days x
-              where x.desk = p_desk and x.day between app.fin_today() - 92 and app.fin_today() - 1),
+              where x.desk = p_desk and x.day between (select t.d from t) - 92 and (select t.d from t) - 1),
        v as (select r.s, d.n, case when d.n > 0 then round(r.s / d.n) else 0 end as avg_,
                     case when cardinality(coalesce(p_days, '{}'::int[])) = 0 then 1 else ceil(5.0 / cardinality(p_days))::int end as iv
                from r, d)

@@ -137,6 +137,11 @@ language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare v_rate numeric;
 begin
   if app.is_system() then return new; end if;
+  -- Oy — kunning oyi (sahifa ham shunday yozadi): boshqa oyga yozilsa tasdiqlangan oy qulfini chetlab, haqi keyingi oyga o'tib ketardi.
+  if (tg_op = 'INSERT' or new.day is distinct from old.day or new.month is distinct from old.month)
+     and coalesce(new.month, '') is distinct from left(coalesce(new.day, ''), 7) then
+    raise exception 'O''rinbosarlik: kun (%) va oy (%) mos emas', coalesce(new.day, '—'), coalesce(new.month, '—') using errcode = '23514';
+  end if;
   if tg_op = 'UPDATE' and new.lessons is not distinct from old.lessons and new."ratePerLesson" is not distinct from old."ratePerLesson" then
     return new;
   end if;

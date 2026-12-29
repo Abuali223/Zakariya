@@ -232,6 +232,10 @@ returns jsonb language sql stable security definer set search_path = public, app
                 + (exists (select 1 from public.student_health where id = p_sid or "studentId" = p_sid)
                    or exists (select 1 from public.sick_notes where "studentId" = p_sid)
                    or exists (select 1 from public.nurse_visits where "studentId" = p_sid))::int,
+    -- to'lanmagan qarz (faqat Direktorga): o'chirish oynasi summani aytadi — o'quvchi o'chsa bu qarzni yopib bo'lmaydi
+    'debt',       case when app.is_admin() then
+                    (select coalesce(sum(greatest(0, coalesce(i.amount, 0) - coalesce(i."paidAmount", 0))), 0) from public.invoices i
+                      where i."studentId" = p_sid and coalesce(i.status, '') not in ('paid', 'canceled', 'reversed')) end,
     'medical',    case when app.is_admin() then
                     (select count(*) from public.student_health where id = p_sid or "studentId" = p_sid)
                   + (select count(*) from public.sick_notes where "studentId" = p_sid)

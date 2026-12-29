@@ -12,7 +12,8 @@ do $iqror_guard$ begin raise exception 'iqror: change-log.sql ALOHIDA ishga tush
 --   Server (Click/Uzum to'lovi, avtomatik ishlar) qilgan o'zgarish: actor bo'sh = «Tizim».
 --   Deploy (migratsiya) paytidagi ma'lumot tuzatishlari yozilmaydi (iqror.migrating = '1' — run-all.sql).
 --   Maxfiy qiymatlar (qaytarish PIN'i, farzand kodi, login telefon/email) yozilmaydi — faqat «o'zgardi» belgisi ('!' prefiksli ustun).
---   Jurnal yozilmasa (kutilmagan xato) — asosiy amal TO'XTAMAYDI (WARNING logga): maktab ishi to'xtab qolmasin.
+--   Jurnal yozilmasa (kutilmagan xato) — asosiy amal TO'XTAMAYDI: maktab ishi to'xtab qolmasin. Lekin izsiz ham qolmaydi: qaysi jadval,
+--   qaysi yozuv va xato kodi change_log_fails ga yoziladi, «Tizim holati»da (auth/health.cjs) qizil ko'rinadi.
 --   Qatnashadigan jadval va ustunlar — pastdagi app.chlog_attach(...) ro'yxati.
 -- Idempotent (run-all.sql zanjirida; deploy har safar qayta qo'llaydi).
 -- =====================================================================
@@ -38,6 +39,29 @@ grant all on public.change_log to service_role;
 drop policy if exists chlog_sel on public.change_log;
 create policy chlog_sel on public.change_log for select using (app.is_admin());
 -- insert / update / delete siyosati YO'Q: mijoz yozolmaydi va o'chira olmaydi (faqat trigger — security definer).
+
+-- Jurnalga yozilmay qolgan o'zgarishlar: faqat server («Tizim holati») o'qiydi. Qiymat yozilmaydi — jadval, yozuv kaliti va xato kodi.
+create table if not exists public.change_log_fails (
+  id     bigint generated always as identity primary key,
+  at     timestamptz not null default now(),
+  tbl    text not null,
+  row_id text not null default '',
+  op     text not null default '',
+  code   text not null default '',
+  msg    text not null default ''
+);
+create index if not exists change_log_fails_at_idx on public.change_log_fails (at desc);
+alter table public.change_log_fails enable row level security;
+revoke all on public.change_log_fails from public, anon, authenticated;
+grant select on public.change_log_fails to service_role;
+create or replace function app.chlog_fail(p_tbl text, p_row text, p_op text, p_code text, p_msg text) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  insert into public.change_log_fails (tbl, row_id, op, code, msg)
+    values (p_tbl, left(coalesce(p_row, ''), 200), p_op, coalesce(p_code, ''), left(coalesce(p_msg, ''), 200));
+exception when others then null;   -- bu ham yozilmasa — server logidagi WARNING qoladi, asosiy amal baribir to'xtamaydi
+end $$;
+revoke all on function app.chlog_fail(text, text, text, text, text) from public, anon, authenticated;
 
 -- Kim o'zgartirdi (JWT bo'lmasa — null: tizim).
 create or replace function app.chlog_actor(out o_uid text, out o_role text, out o_name text)
@@ -81,6 +105,7 @@ begin
   return null;
 exception when others then
   raise warning 'change_log yozilmadi (%): %', tg_table_name, sqlerrm;
+  perform app.chlog_fail(tg_table_name, coalesce(v_new ->> 'id', v_old ->> 'id'), tg_op, sqlstate, sqlerrm);
   return null;
 end $$;
 
@@ -111,6 +136,7 @@ begin
   return null;
 exception when others then
   raise warning 'change_log (davomat) yozilmadi: %', sqlerrm;
+  perform app.chlog_fail(tg_table_name, case when tg_op <> 'DELETE' then new.id else old.id end, tg_op, sqlstate, sqlerrm);
   return null;
 end $$;
 
@@ -126,14 +152,16 @@ end $$;
 select app.chlog_attach('student_private', 'specialCategory,contractAmount,siblingDiscount,referrerId,teacherId,!parentPhone,!parentPhone2');   -- telefonlar: staff-d6.sql
 select app.chlog_attach('students',        'payStatus,activeFrom,stopFrom,pauses,grade,classLetter,track,lang,studentId,exitReason,exitAt');   -- exit*: admission-crm.sql
 select app.chlog_attach('invoices',        'studentId,month,amount,paidAmount,status,baseAmount,discount,discountInfo,pctApplied,isGrant,sickAmount,sickDaysApplied,sickNoteRefs,bonusRef,approvalRefs,referralUsedIds,billedFrom,billedTo');
-select app.chlog_attach('payments',        'studentId,invoiceId,provider,amount,status,matched');
-select app.chlog_attach('refunds',         'target,targetId,studentId,amount,reason,month');
-select app.chlog_attach('expenses',        'date,month,category,amount,note');
+-- Pul yozuvlari: sana, usul, izoh va kassa hujjati ham (o'zgarishi yoki o'chirilgani tarixda ko'rinsin). To'lovchi matni (payerName) — faqat
+--   «o'zgardi» belgisi: ota-ona u yerga farzand kodini yozishi mumkin.
+select app.chlog_attach('payments',        'studentId,invoiceId,provider,amount,status,matched,createdAt,receivedAt,reversedAt,cashDocId,!payerName');
+select app.chlog_attach('refunds',         'target,targetId,studentId,amount,reason,month,method,payee,cashDocId,createdAt');
+select app.chlog_attach('expenses',        'date,month,category,amount,note,method,cashDocId');
 select app.chlog_attach('price_table',     'grade,track,lang,amount');
 select app.chlog_attach('config',          '!refundPin,sickRate,sickApprovalFrom,bonusApprovalFrom,discountApprovalFrom,invoiceCreators,referralAmount,payrollApprovalFrom,entryDeadlineDay,lessonRate,latePenalty,earlyPenalty,allowedBreakMin,breakPenaltyPerHour,clickServiceId,clickMerchantId,uzumUrlTemplate,flatAmount,perYear,monthsPerYear,tenureYears,yearsCap,degree,category,languages,russian,langLevel');
 select app.chlog_attach('monitoring',      'studentId,subject,period,score,status');
-select app.chlog_attach('salary_payments', 'teacherId,payeeRef,month,gross,advance,deduction,subBonus,net,paid,carryIn,carryOut');
-select app.chlog_attach('staff_advances',  'teacherId,payeeRef,amount,month');
+select app.chlog_attach('salary_payments', 'teacherId,payeeRef,month,gross,advance,deduction,subBonus,net,paid,carryIn,carryOut,date,method,note,cashDocId');
+select app.chlog_attach('staff_advances',  'teacherId,payeeRef,amount,month,date,method,note,cashDocId');
 select app.chlog_attach('staff_substitutions', 'day,absentRefType,absentRefId,subRefType,subRefId,lessons,ratePerLesson');
 select app.chlog_attach('staff_leaves',    'refType,refId,type,paid,startDay,endDay');   -- paid: leave-paid.sql (D5)
 select app.chlog_attach('staff_break_marks', 'refType,refId,day,type,awayMin');

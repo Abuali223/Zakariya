@@ -154,7 +154,8 @@ begin
     select a.attname into v_ucol from pg_attribute a
      where a.attrelid = ('public.' || quote_ident(t.tbl))::regclass and a.attnum > 0 and not a.attisdropped and a.attgenerated = '' and a.attidentity = ''
        and format_type(a.atttypid, a.atttypmod) in ('text', 'character varying')
-     order by exists (select 1 from pg_index i where i.indrelid = a.attrelid and i.indisunique and a.attnum = any(i.indkey)), a.attnum limit 1;
+     order by t.tbl = 'expenses' and a.attname in ('date', 'month'),   -- sana ko'rinishi cheklovi (baza-cheklov.sql) huquq sinoviga xalaqit bermasin
+              exists (select 1 from pg_index i where i.indrelid = a.attrelid and i.indisunique and a.attnum = any(i.indkey)), a.attnum limit 1;
     for w in select k, uid from zz.who order by ord loop
       insert into zz.mx values (t.tbl, 'S', w.k, zz.probe(w.uid, format('select count(*)::text from public.%I', t.tbl), true));
       if t.kind = 'r' then

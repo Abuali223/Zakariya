@@ -211,10 +211,10 @@ select zz.chk('D4 yangi faktura: to''lanmagan va sababli 0 so''mlik «to''langan
   || ' | ' || zz.log(),
   '^11:0 \| 1 \| invoices:invoices:INSERT:S1__2027-03:rest:paidAmount,status,paidAt$');
 select zz.reset();
-select zz.chk('D5 faktura o''chirish: to''lanmagan — jurnalsiz; to''lov holati bor — jurnalda',
+select zz.chk('D5 faktura o''chirish: to''lanmagan — jurnalsiz; to''lov turgani — rad (hech kim to''g''ridan-to''g''ri o''chirmaydi)',
   zz.as('U_DIR', $q$with d as (delete from public.invoices where id = 'S2__2027-03' returning 1) select count(*)::text from d$q$) || ':' || zz.nlog() || ' | '
   || zz.as('U_DIR', $q$with d as (delete from public.invoices where id = 'S1__2027-03' returning 1) select count(*)::text from d$q$) || ' | ' || zz.log(),
-  '^1:0 \| 1 \| invoices:invoices:DELETE:S1__2027-03:rest:paidAmount,status$');
+  '^1:0 \| ERR 42501 \[inv:paid\].* \| -$');
 select zz.reset();
 select zz.chk('D6 avans (student_credit) — jurnalda (Direktor REST)',
   zz.as('U_DIR', $q$with u as (update public.student_credit set credit = 5 where id = 'S1' returning 1) select count(*)::text from u$q$) || ' | ' || zz.log(),

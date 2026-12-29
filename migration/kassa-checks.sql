@@ -1095,7 +1095,7 @@ func|app.kassa_handover_pending(p_desk text)|576708a6230b8640
 func|app.kassa_handover_stale(p_desk text)|663654fcf3f1965a
 func|app.kassa_is_org(p_cp text)|304a009463af2dff
 func|app.kassa_l2_solo()|fc1e22d2b504c315
-func|app.kassa_limit_hint(p_desk text, p_days integer[])|c73bf835bde238b6
+func|app.kassa_limit_hint(p_desk text, p_days integer[])|3dfba0f4f6ea012a
 func|app.kassa_line_guard()|551b384bb7536672
 func|app.kassa_link_paid(p_doc_id text, p_uid text)|c5d2d1569800b16e
 func|app.kassa_link_prelock(p_doc_id text)|0d99d8c5d267016f
@@ -1301,7 +1301,7 @@ func|public.kassa_print_mark(p_kind text, p_id text, p_reissue boolean)|05d6615d
 func|public.kassa_receipt(p jsonb)|49a307f08d05a02b
 func|public.kassa_refs()|dc942708c9b16a35
 func|public.kassa_refund_request(p jsonb)|2c2cb0bf30136ad5
-func|public.kassa_salary_pay(p jsonb)|d4cefca0baa65332
+func|public.kassa_salary_pay(p jsonb)|9f14c66891532a50
 func|public.kassa_shortage_decide(p_doc_id text, p_decision text, p_note text, p_party text)|bcc0d451b2182306
 func|public.kassa_staff_open(p_desk text, p_party text, p_month text)|bdb9a20e3f767c70
 func|public.kassa_state(p_desk text)|8208fed6e6b3b04e

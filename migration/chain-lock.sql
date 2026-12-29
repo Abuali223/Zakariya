@@ -80,3 +80,14 @@ begin
   perform set_config('iqror.lock_at', clock_timestamp()::text, true);
   raise notice 'qulf: % ta jadval, %-urinishda, % ms', cardinality(v_all), v_try, round(extract(epoch from clock_timestamp() - v_start) * 1000);
 end $iqror_lock$;
+-- baza-cheklov.sql qo'ygan qiymat cheklovlari zanjir davomida olib turiladi va oxirida qayta qo'yiladi: eski (cheklovdan oldingi) buzuq qatorni
+--   zanjirning biror UPDATE'i o'zgartirsa, o'rnatish to'xtab qolmasin. Jadvallar qulflangan — tashqaridan hech kim cheklovsiz yoza olmaydi;
+--   zanjir xato bilan tugasa cheklovlar joyida qoladi (hammasi bitta tranzaksiyada).
+do $iqror_chk$
+declare r record;
+begin
+  for r in select c.conrelid::regclass::text as tbl, c.conname from pg_constraint c
+            where c.contype = 'c' and c.connamespace = 'public'::regnamespace and obj_description(c.oid, 'pg_constraint') = 'baza-cheklov.sql' loop
+    execute format('alter table %s drop constraint %I', r.tbl, r.conname);
+  end loop;
+end $iqror_chk$;

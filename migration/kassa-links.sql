@@ -409,9 +409,13 @@ begin
     perform app.kassa_step_check(v_paid, 'Naqd maosh', '. Kamroq berilsa, qolgani keyingi oyga qoldiq bo''lib o''tadi');
   end if;
   v_date := to_char(app.fin_today(), 'YYYY-MM-DD');
-  if v_method = 'card' and coalesce(p ->> 'date', '') ~ '^\d{4}-\d{2}-\d{2}$' and (p ->> 'date') <= v_date
-     and (p ->> 'date') >= to_char(app.fin_today() - 31, 'YYYY-MM-DD') then
-    v_date := p ->> 'date';
+  -- Karta: bankdan o'tkazilgan kun (bo'sh — bugun). Oraliqdan tashqari sana jim bugungiga almashtirilmaydi — hisobot boshqa oyga tushardi.
+  if v_method = 'card' and btrim(coalesce(p ->> 'date', '')) <> '' then
+    if app.fin_text_day(p ->> 'date') is null or app.fin_text_day(p ->> 'date') not between app.fin_today() - 31 and app.fin_today() then
+      raise exception 'Karta orqali to''langan sana noto''g''ri: % — bugundan (%) keyin yoki 31 kundan eski bo''lmasin. Eskiroq to''lov bo''lsa — bugungi sana bilan kiritib, haqiqiy sanasini «Izoh»ga yozing',
+        left(p ->> 'date', 20), to_char(app.fin_today(), 'DD.MM.YYYY') using errcode = '22023', hint = 'kassa:pay_date';
+    end if;
+    v_date := to_char(app.fin_text_day(p ->> 'date'), 'YYYY-MM-DD');
   end if;
   perform app.kassa_flag(true);
   insert into public.salary_payments (id, "teacherId", "payeeRef", "teacherName", month, gross, advance, deduction, "subBonus", net,

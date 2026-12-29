@@ -52,7 +52,7 @@ create table if not exists public.fin_ko4_signs (
   constraint fin_ko4_signs_uq unique ("dayId", version, role),
   constraint fin_ko4_signs_eri_chk check ((method = 'eri') = (pkcs7 is not null) and (method <> 'eri' or ("certSerial" is not null and "certTo" is not null)))
 );
-create index if not exists fin_ko4_signs_day_idx on public.fin_ko4_signs ("dayId");
+drop index if exists public.fin_ko4_signs_day_idx;   -- fin_ko4_signs_uq ("dayId", …) shu ishni bajaradi
 -- pkcs7 cheklovi PostgreSQL o'zi chop etadigan (kanonik) ko'rinishda (audit 2026-12-17, R10-5): avvalgi «length(pkcs7) between 100 and
 --   65536 and …» ichma-ich AND bo'lib saqlanardi, pg_dump/tiklashdan keyin esa tekis AND bo'lib qaytadi — «create table if not exists»
 --   uni hech qachon qayta yozmagani uchun verify-db (7/7) va kassa-checks (23) har deploy'da «ta'rifi farqli» derdi. Ma'nosi aynan

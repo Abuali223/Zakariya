@@ -234,6 +234,14 @@ create trigger trg_archive_deleted after delete on public.student_private for ea
 -- Ota-ona kodi ham (panel o'quvchi bilan birga student_codes'ni ham o'chiradi): tiklashda o'sha kod qaytadi.
 drop trigger if exists trg_archive_deleted on public.student_codes;
 create trigger trg_archive_deleted after delete on public.student_codes for each row execute function app.archive_deleted_row();
+-- Xodim kartalari va pul yozuvlari ham: adashib o'chirilsa to'liq nusxasi qoladi (tiklash — qo'lda, shu nusxadan; faqat Direktor o'qiydi).
+do $$ declare t text; begin
+  foreach t in array array['teachers', 'staff', 'invoices', 'expenses', 'salary_payments', 'staff_advances', 'monitoring', 'olympiads'] loop
+    if to_regclass('public.' || t) is null then continue; end if;
+    execute format('drop trigger if exists trg_archive_deleted on public.%I', t);
+    execute format('create trigger trg_archive_deleted after delete on public.%I for each row execute function app.archive_deleted_row()', t);
+  end loop;
+end $$;
 
 -- DIQQAT: restore_deleted_student'ning AMALDAGI ta'rifi — payer-code-mask.sql (shu yerdagisini almashtiradi: tiklangan kod to'lovchi
 --   matnida ochiq bo'lsa — yangi kod).

@@ -147,6 +147,7 @@ select zz.chk('Q04 noma''lum holat hali ham rad etiladi (cheklov o''rnida)', zz.
 -- ===== R10-8: public.dash_fin_totals =====
 set local iqror.migrating = '1';
 set local session_replication_role = replica;   -- faqat ma'lumot (triggerlarsiz): navbat, moliya qo'riqchilari kerak emas
+alter table public.invoices drop constraint if exists inv_month_chk;   -- eski buzuq oy holatini o'xshatish uchun
 insert into public.invoices (id, "studentId", month, amount, "paidAmount", status) values
   ('DZ-I1', 'IQ-9301', '2026-11', 1000000, 1000000, 'paid'), ('DZ-I2', 'IQ-9302', '2026-11', 1000000, 400000, 'partial'),
   ('DZ-I3', 'IQ-9302', '2026-12', 1000000, 0, 'pending'), ('DZ-I4', 'IQ-9303', '2026-10', 800000, 0, 'pending'),

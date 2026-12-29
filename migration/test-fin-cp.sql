@@ -127,6 +127,7 @@ insert into public.fin_exp_docs (id, origin, method, date, "counterpartyId", "pa
   ('x2', 'form', 'card', '2027-01-08', 'cp1', 'Sinov Ta''minotchi', '', null, 'bekor', 99000, '[{"lineNo":1,"articleId":"EX-32","amount":99000}]', 'void', 'ref-x2-00000001', '2027-01-08 11:00+05', 'sinov', '2027-01-08 13:00+05'),
   ('x3', 'legacy', 'bank', '2027-01-08', 'cp1', 'Sinov Ta''minotchi', '', null, 'eski', 77000, '[{"lineNo":1,"articleId":"EX-10","amount":77000}]', 'void', 'legacy:e_x', '2027-01-08 12:00+05', 'sinov', '2027-01-08 13:00+05'),
   ('x4', 'form', 'bank', '2027-03-01', 'cp1', 'Sinov Ta''minotchi', '200', null, 'Mart', 600000, '[{"lineNo":1,"articleId":"EX-11","amount":600000}]', 'posted', 'ref-x4-00000001', '2027-03-01 10:00+05', null, null);
+alter table public.expenses drop constraint if exists expenses_date_chk;   -- eski buzuq sanali qatorlar holatini o'xshatish uchun
 insert into public.expenses (id, date, month, category, amount, note, method, "articleId", "counterpartyId", "cashDocId", "expDocId", "createdAt") values
   ('e1', '2027-1-9', '2027-01', 'Ijara', 250000, 'Ijara (eski yozuv)', 'bank', 'EX-10', 'cp1', null, null, '2027-01-09 10:00+05'),
   ('kx_d1_1', '2027-01-05', '2027-01', 'Kanselyariya', 500000, 'KO-2 dan ko''chgan', 'cash', 'EX-32', 'cp1', 'd1', null, '2027-01-05 11:00+05'),

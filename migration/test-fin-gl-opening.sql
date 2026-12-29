@@ -114,6 +114,7 @@ insert into public.users (id, email, name, role, status, "extraRoles") values
   ('U_DIR','d@x','Sinov Direktor','director','active','[]'), ('U_ACC','a@x','Sinov Buxgalter','accountant','active','[]'),
   ('U_KAS','k@x','Sinov Kassir','kassir','active','[]')
 on conflict (id) do update set role = excluded.role, status = excluded.status, email = excluded.email, name = excluded.name;
+drop index if exists public.invoices_student_month_uq;   -- sinov bitta oyga bir nechta faktura yozadi (eski yozuvlar holati)
 insert into public.invoices (id, "studentId", "studentName", month, amount, "paidAmount", status, "grossAmount", "discountParts", "createdAt") values
   ('i1', 'st1', 'Sinov Bir', '2026-12', 500000, 200000, 'partial', 500000, '{}', '2026-12-01 08:00+05'),
   ('i2', 'st2', 'Sinov Ikki', '2026-11', 400000, 80000, 'partial', 400000, '{}', '2026-11-01 08:00+05'),

@@ -96,6 +96,7 @@ insert into public.users (id, email, name, role, status, verified, "extraRoles",
   ('U_STP','sp@example.org','Sinov Xodim Kutilmoqda',null,'pending',false,'[]','[]','[]','[]',null),
   ('U_PARN','pn@example.org','Sinov Ota Holatsiz','parent','active',true,'[]','[]','[]','[]',null),
   ('U_PARE','pe@example.org','Sinov Ota Bosh holat','parent','active',true,'[]','[]','[]','[]',null);
+drop index if exists public.students_studentid_uq;   -- eski bazada uchragan takror ID holatini o'xshatish uchun
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus") values
   ('sa','IQ-A','Sinov Bola A',5,'A','uz',''), ('sb','IQ-B','Sinov Bola B',6,'B','uz',''), ('sc','IQ-C','Sinov Bola C',7,'C','uz',''),
   ('sl','IQ-L','Sinov Bola L',5,'A','uz',''),                     -- eski karta: student_private.id = 'IQ-L'

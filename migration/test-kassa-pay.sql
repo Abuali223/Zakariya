@@ -80,6 +80,7 @@ insert into public.users (id, email, role, status, "extraRoles") values
 on conflict (id) do update set role = excluded.role, status = excluded.status, email = excluded.email;
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "order", pauses) values
   ('s1','T-1','Sinov A',5,'A','uz','',1,'[]'), ('s2','T-2','Sinov B',5,'A','uz','',2,'[]');
+drop index if exists public.invoices_student_month_uq;   -- sinov bitta oyga bir nechta faktura yozadi (eski yozuvlar holati)
 insert into public.invoices (id, "studentId", "studentName", month, amount, "paidAmount", status) values
   ('ia','T-1','Sinov A','2026-12',1000000,0,'pending'), ('ib','T-1','Sinov A','2027-01',1000000,0,'pending'),
   ('ic','T-1','Sinov A','2027-02',1000000,0,'pending');
