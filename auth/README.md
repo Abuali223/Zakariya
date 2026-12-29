@@ -27,7 +27,7 @@ telefon tasdiqlanadi. **SMS faqat O‘zbekiston raqamlariga** yuboriladi. **Maxf
 
 | Metod | Yo‘l | Tana | Javob |
 |---|---|---|---|
-| POST | `/auth/request-otp` | `{phone, purpose:'register'|'reset'|'change_phone', jwt?}` | `{ok, resendAfter, smsUncertain?, warning?}` yoki `{ok:false, smsFailed?, redirect?, error}` |
+| POST | `/auth/request-otp` | `{phone, purpose:'register'|'reset'|'change_phone', jwt?, password?}` | `{ok, resendAfter, smsUncertain?, warning?}` yoki `{ok:false, smsFailed?, redirect?, error}` |
 | POST | `/auth/verify-otp` | `{phone, purpose, code}` | `{ok, ticket}` |
 | POST | `/auth/register` | `{ticket, password, firstName, lastName, role}` | `{ok, verified, pending, message}` |
 | POST | `/auth/login` | `{phone, password}` | `{ok, access_token, refresh_token, role, verified}` yoki `{ok:false, status?:'blocked'|'pending', error}` |
@@ -167,6 +167,12 @@ oxirgi urinish xato — qizil). Javobda kalit, token, parol, manzil, email, tele
 - `register` da telefon band bo‘lsa — **ataylab** aniq xabar + `redirect:'login'` (spec talabi).
 - **Yetim (squat) hisob**: kimdir sintetik email bilan to‘g‘ridan-to‘g‘ri hisob ochib qo‘ysa (users
   qatorisiz), haqiqiy egasi ro‘yxatdan o‘tganда server uni **o‘chirib qayta yaratadi** (`auth_uid_by_email`).
+- **Telefon almashtirish** (`change_phone`): seans (`jwt`) yetmaydi — **joriy parol** ham kerak (server tekshiradi; hisobning kirish
+  emaili bo‘yicha, telefon va eski email hisoblarida bir xil). Hisob bo‘yicha 15 daqiqada 5 xato parol (`changePhoneMaxFails`),
+  soatiga 10 raqam (`changePhoneMaxPerHour`). Paroli yo‘q (faqat Google) hisob raqamini administrator o‘zgartiradi.
+- **O‘chirilgan hisob**: `users` qatori yo‘q bo‘lsa login seans bermaydi (qaytadan ro‘yxatdan o‘tish ochiq); qatorni o‘chirish
+  ochiq seanslarni ham yopadi (`migration/user-block.sql`).
+- OTP chegaralari va kod qatori **bitta tranzaksiyada** (`public.otp_reserve`) — bir vaqtda kelgan so‘rovlar ham sanaladi.
 - **OTP umumiy chegarasi** (audit 2026-12-15): butun tizim bo‘yicha soatiga 400 va sutkasiga 2000 kod (`otpMaxGlobalPerHour`,
   `otpMaxGlobalPerDay`; barcha maqsad — har SMS pulli). Oshsa — «SMS kod yuborish vaqtincha to‘xtatildi…» (SMS yo‘q) va jurnalda
   `⚠️ OTP UMUMIY LIMIT` (daqiqasiga ko‘pi bilan bir qator): `journalctl -u iqror-auth | grep 'UMUMIY LIMIT'`. Telefon (5/soat) va

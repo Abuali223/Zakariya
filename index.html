@@ -2227,13 +2227,16 @@ $("#enroll-form").addEventListener("submit",async e=>{
   const data={name:el.name.value.trim(),phone:el.phone.value.trim(),grade:el.grade.value,direction:el.direction.value,lang,ts:new Date().toISOString()};
   const th=$("#form-thanks");
   const _btn=f.querySelector("button"); _btn.disabled=true;
-  let _ok=false;
-  try{ _ok = (window.IqrorFB&&window.IqrorFB.submitEnrollment) ? await window.IqrorFB.submitEnrollment(data) : false; }catch(err){ _ok=false; }
-  if(_ok){
+  let _r=null;
+  try{ _r = (window.IqrorFB&&window.IqrorFB.submitEnrollment) ? await window.IqrorFB.submitEnrollment(data) : null; }catch(err){ _r=null; }
+  if(_r && _r.ok){
     th.textContent=T[lang].f_thanks; th.style.color=''; th.hidden=false;
     setTimeout(()=>{f.reset();$("#form-thanks").hidden=true;_btn.disabled=false;renderDirs();renderGradeSelect();},2500);
   } else {
-    th.textContent=(lang==='ru'?'Ошибка отправки. Пожалуйста, позвоните нам.':'Yuborishda xatolik. Iltimos, telefon qilib bog\'laning.'); th.style.color='#C0392B'; th.hidden=false; _btn.disabled=false;
+    const why={ name:['Ism-familiyani kiriting.','Введите имя и фамилию.'], phone:['Telefon raqamini to‘liq yozing: +998 90 123 45 67.','Введите номер телефона полностью: +998 90 123 45 67.'],
+      long:['Matn juda uzun — qisqartirib yozing.','Слишком длинный текст — сократите.'], phone_limit:['Bu raqamdan bugun ko‘p ariza yuborildi. Iltimos, telefon qilib bog‘laning.','С этого номера сегодня отправлено много заявок. Пожалуйста, позвоните нам.'],
+      busy:['Hozir arizalar juda ko‘p. Birozdan so‘ng qayta yuboring yoki telefon qiling.','Сейчас очень много заявок. Повторите чуть позже или позвоните нам.'] }[_r && _r.reason];
+    th.textContent=why ? why[lang==='ru'?1:0] : (lang==='ru'?'Ошибка отправки. Пожалуйста, позвоните нам.':'Yuborishda xatolik. Iltimos, telefon qilib bog\'laning.'); th.style.color='#C0392B'; th.hidden=false; _btn.disabled=false;
   }
 });
 
@@ -2447,7 +2450,8 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
           url:async(path)=>{ const x=await sm(); return x.getSignedURL(x.ref(x.getStorage(app,'chat'),path),300); } };
       },
       event(name,params){ try{ if(window.__an) import(`${V}/firebase-analytics.js?v=3`).then(an=>an.logEvent(window.__an,name,params||{})).catch(()=>{}); }catch(e){} },
-      async submitEnrollment(data){ if(!db||!fsMod) return false; try{ await fsMod.addDoc(fsMod.collection(db,'enrollments'),{...data, created: fsMod.serverTimestamp()}); return true; }catch(e){ return false; } },
+      // Qabul arizasi — serverdagi tekshiruv orqali (public.site_enroll). Natija: { ok, reason? } — sabab: name | phone | long | phone_limit | busy.
+      async submitEnrollment(data){ if(!db||!fsMod||!fsMod.rpc) return { ok:false }; try{ const r=await fsMod.rpc('site_enroll', { p:data }); return (r && typeof r==='object') ? r : { ok:false }; }catch(e){ return { ok:false }; } },
       async getAttendance(studentId){
         if(!db||!fsMod||!studentId) return null;
         const { collection, getDocs, query, where } = fsMod;

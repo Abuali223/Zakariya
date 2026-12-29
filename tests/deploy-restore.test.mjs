@@ -697,7 +697,7 @@ test('RESTORE.md §2: repo jonli branch bilan olinadi (asosiy branch eski)', () 
 
 // ================================================================ R10-2: lockfile'lar
 test('lockfile\'lar (R10-2): server/ auth/ payments/ ai-assistant/ — package-lock.json (v3) package.json bilan mos, aniq versiyalar (supabase-js = sb/_core.js), o\'rnatish skriptisiz, registry.npmjs.org; gitignore ularni chiqarib tashlamaydi', () => {
-  const core = fs.readFileSync(path.join(ROOT, 'sb/_core.js'), 'utf8').match(/@supabase\/supabase-js@([0-9.]+)/)[1];
+  const core = fs.readFileSync(path.join(ROOT, 'sb/_core.js'), 'utf8').match(/vendor\/supabase-js\/supabase-js-([0-9.]+)\.min\.js/)[1];
   for (const sub of NPM_SUBS) {
     const pj = JSON.parse(fs.readFileSync(path.join(ROOT, sub, 'package.json'), 'utf8'));
     const lock = JSON.parse(fs.readFileSync(path.join(ROOT, sub, 'package-lock.json'), 'utf8'));

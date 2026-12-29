@@ -17,6 +17,8 @@ const REF_TABLE = { staff: 'staff', teacher: 'teachers' };
 const COLS = 'id,op,refType,refId,employeeNo,name,fresh,status,attempts,error,errorCode,createdBy,createdAt,updatedAt,doneAt,claimedAt,deviceName';
 const STALE_MS = 3 * 60 * 1000;   // «running» shuncha vaqt javobsiz qolsa — agent uzilgan, vazifa qayta beriladi
 
+const MAX_AGE_MS = 7 * 24 * 3600 * 1000;   // «qo'shish» vazifasi shundan eski bo'lsa bajarilmaydi (qurilma uzoq o'chiq turgan)
+
 const newJobId = () => 'hj_' + Date.now().toString(36) + crypto.randomBytes(5).toString('hex');
 
 // Bitta vazifani qurilmada bajarish (dev = makeIsapi(...) natijasi). Hech narsa yozmaydi — faqat natija.
@@ -60,6 +62,20 @@ async function finishJob(sb, job, result, nowIso) {
   return out;
 }
 
+// «Qo'shish» vazifasi hali ham o'rinlimi: navbatda turganda xodim ishdan chiqqan yoki kartasi o'chirilgan bo'lishi mumkin. «O'chirish»
+//   vazifasi har doim bajariladi. Natija: null — o'rinli; { code, error } — bajarilmaydi; { dbError } — bilib bo'lmadi.
+async function staleReason(sb, j, now) {
+  if (j.op !== 'upsert') return null;
+  if (j.createdAt && now - Date.parse(j.createdAt) > MAX_AGE_MS) return { code: 'expired', error: 'Vazifa eskirgan (qurilma 7 kundan ko‘p ulanmagan) — kerak bo‘lsa qayta yuboring.' };
+  const t = REF_TABLE[j.refType];
+  if (!t) return null;
+  const { data, error } = await sb.from(t).select('id,payStatus').eq('id', String(j.refId)).limit(1);
+  if (error) return { dbError: true };
+  if (!data || !data[0]) return { code: 'left', error: 'Xodim kartasi o‘chirilgan — qurilmaga qo‘shilmadi.' };
+  if (String(data[0].payStatus || '') === 'chiqdi') return { code: 'left', error: 'Xodim «Ishdan chiqqan» — qurilmaga qo‘shilmadi.' };
+  return null;
+}
+
 // Agent uchun: eng eski «pending» (yoki uzilib qolgan «running») vazifani olish. Atomar: status sharti bilan update.
 async function claimNext(sb, nowMs) {
   const now = nowMs != null ? nowMs : Date.now();
@@ -71,6 +87,9 @@ async function claimNext(sb, nowMs) {
       await finishJob(sb, j, { ok: false, code: 'agent_lost', error: 'Agent vazifani 5 marta tugatmadi — qayta yuboring.' }, new Date(now).toISOString());
       continue;
     }
+    const bad = await staleReason(sb, j, now);
+    if (bad && bad.dbError) return { error: true };
+    if (bad) { await finishJob(sb, j, Object.assign({ ok: false }, bad), new Date(now).toISOString()); continue; }
     const at = new Date(now).toISOString();
     const { data: got, error: e2 } = await sb.from(TABLE).update({ status: 'running', claimedAt: at, updatedAt: at, attempts: Number(j.attempts || 0) + 1 })
       .eq('id', j.id).eq('status', j.status).select('id');

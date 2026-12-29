@@ -66,6 +66,17 @@ const ok = (name, cond) => { if (cond) pass++; else { failN++; console.log('❌'
   r = await bad.info();
   ok('parol xato — auth, bitta urinish', !r.ok && r.code === 'auth' && M.authFails - before === 1 && !/wrong/.test(r.error));
 
+  // Digest taklif qilmagan qurilma: parol http'da (yoki sertifikat tekshirilmasa) yuborilmaydi; tekshirilgan https'da — Basic
+  for (const [url, tlsInsecure, basicOk] of [['http://192.0.2.5', false, false], ['https://192.0.2.5', true, false], ['https://qurilma.example.org', false, true]]) {
+    const sentAuth = [];
+    const request = (o, cb) => { sentAuth.push(o.headers.Authorization || ''); const { PassThrough } = require('stream'); const rs = new PassThrough();
+      rs.statusCode = o.headers.Authorization ? 200 : 401; rs.headers = o.headers.Authorization ? {} : { 'www-authenticate': 'Basic realm="x"' }; setImmediate(() => { cb(rs); rs.end('<DeviceInfo><model>M</model></DeviceInfo>'); });
+      return { setTimeout() {}, on() {}, write() {}, end() {} }; };
+    r = await makeIsapi({ url, user: 'admin', password: 'maxfiy-parol', tlsInsecure, request }).info();
+    const leaked = sentAuth.some(a => a.startsWith('Basic '));
+    ok('Digestsiz: ' + url + (tlsInsecure ? ' (tekshirilmagan)' : ''), basicOk ? (r.ok && leaked) : (!r.ok && r.code === 'auth_insecure' && !leaked && sentAuth.length === 1 && !/maxfiy/.test(r.error)));
+  }
+
   // Tarmoq: yopiq port
   const off = makeIsapi({ url: 'http://127.0.0.1:1', user: 'a', password: 'b', timeoutMs: 1500 });
   r = await off.info();

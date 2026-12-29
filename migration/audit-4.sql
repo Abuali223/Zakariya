@@ -294,7 +294,7 @@ create policy config_sel on public.config for select using (
    or (id not in ('salary','finance','ltv','security'))
 );
 
--- roles[11] secrets: direktor AI kalitini saqlay/o'qiy olsin (RLS on, policy yo'q edi).
+-- roles[11] secrets: direktor AI kalitini saqlay olsin (RLS on, policy yo'q edi). Kalit ustunini o'qish keyin yopiladi — ai-key.sql.
 --   (Ishlab chiqarishда kalit server ENV/vault'da bo'lgani ma'qul — bu UI qulayligi uchun.)
 drop policy if exists secrets_sel on public.secrets;
 create policy secrets_sel on public.secrets for select using (app.is_admin());
@@ -403,6 +403,13 @@ drop policy if exists progress_ins on public.progress;
 create policy progress_ins on public.progress for insert with check (id = app.uid());
 drop policy if exists progress_upd on public.progress;
 create policy progress_upd on public.progress for update using (id = app.uid()) with check (id = app.uid());
+-- Hajm chegarasi (2026-12-29): istalgan seans o'z qatoriga cheksiz katta JSON yozib diskni to'ldira olmasin. Haqiqiy holat bir necha o'n KB
+--   (kartochkalar, testlar, oxirgi 40 ta suhbat qatori). NOT VALID — mavjud qatorlar tekshirilmaydi, faqat yangi va o'zgargan qatorlar.
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'progress_state_size' and conrelid = 'public.progress'::regclass) then
+    alter table public.progress add constraint progress_state_size check (state is null or octet_length(state::text) <= 500000) not valid;
+  end if;
+end $$;
 
 -- schema[4]: Realtime — admin panel onSnapshot (badge'lar) uchun jadvallarni
 --   supabase_realtime publikatsiyasiga qo'shamiz (bo'lmasa realtime jim ishlamaydi).

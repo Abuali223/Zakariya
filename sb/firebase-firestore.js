@@ -32,10 +32,12 @@ function wrapVal(v) {
   }
   return v;
 }
-function wrapRow(row) { if (!row) return row; const o = {}; for (const k in row) o[k] = wrapVal(row[k]); return o; }
+function wrapRow(row) { if (!row) return row; const o = {}; for (const k of Object.keys(row)) o[k] = wrapVal(row[k]); return o; }
+// Faqat obyektning O'Z maydonlari (Object.keys): begona kutubxona hamma obyektlarga maydon qo'shib yuborsa ham (masalan, buzuq Excel faylini
+//   o'qiganda) u bazaga ketadigan qatorga aralashmaydi — aks holda har saqlash «bunday ustun yo'q» xatosini berardi.
 function prep(data) {
   const o = {};
-  for (const k in data) {
+  for (const k of Object.keys(data || {})) {
     const v = data[k];
     if (v === SERVER_TS) o[k] = new Date().toISOString();
     else if (v === DELETE_FIELD) o[k] = null;

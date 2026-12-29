@@ -73,7 +73,7 @@ case "${1:-}" in
     e2e_psql -q -At -d postgres -c "select 1" >/dev/null 2>&1 || { echo "!! PostgreSQL'ga ulanib bo'lmadi: $E2E_PGHOST:$E2E_PGPORT ($E2E_PGUSER) — local.env"; ok=0; }
     [ -x "$E2E_POSTGREST_BIN" ] || { echo "!! PostgREST yo'q: $E2E_POSTGREST_BIN (README, «Talablar»)"; ok=0; }
     node -e "require('playwright')" >/dev/null 2>&1 || [ -d "$L/npm/node_modules/playwright" ] || { echo "!! playwright topilmadi (README, «Talablar»)"; ok=0; }
-    [ -s "$L/supabase-js.bundle.mjs" ] || echo "ℹ local/supabase-js.bundle.mjs yo'q — brauzer supabase-js ni esm.sh dan oladi (oflayn ishlash uchun README)"
+    [ -s "$E2E_DIR/../../vendor/supabase-js/supabase-js-2.119.2.min.js" ] || { echo "!! vendor/supabase-js yo'q (repo to'liq emas)"; ok=0; }
     [ "$ok" = 1 ] && echo "tayyor: bash $E2E_DIR/run-all.sh" || exit 1 ;;
   reset) down; build "${2:-dev}"; up ;;
   build) build "${2:-dev}" ;;

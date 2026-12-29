@@ -55,6 +55,10 @@ begin
           or coalesce(current_setting('iqror.kassa_rpc', true), '') = '1') then
     raise exception 'forbidden' using errcode = '42501';
   end if;
+  -- Direktor o'zi (sahifadan) qaytarayotganda va PIN o'rnatilgan bo'lsa — PIN tasdig'i (refund-pin.sql); kassa ichki yo'li va server — yo'q.
+  if coalesce(v_claims->>'role','') <> 'service_role' and coalesce(current_setting('iqror.kassa_rpc', true), '') <> '1' then
+    perform app.refund_pin_gate();
+  end if;
   p_amount := coalesce(p_amount, 0);
   if p_amount <= 0 then return jsonb_build_object('ok', false, 'reason', 'amount<=0'); end if;
   if coalesce(nullif(p_reason, ''), '') = '' then return jsonb_build_object('ok', false, 'reason', 'reason-required'); end if;

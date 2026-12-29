@@ -1,14 +1,14 @@
 <!doctype html><meta charset="utf-8"><title>shim-selftest</title>
 <!--
   Firestore-shim (sb/firebase-firestore.js) tarjima mantig'ini JONLI Supabase'siz
-  sinaydi: esm.sh import map orqali lokal stub'ga almashtiriladi, soxta mijoz
+  sinaydi: supabase-js (vendor) import map orqali lokal stub'ga almashtiriladi, soxta mijoz
   chaqiruvlar zanjirini yozib boradi. Repo ildizidan statik server bilan oching:
      python3 -m http.server 8799
      # keyin: http://localhost:8799/migration/shim-selftest.html
   yoki:  node migration/run-shim-test.cjs   (Playwright bilan avtomatik)
 -->
 <script type="importmap">
-{ "imports": { "https://esm.sh/@supabase/supabase-js@2.119.2": "/migration/_esm-stub.js" } }
+{ "imports": { "/vendor/supabase-js/supabase-js-2.119.2.min.js": "/migration/_esm-stub.js" } }
 </script>
 <pre id="out">running…</pre>
 <script type="module">

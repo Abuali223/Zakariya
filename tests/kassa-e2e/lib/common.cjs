@@ -44,7 +44,7 @@ const BASE = `http://127.0.0.1:${WEB_PORT}`;
 const OUT = env('E2E_OUT', path.join(LOCAL, 'out', 'shots'));
 const BUNDLE = env('E2E_SUPABASE_BUNDLE', path.join(LOCAL, 'supabase-js.bundle.mjs'));
 
-// Brauzer konteksti: faqat lokal stend; supabase-js (esm.sh) — lokal to'plamdan (bo'lmasa — esm.sh dan; README, «Talablar»), boshqa tashqi xost yopiq.
+// Brauzer konteksti: faqat lokal stend; supabase-js — stendning o'zidan (/vendor); esm.sh yo'li faqat eski sahifalar uchun qoldirilgan; boshqa tashqi xost yopiq.
 async function guard(ctx) {
   const bundle = fs.existsSync(BUNDLE) ? fs.readFileSync(BUNDLE) : null;
   await ctx.route(u => { try { const h = new URL(u).hostname; return h !== '127.0.0.1' && h !== 'localhost'; } catch (_) { return false; } }, route => {

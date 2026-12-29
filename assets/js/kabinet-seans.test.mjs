@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(spec, ctx, next) {
-  if (spec.startsWith('https://esm.sh/')) return { url: 'data:text/javascript,' + encodeURIComponent('export function createClient(){ return {}; }'), shortCircuit: true };
+  if (spec.includes('/vendor/supabase-js/')) return { url: 'data:text/javascript,' + encodeURIComponent('export function createClient(){ return {}; }'), shortCircuit: true };
   return next(spec, ctx);
 }`));
 const { _setClient } = await import(new URL('../../sb/_core.js', import.meta.url).href);

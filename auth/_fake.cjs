@@ -2,7 +2,7 @@
 // _fake.cjs — auth testlari uchun SOXTA, stateful Supabase mijozi + auth.admin.
 //   Qo'llab-quvvatlaydi: from(t).select/eq/gte/in/not('like')/or('c.is.null,c.eq.v')/order/limit/range/insert/
 //   update(+eq, +select qaytarish)/delete (thenable),
-//   rpc('auth_uid_by_email' | 'otp_consume' | 'user_block' | 'user_unblock'), neq(), auth.admin.createUser/updateUserById
+//   rpc('auth_uid_by_email' | 'otp_reserve' | 'otp_consume' | 'user_block' | 'user_unblock'), neq(), auth.admin.createUser/getUserById/updateUserById
 //   (ban_duration ham)/deleteUser,
 //   auth.signInWithPassword (taqiqlangan — banned — hisobga GoTrue kabi seans bermaydi: code 'user_banned').
 //   Hammasi in-memory `state` ustida.
@@ -115,6 +115,26 @@ function makeFake(state) {
       r.attempts = (r.attempts || 0) + 1;
       return { data: { ok: false, remaining: Math.max(0, p.p_max - r.attempts), locked: r.attempts >= p.p_max }, error: null };
     }
+    if (fn === 'otp_reserve') {
+      // migration/auth-hardening.sql otp_reserve bilan bir xil mantiq (bitta sinxron qadam — bazada qulf ostidagi tranzaksiya).
+      const L = p.p_lim || {}, rows = state.otp_codes || [], now = Date.now(), H = 3600e3, D = 864e5;
+      const n = (ms, f) => rows.filter(o => now - Date.parse(o.createdAt) <= ms && (!f || f(o))).length;
+      const no = (reason, k) => ({ data: { ok: false, reason, n: k }, error: null });
+      if (n(H, o => o.phone === p.p_phone) >= L.phoneHour) return no('phone');
+      if (L.ipHour > 0 && p.p_ip && n(H, o => o.ip === p.p_ip) >= L.ipHour) return no('ip');
+      if (n(H) >= L.hour) return no('hour', n(H));
+      if (n(D) >= L.day) return no('day', n(D));
+      if (p.p_purpose === 'register') {
+        const r = o => o.purpose === 'register';
+        if (n(H, r) >= L.regHour) return no('regHour', n(H, r));
+        if (n(D, r) >= L.regDay) return no('regDay', n(D, r));
+      }
+      const last = rows.filter(o => o.phone === p.p_phone && o.purpose === p.p_purpose).map(o => Date.parse(o.createdAt)).sort((a, b) => b - a)[0];
+      if (last != null && now - last < L.resend * 1000) return { data: { ok: false, reason: 'resend', wait: Math.ceil(L.resend - (now - last) / 1000) }, error: null };
+      const id = ++state.__otpSeq;
+      rows.push({ id, phone: p.p_phone, purpose: p.p_purpose, codeHash: p.p_hash, expiresAt: p.p_expires, attempts: 0, uid: p.p_uid, ip: p.p_ip, consumed: true, createdAt: new Date().toISOString() });
+      return { data: { ok: true, id }, error: null };
+    }
     if (fn === 'user_block' || fn === 'user_unblock') {
       // migration/user-block.sql bilan bir xil mantiq (test uchun — ketma-ket). state.__failRpc[fn] — soxta baza xatosi.
       if (state.__failRpc && state.__failRpc[fn]) return { data: null, error: { code: 'XX000', message: 'injected failure' } };
@@ -162,6 +182,12 @@ function makeFake(state) {
         const id = 'uid_' + (++state.__uidSeq);
         state.authUsers.push({ id, email, password, user_metadata: user_metadata || {} });
         return { data: { user: { id, email } }, error: null };
+      },
+      async getUserById(id) {
+        if (state.__failGetUser) return { data: { user: null }, error: { status: 500, message: 'injected failure' } };
+        const u = state.authUsers.find(a => a.id === id);
+        if (!u) return { data: { user: null }, error: { status: 404, code: 'user_not_found', message: 'User not found' } };
+        return { data: { user: { id: u.id, email: u.email, app_metadata: { providers: u.providers || ['email'] } } }, error: null };
       },
       async updateUserById(id, patch) {
         if (state.__failBan && patch.ban_duration != null) return { data: null, error: { status: 500, message: 'injected ban failure' } };

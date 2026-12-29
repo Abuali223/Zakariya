@@ -215,8 +215,12 @@ set local iqror.migrating = '1';
 -- 2026-12-18: baholar jurnali — ixtiyoriy modul bayrog'i (config/academic."gradesEnabled", standart o'chiq)
 \ir grades-module.sql
 \ir hr-recruit.sql
+-- 2026-12-29: saytdagi ochiq formalar (qabul arizasi, o'qituvchilar tanlovi) — tekshiruvli RPC, uzunlik va son chegarasi
+\ir public-forms.sql
 -- 2026-12-21: Telegram bot kaliti admin paneldan (Sozlamalar → Telegram bot) — faqat server (service_role) o'qiydi
 \ir tg-bot-config.sql
+-- 2026-12-29: AI yordamchi kaliti — Direktor yozadi, faqat server o'qiydi
+\ir ai-key.sql
 -- 2026-12-22: xavfsizlik tekshiruvi — qaytarish PIN'i serverda (xesh), murojaat muallifi serverda to'ldiriladi
 \ir refund-pin.sql
 \ir feedback-author.sql

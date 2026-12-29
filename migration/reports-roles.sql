@@ -217,6 +217,26 @@ create policy users_ins on public.users for insert with check (
     and coalesce("childId", '') = ''
     and coalesce(phone, '') = '' and coalesce(nullif(status, ''), 'active') = 'active')
 );
+-- O'z qatorini yozganda (askRole, «Profil»): email — kirish hisobidagisi (auth.users), foydalanuvchi yozgani emas; ism — bir qator, 120 belgigacha.
+--   Avval yangi hisob o'z qatoriga istalgan emailni yozib, ro'yxatda boshqa odam bo'lib ko'rina olardi. Direktor va server — cheklanmaydi.
+--   Eski qatorlar o'zgarmaydi (faqat yozilayotgan qator).
+create or replace function app.users_self_identity() returns trigger
+language plpgsql security definer set search_path = public, app, pg_temp as $$
+declare v_mail text;
+begin
+  if app.is_system() or app.uid() is null or app.is_admin() then return new; end if;
+  if tg_op = 'INSERT' or new.email is distinct from old.email then
+    select a.email into v_mail from auth.users a where a.id::text = new.id;
+    if found then new.email := v_mail; elsif tg_op = 'UPDATE' then new.email := old.email; end if;
+  end if;
+  if tg_op = 'INSERT' or new.name is distinct from old.name then new.name := left(btrim(regexp_replace(coalesce(new.name, ''), '[[:cntrl:][:space:]]+', ' ', 'g')), 120); end if;
+  return new;
+end $$;
+revoke all on function app.users_self_identity() from public, anon, authenticated;
+drop trigger if exists trg_users_self_identity on public.users;
+create trigger trg_users_self_identity before insert or update on public.users
+  for each row execute function app.users_self_identity();
+
 -- Bir martalik tozalash (HAR DEPLOYDA xavfsiz, idempotent; R7-2): shu tuzatishdan OLDIN o'z-o'zini ro'yxatdan o'tkazgan hisob qatorida
 --   qolgan sinf / fan biriktiruvi — faqat xodim bo'lmagan rollarda (ota-ona, o'quvchi, rolsiz, «tayinlanmagan xodim» 'staff'); bloklangan
 --   hisob (avvalgi roli "blockedRole"da — blokdan chiqarilganda sinflari qaytishi kerak) va haqiqiy xodim rollariga TEGILMAYDI.

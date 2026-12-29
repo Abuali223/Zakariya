@@ -645,12 +645,12 @@ select zz.chk('F01 Direktor o''z hisobini o''chira olmaydi va o''z rolini / hola
 select zz.chk('F02 o''z ismini saqlash — mumkin; ikkinchi Direktorni faol emas qilish — mumkin (biri faol qoladi)',
   zz.as('U_DIR', $q$with u as (update public.users set name = 'Sinov Direktor (yangi)' where id = 'U_DIR' returning 1) select count(*)::text from u$q$) || '|'
   || zz.as('U_DIR', $q$with u as (update public.users set status = 'pending' where id = 'U_DIR2' returning 1) select count(*)::text from u$q$), '^1\|1$');
--- app.is_admin() faqat rolni tekshiradi: faol bo'lmagan (kutilayotgan) Direktor hisobi ham users'ni o'zgartira oladi
+-- Kutilayotgan (pending) Direktor hisobi endi Direktor huquqisiz (auth-hardening.sql 2e): qatorni umuman ko'rmaydi — 0 qator.
 select zz.chk('F03 oxirgi FAOL Direktorni faol bo''lmagan Direktor hisobi o''chira ham, pasaytira ham, holatini o''zgartira ham olmaydi',
   zz.as('U_DIR2', $q$with d as (delete from public.users where id = 'U_DIR' returning 1) select count(*)::text from d$q$) || ' / '
   || zz.as('U_DIR2', $q$with u as (update public.users set role = 'hr' where id = 'U_DIR' returning 1) select count(*)::text from u$q$) || ' / '
   || zz.as('U_DIR2', $q$with u as (update public.users set status = 'pending' where id = 'U_DIR' returning 1) select count(*)::text from u$q$),
-  '^ERR 42501 .*Oxirgi faol Direktor.* / ERR 42501 .*Oxirgi faol Direktor.* / ERR 42501 .*Oxirgi faol Direktor');
+  '^0 / 0 / 0$');
 -- F04 — savepoint ichida (Direktor holati qaytariladi): qiymat \gset bilan olinadi, tekshiruv savepoint qaytarilgach.
 savepoint f4;
 select zz.sys($q$with u as (update public.users set status = 'pending' where id = 'U_DIR' returning 1) select count(*)::text from u$q$) as f04 \gset

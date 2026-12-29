@@ -136,8 +136,9 @@ QAT'IY QOIDALAR:
 MAKTAB MA'LUMOTI:
 ${knowledge}`;
       const msgs = [];
-      (history||[]).slice(-8).forEach(m=>{ if(m && m.content) msgs.push({ role: m.role==='assistant'?'assistant':'user', content: String(m.content).slice(0,2000) }); });
-      msgs.push({ role:'user', content: String(message||'').slice(0,2000) });
+      // Kirish hajmi cheklangan (har so'rov pullik): oxirgi 6 xabar, 1000 belgidan; savol — 1000 belgi (sahifadagi maydon 500 ga ruxsat beradi).
+      (Array.isArray(history)?history:[]).slice(-6).forEach(m=>{ if(m && m.content) msgs.push({ role: m.role==='assistant'?'assistant':'user', content: String(m.content).slice(0,1000) }); });
+      msgs.push({ role:'user', content: String(message||'').slice(0,1000) });
       return await askText(system, msgs, 600, 'low');
     },
     async studentSummary(dataText, lang){
@@ -241,7 +242,9 @@ function bearer(req){
   return m ? m[1].trim() : '';
 }
 async function userRole(uid){
-  try{ const d = await db.collection('users').doc(uid).get(); return d.exists ? String((d.data()||{}).role||'') : ''; }
+  // Tasdiq kutayotgan / bloklangan hisob — rolsiz (bazadagi rol funksiyalari bilan bir xil).
+  try{ const d = await db.collection('users').doc(uid).get(); const u = d.exists ? (d.data()||{}) : {};
+    return ['pending','blocked'].includes(String(u.status||'')) ? '' : String(u.role||''); }
   catch(e){ return ''; }
 }
 // Ota-ona shu bolaga bog'langanmi — bazadagi app.owns_child qoidasi bilan bir xil: faqat FAOL bog'lanish, va sid FAQAT bitta
@@ -270,13 +273,18 @@ function clientIp(req){
   const xff = String(req.headers['x-forwarded-for']||'').split(',').map(s=>s.trim()).filter(Boolean);
   return (xff.length ? xff[xff.length-1] : (req.socket && req.socket.remoteAddress)) || '?';
 }
-// Global kunlik /chat cheklovi — bitta mijoz emas, BUTUN endpoint uchun (Anthropic xarajati himoyasi).
-let _chatDay = new Date().toISOString().slice(0,10), _chatDayCount = 0;
+// Global /chat cheklovi — bitta mijoz emas, BUTUN endpoint uchun (Anthropic xarajati himoyasi): kunlik (chatDailyCap, 2000) va soatlik
+//   (chatHourlyCap, standart — kunlikning 1/8 qismi: 250). Avval ko'p manzildan kelgan oqim kunlik chegarani bir necha daqiqada tugatib,
+//   chatni kun oxirigacha hamma uchun to'xtatardi; endi eng ko'pi — shu soat oxirigacha, bir soatlik xarajat ham cheklangan.
+let _chatDay = new Date().toISOString().slice(0,10), _chatDayCount = 0, _chatHour = '', _chatHourCount = 0;
 function chatGlobalOk(){
-  const d = new Date().toISOString().slice(0,10);
+  const now = new Date().toISOString(), d = now.slice(0,10), h = now.slice(0,13);
   if(d !== _chatDay){ _chatDay = d; _chatDayCount = 0; }
-  _chatDayCount++;
-  return _chatDayCount <= (Number(CFG.chatDailyCap) || 2000);
+  if(h !== _chatHour){ _chatHour = h; _chatHourCount = 0; }
+  const day = Number(CFG.chatDailyCap) || 2000, hour = Number(CFG.chatHourlyCap) || Math.max(20, Math.ceil(day / 8));
+  if(_chatHourCount >= hour || _chatDayCount >= day) return false;   // rad etilgan so'rov hisobga kirmaydi
+  _chatHourCount++; _chatDayCount++;
+  return true;
 }
 // Xavfsizlik tekshiruvi 2026-12-22 (№3): bitta manba butun kunlik chegarani (chatDailyCap) yeb, saytdagi chatni kun oxirigacha
 //   HAMMA uchun to'xtatib qo'ya olardi (lokal nusxada isbotlangan). Endi: har IP uchun (IPv6 — butun /64) kunlik chegara
@@ -351,10 +359,23 @@ function parseSheetRef(u){
     return { id: m[1], gid };
   }catch(e){ return null; }
 }
+// Yo'naltirish (redirect) qo'lda kuzatiladi: har qadamda manzil faqat https va Google Sheets hostlari (docs.google.com,
+//   *.googleusercontent.com — CSV shu yerdan beriladi). Kirish sahifasiga (accounts.google.com) yo'naltirsa — jadval ochiq emas.
+const SHEET_HOST = /^(docs\.google\.com|([a-z0-9-]+\.)+googleusercontent\.com)$/;
 async function fetchCsv(u){
   let r, text;
-  try{ r = await fetch(u, { redirect:'follow' }); text = await r.text(); }
-  catch(e){ return { err:'fetch_failed' }; }
+  try{
+    for(let hop = 0; ; hop++){
+      const at = new URL(u);
+      if(at.protocol !== 'https:' || at.port || !SHEET_HOST.test(at.hostname)) return { err: at.hostname === 'accounts.google.com' ? 'not_public' : 'fetch_failed' };
+      r = await fetch(u, { redirect:'manual' });
+      if(![301,302,303,307,308].includes(r.status)) break;
+      const to = r.headers.get('location');
+      if(!to || hop >= 5) return { err:'fetch_failed' };
+      u = new URL(to, u).toString();
+    }
+    text = await r.text();
+  }catch(e){ return { err:'fetch_failed' }; }
   if(!r.ok) return { err: (r.status===401||r.status===403||r.status===404) ? 'not_public' : 'fetch_failed' };
   if(/^\s*<(!doctype|html)/i.test(text)) return { err:'not_public' };   // login/HTML sahifa = ochiq emas
   return { text };
@@ -444,6 +465,7 @@ function makeRequestHandler(){
 function serve(){
   const PORT = Number(CFG.port) || 8791;
   const server = http.createServer(makeRequestHandler());
+  require('../server/lifecycle.cjs').attachLifecycle(server, 'ai-assistant');
   // FAQAT localhost — nginx (TLS) shu portga proxy qiladi. Tashqaridan to'g'ridan-to'g'ri kirish yopiladi.
   server.listen(PORT, '127.0.0.1', ()=>console.log(`Iqror AI yordamchi tinglayapti 127.0.0.1:${PORT}  (/chat, /sheet${ALLOW_STUDENT_DATA ? ', /student-summary, /risk' : '; /student-summary, /risk — o‘chiq (allowStudentData)'}) · model ${MODEL}`));
 }

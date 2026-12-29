@@ -309,10 +309,10 @@ function wirePhone(p) {
   const d = String(p == null ? "" : p).replace(/\D/g, "");
   return d ? "+" + d : String(p == null ? "" : p);
 }
-// purpose: 'register' | 'reset' | 'change_phone'. change_phone uchun jwt kerak (joriy seans tokeni).
+// purpose: 'register' | 'reset' | 'change_phone'. change_phone uchun jwt (joriy seans tokeni) VA password (joriy parol) kerak.
 export async function requestOtp(phone, purpose, opts) {
   const o = opts || {};
-  return post("/request-otp", { phone: wirePhone(phone), purpose, jwt: o.jwt });
+  return post("/request-otp", { phone: wirePhone(phone), purpose, jwt: o.jwt, password: o.password });
 }
 export async function verifyOtp(phone, purpose, code) {
   return post("/verify-otp", { phone: wirePhone(phone), purpose, code });
@@ -325,8 +325,10 @@ export async function register(ticket, password, firstName, lastName, role) {
 export async function login(phone, password) {
   const r = await post("/login", { phone: wirePhone(phone), password });
   if (r && r.ok && r.access_token && r.refresh_token) {
-    try { await supabase().auth.setSession({ access_token: r.access_token, refresh_token: r.refresh_token }); }
-    catch (e) { return { ok: false, error: "Seans o‘rnatilmadi. Qayta urinib ko‘ring." }; }
+    // setSession xatoni TASHLAMAYDI, { error } qilib qaytaradi — tekshirilmasa oyna «kirdingiz» deb yopilib, odam kirmagan holda qolardi.
+    let err = null;
+    try { err = (await supabase().auth.setSession({ access_token: r.access_token, refresh_token: r.refresh_token }) || {}).error; } catch (e) { err = e; }
+    if (err) return { ok: false, error: "Seans o‘rnatilmadi. Internetni tekshirib, qayta urinib ko‘ring." };
   }
   return r;
 }

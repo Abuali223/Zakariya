@@ -12,7 +12,7 @@
  *    shu sabab /authapi/ yoki / prefiksdan qat'i nazar ishlaydi.
  *
  * Endpointlar (nginx /authapi/* -> 127.0.0.1:8792):
- *   POST /auth/request-otp        { phone, purpose:'register'|'reset'|'change_phone', jwt? }
+ *   POST /auth/request-otp        { phone, purpose:'register'|'reset'|'change_phone', jwt?, password? }  (change_phone: jwt VA joriy parol)
  *   POST /auth/verify-otp         { phone, purpose, code }                 -> { ok, ticket }
  *   POST /auth/register           { ticket, password, firstName, lastName, role:'staff'|'parent' }  (eski sahifa: 'teacher' = 'staff')
  *   POST /auth/login              { phone, password }                      -> { ok, access_token, refresh_token }
@@ -162,8 +162,10 @@ function makeHandlers(deps) {
     const { data } = await sb.from('users').select('*').eq('phone', phone).limit(1);
     return (data && data[0]) || null;
   }
+  // Qator topilmasa — null; baza xatosida — istisno (o'qilmagan qator «hisob yo'q» deb olinmasin).
   async function userById(uid) {
-    const { data } = await sb.from('users').select('*').eq('id', String(uid)).limit(1);
+    const { data, error } = await sb.from('users').select('*').eq('id', String(uid)).limit(1);
+    if (error) throw new Error('users o‘qilmadi: ' + String(error.code || error.message || '').slice(0, 80));
     return (data && data[0]) || null;
   }
   // Ogohlantirish jurnali — bir turdagi qator daqiqasiga ko'pi bilan bir marta (hujum paytida jurnal to'lib ketmasin).
@@ -202,9 +204,38 @@ function makeHandlers(deps) {
   const isAuthUnavailable = e => !!e && (e.name === 'AuthRetryableFetchError' || e.name === 'AuthUnknownError'
     || String(e.code || e.error_code || '') === 'over_request_rate_limit' || Number(e.status) === 429 || Number(e.status) >= 500);
   const AUTH_BUSY = 'Kirish xizmati vaqtincha band. Birozdan so‘ng qayta urinib ko‘ring.';
-  async function lastOtp(phone, purpose) {
-    const { data } = await sb.from('otp_codes').select('*').eq('phone', phone).eq('purpose', purpose).order('createdAt', { ascending: false }).limit(1);
-    return (data && data[0]) || null;
+  // Telefon almashtirish — JORIY PAROL bilan (server talabi). Ochiq qolgan seansning o'zi bilan raqam almashtirib, keyin «Parolni
+  //   unutdingizmi?» orqali hisobni olib qo'yib bo'lmasin. Parol shu hisobning kirish emaili bilan tekshiriladi (telefon hisobi —
+  //   sintetik email, eski email hisobi — o'z emaili). Xato parol: hisob bo'yicha 15 daqiqada (LOGIN_LOCK_MIN) CHANGE_PW_MAX marta.
+  //   Paroli yo'q hisob (faqat Google) — raqamni administrator o'zgartiradi. Natija: null (parol to'g'ri) | tayyor rad javobi.
+  const CHANGE_PW_MAX = Number(C.changePhoneMaxFails || 5);
+  const PW_TRY = makeWindow(LOGIN_LOCK_MIN * 60e3);
+  const CHANGE_CHECK_MAX = Number(C.changePhoneMaxPerHour || 10);   // bitta hisob soatiga nechta raqamni so'rab ko'ra oladi
+  const CHANGE_CHECK = makeWindow(3600e3);
+  async function checkPassword(uid, password, ip) {
+    if (!password) return { ok: false, needPassword: true, error: 'Telefonni almashtirish uchun joriy parolni kiritish kerak. Parol maydoni ko‘rinmasa — sahifani yangilang (Ctrl+F5) va qaytadan urinib ko‘ring.' };
+    if (PW_TRY.count(uid) >= CHANGE_PW_MAX) return { ok: false, locked: true, error: `Juda ko‘p urinish. ${LOGIN_LOCK_MIN} daqiqadan so‘ng urinib ko‘ring.` };
+    PW_TRY.add(uid);                                     // parallel so'rovlar ham sanaladi (tekshiruvdan OLDIN)
+    const back = r => { PW_TRY.remove(uid); return r; };   // parol xatosi bo'lmagan natija — sanalmaydi
+    let au = null;
+    try {
+      const { data, error } = await admin.auth.admin.getUserById(uid);
+      if (error || !data || !data.user) { console.error('getUserById fail:', String((error && (error.status || error.code)) || ''), String((error && error.message) || '').slice(0, 120)); return back({ ok: false, error: AUTH_BUSY }); }
+      au = data.user;
+    } catch (e) { console.error('getUserById exc:', String((e && e.message) || e).slice(0, 120)); return back({ ok: false, error: AUTH_BUSY }); }
+    const provs = ((au.app_metadata && au.app_metadata.providers) || []).map(String);
+    const NO_PW = { ok: false, error: 'Bu hisobga parol o‘rnatilmagan (Google bilan kiriladi) — telefonni administrator o‘zgartiradi.' };
+    if (!au.email) return back(NO_PW);
+    const cl = anon(ip);
+    const { data, error } = await cl.auth.signInWithPassword({ email: au.email, password: String(password) });
+    if (error || !data || !data.session) {
+      if (isBanned(error)) return back({ ok: false, status: 'blocked', error: BLOCKED_MSG });
+      if (isAuthUnavailable(error)) return back({ ok: false, error: AUTH_BUSY });
+      return (provs.length && !provs.includes('email')) ? NO_PW : { ok: false, wrongPassword: true, error: 'Joriy parol noto‘g‘ri.' };
+    }
+    try { if (cl.auth.signOut) await cl.auth.signOut({ scope: 'local' }); } catch (_) {}   // faqat tekshiruv uchun ochilgan seans yopiladi
+    const got = String((data.session.user && data.session.user.id) || (data.user && data.user.id) || '');
+    return back(got === String(uid) ? null : { ok: false, error: 'Joriy parol noto‘g‘ri.' });
   }
   async function requestOtp(body) {
     const canon = L.normPhone(body.phone);
@@ -240,53 +271,17 @@ function makeHandlers(deps) {
       uid = await verifyJwt(body.jwt);
       if (!uid) return { ok: false, error: 'Avval tizimga kiring.' };
       if (await isBlockedUid(uid)) return { ok: false, status: 'blocked', error: BLOCKED_MSG };   // muddati tugamagan JWT bilan ham
+      const bad = await checkPassword(uid, body.password, String(body._ip || '').slice(0, 64));
+      if (bad) return bad;
+      // «Bu telefon band» javobi bilan raqamlar ro'yxatini terib bo'lmasin: har hisobga soatiga cheklangan son (band raqam ham sanaladi).
+      if (CHANGE_CHECK.count(uid) >= CHANGE_CHECK_MAX) return { ok: false, error: 'Juda ko‘p so‘rov. Bir soatdan so‘ng urinib ko‘ring.' };
+      CHANGE_CHECK.add(uid);
       if (await userByPhone(canon)) return { ok: false, error: 'Bu telefon band.' };
     }
 
-    // (2) Anti-abuse: soatlik limit (telefon + IP) + 60s qayta-yuborish (SMS yuboriladigan yo'lда).
-    const hourAgo = new Date(Date.now() - 3600e3).toISOString();
-    const { data: recent, error: selErr } = await sb.from('otp_codes').select('id').eq('phone', canon).gte('createdAt', hourAgo);
-    if (selErr) console.error('OTP select fail:', selErr.code || '', selErr.message || selErr, selErr.details || '', selErr.hint || '');
-    if ((recent || []).length >= OTP_MAX_HOUR) return { ok: false, error: `Soatiga ${OTP_MAX_HOUR} martadan ortiq kod so‘rab bo‘lmaydi. Keyinroq urinib ko‘ring.` };
-    // IP bo'yicha limit — bitta manba ko'p raqamga SMS «pompalamasin» (toll fraud). Maktabning ishonchli IP'si — kattaroq limit.
-    if (ip) {
-      const ipMax = TRUSTED.has(ip) ? OTP_MAX_TRUSTED_IP_HOUR : OTP_MAX_IP_HOUR;
-      const { data: byIp } = await sb.from('otp_codes').select('id').eq('ip', ip).gte('createdAt', hourAgo);
-      // (№1) IPv6 — butun /64 tarmog'i bitta manba sifatida sanaladi.
-      if ((byIp || []).length >= ipMax || (ipk && OTP_NET.count(ipk) >= ipMax)) return { ok: false, error: 'Juda ko‘p so‘rov. Keyinroq urinib ko‘ring.' };
-    }
-    // Umumiy chegara (A10-F3): butun tizim bo'yicha soatlik va kunlik kodlar soni (barcha maqsad — har SMS pulli). Aniq yuborilmagan
-    //   kod qatori o'chiriladi — bu yerda ham sanalmaydi (telefon/IP limitlari kabi). Sanab bo'lmasa — limitsiz (jurnalga yoziladi).
-    const otpCount = async (since, purp) => {
-      let q = sb.from('otp_codes').select('id', { count: 'exact', head: true }).gte('createdAt', since);
-      if (purp) q = q.eq('purpose', purp);
-      const { count, error } = await q;
-      if (error) { console.error('OTP count fail:', error.code || '', error.message || error); return 0; }
-      return Number(count) || 0;
-    };
-    const gHour = await otpCount(hourAgo);
-    const gDay = gHour >= OTP_MAX_GLOBAL_HOUR ? 0 : await otpCount(new Date(Date.now() - 864e5).toISOString());
-    if (gHour >= OTP_MAX_GLOBAL_HOUR || gDay >= OTP_MAX_GLOBAL_DAY) {
-      warnRare('otp-global', `⚠️ OTP UMUMIY LIMIT: ${gHour >= OTP_MAX_GLOBAL_HOUR ? `soatlik ${gHour}/${OTP_MAX_GLOBAL_HOUR}` : `kunlik ${gDay}/${OTP_MAX_GLOBAL_DAY}`}`
-        + ' — SMS kodlar vaqtincha yuborilmayapti (SMS «pompalash» bo‘lishi mumkin: otp_codes jadvalida ip / phone bo‘yicha tekshiring;'
-        + ' chegara: auth.otpMaxGlobalPerHour / otpMaxGlobalPerDay).', 'maqsad:', purpose);
-      return { ok: false, error: OTP_BUSY };
-    }
-    if (purpose === 'register') {
-      const rHour = await otpCount(hourAgo, 'register');
-      const rDay = rHour >= OTP_MAX_REG_HOUR ? 0 : await otpCount(new Date(Date.now() - 864e5).toISOString(), 'register');
-      if (rHour >= OTP_MAX_REG_HOUR || rDay >= OTP_MAX_REG_DAY) {
-        warnRare('otp-register', `⚠️ OTP: ro‘yxat kodlari chegarasi (${rHour >= OTP_MAX_REG_HOUR ? `soatlik ${rHour}/${OTP_MAX_REG_HOUR}` : `kunlik ${rDay}/${OTP_MAX_REG_DAY}`})`
-          + ' — yangi ro‘yxat kodlari vaqtincha to‘xtatildi; parol tiklash ishlayveradi (chegara: auth.otpMaxRegisterPerHour / otpMaxRegisterPerDay).');
-        return { ok: false, error: OTP_BUSY };
-      }
-    }
-    const last = await lastOtp(canon, purpose);
-    if (last && last.createdAt) {
-      const age = (Date.now() - Date.parse(last.createdAt)) / 1000;
-      if (age < OTP_RESEND) { const wait = Math.ceil(OTP_RESEND - age); return { ok: false, error: `Yangi kodni ${wait} soniyadan so‘ng so‘rang.`, resendAfter: wait }; }
-    }
-
+    // (2) Anti-abuse: soatlik limit (telefon + IP), umumiy va ro'yxat chegarasi, 60 s qayta-yuborish — SMS yuboriladigan yo'lda.
+    //   Tekshiruv va kod qatorini yozish BITTA tranzaksiyada, qulf ostida (public.otp_reserve — auth-hardening.sql): bir vaqtda
+    //   kelgan so'rovlar ketma-ket sanaladi. Avval qatorlar o'qilib, keyin yozilardi — parallel so'rovlar limitdan oshib ketardi.
     const code = L.genCode();
     const codeHash = L.hmacCode(HMAC, canon, purpose, code);
     const expiresAt = new Date(Date.now() + OTP_TTL * 1000).toISOString();
@@ -296,11 +291,42 @@ function makeHandlers(deps) {
     //   SANALMAYDI, oldingi (yetib borgan) kod esa amal qilaveradi. Natija NOANIQ bo'lsa (SMS ketgan bo'lishi mumkin) — kod
     //   yuborilgandek faollashadi va SANALADI: aks holda Eskiz sekinlashganda (yoki 5xx qaytarib baribir yuborsa) har so'rov
     //   limitsiz haqiqiy SMS yuborardi, kech kelgan kod esa hech qachon ishlamasdi.
-    const { data: insRows, error: insErr } = await sb.from('otp_codes').insert({ phone: canon, codeHash, purpose, expiresAt, attempts: 0, uid, ip, consumed: true }).select('id');
-    if (!insErr && ipk) OTP_NET.add(ipk);
-    if (insErr) { console.error('OTP insert fail:', insErr.code || '', insErr.message || insErr, insErr.details || '', insErr.hint || ''); return { ok: false, error: 'Kod yuborishda xatolik. Qayta urinib ko‘ring.' }; }
+    // (№1) IPv6 — butun /64 tarmog'i bitta manba sifatida sanaladi (xotirada; joy so'rovdan OLDIN band qilinadi, rad bo'lsa qaytariladi).
+    const ipMax = TRUSTED.has(ip) ? OTP_MAX_TRUSTED_IP_HOUR : OTP_MAX_IP_HOUR;
+    const IP_FULL = 'Juda ko‘p so‘rov. Keyinroq urinib ko‘ring.';
+    if (ipk && OTP_NET.count(ipk) >= ipMax) return { ok: false, error: IP_FULL };
+    if (ipk) OTP_NET.add(ipk);
+    let rsv = null;
+    try {
+      const { data, error } = await sb.rpc('otp_reserve', {
+        p_phone: canon, p_purpose: purpose, p_hash: codeHash, p_expires: expiresAt, p_uid: uid, p_ip: ip,
+        p_lim: { phoneHour: OTP_MAX_HOUR, ipHour: ip ? ipMax : 0, hour: OTP_MAX_GLOBAL_HOUR, day: OTP_MAX_GLOBAL_DAY,
+          regHour: OTP_MAX_REG_HOUR, regDay: OTP_MAX_REG_DAY, resend: OTP_RESEND },
+      });
+      if (error) console.error('OTP reserve fail:', error.code || '', error.message || error, error.details || '', error.hint || '');
+      else rsv = data;
+    } catch (e) { console.error('OTP reserve exc:', (e && e.message) || e); }
+    if (!rsv || !rsv.ok) {
+      if (ipk) OTP_NET.remove(ipk);
+      const why = String((rsv && rsv.reason) || ''), n = Number(rsv && rsv.n) || 0;
+      if (why === 'phone') return { ok: false, error: `Soatiga ${OTP_MAX_HOUR} martadan ortiq kod so‘rab bo‘lmaydi. Keyinroq urinib ko‘ring.` };
+      if (why === 'ip') return { ok: false, error: IP_FULL };
+      if (why === 'hour' || why === 'day') {
+        warnRare('otp-global', `⚠️ OTP UMUMIY LIMIT: ${why === 'hour' ? `soatlik ${n}/${OTP_MAX_GLOBAL_HOUR}` : `kunlik ${n}/${OTP_MAX_GLOBAL_DAY}`}`
+          + ' — SMS kodlar vaqtincha yuborilmayapti (SMS «pompalash» bo‘lishi mumkin: otp_codes jadvalida ip / phone bo‘yicha tekshiring;'
+          + ' chegara: auth.otpMaxGlobalPerHour / otpMaxGlobalPerDay).', 'maqsad:', purpose);
+        return { ok: false, error: OTP_BUSY };
+      }
+      if (why === 'regHour' || why === 'regDay') {
+        warnRare('otp-register', `⚠️ OTP: ro‘yxat kodlari chegarasi (${why === 'regHour' ? `soatlik ${n}/${OTP_MAX_REG_HOUR}` : `kunlik ${n}/${OTP_MAX_REG_DAY}`})`
+          + ' — yangi ro‘yxat kodlari vaqtincha to‘xtatildi; parol tiklash ishlayveradi (chegara: auth.otpMaxRegisterPerHour / otpMaxRegisterPerDay).');
+        return { ok: false, error: OTP_BUSY };
+      }
+      if (why === 'resend') { const wait = Math.max(1, Number(rsv.wait) || OTP_RESEND); return { ok: false, error: `Yangi kodni ${wait} soniyadan so‘ng so‘rang.`, resendAfter: wait }; }
+      return { ok: false, error: 'Kod yuborishda xatolik. Qayta urinib ko‘ring.' };
+    }
     // Shu so'rovning qatori — id bo'yicha (id qaytmasa: telefon + maqsad + kod xeshi bo'yicha).
-    const rowId = (insRows && insRows[0] && insRows[0].id != null) ? insRows[0].id : null;
+    const rowId = rsv.id != null ? rsv.id : null;
     const mine = q => (rowId != null ? q.eq('id', rowId) : q.eq('phone', canon).eq('purpose', purpose).eq('codeHash', codeHash));
 
     const msg = String(OTP_TPL).replace('{code}', code);
@@ -482,10 +508,15 @@ function makeHandlers(deps) {
     //   hisob qatorida bo'lsa (eski self-insert) yoki o'z qatorida telefon yo'q / boshqacha bo'lsa ham to'g'ri qator tekshiriladi.
     const sid = String((data.session.user && data.session.user.id) || (data.user && data.user.id) || '');
     if (!sid) { console.error('login: GoTrue seansida uid yo‘q', redactPhone(canon)); return { ok: false, error: 'Server xatosi. Qayta urinib ko‘ring.' }; }
-    const urow = await userById(sid);
+    let urow;
+    try { urow = await userById(sid); }
+    catch (e) { console.error('login:', e && e.message); return { ok: false, error: AUTH_BUSY }; }
+    // «Foydalanuvchilar»dan o'chirilgan hisob: kirish (GoTrue) yozuvi qoladi, lekin seans BERILMAYDI. Shu raqam bilan qaytadan
+    //   ro'yxatdan o'tish ochiq (register eski kirish yozuvini almashtiradi).
+    if (!urow) return { ok: false, status: 'deleted', error: 'Bu hisob o‘chirilgan. Qaytadan ro‘yxatdan o‘ting yoki maktabga murojaat qiling.' };
     // Tasdiqlanmagan (pending) / bloklangan hisobga TOKEN BERMAYMIZ (frontend gate'ga qo'shimcha
     //   server himoyasi). RLS ham is_staff()'да status='active' talab qiladi (defence-in-depth).
-    const us = String((urow && urow.status) || 'active');
+    const us = String(urow.status || 'active');
     if (us === 'pending' || us === 'blocked') {
       return { ok: false, status: us, error: (us === 'blocked')
         ? BLOCKED_MSG
@@ -493,7 +524,7 @@ function makeHandlers(deps) {
     }
     return {
       ok: true, access_token: data.session.access_token, refresh_token: data.session.refresh_token,
-      role: (urow && urow.role) || '', verified: !!(urow && urow.verified), status: us,
+      role: urow.role || '', verified: !!urow.verified, status: us,
     };
   }
 
@@ -730,6 +761,7 @@ function startServer() {
   const PORT = Number(AUTH.port || CFG.authPort || 8792);   // 8790=to'lov, 8791=AI — band
 
   const server = http.createServer(makeRouter({ routes: ROUTES, corsFor, deepHealth: DH.handle, maxBody: { 'hik-enroll': 400e3, 'hik-agent-done': 16e3 } }));
+  require('../server/lifecycle.cjs').attachLifecycle(server, 'auth');
   server.listen(PORT, '127.0.0.1', () => console.log(`Iqror AUTH serveri 127.0.0.1:${PORT} (nginx: /authapi/{request-otp,verify-otp,register,login,reset-confirm,change-phone-confirm,sms-remind,sms-remind-batch,sms-tpl-check,block-user,unblock-user,tg-webhook,tg-link-start,tg-link-status,tg-unlink,tg-bot-status,tg-bot-save,tg-bot-disconnect,hik-status,hik-enroll,hik-remove,hik-agent-next,hik-agent-done,health,health/deep})`));
 }
 

@@ -37,7 +37,8 @@ create index if not exists enrollments_status_idx on public.enrollments(status);
 -- 2) Ruxsatlar. Ko'rish (enr_sel — reception-access.sql) o'zgarmaydi: director, marketing, admin_head, reception.
 --    Yangilash: + reception (qabulxona murojaat bilan ishlaydi). O'chirish — faqat director (enr_del o'zgarmaydi).
 --    Qo'shish: xodim (director, admin_head, reception, marketing) — har qanday ustun; anon (sayt formasi) — faqat
---    boshlang'ich holat, izohsiz va xodim ustunlarisiz (manba — faqat 'sayt').
+--    boshlang'ich holat, izohsiz va xodim ustunlarisiz (manba — faqat 'sayt'). 2026-12-29 dan sayt formasi RPC orqali yuboradi va
+--    oxirgi qoida public-forms.sql da: to'g'ridan-to'g'ri qo'shish — faqat xodim.
 drop policy if exists enr_ins on public.enrollments;
 create policy enr_ins on public.enrollments for insert with check (
   app.is_admin() or app.is_admin_head() or app.is_reception() or app.is_marketing()

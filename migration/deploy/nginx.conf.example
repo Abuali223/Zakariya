@@ -52,6 +52,9 @@ limit_req_zone $iqror_gotrue_mail_key  zone=iqror_gotrue_mail:10m  rate=6r/m;
 limit_req_zone $binary_remote_addr zone=iqror_otp:10m rate=6r/m;
 limit_req_zone $binary_remote_addr zone=iqror_ai:10m  rate=2r/s;
 limit_req_zone $binary_remote_addr zone=iqror_pay:10m rate=10r/s;
+#   * ochiq formalar (qabul arizasi, o'qituvchilar tanlovi, ishga qabul) — IP bo'yicha daqiqasiga 30, navbat 60: ochiq eshiklar kunida bitta
+#     maktab Wi-Fi'sidan yuzlab oila ketma-ket yubora oladi, bitta skript esa bazadagi umumiy chegarani to'ldira olmaydi.
+limit_req_zone $binary_remote_addr zone=iqror_forms:10m rate=30r/m;
 
 # 1) Statik frontend  (iqror.uz)  — index.html, admin.html, /sb/, vendor/, uploads/
 server {
@@ -176,6 +179,13 @@ server {
         proxy_set_header X-Forwarded-For $remote_addr;
     }
     # Supabase API — FAQAT shu yo'llar kong'ga (Studio/pg-meta/Kong-admin OCHILMAYDI).
+    location ~ ^/rest/v1/rpc/(site_enroll|exam_submit|hr_start|hr_submit)$ {
+        limit_req zone=iqror_forms burst=60 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
     location /rest/ {
         proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host $host;

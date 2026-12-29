@@ -7,10 +7,10 @@ do $iqror_guard$ begin raise exception 'iqror: user-block.sql ALOHIDA ishga tush
 -- =====================================================================
 -- user-block.sql — HISOBNI BLOKLASH (ishdan bo'shagan xodim, muammoli hisob) va blokdan chiqarish.
 --
---   «O'chirish» faqat users qatorini o'chiradi: kirish hisobi (auth.users) qoladi va odam qayta kira oladi.
+--   «O'chirish» users qatorini o'chiradi va ochiq seanslarni yopadi (5-band); kirish hisobi (auth.users) qoladi — auth-server unga seans
+--   bermaydi, lekin odam qaytadan ro'yxatdan o'ta oladi.
 --   Bloklash esa kirishni DARHOL yopadi:
---     * users.role olinadi (NULL) — RLS rol funksiyalari (app.is_admin(), is_finance() ...) statusni TEKSHIRMAYDI,
---       shuning uchun faqat rol olinishi ochiq seans (hali muddati tugamagan JWT) bilan ham kirishni yopadi;
+--     * users.role olinadi (NULL) — rol olinishi ochiq seans (hali muddati tugamagan JWT) bilan ham kirishni yopadi;
 --       avvalgi rol "blockedRole"ga saqlanadi (blokdan chiqarilganda qaytariladi). status = 'blocked'.
 --     * kirish seanslari (auth.sessions / auth.refresh_tokens) o'chiriladi — yangi token olib bo'lmaydi;
 --     * ota-ona bo'lsa — FAOL farzand bog'lanishlari (child_claims) 'revoked' (blokdan chiqarilganda aynan shu
@@ -190,3 +190,23 @@ create policy cc_del on public.child_claims for delete
          or app.is_admin());
 
 notify pgrst, 'reload schema';
+
+-- 5) «O'chirish» (users qatori o'chdi): hisobning ochiq seanslari ham yopiladi — aks holda o'chirilgan odam tokenini cheksiz yangilab
+--    turardi (huquqsiz, lekin «kirgan» holda). Seans o'chmasa ham qator o'chirilishi to'xtamaydi.
+create or replace function app.users_deleted_sessions() returns trigger
+language plpgsql security definer set search_path = public, app, pg_temp as $$
+declare t text;
+begin
+  foreach t in array array['auth.refresh_tokens', 'auth.sessions'] loop
+    continue when to_regclass(t) is null;
+    begin
+      execute format('delete from %s where user_id::text = $1', t) using old.id;
+    exception when others then raise warning 'users o''chirildi, % tozalanmadi: %', t, sqlstate;
+    end;
+  end loop;
+  return null;
+end $$;
+revoke all on function app.users_deleted_sessions() from public, anon, authenticated;
+drop trigger if exists trg_users_deleted_sessions on public.users;
+create trigger trg_users_deleted_sessions after delete on public.users
+  for each row execute function app.users_deleted_sessions();
