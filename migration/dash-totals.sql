@@ -99,12 +99,17 @@ grant execute on function public.dash_fin_totals(text, text[], text) to authenti
 --   ekranlar ishlatadigan ustunlar, hammasi bitta javobda. Avval har ochilishda butun jadvallar barcha ustunlari bilan 1000 tadan sahifalab
 --   yuklanardi. Hisob-kitob sahifada avvalgidek qoladi (raqamlar o'zgarmaydi) — faqat yuklash yengillashadi. Buxgalter invoices_acc /
 --   payments_acc ko'rinishlarini beradi (fin-rights.sql): payerName ularda yo'q — null.
---   Ruxsat — chaqiruvchining o'ziniki (security invoker): RLS aynan jadvalni o'qigandagidek. Funksiya yo'q bo'lsa sahifa eski yo'l bilan yuklaydi.
+--   Ruxsat — jadvalni o'qiy oladigan xodimlar; qatorlar chaqiruvchining o'z huquqi bilan (security invoker): RLS aynan jadvalni o'qigandagidek. Funksiya yo'q bo'lsa sahifa eski yo'l bilan yuklaydi.
 --   Javob: { cols: [...], rows: [[...], ...] } — id tartibida; ustun nomi bir marta (hajm ~4 baravar kam).
 create or replace function public.fin_rows_lite(p_table text) returns json
 language plpgsql stable security invoker set search_path = public, app, pg_temp as $$
 declare r json; v_acc boolean := app.is_accountant();
 begin
+  -- moliya xodimlari — ikkalasi; O'IBDO' va qabulxona — faqat faktura (Arxivdagi qarz ustuni). Qolganlarga bo'sh ro'yxat emas, aniq rad.
+  if not (app.is_admin() or app.is_finance() or app.is_cashier() or v_acc
+          or (coalesce(p_table, '') = 'invoices' and (app.is_zavuch() or app.is_reception()))) then
+    raise exception 'Ruxsat yo''q' using errcode = '42501';
+  end if;
   if p_table = 'invoices' then
     execute format($q$select coalesce(json_agg(json_build_array(i.id, i."studentId", i."studentName", i."classKey", i.month, i.amount, i."paidAmount", i.status) order by i.id), '[]'::json)
                         from public.%I i$q$, case when v_acc then 'invoices_acc' else 'invoices' end) into r;

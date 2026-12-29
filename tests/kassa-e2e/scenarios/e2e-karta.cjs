@@ -15,7 +15,7 @@ const errs = [], HR = 'u_hr_kt', sp = s => String(s).replace(/[\s\u00a0\u202f]+/
   asUser(ids.R_DIR, `select public.kassa_opening_set('{"amount":50000000,"startDay":"${today}"}'::jsonb)::text`);
   q(`insert into public.config (id, "payrollApprovalFrom") values ('finance', '${M}') on conflict (id) do update set "payrollApprovalFrom" = excluded."payrollApprovalFrom"`);
   q(`update public.staff set "cameraId" = ''`); q(`update public.staff set salary = '10000000' where "staffId" = 'IQX-002'`);   // kamerasiz — davomat ushlanmasi yo'q
-  q(`update public.fin_org set extra = extra || '{"cashStep": 500}'::jsonb where id = 'main'`);   // urug'da qadam o'chiq (0) — bu yerda jonli tizimdagidek 500
+  q(`update public.fin_org set extra = extra || '{"cashStep": 500}'::jsonb where id = 'main'`);   // standart qiymat; boshqa ssenariy o'zgartirgan bo'lsa ham shu
   // avans naqd qismni kamaytiradi va uni 500 so'mga karrali bo'lmagan songa keltiradi (6 000 000 − 1 500 333 − karta 2 000 000 = 2 499 667)
   q(`begin; set local session_replication_role = replica; insert into public.staff_advances (id, "teacherId", "teacherName", month, amount, date, method) values ('adv_kt', 'IQT-001', 'Sinov', '${M}', 1500333, '${M}-10', 'card'); commit`);
   const bal = () => q(`select trim_scale(app.kassa_day_balance(id)) from public.cash_days where desk='main' and status='open'`);

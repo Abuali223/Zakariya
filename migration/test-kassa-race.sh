@@ -61,7 +61,7 @@ insert into public.users (id, email, role, status, "extraRoles") values
 on conflict (id) do nothing;
 insert into public.fin_counterparties (id, kind, name) values ('cp_rbank','bank','Poyga Bank'), ('cp_rsup','supplier','Poyga Yetkazuvchi')
 on conflict (id) do nothing;
-update public.fin_org set t1 = 100000000000, l1 = 0, extra = extra || '{"orgCashMax": 100000000000, "cashStep": 0}'::jsonb where id = 'main';   -- poyga — qoida emas (F1.27); naqd qadami ham o'chirilgan (reliz 71, test-kassa-step.sql)
+update public.fin_org set t1 = 100000000000, l1 = 0, extra = extra || '{"orgCashMax": 100000000000}'::jsonb where id = 'main';   -- poyga — qoida emas (F1.27); naqd qadami standart (500 so'm) — summalar unga karrali
 SQL
 as_sess(){   # $1 uid — seans boshida rolni o'rnatadigan satrlar
   printf "select set_config('request.jwt.claims', '{\"sub\":\"%s\",\"role\":\"authenticated\"}', false);\nset role authenticated;\n" "$1"
@@ -81,7 +81,7 @@ for w in $(seq 1 "$W"); do
   { as_sess R_KAS
     for i in $(seq 1 "$N"); do
       ref=$(printf 'race-w%d-%04d' "$w" "$i")
-      stmt="select 'no=' || (public.kassa_receipt('{\"op\":\"in_bank\",\"amount\":$((1000 + w)),\"partyType\":\"bank\",\"partyId\":\"cp_rbank\",\"basis\":\"Poyga cheki\",\"clientRef\":\"$ref\"}'::jsonb) ->> 'no');"
+      stmt="select 'no=' || (public.kassa_receipt('{\"op\":\"in_bank\",\"amount\":$((500 * (w + 1))),\"partyType\":\"bank\",\"partyId\":\"cp_rbank\",\"basis\":\"Poyga cheki\",\"clientRef\":\"$ref\"}'::jsonb) ->> 'no');"
       if [ $((i % 10)) = 0 ]; then echo "begin;"; echo "$stmt"; echo "rollback;"; else echo "$stmt"; fi
     done
   } > "$TMP/w$w.sql"
@@ -89,7 +89,7 @@ done
 for w in $(seq 1 "$W"); do ( $PSQL_CMD -X -q -At -d "$DB" < "$TMP/w$w.sql" > "$TMP/w$w.out" 2>&1 ) & done
 wait
 committed=$(( W * (N - N / 10) ))
-sum=0; for w in $(seq 1 "$W"); do sum=$(( sum + (N - N / 10) * (1000 + w) )); done
+sum=0; for w in $(seq 1 "$W"); do sum=$(( sum + (N - N / 10) * 500 * (w + 1) )); done
 chk "1a xato va deadlock yo'q" "$(cat "$TMP"/w*.out | grep -ci 'error\|deadlock')" "0"
 chk "1b saqlangan hujjatlar soni" "$(q -c "select count(*) from public.cash_docs where form = 'KO1' and status = 'posted'")" "$committed"
 chk "1c raqamlar 1…N uzluksiz: hisoblagich = soni = eng kattasi = turli raqamlar soni" \
@@ -101,12 +101,12 @@ chk "1f bo'shliq nazorati toza" "$(q -c "select app.kassa_gap_check('main', extr
 
 # ---------- (2) bir xil kalit 8 seansdan ----------
 for i in $(seq 1 8); do
-  ( call_as R_KAS "public.kassa_receipt('{\"op\":\"in_bank\",\"amount\":777,\"partyType\":\"bank\",\"partyId\":\"cp_rbank\",\"basis\":\"Poyga cheki\",\"clientRef\":\"race-same-0001\"}'::jsonb) ->> 'dup'" > "$TMP/same.$i" ) &
+  ( call_as R_KAS "public.kassa_receipt('{\"op\":\"in_bank\",\"amount\":1000,\"partyType\":\"bank\",\"partyId\":\"cp_rbank\",\"basis\":\"Poyga cheki\",\"clientRef\":\"race-same-0001\"}'::jsonb) ->> 'dup'" > "$TMP/same.$i" ) &
 done
 wait
 chk "2a bir xil kalit: bitta yangi, 7 takror, xato yo'q" "$(cat "$TMP"/same.* | grep -c '^false$')/$(cat "$TMP"/same.* | grep -c '^true$')/$(cat "$TMP"/same.* | grep -vc '^\(true\|false\)$')" "1/7/0"
 chk "2b bazada bitta hujjat" "$(q -c "select count(*) from public.cash_docs where \"clientRef\" = 'race-same-0001'")" "1"
-sum=$(( sum + 777 ))
+sum=$(( sum + 1000 ))
 
 # ---------- (3) bitta qoldiqqa parallel chiqimlar ----------
 mkreq(){   # $1 clientRef, $2 summa -> tasdiqlangan chiqim so'rovi id'si
@@ -115,14 +115,14 @@ mkreq(){   # $1 clientRef, $2 summa -> tasdiqlangan chiqim so'rovi id'si
   call_as R_FM "public.kassa_doc_approve('$id') ->> 'status'" >/dev/null
   echo "$id"
 }
-big=$(( sum * 6 / 10 ))
+big=$(( sum * 6 / 10 / 500 * 500 ))
 a=$(mkreq race-big-0001 "$big"); b=$(mkreq race-big-0002 "$big")
 ( call_raw R_KAS "public.kassa_doc_pay('$a') ->> 'status'" > "$TMP/big.1" ) &
 ( call_raw R_KAS "public.kassa_doc_pay('$b') ->> 'status'" > "$TMP/big.2" ) &
 wait
 chk "3a ikki katta chiqimdan faqat bittasi o'tdi" "$(cat "$TMP"/big.* | grep -c '^posted$')/$(cat "$TMP"/big.* | grep -c 'kassa:negative')" "1/1"
 sum=$(( sum - big ))
-part=$(( sum * 3 / 10 ))
+part=$(( sum * 3 / 10 / 500 * 500 ))
 ids=""; for i in $(seq 1 8); do ids="$ids $(mkreq "race-part-000$i" "$part")"; done
 i=0; for id in $ids; do i=$((i+1)); ( call_raw R_KAS "public.kassa_doc_pay('$id') ->> 'status'" > "$TMP/part.$i" ) & done
 wait
@@ -135,7 +135,7 @@ chk "3d KO-2 raqamlari uzluksiz (rad etilganlar raqam yemadi)" \
 # ---------- (4) ikki tasdiq parallel ----------
 q >/dev/null -c "update public.fin_org set t1 = 0 where id = 'main'"
 dids=""; for i in $(seq 1 8); do
-  dids="$dids $(call_as R_KAS "public.kassa_payout_request('{\"op\":\"out_expense\",\"amount\":10,\"partyType\":\"counterparty\",\"partyId\":\"cp_rsup\",\"articleId\":\"EX-16\",\"basis\":\"Poyga hujjati\",\"clientRef\":\"race-two-000$i\"}'::jsonb) ->> 'id'")"
+  dids="$dids $(call_as R_KAS "public.kassa_payout_request('{\"op\":\"out_expense\",\"amount\":500,\"partyType\":\"counterparty\",\"partyId\":\"cp_rsup\",\"articleId\":\"EX-16\",\"basis\":\"Poyga hujjati\",\"clientRef\":\"race-two-000$i\"}'::jsonb) ->> 'id'")"
 done
 i=0; for id in $dids; do i=$((i+1))
   ( call_as R_FM "public.kassa_doc_approve('$id') ->> 'ok'" > "$TMP/ap.fm.$i" ) &
@@ -158,7 +158,7 @@ mkpaid(){   # $1 operatsiya, $2 clientRef, $3 summa -> xodimga berilgan chiqim h
   call_as R_DIR "public.kassa_doc_approve('$id') ->> 'status'" >/dev/null
   call_as R_KAS "public.kassa_doc_pay('$id') ->> 'status'"
 }
-adv=$(( sum / 5 / 10 * 10 )); ret=$(( adv * 3 / 10 ))   # 3 ta qaytim sig'adi (90 %), 4-chisi — yo'q
+adv=$(( sum / 5 / 5000 * 5000 )); ret=$(( adv * 3 / 10 ))   # 3 ta qaytim sig'adi (90 %), 4-chisi — yo'q
 chk "6a hisobdorga avans va ish haqi avansi berildi (qoldiqning 1/5 qismidan)" "$(mkpaid out_accountable race-acc-0001 $adv)/$(mkpaid out_advance race-adv-0001 $adv)" "posted/posted"
 sum=$(( sum - 2 * adv ))
 for i in $(seq 1 8); do
@@ -391,7 +391,7 @@ H9=$(call_as R_KAS "public.kassa_handover('{\"counted\":$(BAL),\"toUid\":\"R_KAS
 for w in $(seq 1 8); do
   { as_sess R_KAS
     for i in $(seq 1 15); do
-      echo "select 'r=' || coalesce(public.kassa_receipt('{\"op\":\"in_bank\",\"amount\":100,\"partyType\":\"bank\",\"partyId\":\"cp_rbank\",\"basis\":\"Poyga cheki\",\"clientRef\":\"$(printf 'race-h%d-%04d' "$w" "$i")\"}'::jsonb) ->> 'no', '?');"
+      echo "select 'r=' || coalesce(public.kassa_receipt('{\"op\":\"in_bank\",\"amount\":500,\"partyType\":\"bank\",\"partyId\":\"cp_rbank\",\"basis\":\"Poyga cheki\",\"clientRef\":\"$(printf 'race-h%d-%04d' "$w" "$i")\"}'::jsonb) ->> 'no', '?');"
       echo "select pg_sleep(0.03);"
     done
   } > "$TMP/h$w.sql"
@@ -436,7 +436,7 @@ HOLD=$(q -c "select \"cashierUid\" from public.cash_days where desk = 'main' and
 for w in 1 2 3 4; do
   { as_sess R_KAS
     for i in $(seq 1 25); do
-      echo "select 'r=' || coalesce(public.kassa_receipt('{\"op\":\"in_bank\",\"amount\":300,\"partyType\":\"bank\",\"partyId\":\"cp_rbank\",\"basis\":\"Poyga cheki\",\"clientRef\":\"$(printf 'race-y%d-%04d' "$w" "$i")\"}'::jsonb) ->> 'no', '?');"
+      echo "select 'r=' || coalesce(public.kassa_receipt('{\"op\":\"in_bank\",\"amount\":500,\"partyType\":\"bank\",\"partyId\":\"cp_rbank\",\"basis\":\"Poyga cheki\",\"clientRef\":\"$(printf 'race-y%d-%04d' "$w" "$i")\"}'::jsonb) ->> 'no', '?');"
       echo "select pg_sleep(0.01);"
     done
   } > "$TMP/s$w.sql"
@@ -538,7 +538,7 @@ S13="$(call_as R_KAS "public.kassa_day_close('{\"day\":\"$DAY3\",\"counted\":$X3
 clk "$DAY4 09:00"
 S13="$S13/$(call_as R_DIR "public.fin_org_set('{\"kassaGoLive\":\"$DAY4\"}') ->> 'kassaGoLive'")/$(q -c "select coalesce(\"pausedAt\"::text, 'ishlaydi') || ':' || \"restartDay\" || ':' || (select count(*) from public.cash_days d where d.desk = k.id and d.day = '$DAY4') from public.cash_desks k where k.id = 'main'")"
 chk "13 tayyorgarlik: kun yopildi, kassa to'xtatildi, ertasi kun uchun qayta sanaldi; ishga tushadigan kun — o'sha kun (kassa kutmoqda, kun ochilmagan)" "$S13" "true/bo'sh/true/$DAY4/ishlaydi:$DAY4:0"
-rb13(){ echo "public.kassa_receipt('{\"op\":\"in_bank\",\"amount\":100,\"partyType\":\"bank\",\"partyId\":\"cp_rbank\",\"basis\":\"Poyga cheki\",\"clientRef\":\"$1\"}'::jsonb) ->> 'status'"; }
+rb13(){ echo "public.kassa_receipt('{\"op\":\"in_bank\",\"amount\":500,\"partyType\":\"bank\",\"partyId\":\"cp_rbank\",\"basis\":\"Poyga cheki\",\"clientRef\":\"$1\"}'::jsonb) ->> 'status'"; }
 ( slow_tx R_KAS "$(rb13 race-g13-a)" "$TMP/13a.A" ) &
 sleep 0.5
 call_raw R_DIR "coalesce(public.fin_org_set('{\"kassaGoLive\":null}') ->> 'kassaGoLive', 'bo''sh')" > "$TMP/13a.B"

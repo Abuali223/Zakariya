@@ -23,7 +23,6 @@ do $g$ begin
 end $g$;
 -- Bu to'plam qoidalarni aniq summalar bilan (chegaradan 1 so'm ortiq va h.k.) sinaydi — naqd pul qadami (reliz 71, 500 so'm) o'chirilgan;
 --   qadamning o'zi — test-kassa-step.sql
-update public.fin_org set extra = extra || '{"cashStep":0}'::jsonb where id = 'main';
 create schema if not exists zz;
 -- Haqiqiy rol bilan bajarish; xato bo'lsa: 'ERR <sqlstate> [<hint>] <xabar>'
 create or replace function zz.as(p_uid text, p_q text) returns text language plpgsql as $$
@@ -164,7 +163,7 @@ select zz.chk('C2 qayta yuborish (o''sha kalit): takror, raqam o''zgarmadi',
   zz.rcpt('U_KAS', format('{"op":"in_bank","amount":2000000,"partyType":"bank","partyId":"%s","basis":"Chek kitobchasi № 001","clientRef":"c1-000001"}', zz.id('cp_bank')))
   || ' / ' || (select "lastNo" from public.doc_counters where series = 'KO1'), '"dup": true.* / 1$');
 select zz.chk('C3 o''sha kalit, boshqa summa — rad',
-  zz.rcpt('U_KAS', format('{"op":"in_bank","amount":2000001,"partyType":"bank","partyId":"%s","basis":"Chek 001","clientRef":"c1-000001"}', zz.id('cp_bank'))), '^ERR 22023 \[kassa:ref_mismatch\]');
+  zz.rcpt('U_KAS', format('{"op":"in_bank","amount":2000500,"partyType":"bank","partyId":"%s","basis":"Chek 001","clientRef":"c1-000001"}', zz.id('cp_bank'))), '^ERR 22023 \[kassa:ref_mismatch\]');
 -- state-9: o'sha kalit bilan qayta yuborishda mazmun ham solishtiriladi (so'rov izi "reqHash") — summa bir xil, lekin tomon / asos / statiya
 --   boshqa bo'lsa eski hujjat jim qaytmaydi; aynan o'sha mazmun — takror (C2)
 select zz.chk('C3b o''sha kalit va summa, boshqa asos yoki boshqa bank — rad (eski hujjat qaytmaydi); hujjat o''zgarmadi',
@@ -253,7 +252,7 @@ select zz.chk('C10b boshqa kirim xodimdan: KO-1 № 5, Kt 9390, xodim',
 -- acc-1: xodim qaytargan avans — oy majburiy, shu oy naqd avans qoldig'idan (50 000) oshmaydi; manfiy avans yozuvi shu tranzaksiyada
 select zz.chk('C11a xodim qaytargan pul: oy tanlanmagan — rad; avans qoldig''idan katta — rad (qoldiq 50 000)',
   zz.rcpt('U_KAS', $q${"op":"in_staff_return","amount":10000,"partyType":"employee","partyId":"staff:st1","articleId":"OP-08","basis":"Ortiqcha berilgan avans","clientRef":"c11-00001"}$q$) || ' | ' ||
-  zz.rcpt('U_KAS', $q${"op":"in_staff_return","amount":50001,"month":"2027-01","partyType":"employee","partyId":"staff:st1","articleId":"OP-08","basis":"Ortiqcha berilgan avans","clientRef":"c11-00001"}$q$),
+  zz.rcpt('U_KAS', $q${"op":"in_staff_return","amount":50500,"month":"2027-01","partyType":"employee","partyId":"staff:st1","articleId":"OP-08","basis":"Ortiqcha berilgan avans","clientRef":"c11-00001"}$q$),
   '^ERR 22023 \[kassa:month\].* \| ERR P0001 \[kassa:staff_over\].*qoldiq 50000 so''m');
 select zz.put('C11', zz.rcpt('U_KAS', $q${"op":"in_staff_return","amount":10000,"month":"2027-01","partyType":"employee","partyId":"staff:st1","articleId":"OP-08","basis":"Ortiqcha berilgan avans","clientRef":"c11-00001"}$q$));
 select zz.chk('C11 xodim qaytargan avans: KO-1 № 6, Kt 4210; avans yozuvi −10 000 (shu order bilan), oy avansi sof 40 000',
@@ -321,7 +320,7 @@ select zz.chk('D10 xarajat oluvchisi xodim bo''lolmaydi (CT-24)',
 select zz.put('D11', zz.preq('U_KAS', $q${"op":"out_expense","amount":150000,"partyType":"other","partyName":"Bozor sotuvchisi","articleId":"EX-20","noBasis":true,"clientRef":"d11-00001"}$q$));
 select zz.chk('D11 asos hujjatisiz xarid ≤ L1: qabul, Dt 1010', (select c.status || ':' || c."noBasis" || ':' || l.debit from public.cash_docs c join public.cash_doc_lines l on l."docId" = c.id where c.id = zz.id('D11')), '^draft:true:1010$');
 select zz.chk('D11b asos hujjatisiz L1 dan katta — rad',
-  zz.preq('U_KAS', $q${"op":"out_expense","amount":200001,"partyType":"other","partyName":"Bozor sotuvchisi","articleId":"EX-20","noBasis":true,"clientRef":"d11-00002"}$q$), '^ERR 22023 \[kassa:basis\]');
+  zz.preq('U_KAS', $q${"op":"out_expense","amount":200500,"partyType":"other","partyName":"Bozor sotuvchisi","articleId":"EX-20","noBasis":true,"clientRef":"d11-00002"}$q$), '^ERR 22023 \[kassa:basis\]');
 select zz.chk('D11c asos hujjatisiz ikki statiya — rad',
   zz.preq('U_KAS', $q${"op":"out_expense","amount":100000,"partyType":"other","partyName":"Bozor sotuvchisi","noBasis":true,"lines":[{"articleId":"EX-20","amount":60000},{"articleId":"EX-16","amount":40000}],"clientRef":"d11-00003"}$q$), '^ERR 22023 \[kassa:basis\]');
 select zz.chk('D11d tasdiq va to''lov: KO-2 № 4', zz.appr('U_FM', zz.id('D11')) || zz.pay('U_KAS', zz.id('D11')), '"no": 4[,}]');
@@ -638,7 +637,7 @@ select zz.chk('H4 nazorat ro''yxati: bo''shliq ko''rinadi, tekshirilmagan kun 1 
 select zz.chk('H5 holat: g''aznachi — kassa operatori', zz.as('U_TRE', $q$select (s -> 'me' ->> 'operator') from public.kassa_state('main') s$q$), '^true$');
 select zz.chk('H6 sinov kassasi alohida: o''z boshlang''ich qoldig''i va raqamlari',
   left(zz.as('U_DIR', $q$select public.kassa_opening_set('{"desk":"sinov","amount":0,"startDay":"2028-01-03"}')::text$q$), 0) ||
-  zz.rcpt('U_KAS', format('{"desk":"sinov","op":"in_bank","amount":777,"partyType":"bank","partyId":"%s","basis":"Sinov cheki","clientRef":"h6-000001"}', zz.id('cp_bank'))), '"no": 1[,}].*"desk": "sinov"|"desk": "sinov".*"no": 1[,}]');
+  zz.rcpt('U_KAS', format('{"desk":"sinov","op":"in_bank","amount":1000,"partyType":"bank","partyId":"%s","basis":"Sinov cheki","clientRef":"h6-000001"}', zz.id('cp_bank'))), '"no": 1[,}].*"desk": "sinov"|"desk": "sinov".*"no": 1[,}]');
 -- qayta audit 2026-12-17 (R5-3): + OP-25 (INPS) — 76 statiya
 select zz.chk('H8 ma''lumotnomalar: 23 qoida (+ «Kamomadni qoplash (xodim)», acc-4; + «Ortiqcha sarfni qoplash», F2.6), 76 statiya, tashkilot, kassirlar',
   zz.as('U_KAS', $q$select jsonb_array_length(r -> 'rules') || ':' || jsonb_array_length(r -> 'articles') || ':' || (r -> 'org' ->> 'id') || ':' || jsonb_array_length(r -> 'operators') from public.kassa_refs() r$q$), '^23:76:main:4$');
@@ -666,8 +665,8 @@ select zz.chk('H10b sahifa ma''lumoti: o''qituvchi ko''ra olmaydi', zz.as('U_TCH
 select zz.chk('H7 o''zgarishlar tarixi yoziladi (hujjat holati)', (select (count(*) > 0)::text from public.change_log where tbl = 'cash_docs'), '^true$');
 
 -- ---------- (I) qo'shimcha: qarordan keyin qayta ochish; band kalitlar (sinov kassasida) ----------
-select zz.put('I1', zz.close('U_KAS', '{"desk":"sinov","day":"2028-01-03","counted":700}'));
-select zz.chk('I1 sinov kassasi: kamomad −77', (select trim_scale(diff)::text from public.cash_days where desk = 'sinov'), '^-77$');
+select zz.put('I1', zz.close('U_KAS', '{"desk":"sinov","day":"2028-01-03","counted":500}'));
+select zz.chk('I1 sinov kassasi: kamomad −500', (select trim_scale(diff)::text from public.cash_days where desk = 'sinov'), '^-500$');
 select zz.put('I2', zz.as('U_DIR', format('select public.kassa_shortage_decide(%L, %L, %L)::text', (select "diffDocId" from public.cash_days where desk = 'sinov'), 'writeoff', 'Aybdor aniqlanmadi')));
 select zz.chk('I2 qaror: hisobdan chiqarish — dalolatnoma Dt 9430 Kt 5910',
   (select c.decision || ':' || a.status || ':' || l.debit || '>' || l.credit || '@' || l."articleId"
@@ -717,13 +716,13 @@ select zz.chk('J6 nazorat ro''yxati: «qayta asl» holati endi yo''q (belgi sana
 -- kassa kitobi varag'i: ochiq kunda — faqat qoralama (qayd qilinmaydi); yopilgach — asl nusxa; qayta ochib yopilsa — yangi asl nusxa, «АЛМАШТИРИЛДИ»
 select zz.chk('J7 ochiq kun varag''i qayd qilinmaydi (qoralama)',
   zz.as('U_KAS', format('select public.kassa_print_mark(%L, %L)::text', 'book', (select id from public.cash_days where desk = 'sinov'))), '^ERR 22023 \[kassa:print\]');
-select zz.put('J8', zz.close('U_KAS', '{"desk":"sinov","day":"2028-01-03","counted":777}'));
+select zz.put('J8', zz.close('U_KAS', '{"desk":"sinov","day":"2028-01-03","counted":1000}'));
 select zz.chk('J8 sinov kuni qayta yopildi (farq yo''q), varaq qatorlari soni saqlandi',
   (select status || ':' || trim_scale(diff) || ':' || "sheetRows" || ':' || "reopenCount" from public.cash_days where desk = 'sinov'), '^closed:0:30:1$');
 select zz.put('J9', zz.as('U_KAS', format('select public.kassa_print_mark(%L, %L)::text', 'book', (select id from public.cash_days where desk = 'sinov'))));
 select zz.chk('J9 yopilgan kun varag''i — asl nusxa (eski nusxasi chop etilmagan)', (select v from zz.v where k = 'J9'), '"mode": "original".*"replaced": false|"replaced": false.*"mode": "original"');
 select zz.put('J10a', zz.as('U_DIR', $q$select public.kassa_day_reopen('sinov', '2028-01-03', 'Qayta sanash (chop etish sinovi)')::text$q$));
-select zz.put('J10b', zz.close('U_KAS', '{"desk":"sinov","day":"2028-01-03","counted":777}'));
+select zz.put('J10b', zz.close('U_KAS', '{"desk":"sinov","day":"2028-01-03","counted":1000}'));
 select zz.put('J10', zz.as('U_KAS', format('select public.kassa_print_mark(%L, %L)::text', 'book', (select id from public.cash_days where desk = 'sinov'))));
 select zz.chk('J10 qayta ochib yopilgan kun varag''i — yangi asl nusxa, eskisi almashtirildi', (select v from zz.v where k = 'J10'),
   '"mode": "original".*"prior": 0.*"replaced": true|"replaced": true.*"mode": "original"');
@@ -750,7 +749,7 @@ select zz.chk('K1 RP-06: xodim zimmasidagi kamomad 10 000 — nazorat ro''yxatid
                      || ':' || trim_scale((x ->> 'balance')::numeric) || ':' || (x ->> 'linked') || ':' || (x ->> 'since'), ',') from jsonb_array_elements(zz.dmg()) x),
   '^teachers:tch1:Sinov O''qituvchi:10000:0:10000:true:2027-01-07$');
 select zz.chk('K2 qoplash qoldiqdan katta — rad; «boshqa» tomon — rad (faqat xodim); iz qolmaydi',
-  zz.rcpt('U_KAS2', $q${"op":"in_damage_repay","amount":10001,"partyType":"employee","partyId":"teachers:tch1","basis":"Tushuntirish xati","clientRef":"k2-000001"}$q$) || ' | '
+  zz.rcpt('U_KAS2', $q${"op":"in_damage_repay","amount":10500,"partyType":"employee","partyId":"teachers:tch1","basis":"Tushuntirish xati","clientRef":"k2-000001"}$q$) || ' | '
   || zz.rcpt('U_KAS2', $q${"op":"in_damage_repay","amount":1000,"partyType":"other","partyName":"Sinov Kassir","basis":"Tushuntirish xati","clientRef":"k2-000002"}$q$) || ' | '
   || (select count(*) from public.cash_docs where op = 'in_damage_repay'),
   '^ERR P0001 \[kassa:damage_over\].*qoldiq 10000 so''m.* \| ERR 22023 \[kassa:party\].* \| 0$');
@@ -761,7 +760,7 @@ select zz.chk('K3 kamomad qisman qoplandi: KO-1, Dt 5010 Kt 4730 (OP-22); qoldiq
   || ':' || (select string_agg(trim_scale((x ->> 'repaid')::numeric) || '/' || trim_scale((x ->> 'balance')::numeric), ',') from jsonb_array_elements(zz.dmg()) x),
   '^posted:5010>4730@OP-22 \| 6000:4000/6000$');
 select zz.chk('K4 ikkinchi qoplash qolgan 6 000 dan katta — rad',
-  zz.rcpt('U_KAS2', $q${"op":"in_damage_repay","amount":6001,"partyType":"employee","partyId":"teachers:tch1","basis":"Tushuntirish xati","clientRef":"k4-000001"}$q$),
+  zz.rcpt('U_KAS2', $q${"op":"in_damage_repay","amount":6500,"partyType":"employee","partyId":"teachers:tch1","basis":"Tushuntirish xati","clientRef":"k4-000001"}$q$),
   '^ERR P0001 \[kassa:damage_over\].*qoldiq 6000 so''m');
 select zz.put('K5', zz.void('U_KAS2', zz.id('K3'), 'Summa xato yozildi'));
 select zz.chk('K5 shu kunda bekor qilindi — qoldiq yana 10 000', (zz.js(zz.get('K5')) ->> 'status') || ':' || trim_scale(app.kassa_damage_open('teachers:tch1')), '^void:10000$');
@@ -1197,13 +1196,13 @@ select zz.chk('N7 smena qabul qilindi: topshirishdagi kamomad hujjatida topshiru
   zz.f(zz.get('N7x'), 'diff') || ' | ' || (select "cashierUid" || ':' || cardinality("othersUids") from public.cash_days where day = '2028-01-12') || ' | ' || zz.sh('2028-01-12'),
   '^-500 \| U_KAS2:0 \| handover:U_KAS:U_KAS:-:\["U_DIR"\]:Shu kuni kassa egasidan boshqa xodim ham kassa orderini o''tkazgan yoki bekor qilgan: Sinov Rahbar$');
 select zz.put('N8a', zz.inb('U_KAS2', 10000, 'n8-000001'));
-select zz.put('N8c', zz.close('U_KAS2', format('{"day":"2028-01-12","counted":%s}', zz.bal()::numeric - 700)));
+select zz.put('N8c', zz.close('U_KAS2', format('{"day":"2028-01-12","counted":%s}', zz.bal()::numeric - 1000)));
 select zz.put('N8s', zz.sh('2028-01-12'));
 select zz.put('N8d', zz.dec('2028-01-12', 'employee', null));
 select zz.chk('N8 qabul qiluvchi o''z davrida yolg''iz ishlab kamomad bilan yopdi — standart javobgar uning kartasi (Direktorning smenadan oldingi orderi unga «boshqa» emas); kartasiz qaror o''tdi',
   zz.f(zz.get('N8c'), 'diff') || ' | ' || zz.get('N8s') || ' | '
   || (select a."partyType" || ':' || a."partyId" from public.cash_docs a where a.id = zz.f(zz.get('N8d'), 'act', 'id')),
-  '^-700 \| close:U_KAS2:U_KAS2:teachers:tch1:\[\]:- ; handover:U_KAS:U_KAS:-:\["U_DIR"\]:Shu kuni .* \| employee:teachers:tch1$');
+  '^-1000 \| close:U_KAS2:U_KAS2:teachers:tch1:\[\]:- ; handover:U_KAS:U_KAS:-:\["U_DIR"\]:Shu kuni .* \| employee:teachers:tch1$');
 -- 13.01: g6v-2 — smenada sanalgan orderni kassir bekor qilmaydi; 2-ro'yxat bekor qiladi va «boshqalar»ga tushadi
 select zz.clock('2028-01-13 09:00+05');
 select zz.put('N9a', zz.inb('U_KAS', 40000, 'n9-000001'));
@@ -1236,10 +1235,10 @@ select zz.chk('N11 2-ro''yxat (Moliya menejeri) sanalgan orderni bekor qiladi �
   || ' | ' || zz.try($q$do $x$ begin perform app.kassa_flag(true); update public.cash_days set "othersUids" = '{}' where day = '2028-01-13'; end $x$$q$),
   '^void \| U_FM \| ERR 42501 \[kassa:immutable\]');
 select app.kassa_flag(false);
-select zz.put('N12', zz.close('U_KAS', format('{"day":"2028-01-13","counted":%s}', zz.bal()::numeric - 900)));
+select zz.put('N12', zz.close('U_KAS', format('{"day":"2028-01-13","counted":%s}', zz.bal()::numeric - 1500)));
 select zz.chk('N12 kassa egasi kamomad bilan yopdi — standart javobgar yo''q, «boshqalar»da Moliya menejeri (ismi bilan)',
   zz.f(zz.get('N12'), 'diff') || ' | ' || zz.sh('2028-01-13'),
-  '^-900 \| close:U_KAS:U_KAS:-:\["U_FM"\]:Shu kuni kassa egasidan boshqa xodim ham kassa orderini o''tkazgan yoki bekor qilgan: Sinov Moliyachi$');
+  '^-1500 \| close:U_KAS:U_KAS:-:\["U_FM"\]:Shu kuni kassa egasidan boshqa xodim ham kassa orderini o''tkazgan yoki bekor qilgan: Sinov Moliyachi$');
 select zz.chk('N13 kun qulfi: yopilgan kunda ro''yxat o''zgarmaydi (bayroq bilan ham); kun izi unga bog''liq emas',
   zz.try($q$do $x$ begin perform app.kassa_flag(true); update public.cash_days set "othersUids" = '{}' where day = '2028-01-13'; end $x$$q$)
   || ' | ' || zz.try($q$do $x$ begin perform app.kassa_flag(true); update public.cash_days set "othersUids" = "othersUids" || 'U_ACC'::text where day = '2028-01-10'; end $x$$q$)
@@ -1247,17 +1246,17 @@ select zz.chk('N13 kun qulfi: yopilgan kunda ro''yxat o''zgarmaydi (bayroq bilan
   '^ERR 42501 \[kassa:immutable\].* \| ERR 42501 \[kassa:immutable\].* \| true$');
 select app.kassa_flag(false);
 select zz.put('N14r', zz.f(zz.as('U_DIR', $q$select public.kassa_day_reopen('main', '2028-01-13', 'Qayta sanash kerak')::text$q$), 'day', 'othersUids'));
-select zz.put('N14', zz.close('U_KAS', format('{"day":"2028-01-13","counted":%s}', zz.bal()::numeric - 600)));
+select zz.put('N14', zz.close('U_KAS', format('{"day":"2028-01-13","counted":%s}', zz.bal()::numeric - 1000)));
 select zz.chk('N14 qayta ochish ro''yxatni bo''shatmaydi (faqat sanash farqi hujjati bekor bo''ladi): qayta yopishdagi kamomadda ham standart javobgar yo''q',
   zz.get('N14r') || ' | ' || zz.f(zz.get('N14'), 'diff') || ' | ' || zz.sh('2028-01-13'),
-  '^\["U_FM"\] \| -600 \| close:U_KAS:U_KAS:-:\["U_FM"\]:Shu kuni .*: Sinov Moliyachi$');
+  '^\["U_FM"\] \| -1000 \| close:U_KAS:U_KAS:-:\["U_FM"\]:Shu kuni .*: Sinov Moliyachi$');
 -- 14.01: kassa egasi aniqlanmagan kun (faqat Direktor orderi) — kassir komissiyasiz yopadi (o'zi kassa egasi va sanagan), lekin standart javobgar yo'q
 select zz.clock('2028-01-14 09:00+05');
 select zz.put('N15a', zz.inb('U_DIR', 30000, 'n15-00001'));
-select zz.put('N15', zz.close('U_KAS', format('{"day":"2028-01-14","counted":%s}', zz.bal()::numeric - 400)));
+select zz.put('N15', zz.close('U_KAS', format('{"day":"2028-01-14","counted":%s}', zz.bal()::numeric - 500)));
 select zz.chk('N15 g6 tekshiruvchisi 1-holati: kassa egasi yo''q kunni kassir yopdi — kassa egasi va sanagan o''zi, lekin kunning orderini Direktor o''tkazgan: standart javobgar yo''q',
   coalesce((select "cashierUid" from public.cash_days where day = '2028-01-14'), '-') || ' | ' || zz.f(zz.get('N15'), 'diff') || ' | ' || zz.sh('2028-01-14'),
-  '^- \| -400 \| close:U_KAS:U_KAS:-:\["U_DIR"\]:Shu kuni kassa egasidan boshqa xodim ham kassa orderini o''tkazgan yoki bekor qilgan: Sinov Rahbar$');
+  '^- \| -500 \| close:U_KAS:U_KAS:-:\["U_DIR"\]:Shu kuni kassa egasidan boshqa xodim ham kassa orderini o''tkazgan yoki bekor qilgan: Sinov Rahbar$');
 
 -- ---------- (P) g9: asl nusxani kim chiqaradi (ko'rik bo'shlig'i), ishdan ketgan xodim, to'xtatilgan kassada so'rov (g4 qoldig'i),
 --   kontragent takrori (ui-13), «chop etdi» ismi (ui-10), sinov kassasida xodim qoldig'i (g1 qoldig'i), boshlang'ich qoldiq

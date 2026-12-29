@@ -118,9 +118,10 @@ insert into public.users (id, email, role, status, "extraRoles") values ('U_ACC'
 delete from public.payments; delete from public.invoices;
 insert into public.invoices (id, "studentId", month, amount, "paidAmount", status) values ('mi1', 'Q-1', '2030-01', 100, 40, 'partial'), ('mi2', 'Q-2', '2030-01', 200, 0, 'pending');
 insert into public.payments (id, "studentId", provider, amount, status, "payerName", "payerPhone", raw) values ('mp1', 'Q-1', 'cash', 40, 'applied', 'Sinov To''lovchi', '998', '{"manual": true, "date": "2030-01-05", "note": "maxfiy"}');
-select string_agg(u || '=' || zz.as(u, $q$select json_array_length(public.fin_rows_lite('invoices') -> 'rows')::text || '/' || json_array_length(public.fin_rows_lite('payments') -> 'rows')$q$), ' ' order by u) as m1
+select string_agg(u || '=' || left(zz.as(u, $q$select json_array_length(public.fin_rows_lite('invoices') -> 'rows')::text$q$), 9) || '/' || left(zz.as(u, $q$select json_array_length(public.fin_rows_lite('payments') -> 'rows')::text$q$), 9), ' ' order by u) as m1
   from unnest(array['U_ACC', 'U_DIR', 'U_FM', 'U_KAS', 'U_REC', 'U_TCH', 'U_PAR']) u \gset
-select zz.chk('M1 qatorlar: Direktor, moliya, kassir, buxgalter — hammasi; qabulxona — faqat faktura; o''qituvchi — yo''q', :'m1', 'U_ACC=2/1 U_DIR=2/1 U_FM=2/1 U_KAS=2/1 .*U_REC=2/0 U_TCH=0/0');
+select zz.chk('M1 qatorlar: Direktor, moliya, kassir, buxgalter — hammasi; qabulxona — faqat faktura; o''qituvchi va ota-ona — rad', :'m1',
+  '^U_ACC=2/1 U_DIR=2/1 U_FM=2/1 U_KAS=2/1 U_PAR=ERR 42501/ERR 42501 U_REC=2/ERR 42501 U_TCH=ERR 42501/ERR 42501$');
 select zz.chk('M2 to''lov kuni kalitlari bor, izoh va telefon yo''q; buxgalterga to''lovchi ismi berilmaydi',
   zz.as('U_DIR', $q$select public.fin_rows_lite('payments') #>> '{rows,0}'$q$) || ' ~ ' || zz.as('U_ACC', $q$select public.fin_rows_lite('payments') #>> '{rows,0}'$q$),
   '^\["mp1", "Q-1", "cash", 40, "applied", .*"Sinov To''lovchi", \{"date": "2030-01-05", "manual": true\}\] ~ ((?!lovchi|maxfiy|998).)*$');

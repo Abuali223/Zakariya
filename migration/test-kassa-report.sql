@@ -34,7 +34,6 @@ do $g$ begin
 end $g$;
 -- Bu to'plam qoidalarni aniq summalar bilan (chegaradan 1 so'm ortiq va h.k.) sinaydi — naqd pul qadami (reliz 71, 500 so'm) o'chirilgan;
 --   qadamning o'zi — test-kassa-step.sql
-update public.fin_org set extra = extra || '{"cashStep":0}'::jsonb where id = 'main';
 create schema if not exists zz;
 create or replace function zz.as(p_uid text, p_q text) returns text language plpgsql as $$
 declare r text; v_hint text;
@@ -162,9 +161,9 @@ select zz.put('C2', zz.rpc('U_KAS', 'kassa_payout_request', '{"op":"out_accounta
 select zz.put('C2p', left(zz.appr('U_FM', zz.id('C2')), 0) || zz.pay('U_KAS', zz.id('C2')));
 select zz.put('K7', zz.rpc('U_KAS', 'kassa_receipt', '{"op":"in_acc_return","amount":150000,"partyType":"employee","partyId":"staff:st1","basis":"Qaytim","clientRef":"r-k7-0001"}'));
 select zz.chk('K7b acc-3: qaytim hisobdordagi qoldiqdan (400 000 − 150 000) katta — rad, iz qolmaydi',
-  zz.rpc('U_KAS', 'kassa_receipt', '{"op":"in_acc_return","amount":250001,"partyType":"employee","partyId":"staff:st1","basis":"Qaytim","clientRef":"r-k7-0002"}')
+  zz.rpc('U_KAS', 'kassa_receipt', '{"op":"in_acc_return","amount":250500,"partyType":"employee","partyId":"staff:st1","basis":"Qaytim","clientRef":"r-k7-0002"}')
   || ' / ' || (select count(*) from public.cash_docs where "clientRef" = 'r-k7-0002'),
-  '^ERR P0001 \[kassa:acc_over\].*\(250001 so''m\).*qoldiq 250000 so''m.* / 0$');
+  '^ERR P0001 \[kassa:acc_over\].*\(250500 so''m\).*qoldiq 250000 so''m.* / 0$');
 select zz.put('C3', zz.rpc('U_KAS', 'kassa_payout_request', '{"op":"out_bank","amount":1500000,"partyType":"bank","partyId":"cp_bank","basis":"Inkassatsiya, 04.01.2027","clientRef":"r-c3-0001"}'));
 select zz.put('C3p', left(zz.appr('U_FM', zz.id('C3')), 0) || left(zz.appr('U_DIR', zz.id('C3')), 0) || zz.pay('U_KAS', zz.id('C3')));
 select zz.put('C4', zz.rpc('U_KAS', 'kassa_payout_request', '{"op":"out_expense","amount":50000,"partyType":"other","partyName":"Bozor sotuvchisi","noBasis":true,"clientRef":"r-c4-0001","lines":[{"articleId":"EX-07","amount":50000}]}'));
@@ -597,8 +596,8 @@ select zz.chk('O3 moliya tasdig''i yetmaydi: Direktorsiz pul berilmaydi',
   left(zz.appr('U_FM', zz.id('O2a')), 0) || zz.pay('U_KAS', zz.id('O2a')), '^ERR 42501 \[kassa:not_approved\]');
 select zz.put('O4s', zz.as('U_DIR', $q$select (public.fin_org_set('{"orgCashMax":100000}') -> 'extra' ->> 'orgCashMax')$q$));
 select zz.put('O4a', zz.rpc('U_KAS', 'kassa_payout_request', '{"op":"out_expense","amount":100000,"partyType":"counterparty","partyId":"cp_org","basis":"Shartnoma № 3","clientRef":"o-4-0001","lines":[{"articleId":"EX-32","amount":100000}]}'));
-select zz.put('O4b', zz.rpc('U_KAS', 'kassa_payout_request', '{"op":"out_expense","amount":100001,"partyType":"counterparty","partyId":"cp_org","basis":"Shartnoma № 4","clientRef":"o-4-0002","lines":[{"articleId":"EX-32","amount":100001}]}'));
-select zz.chk('O4 chegara 100 000: tashkilotga 100 000 — Direktorsiz, 100 001 — Direktor bilan; ikkalasida ogohlantirish belgisi',
+select zz.put('O4b', zz.rpc('U_KAS', 'kassa_payout_request', '{"op":"out_expense","amount":100500,"partyType":"counterparty","partyId":"cp_org","basis":"Shartnoma № 4","clientRef":"o-4-0002","lines":[{"articleId":"EX-32","amount":100500}]}'));
+select zz.chk('O4 chegara 100 000: tashkilotga 100 000 — Direktorsiz, 100 500 — Direktor bilan; ikkalasida ogohlantirish belgisi',
   zz.get('O4s') || ' | ' || (zz.js(zz.get('O4a')) ->> 'needsDirector') || ':' || (zz.js(zz.get('O4a')) ->> 'orgCash')
   || ' | ' || (zz.js(zz.get('O4b')) ->> 'needsDirector') || ':' || (zz.js(zz.get('O4b')) ->> 'orgCash'), '^100000 \| false:true \| true:true$');
 select zz.put('O5', left(zz.appr('U_FM', zz.id('O4a')), 0) || (zz.js(zz.pay('U_KAS', zz.id('O4a'))) ->> 'status')
