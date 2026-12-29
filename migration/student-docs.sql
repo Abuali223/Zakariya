@@ -105,7 +105,8 @@ end $$;
 revoke all on function public.student_private_put(text, jsonb) from public, anon;
 grant execute on function public.student_private_put(text, jsonb) to authenticated, service_role;
 
--- 5) O'zgarishlar tarixi: hujjat raqami / sog'liq izohi almashtirilsa — kim va qachon («o'zgardi»; qiymat yozilmaydi).
-select app.chlog_attach('student_private', 'specialCategory,contractAmount,siblingDiscount,referrerId,teacherId,!parentPhone,!parentPhone2,!pinfl,!metrika,!health');
+-- 5) O'zgarishlar tarixi: hujjat raqami / sog'liq izohi, telefon va ota-ona F.I.Sh almashtirilsa — kim va qachon («o'zgardi»; qiymat yozilmaydi).
+--    Telefon va F.I.Sh avans ko'chirish qoidasiga ham kerak (app.card_own_edit — oila-qoidalar.sql).
+select app.chlog_attach('student_private', 'specialCategory,contractAmount,siblingDiscount,referrerId,teacherId,!parentPhone,!parentPhone2,!fatherName,!motherName,!pinfl,!metrika,!health');
 
 notify pgrst, 'reload schema';

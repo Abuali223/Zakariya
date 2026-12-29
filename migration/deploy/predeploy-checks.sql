@@ -159,3 +159,25 @@ select a.id, a.year, left(coalesce(a.text_uz, ''), 70) as matn,
     or true
 \endif
  order by (n.t is null), a.id;
+\echo '== 14) Qiymati noto''g''ri eski yozuvlar — faqat soni (deploy ularni o''zgartirmaydi va ularda to''xtamaydi: boshqa maydonlari tahrirlanaveradi, yangi noto''g''ri qiymat esa yozilmaydi — baza-cheklov.sql). Takror ID / faktura bo''lsa noyoblik qo''yilmaydi. Bo''sh jadval = yo''q'
+\set c14day '^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$'
+\set c14mon '^\\d{4}-(0[1-9]|1[0-2])$'
+select * from (
+  select 'expenses' as jadval, x.nima, count(*) as soni from public.expenses e cross join lateral (values
+      ('summasi (manfiy / yaroqsiz)', (e.amount >= 0 and e.amount < 1e12) is false), ('sanasi', coalesce(e.date, '') <> '' and e.date !~ :'c14day'),
+      ('oyi', coalesce(e.month, '') <> '' and e.month !~ :'c14mon')) x(nima, yomon) where x.yomon group by 2
+  union all
+  select 'refunds', x.nima, count(*) from public.refunds r cross join lateral (values
+      ('summasi (manfiy / nol / yaroqsiz)', (r.amount > 0 and r.amount < 1e12) is false), ('oyi', coalesce(r.month, '') <> '' and r.month !~ :'c14mon')) x(nima, yomon) where x.yomon group by 2
+  union all
+  select 'invoices', x.nima, count(*) from public.invoices i cross join lateral (values
+      ('summasi (manfiy / yaroqsiz)', (i.amount >= 0 and i.amount < 1e12) is false or (i."paidAmount" < 1e12) is false),
+      ('holati', coalesce(i.status, '') not in ('', 'pending', 'unpaid', 'partial', 'paid', 'canceled', 'reversed')),
+      ('oyi', i.month is not null and i.month !~ :'c14mon')) x(nima, yomon) where x.yomon group by 2
+  union all
+  select 'students', 'takror ID (nechta ID)', count(*) from (select 1 from public.students where coalesce("studentId", '') <> '' group by "studentId" having count(*) > 1) d having count(*) > 0
+  union all
+  select 'invoices', 'bitta o''quvchi-oyda bittadan ko''p amaldagi faktura (nechta o''quvchi-oy)', count(*) from (
+      select 1 from public.invoices where coalesce("studentId", '') <> '' and coalesce(month, '') <> '' and coalesce(status, '') not in ('canceled', 'reversed')
+       group by "studentId", month having count(*) > 1) d having count(*) > 0) t
+ order by 1, 2;

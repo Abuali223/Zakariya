@@ -91,10 +91,7 @@ const monthsOf = cur => { const [y, m] = cur.split('-').map(Number); const out =
 const J = x => JSON.stringify(x).replace(/'/g, "''");
 const sql = `\\set ON_ERROR_STOP on
 begin;
-alter table public.invoices drop constraint if exists inv_month_chk;          -- eski (NOT VALID) qatorlar shunday bo'lishi mumkin
-alter table public.invoices drop constraint if exists inv_paid_nonneg_chk;
-alter table public.invoices drop constraint if exists invoices_amount_chk;
-alter table public.invoices drop constraint if exists invoices_status_chk;
+alter table public.invoices drop constraint if exists inv_paid_nonneg_chk;   -- eski buzuq qatorlar shunday bo'lishi mumkin (qiymat triggeri replica rejimida ishlamaydi)
 drop index if exists public.invoices_student_month_uq;                      -- takror fakturalar (tasodifiy qatorlar) ham
 set local session_replication_role = replica;
 insert into public.invoices (id, "studentId", month, status, amount, "paidAmount")

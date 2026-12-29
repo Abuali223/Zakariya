@@ -9,47 +9,89 @@ do $iqror_guard$ begin raise exception 'iqror: baza-cheklov.sql ALOHIDA ishga tu
 --   1) Pul jadvallari: summa manfiy emas va chekli (NaN ham rad), sana / oy haqiqiy ko'rinishda, faktura holati — ma'lum ro'yxatdan.
 --   2) Takrorlar: ikki o'quvchiga bitta ID; bitta o'quvchi-oyga ikkita amaldagi faktura.
 --   3) Faktura: pul turgan faktura to'g'ridan-to'g'ri o'chirilmaydi, o'quvchisi va oyi almashtirilmaydi; yo'q o'quvchiga faktura yozilmaydi.
---   ESKI QATORLAR TEGILMAYDI va o'rnatishni to'xtatmaydi: cheklov avval NOT VALID qo'yiladi, eski qatorlar mos bo'lsagina tasdiqlanadi
---   (VALIDATE); mos kelmaganlari soni «OGOHLANTIRISH» bo'lib chiqadi. Takror bor bo'lsa noyob indeks qurilmaydi — ro'yxati chiqadi,
---   takror tuzatilgach keyingi o'rnatishda o'zi quriladi.
---   Zanjirning o'zi eski qatorni o'zgartirsa ham to'xtamasin — cheklovlar zanjir boshida olinadi (chain-lock.sql), shu yerda qayta qo'yiladi.
+--   ESKI QATORLAR TEGILMAYDI va ishlatilaveradi: qiymat faqat yangi qatorda yoki SHU USTUN o'zgarganda tekshiriladi (trigger, CHECK cheklovi
+--   emas). CHECK (NOT VALID ham) eski buzuq qatorning istalgan ustuni o'zgarganda butun qatorni rad etardi — masalan yil yakunida eski
+--   xarajatga statiya qo'yib bo'lmasdi, oldingi reliz zanjiri ham shu qatorda to'xtardi. Eski buzuq qatorlar soni «OGOHLANTIRISH» bo'lib
+--   chiqadi. Takror bor bo'lsa noyob indeks qurilmaydi — ro'yxati chiqadi, takror tuzatilgach keyingi o'rnatishda o'zi quriladi.
+--   Tekshirilmaydi: zanjirning o'zi (iqror.migrating) va nusxa ko'chirish (session_replication_role = replica — zaxiradan tiklash).
 -- Idempotent — QAYTA ishga tushirishga xavfsiz.
 -- =====================================================================
 
--- ---------- 1) Qiymat cheklovlari ----------
-create or replace function app.put_check(p_tbl text, p_name text, p_expr text) returns void
+-- ---------- 1) Qiymatlar ----------
+-- AFTER: boshqa triggerlar o'zgartirgan yakuniy qiymatni ko'radi; upsert'da faqat haqiqatan bajarilgan amal (qo'shish yoki tahrir) tekshiriladi.
+create or replace function app.value_check() returns trigger
 language plpgsql set search_path = public, app, pg_temp as $$
-declare v_n bigint;
+declare
+  c_day   constant text := '^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$';
+  c_month constant text := '^\d{4}-(0[1-9]|1[0-2])$';
+  v_ins constant boolean := tg_op = 'INSERT'; v_bad text; v_msg text;
 begin
-  if to_regclass('public.' || quote_ident(p_tbl)) is null then return; end if;
-  execute format('alter table public.%I drop constraint if exists %I', p_tbl, p_name);
-  execute format('alter table public.%I add constraint %I check (%s) not valid', p_tbl, p_name, p_expr);
-  execute format('comment on constraint %I on public.%I is %L', p_name, p_tbl, 'baza-cheklov.sql');   -- keyingi o'rnatishda chain-lock.sql shu belgi bo'yicha oladi
-  begin
-    execute format('alter table public.%I validate constraint %I', p_tbl, p_name);
-  exception when check_violation then
-    execute format('select count(*) from public.%I where not (%s)', p_tbl, p_expr) into v_n;
-    raise notice 'OGOHLANTIRISH: %: % ta eski qator «%» cheklovidan o''tmaydi (o''zgartirilmadi; yangi yozuvlar tekshiriladi)', p_tbl, v_n, p_name;
-  end;
+  if coalesce(current_setting('iqror.migrating', true), '') = '1' then return null; end if;
+  -- NaN eng katta son hisoblanadi — «< 1e12» uni ham rad etadi. Bo'sh (null) summa — avvalgidek.
+  if tg_table_name = 'expenses' then
+    -- 0 mumkin: jamlarni buzmaydi, maosh hisobi qatorida ham uchraydi.
+    if (v_ins or new.amount is distinct from old.amount) and (new.amount >= 0 and new.amount < 1e12) is false then
+      v_bad := 'expenses_amount_chk'; v_msg := 'Xarajat summasi noto''g''ri: manfiy yoki haddan tashqari katta bo''lmasin';
+    elsif (v_ins or new.date is distinct from old.date) and coalesce(new.date, '') <> '' and new.date !~ c_day then
+      v_bad := 'expenses_date_chk'; v_msg := 'Xarajat sanasi noto''g''ri: YYYY-OO-KK ko''rinishida bo''lsin (masalan 2026-12-05)';
+    elsif (v_ins or new.month is distinct from old.month) and coalesce(new.month, '') <> '' and new.month !~ c_month then
+      v_bad := 'expenses_month_chk'; v_msg := 'Xarajat oyi noto''g''ri: YYYY-OO ko''rinishida bo''lsin (masalan 2026-12)';
+    end if;
+  elsif tg_table_name = 'refunds' then
+    if (v_ins or new.amount is distinct from old.amount) and (new.amount > 0 and new.amount < 1e12) is false then
+      v_bad := 'refunds_amount_chk'; v_msg := 'Qaytarish summasi noto''g''ri: 0 dan katta bo''lsin';
+    elsif (v_ins or new.month is distinct from old.month) and coalesce(new.month, '') <> '' and new.month !~ c_month then
+      v_bad := 'refunds_month_chk'; v_msg := 'Qaytarish oyi noto''g''ri: YYYY-OO ko''rinishida bo''lsin (masalan 2026-12)';
+    end if;
+  elsif tg_table_name = 'invoices' then
+    -- 0 so'm (grant, to'liq chegirma) mumkin; 'unpaid' — eski yozuvlardagi «to'lanmagan»
+    if (v_ins or new.amount is distinct from old.amount) and (new.amount >= 0 and new.amount < 1e12) is false then
+      v_bad := 'invoices_amount_chk'; v_msg := 'Hisob-faktura summasi noto''g''ri: manfiy yoki haddan tashqari katta bo''lmasin';
+    elsif (v_ins or new."paidAmount" is distinct from old."paidAmount") and (new."paidAmount" < 1e12) is false then
+      v_bad := 'invoices_paid_chk'; v_msg := 'Hisob-fakturaning to''langan summasi noto''g''ri';
+    elsif (v_ins or new.status is distinct from old.status)
+          and coalesce(new.status, '') not in ('', 'pending', 'unpaid', 'partial', 'paid', 'canceled', 'reversed') then
+      v_bad := 'invoices_status_chk'; v_msg := 'Hisob-faktura holati noto''g''ri';
+    elsif (v_ins or new.month is distinct from old.month) and new.month is not null and new.month !~ c_month then
+      v_bad := 'inv_month_chk'; v_msg := 'Hisob-faktura oyi noto''g''ri: YYYY-OO ko''rinishida bo''lsin (masalan 2026-12)';
+    end if;
+  end if;
+  if v_bad is not null then
+    raise exception '% — saqlanmadi', v_msg using errcode = '23514', constraint = v_bad, table = tg_table_name, hint = 'qiymat:' || v_bad;
+  end if;
+  return null;
 end $$;
-revoke all on function app.put_check(text, text, text) from public, anon, authenticated;
+revoke all on function app.value_check() from public, anon, authenticated;
 
 do $$
 declare
   c_day   constant text := '^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$';
   c_month constant text := '^\d{4}-(0[1-9]|1[0-2])$';
+  r record; v_n bigint;
 begin
-  -- Manfiy xarajat yo'q (0 jamlarni buzmaydi — maosh hisobi qatorida ham uchraydi). NaN eng katta son hisoblanadi — «< 1e12» uni ham rad etadi.
-  perform app.put_check('expenses', 'expenses_amount_chk', $e$amount >= 0 and amount < 1e12$e$);
-  perform app.put_check('expenses', 'expenses_date_chk',  format($e$coalesce(date, '') = '' or date ~ %L$e$, c_day));
-  perform app.put_check('expenses', 'expenses_month_chk', format($e$coalesce(month, '') = '' or month ~ %L$e$, c_month));
-  perform app.put_check('refunds',  'refunds_amount_chk', $e$amount > 0 and amount < 1e12$e$);
-  perform app.put_check('refunds',  'refunds_month_chk',  format($e$coalesce(month, '') = '' or month ~ %L$e$, c_month));
-  -- Faktura: 0 so'm (grant, to'liq chegirma) mumkin.
-  perform app.put_check('invoices', 'invoices_amount_chk', $e$amount >= 0 and amount < 1e12 and coalesce("paidAmount", 0) < 1e12$e$);
-  -- 'unpaid' — eski yozuvlardagi «to'lanmagan»
-  perform app.put_check('invoices', 'invoices_status_chk', $e$coalesce(status, '') in ('', 'pending', 'unpaid', 'partial', 'paid', 'canceled', 'reversed')$e$);
-  perform app.put_check('invoices', 'inv_month_chk',       format($e$month is null or month ~ %L$e$, c_month));   -- audit-4.sql dagi ('2026-13' ham o'tardi) o'rniga
+  for r in select * from (values
+      ('expenses', 'amount, date, month'), ('refunds', 'amount, month'), ('invoices', 'amount, "paidAmount", status, month')) x(tbl, cols) loop
+    execute format('drop trigger if exists trg_value_check_ins on public.%I', r.tbl);
+    execute format('create trigger trg_value_check_ins after insert on public.%I for each row execute function app.value_check()', r.tbl);
+    execute format('drop trigger if exists trg_value_check_upd on public.%I', r.tbl);
+    execute format('create trigger trg_value_check_upd after update on public.%I for each row when (%s) execute function app.value_check()', r.tbl,
+      (select string_agg(format('old.%s is distinct from new.%s', c, c), ' or ') from regexp_split_to_table(r.cols, ', ') c));
+  end loop;
+  -- Eski qatorlar: faqat sanaladi (qoidalar yuqoridagi bilan bir xil; deploydan oldin — migration/deploy/predeploy-checks.sql, 14-band).
+  for r in select * from (values
+      ('expenses', 'summasi', '(amount >= 0 and amount < 1e12) is false'),
+      ('expenses', 'sanasi',  format($e$coalesce(date, '') <> '' and date !~ %L$e$, c_day)),
+      ('expenses', 'oyi',     format($e$coalesce(month, '') <> '' and month !~ %L$e$, c_month)),
+      ('refunds',  'summasi', '(amount > 0 and amount < 1e12) is false'),
+      ('refunds',  'oyi',     format($e$coalesce(month, '') <> '' and month !~ %L$e$, c_month)),
+      ('invoices', 'summasi', '(amount >= 0 and amount < 1e12) is false or ("paidAmount" < 1e12) is false'),
+      ('invoices', 'holati',  $e$coalesce(status, '') not in ('', 'pending', 'unpaid', 'partial', 'paid', 'canceled', 'reversed')$e$),
+      ('invoices', 'oyi',     format($e$month is not null and month !~ %L$e$, c_month))) x(tbl, nima, expr) loop
+    execute format('select count(*) from public.%I where %s', r.tbl, r.expr) into v_n;
+    if v_n > 0 then
+      raise notice 'OGOHLANTIRISH: %: % ta eski qatorning % noto''g''ri (o''zgartirilmadi, boshqa maydonlarini tahrirlash mumkin; yangi qiymatlar tekshiriladi)', r.tbl, v_n, r.nima;
+    end if;
+  end loop;
 end $$;
 
 -- Boshqa fayllar qo'ygan, hali tasdiqlanmagan cheklovlar: eski qatorlar mos bo'lsa — tasdiqlanadi.
@@ -61,11 +103,8 @@ begin
     begin
       execute format('alter table %s validate constraint %I', r.tbl, r.conname);
     exception when check_violation then
-      if r.conname not in ('expenses_amount_chk', 'expenses_date_chk', 'expenses_month_chk', 'refunds_amount_chk', 'refunds_month_chk',
-                           'invoices_amount_chk', 'invoices_status_chk', 'inv_month_chk') then   -- ular yuqorida aytildi
-        execute format('select count(*) from %s where not (%s)', r.tbl, r.expr) into v_n;
-        raise notice 'OGOHLANTIRISH: %: % ta eski qator «%» cheklovidan o''tmaydi (o''zgartirilmadi)', r.tbl, v_n, r.conname;
-      end if;
+      execute format('select count(*) from %s where not (%s)', r.tbl, r.expr) into v_n;
+      raise notice 'OGOHLANTIRISH: %: % ta eski qator «%» cheklovidan o''tmaydi (o''zgartirilmadi)', r.tbl, v_n, r.conname;
     end;
   end loop;
 end $$;

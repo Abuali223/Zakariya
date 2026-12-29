@@ -68,21 +68,40 @@ grant all on public.staff_checkins_hold to service_role;
 drop policy if exists sc_hold_sel on public.staff_checkins_hold;
 create policy sc_hold_sel on public.staff_checkins_hold for select using (app.is_admin() or app.is_hr());
 
+-- Qaror: avval ro'yxatdagi qator belgilanadi, davomatga faqat SHU chaqiruv belgilagan qatorlar o'tadi — ikki oynada bir vaqtda «qabul» va
+--   «rad» bosilsa, birinchisi hal qiladi (rad etilgan skan davomatga tushmaydi).
+--   Oy vedomosti tasdiqlangan bo'lsa — xodim skani qabul qilinmaydi: qoida ta'til, chiqib-kelish belgisi va boshqa qo'lda kiritmalarniki
+--   bilan bir xil (app.payroll_input_lock — payroll-approval.sql), Direktor oyni qayta ochadi. Bitta shunday skan bo'lsa ro'yxatdan hech narsa
+--   saqlanmaydi. O'quvchi skani maoshga kirmaydi — unga bu cheklov yo'q; «rad etish» har doim mumkin.
 create or replace function public.checkin_hold_decide(p_ids text[], p_accept boolean) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
-declare v_n int;
+declare v_n int; v_lock text;
 begin
   if not app.is_admin() then raise exception 'Shubhali skanlarni faqat Direktor ko''rib chiqadi' using errcode = '42501'; end if;
   if p_accept is null or coalesce(cardinality(p_ids), 0) not between 1 and 1000 then raise exception 'Ro''yxat noto''g''ri' using errcode = '22023'; end if;
+  perform 1 from public.staff_checkins_hold h where h.id = any(p_ids) and h.decision is null order by h.id for update;   -- tartib bir xil: o'zaro qulflanish yo'q
   if p_accept then
-    insert into public.staff_checkins (id, "personId", name, status, ts, day, raw, "createdAt")
-      select h.id, h."personId", h.name, h.status, h.ts, h.day, coalesce(h.raw, '{}'::jsonb) || jsonb_build_object('qabul', app.uid()), h."createdAt"
-        from public.staff_checkins_hold h where h.id = any(p_ids) and h.decision is null
-      on conflict (id) do nothing;
+    select string_agg(x.m || ' — ' || x.n || ' ta', ', ' order by x.m) into v_lock from (
+      select app.payroll_locked_month(h.day, h.day) as m, count(*) as n from public.staff_checkins_hold h
+       where h.id = any(p_ids) and h.decision is null
+         and (not exists (select 1 from public.students s where btrim(s."cameraId") = btrim(h."personId"))
+              or exists (select 1 from public.staff s where btrim(s."cameraId") = btrim(h."personId"))
+              or exists (select 1 from public.teachers t where btrim(t."cameraId") = btrim(h."personId")))
+       group by 1) x where x.m is not null;
+    if v_lock is not null then
+      raise exception 'Oylik vedomost tasdiqlangan (%): bu oy skani davomatga yozilmaydi, hech narsa saqlanmadi. Oyni Direktor qayta ochadi yoki skan rad etiladi; qolganlarini alohida qabul qiling', v_lock
+        using errcode = '42501';
+    end if;
   end if;
-  update public.staff_checkins_hold set decision = case when p_accept then 'accepted' else 'rejected' end, "decidedAt" = now(), "decidedBy" = app.uid()
-   where id = any(p_ids) and decision is null;
-  get diagnostics v_n = row_count;
+  with d as (
+    update public.staff_checkins_hold set decision = case when p_accept then 'accepted' else 'rejected' end, "decidedAt" = now(), "decidedBy" = app.uid()
+     where id = any(p_ids) and decision is null
+    returning id, "personId", name, status, ts, day, raw, "createdAt"),
+  i as (
+    insert into public.staff_checkins (id, "personId", name, status, ts, day, raw, "createdAt")
+      select d.id, d."personId", d.name, d.status, d.ts, d.day, coalesce(d.raw, '{}'::jsonb) || jsonb_build_object('qabul', app.uid()), d."createdAt" from d where p_accept
+    on conflict (id) do nothing)
+  select count(*) into v_n from d;
   return jsonb_build_object('ok', true, 'n', v_n);
 end $$;
 revoke all on function public.checkin_hold_decide(text[], boolean) from public, anon;

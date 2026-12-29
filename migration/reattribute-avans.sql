@@ -19,7 +19,8 @@ do $iqror_guard$ begin raise exception 'iqror: reattribute-avans.sql ALOHIDA ish
 --
 --   KIMGA (egasi qarori, 2026-12-29): avans BOSHQA bolaga ko'chmaydi — faqat aka-ukaga (app.sibling_why — oila-qoidalar.sql: ikkala
 --     kartada bitta ota-ona telefoni va umumiy familiya / ota-ona ismi). Bu hammaga, Direktorga ham. Kim: Moliya menejeri (o'zi bajargani —
---     tasdiq); Direktor — faqat faol Moliya menejeri hisobi bo'lmasa; server. Izoh majburiy, kim bajargani jurnalda (note) va tarixda.
+--     tasdiq; kartaning telefoni yoki F.I.Sh ini 30 kun ichida o'zi o'zgartirgan bo'lsa — boshqa Moliya menejeri); Direktor — faqat faol Moliya
+--     menejeri hisobi bo'lmasa; server. Izoh majburiy, kim bajargani jurnalda (note) va tarixda.
 --   ADASHIB BIRIKTIRILGAN TO'LOV — avans ko'chirish emas: p_ref = shu to'lovning ID'si (payments.id). Shunda aka-uka sharti yo'q, lekin
 --     to'lov manba o'quvchiga biriktirilgan haqiqiy to'lov, summa undan oshmasligi va qo'llangan bo'lishi shart; bitta to'lov bir marta
 --     tuzatiladi; faqat Direktor yoki server. Hali biriktirilmagan to'lov avvalgidek (assign_payment, split_payment — ular bu yerga kirmaydi).
@@ -41,7 +42,7 @@ declare
   v_claims jsonb;
   v_res jsonb;
   v_inserted int := 0;
-  v_k text; v_dfrom text; v_dto text; v_srv boolean; v_pay record; v_why text; v_actor text;
+  v_k text; v_dfrom text; v_dto text; v_srv boolean; v_pay record; v_why text; v_actor text; v_own timestamptz;
 begin
   -- Ruxsat: pul ko'chirish — faqat direktor/moliya yoki server (kim qaysi holatda — quyida, o'quvchilar aniqlangach).
   v_claims := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
@@ -88,6 +89,15 @@ begin
     end if;
     if not (v_srv or app.credit_move_ok()) then
       return jsonb_build_object('ok', false, 'reason', 'finance-mgr', 'error', 'Avansni aka-ukaga Moliya menejeri ko''chiradi (egasi qarori).');
+    end if;
+    -- Kartani o'zi to'ldirgan odam pulni o'zi ko'chirmaydi (Direktor va server — yuqoridagi qoida bo'yicha).
+    if not v_srv and not app.is_admin() then
+      v_own := app.card_own_edit(v_dfrom, v_dto);
+      if v_own is not null then
+        return jsonb_build_object('ok', false, 'reason', 'own-edit', 'until', v_own + interval '30 days',
+          'error', 'Bu ikki boladan birining telefoni yoki F.I.Sh ini yaqinda o''zingiz o''zgartirgansiz — avansni ular orasida siz ko''chira olmaysiz. Boshqa Moliya menejeri ko''chiradi yoki '
+                   || to_char((v_own + interval '30 days') at time zone 'Asia/Tashkent', 'DD.MM.YYYY') || ' dan keyin o''zingiz.');
+      end if;
     end if;
   end if;
   v_actor := coalesce((select coalesce(nullif(btrim(u.name), ''), nullif(btrim(u.email), ''), u.id) from public.users u where u.id = app.uid()), 'server');
