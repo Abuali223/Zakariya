@@ -104,7 +104,7 @@ savepoint fm;
 update public.users set status = 'blocked' where id = 'U_FM';
 select zz.chk('A13 faol Moliya menejeri yo''q — Direktor ko''chira oladi, begona bolaga — baribir yo''q', zz.mv('U_DIR','A1','A2',1000,'r8') || ' ' || zz.mv('U_DIR','A1','C1',1000,'r9'), '^true phone$');
 rollback to savepoint fm;
-select zz.chk('A14 karta to''g''rilangach (qabulxona) — aka-uka taniladi', zz.as('U_REC', $q$update public.student_private set "parentPhone2" = '998000005001' where id = 'C1' returning id$q$) || ' ' || zz.mv('U_DIR','A1','C1',1000,'r10'), '^C1 finance-mgr$');
+select zz.chk('A14 karta to''g''rilangach (qabulxona) — aka-uka taniladi', zz.as('U_REC', $q$select public.student_private_put('C1', '{"parentPhone2":"998000005001"}')::text$q$) || ' ' || zz.mv('U_DIR','A1','C1',1000,'r10'), '^\{.*\} finance-mgr$');
 update public.student_private set "parentPhone2" = null where id = 'C1';
 select zz.chk('A15 Moliya menejeri kartani o''zi o''zgartira olmaydi', zz.as('U_FM', $q$with u as (update public.student_private set "parentPhone2" = '998000005001' where id = 'C1' returning 1) select count(*)::text from u$q$), '^(0|ERR 42501.*)$');
 
