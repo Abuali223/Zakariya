@@ -120,6 +120,8 @@ function makeIsapi(cfg) {
       const ch = parseAuthHeader(r.headers && r.headers['www-authenticate']);
       let auth;
       if (ch && ch.nonce) auth = digestHeader(ch, { method, uri, user, password, cnonce: crypto.randomBytes(8).toString('hex'), nc: String(++ncSeq).padStart(8, '0') });
+      // Digest taklif qilinmasa — Basic faqat sertifikati tekshirilgan https'da: http'da parol tarmoqda ochiq ketardi.
+      else if (base.protocol !== 'https:' || cfg.tlsInsecure === true) return { ok: false, code: 'auth_insecure', error: 'Qurilma himoyalangan (Digest) kirishni taklif qilmadi — parol yuborilmadi. Qurilma manzilini va undagi «Digest» autentifikatsiya sozlamasini tekshiring.' };
       else auth = 'Basic ' + Buffer.from(`${user}:${password}`).toString('base64');
       r = await once(method, uri, body, ctype, auth);
       if (r.status === 401) return { ok: false, code: 'auth', error: 'Qurilma login yoki paroli noto‘g‘ri (sozlamani tekshiring; ko‘p xato urinishda qurilma vaqtincha bloklaydi).' };

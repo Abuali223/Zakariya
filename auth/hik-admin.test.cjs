@@ -212,6 +212,25 @@ function setup(hikCfg, extra) {
     await agent.tick();
     ok('agent qurilmadan o‘chirdi', !MA.users.has('41') && !MA.faces.has('41'));
 
+    // Navbatda turganda xodim ishdan chiqqan / kartasi o'chirilgan / vazifa 7 kundan eski — «qo'shish» bajarilmaydi, rasm o'chadi; «o'chirish» — bajariladi
+    state.staff.push({ id: 's7', name: 'Ketgan Bir', cameraId: '71', payStatus: '' }, { id: 's8', name: 'Ketgan Ikki', cameraId: '72', payStatus: '' }, { id: 's9', name: 'Uzoq Kutgan', cameraId: '73', payStatus: '' });
+    const w1 = await H.enroll({ jwt: 'u-dir', refType: 'staff', refId: 's7', photo: PHOTO }), w2 = await H.enroll({ jwt: 'u-dir', refType: 'staff', refId: 's8', photo: PHOTO });
+    state.staff.find(x => x.id === 's7').payStatus = 'chiqdi'; state.staff = state.staff.filter(x => x.id !== 's8');
+    ok('ketgan xodim vazifasi agentga berilmaydi', (await H.agentNext({ agentKey: AGENT_KEY, _ip: '203.0.113.7' })).job === null);
+    const jw = id => state.hik_enroll_jobs.find(j => j.id === id);
+    ok('… sababi bilan yopildi, rasm o‘chdi', [w1, w2].every(w => jw(w.jobId).status === 'failed' && jw(w.jobId).errorCode === 'left' && jw(w.jobId).photo === null));
+    const w3 = await H.enroll({ jwt: 'u-dir', refType: 'staff', refId: 's9', photo: PHOTO });
+    clock.add(3 * 864e5);
+    const g3 = await H.agentNext({ agentKey: AGENT_KEY, _ip: '203.0.113.7' });
+    ok('3 kunlik (dam olish kunlari) vazifa — beriladi', g3.job && g3.job.id === w3.jobId);
+    await H.agentDone({ agentKey: AGENT_KEY, _ip: '203.0.113.7', jobId: w3.jobId, result: { ok: false, code: 'x', error: 'x' } });
+    const w4 = await H.enroll({ jwt: 'u-dir', refType: 'staff', refId: 's9', photo: PHOTO }); clock.add(8 * 864e5);
+    ok('7 kundan eski «qo‘shish» — berilmaydi', (await H.agentNext({ agentKey: AGENT_KEY, _ip: '203.0.113.7' })).job === null && jw(w4.jobId).errorCode === 'expired');
+    const w5 = await H.remove({ jwt: 'u-dir', refType: 'staff', refId: 's7' }); clock.add(30 * 864e5);
+    const g5 = await H.agentNext({ agentKey: AGENT_KEY, _ip: '203.0.113.7' });
+    ok('ketgan xodimni «o‘chirish» — eski bo‘lsa ham bajariladi', g5.job && g5.job.id === w5.jobId && g5.job.op === 'delete');
+    await H.agentDone({ agentKey: AGENT_KEY, _ip: '203.0.113.7', jobId: w5.jobId, result: { ok: true } });
+
     // Agent qurilma parolini bilmasa — xato natija, server xabarni saqlaydi
     const badAgent = makeAgent({ server: 'https://x', agentKey: AGENT_KEY, device: { url: MA.url, user: 'admin', password: 'xato' } },
       { dev: makeIsapi({ url: MA.url, user: 'admin', password: 'xato', timeoutMs: 3000 }), fetch: fakeFetch });

@@ -761,6 +761,7 @@ function startServer() {
   const PORT = Number(AUTH.port || CFG.authPort || 8792);   // 8790=to'lov, 8791=AI — band
 
   const server = http.createServer(makeRouter({ routes: ROUTES, corsFor, deepHealth: DH.handle, maxBody: { 'hik-enroll': 400e3, 'hik-agent-done': 16e3 } }));
+  require('../server/lifecycle.cjs').attachLifecycle(server, 'auth');
   server.listen(PORT, '127.0.0.1', () => console.log(`Iqror AUTH serveri 127.0.0.1:${PORT} (nginx: /authapi/{request-otp,verify-otp,register,login,reset-confirm,change-phone-confirm,sms-remind,sms-remind-batch,sms-tpl-check,block-user,unblock-user,tg-webhook,tg-link-start,tg-link-status,tg-unlink,tg-bot-status,tg-bot-save,tg-bot-disconnect,hik-status,hik-enroll,hik-remove,hik-agent-next,hik-agent-done,health,health/deep})`));
 }
 

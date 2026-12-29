@@ -167,6 +167,54 @@ async function withServer(mod, fn) {
     } finally { delete DATA.invoices; }
   }
 
+  sec('/chat — umumiy soatlik chegara: ko‘p manzildan kelgan oqim kunlik chegarani tugata olmaydi, keyingi soatda chat yana ishlaydi; kirish hajmi cheklangan');
+  {
+    const realDate = Date; let now = realDate.parse('2026-12-29T06:10:00Z');
+    global.Date = class extends realDate { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } };
+    try {
+      M = load({ chatDailyCap: 100, chatHourlyCap: 30 });
+      await withServer(M, async call => {
+        const st = []; for (let i = 0; i < 60; i++) st.push((await call('POST', '/chat', { message: 'x' }, { 'x-forwarded-for': '198.51.100.' + i })).status);
+        ok('bir soatda 30 ta javob, qolgani 429', st.filter(x => x === 200).length === 30 && st.slice(30).every(x => x === 429), JSON.stringify(st));
+        now += 3600e3;
+        ok('keyingi soatda oddiy mehmon — 200', (await call('POST', '/chat', { message: 'x' }, { 'x-forwarded-for': '203.0.113.9' })).status === 200);
+        SENT.length = 0;
+        await call('POST', '/chat', { message: 'q'.repeat(9000), history: Array.from({ length: 30 }, () => ({ role: 'user', content: 'h'.repeat(9000) })) }, { 'x-forwarded-for': '203.0.113.10' });
+        const m = SENT[0].messages;
+        ok('kirish: 6 + 1 xabar, har biri ≤ 1000 belgi', m.length === 7 && m.every(x => x.content.length <= 1000), m.length);
+        ok('history massiv bo‘lmasa ham ishlaydi', (await call('POST', '/chat', { message: 'x', history: 'buzuq' }, { 'x-forwarded-for': '203.0.113.11' })).status === 200);
+      });
+    } finally { global.Date = realDate; }
+  }
+
+  sec('/sheet — yo‘naltirish faqat Google Sheets hostlariga kuzatiladi; kutilayotgan (tasdiqlanmagan) Direktor — ruxsatsiz');
+  {
+    const realFetch = globalThis.fetch, seen = [];
+    const red = to => ({ ok: false, status: 307, headers: { get: () => to }, text: async () => '' });
+    const csv = { ok: true, status: 200, headers: { get: () => null }, text: async () => 'Ism\nSinov\n' };
+    const run = async route => { seen.length = 0; globalThis.fetch = async (u, o) => { seen.push(String(u)); if (!o || o.redirect !== 'manual') throw new Error('redirect: manual kerak'); return route(String(u)); };
+      return M.handleSheet({ url: 'https://docs.google.com/spreadsheets/d/abcDEF123/edit#gid=0' }); };
+    try {
+      let r = await run(u => u.startsWith('https://docs.google.com/') ? red('https://doc-0s-sheets.googleusercontent.com/export/x?format=csv') : csv);
+      ok('googleusercontent.com ga yo‘naltirish — CSV olinadi', /Sinov/.test(r.csv || ''), JSON.stringify(r));
+      for (const bad of ['http://127.0.0.1:8000/rest/v1/', 'https://169.254.169.254/latest/', 'https://example.org/x', 'http://docs.google.com/x', 'https://googleusercontent.com.example.org/', 'https://docs.google.com:8443/x']) {
+        r = await run(() => red(bad));
+        ok('begona manzil — so‘rov yuborilmaydi: ' + bad, r.error === 'fetch_failed' && seen.every(u => u.startsWith('https://docs.google.com/spreadsheets/')), JSON.stringify({ r, seen }));
+      }
+      r = await run(() => red('https://accounts.google.com/ServiceLogin'));
+      ok('kirish sahifasiga yo‘naltirsa — «jadval ochiq emas»', r.error === 'not_public', JSON.stringify(r));
+      r = await run(() => red('/spreadsheets/d/abcDEF123/export?format=csv'));
+      ok('cheksiz aylanish to‘xtaydi', r.error === 'fetch_failed' && seen.length <= 12, seen.length);
+    } finally { globalThis.fetch = realFetch; }
+    M = load({});
+    await withServer(M, async call => {
+      DATA.users[0].status = 'pending';
+      const a = await call('POST', '/sheet', { url: 'x' }, { authorization: 'Bearer tok-dir' }); DATA.users[0].status = '';
+      const b = await call('POST', '/sheet', { url: 'x' }, { authorization: 'Bearer tok-dir' });
+      ok('kutilayotgan — 403; holati bo‘sh Direktor — o‘tadi', a.status === 403 && b.status === 200 && b.json.error === 'bad_url', JSON.stringify([a, b]));
+    });
+  }
+
   sec('allowStudentData: true — yo‘llar qaytadi (kod o‘chirilmagan): avvalgidek ruxsat tekshiruvi');
   M = load({ allowStudentData: true });
   await withServer(M, async call => {
