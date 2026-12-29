@@ -103,6 +103,8 @@ const errs = [], HR = 'u_hr_vd', ACC = 'u_acc_vd';
   // ---------------- 8) endi kassir tarqatadi — faqat vedomost summasidan oshmasdan
   await k.card(); ok('kartada to‘rt qadam ham bajarilgan (kim va qachon)', ((await k.cardTxt()).match(/✓/g) || []).length >= 4 && /Sinov Kadrlar/.test(await k.cardTxt()) && /Sinov Moliyachi/.test(await k.cardTxt()), await k.cardTxt());
   await k.pg.screenshot({ path: OUT + '/vd-kassir-karta.png' });
+  // o'sha tasdiqlangan oy, o'sha karta: kassirda tugma bor, HR'da yo'q
+  await hr.card(); ok('«Oylik tarqatish»: kassirda bor, HR’da yo‘q', /pr-pay/.test(await k.btns()) && !/pr-pay/.test(await hr.btns()), [await k.btns(), await hr.btns()]);
   await k.pg.click('#pr-pay'); await k.pg.waitForSelector('#sp-t', { timeout: 20000 }); await k.pg.selectOption('#sp-t', 'IQT-001'); await k.pg.waitForFunction(() => { const x = document.querySelector('#sp-do'); return x && !x.disabled; }, null, { timeout: 20000 });
   await k.pg.fill('#sp-paid', '1 000 000'); await k.pg.click('#sp-do');
   await k.pg.waitForFunction(() => /Maosh berildi/.test((document.querySelector('#modal .modal-h h3') || {}).textContent || ''), null, { timeout: 20000 }).catch(() => {});

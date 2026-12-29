@@ -182,6 +182,19 @@ const otpOf = (state, phone, purpose) => state.otp_codes.filter(o => o.phone ===
     ok('correct after lock still blocked', r.ok === false && r.locked === true, JSON.stringify(r));
   }
 
+  // sozlamada chegara yozilmagan (yoki bo'sh) bo'lsa ham 5 ta xato urinish — cheksiz emas
+  sec('flow: OTP urinish chegarasi — standart qiymat');
+  for (const max of [undefined, null, '', 0]) {
+    const { H, lastCode } = setup({ otpMaxAttempts: max });
+    const ph = '998901230033';
+    await H.requestOtp({ phone: ph, purpose: 'register' });
+    const code = lastCode(), bad = code === '000001' ? '222222' : '000001';
+    const seen = [];
+    for (let i = 0; i < 5; i++) seen.push((await H.verifyOtp({ phone: ph, purpose: 'register', code: bad })).locked === true);
+    const r = await H.verifyOtp({ phone: ph, purpose: 'register', code });
+    ok(`otpMaxAttempts=${JSON.stringify(max)}: 5-xatoda qulflanadi, 4-da hali yo‘q`, seen.join() === 'false,false,false,false,true' && r.ok === false && r.locked === true, JSON.stringify([seen, r]));
+  }
+
   // ---------------- login success + wrong + lockout ----------------
   sec('flow: login');
   {

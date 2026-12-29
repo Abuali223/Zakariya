@@ -185,6 +185,13 @@ test('tavsiya: applyReferral ham tarkibga qo‘shadi; net 0 bo‘lsa qo‘llanma
   assert.equal(T.applyReferral(g, 300000), 0); assert.deepEqual(plain(g.parts), { grant: 3000000 });
 });
 
+test('kasal kun stavkasi: sozlama yo‘q, bo‘sh yoki noto‘g‘ri bo‘lsa — kuniga 40 000 so‘m; sozlamada bo‘lsa — o‘sha', () => {
+  const st = { _id: 'IQ-9002', studentId: 'IQ-9002', grade: 5, classLetter: 'A', lang: 'uz', name: 'Sinov Kasal', payStatus: '' };
+  const kun3 = rate => { const t = T.computeTuition(st, {}, { month: '2026-11', priceMap: PRICES, flatAmount: 0, sickRate: rate, sickNewRule: true, sickDaysFn: () => 3, sickRefsFn: () => ({}) }); return t.gross - t.net; };
+  for (const rate of [undefined, null, 0, -1, NaN, '']) assert.equal(kun3(rate), 120000, `stavka ${String(rate)}`);
+  assert.equal(kun3(25000), 75000);
+});
+
 test('«↻ Qayta hisoblash»: tarkib farqi — o‘zgarish (summa bir xil bo‘lsa ham); bir xil tarkib — o‘zgarish yo‘q', () => {
   const t = ROWS.find(r => r.c.id === 'full.sib').t;
   const inv = { amount: t.net, paidAmount: 0, status: t.net === 0 ? 'paid' : 'pending', discountInfo: t.info, isGrant: !!t.isGrant, provider: '',
