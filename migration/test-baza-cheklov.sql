@@ -142,6 +142,20 @@ select zz.chk('F8 sinf rahbari: eskisidan olinadi, yangisiga beriladi', :'f8' ||
 select zz.as('U_DIR', $q$select public.class_supervisor_set('uz-7-A', 'uz-6-A', 'U_T1')$q$) as f9 \gset
 select zz.chk('F9 sinf nomi o''zgarsa — eski kalit olinadi, dars beradigan sinflar qoladi', (select ("homeroomClasses")::text || ("assignedClasses")::text from public.users where id = 'U_T1'), '^\["uz-7-A"\]\["uz-5-A"\]$');
 select zz.chk('F10 rahbarni faqat Direktor biriktiradi', zz.as('U_HR', $q$select public.class_supervisor_set('uz-5-A', null, 'U_K1')$q$) || zz.as('U_DIR', $q$select public.class_supervisor_set('uz-5-A', null, 'YOQ')$q$), '^ERR 42501.*ERR P0002');
+set local session_replication_role = replica;
+insert into public.users (id, email, role, status, "homeroomClasses", "assignedClasses", "extraRoles") values
+  ('U_OTA', 'o@x', 'parent', 'active', '[]', '[]', '["teacher"]'), ('U_BLK', 'b@x', 'teacher', 'blocked', '["uz-8-A"]', '[]', '[]'), ('U_KUT', 'w@x', 'teacher', 'pending', '[]', '[]', '[]'),
+  ('U_KBL', 'kb@x', 'kurator', 'blocked', '[]', '["uz-8-C"]', '[]'),
+  ('U_HRK', 'hk@x', 'hr', 'active', '[]', '[]', '["kurator"]'), ('U_ZAV', 'z@x', 'zavuch', '', '[]', '[]', '[]'), ('U_ADM', 'ad@x', 'admin', 'active', '[]', '[]', '[]');
+set local session_replication_role = origin;
+select zz.chk('F10b faol xodim bo''lmagan hisob rahbar qilinmaydi: ' || u, zz.as('U_DIR', format($q$select public.class_supervisor_set('uz-9-A', null, %L)$q$, u)), p)
+  from (values ('U_OTA', '^ERR 22023.*lavozimi yo'), ('U_HR', '^ERR 22023.*lavozimi yo'), ('U_BLK', '^ERR 22023.*faol emas'), ('U_KUT', '^ERR 22023.*faol emas')) x(u, p);
+select zz.chk('F10c … qonuniy lavozimlar (o''qituvchi, kurator, qo''shimcha kurator, O''IBDO'', admin) — biriktiriladi',
+  (select string_agg(zz.as('U_DIR', format($q$select public.class_supervisor_set('uz-9-A', null, %L) ->> 'ok'$q$, u)), ' ' order by u) from unnest(array['U_T1', 'U_K2', 'U_HRK', 'U_ZAV', 'U_ADM']) u), '^true true true true true$');
+select zz.chk('F10d hozirgi rahbar bloklangan bo''lsa ham sinfni tahrirlash to''xtamaydi (nomi o''zgarsa ham)', zz.as('U_DIR', $q$select public.class_supervisor_set('uz-8-A', null, 'U_BLK')$q$) || zz.as('U_DIR', $q$select public.class_supervisor_set('uz-8-B', 'uz-8-A', 'U_BLK')$q$) || zz.as('U_DIR', $q$select public.class_supervisor_set('uz-8-C', null, 'U_KBL') ->> 'ok'$q$)
+  , '^\{"ok": true, "changed": 0\}\{"ok": true, "changed": 1\}true$');
+select zz.as('U_DIR', $q$select public.class_supervisor_set('uz-8-B', null, '')$q$) as f10e \gset
+select zz.chk('F10e rahbarni olib tashlash — o''tadi', :'f10e' || (select "homeroomClasses"::text from public.users where id = 'U_BLK'), '"changed": 1\}\[\]$');
 select zz.chk('F11 narxlar: bittasi xato — hech biri yozilmaydi', zz.as('U_DIR', $q$select public.price_table_save('[{"id":"uz-5","grade":5,"lang":"uz","amount":2000,"order":1},{"id":"uz-6","grade":6,"lang":"uz","amount":-1,"order":2}]')$q$) || (select trim_scale(amount) from public.price_table where id = 'uz-5'), '^ERR 22023.*1000$');
 select zz.as('U_FM', $q$select public.price_table_save('[{"id":"uz-5","grade":5,"lang":"uz","amount":2000,"order":1},{"id":"uz-6","grade":6,"lang":"uz","amount":3000,"order":2}]')$q$) as f12 \gset
 select zz.chk('F12 to''g''ri ro''yxat — hammasi yoziladi (Moliya menejeri ham)', :'f12' || (select string_agg(id || '=' || trim_scale(amount), ' ' order by id) from public.price_table where id in ('uz-5', 'uz-6')), '"n": 2.*uz-5=2000 uz-6=3000$');

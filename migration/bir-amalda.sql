@@ -62,6 +62,10 @@ grant execute on function public.attendance_mark_day(text, text, text, jsonb) to
 -- p_key — sinf kaliti, p_old — sinf nomi o'zgargan bo'lsa eski kalit (yo'q — null), p_uid — yangi rahbar ('' — rahbarsiz).
 --   Qoida — sahifadagi reconcileSupervisor bilan bir xil: bitta sinf — bitta rahbar (homeroomClasses); faqat kurator bo'lgan xodimning eski
 --   usuldagi assignedClasses biriktiruvi ham olinadi; o'qituvchining assignedClasses'i (dars beradigan sinflari) o'zgarmaydi.
+--   Yangi rahbar — faol xodim hisobi: kurator yoki o'qituvchi (sahifa ro'yxati), O'IBDO' yoki «admin» (app.is_homeroom_for shu rollarni
+--   taniydi), asosiy yoki qo'shimcha lavozim. Shu sinfning hozirgi rahbari qayta yuborilsa (sinfning boshqa maydoni tahrirlanganda sahifa
+--   shunday qiladi) — hisobi bloklangan yoki lavozimi o'zgargan bo'lsa ham xato chiqmaydi, biriktiruv avvalgidek qoladi.
+--   Ikki oynadan bir vaqtda tayinlansa — navbat bilan (bitta umumiy qulf): sinf ikki rahbarli bo'lib qolmaydi, oxirgisi qoladi.
 create or replace function public.class_supervisor_set(p_key text, p_old text default null, p_uid text default '') returns jsonb
 language plpgsql volatile security invoker set search_path = public, app, pg_temp as $$
 declare u record; v_h jsonb; v_a jsonb; v_h0 jsonb; v_a0 jsonb; v_n int := 0; v_k text := btrim(coalesce(p_key, '')); v_uid text := btrim(coalesce(p_uid, ''));
@@ -69,8 +73,19 @@ declare u record; v_h jsonb; v_a jsonb; v_h0 jsonb; v_a0 jsonb; v_n int := 0; v_
 begin
   if not app.is_admin() then raise exception 'Sinf rahbarini faqat Direktor biriktiradi' using errcode = '42501'; end if;
   if v_k = '' then raise exception 'Sinf kaliti yo''q' using errcode = '22023'; end if;
-  if v_uid <> '' and not exists (select 1 from public.users x where x.id = v_uid) then
-    raise exception 'Tanlangan xodim hisobi topilmadi — sahifani yangilang' using errcode = 'P0002';
+  perform pg_advisory_xact_lock(hashtext('iqror_sinf_rahbari'));
+  if v_uid <> '' then
+    select x.role, x."extraRoles", x.status, x."homeroomClasses", x."assignedClasses" into u from public.users x where x.id = v_uid;
+    if not found then raise exception 'Tanlangan xodim hisobi topilmadi — sahifani yangilang' using errcode = 'P0002'; end if;
+    if not (coalesce(u."homeroomClasses" ?| array_remove(array[v_k, v_old], null), false)
+            or app.u_has(u.role, u."extraRoles", 'kurator') and coalesce(u."assignedClasses" ?| array_remove(array[v_k, v_old], null), false)) then
+      if coalesce(nullif(u.status, ''), 'active') <> 'active' then
+        raise exception 'Sinf rahbari biriktirilmadi: tanlangan xodimning hisobi faol emas' using errcode = '22023';
+      end if;
+      if not (u.role = 'admin' or app.u_has(u.role, u."extraRoles", 'kurator') or app.u_has(u.role, u."extraRoles", 'teacher') or app.u_has(u.role, u."extraRoles", 'zavuch')) then
+        raise exception 'Sinf rahbari biriktirilmadi: tanlangan hisobda «Kurator» yoki «O‘qituvchi» lavozimi yo‘q' using errcode = '22023';
+      end if;
+    end if;
   end if;
   for u in select x.id, x.role, x."extraRoles", x."homeroomClasses", x."assignedClasses" from public.users x
             where x.id = v_uid or x."homeroomClasses" ?| array_remove(array[v_k, v_old], null) or x."assignedClasses" ?| array_remove(array[v_k, v_old], null)
