@@ -5371,9 +5371,9 @@ Egasi (2026-12-29): «Ha, Click'ni tuzat».
 - **Baza o'zgarmadi** (migratsiya yo'q). Sahifalar o'zgarmadi.
 - **Sinov:** `attr`, `flow` (complete imzosi va prepare id ham), `sb-admin` kengaydi; soxta baza yo'q ustun bo'yicha o'qishni rad etadi. Lokal PostgreSQL 16 da
   (to'liq zanjir) parallel to'lovlar ham tekshirildi. Haqiqiy Click so'rovi va jonli server bilan sinalmagan.
-- **Ochiq qoldi:** uzoq vaqt `prepared` da turgan qatorlar ro'yxati, bekor so'rovidagi baza xatosi, yakunlangan to'lovning kech bekori.
+- **Ochiq qolganlari** (`prepared` qatorlar ro'yxati, bekordagi baza xatosi, kech bekor) — §162.
 
-## 161) Oylik hisobi va yil yakuni (reliz 76) — 2026-12-29 (saytga hali CHIQARILMAGAN)
+## 161) Oylik hisobi va yil yakuni (reliz 76) — 2026-12-29
 
 Egasi (2026-12-29): «Audit natijasiga ko'ra dasturni tuzatish rejasini tuzib shu reja bo'yicha ishla». Shu — 1-bosqich.
 
@@ -5391,6 +5391,25 @@ Egasi (2026-12-29): «Audit natijasiga ko'ra dasturni tuzatish rejasini tuzib sh
 - **Sinov:** SQL 91 to'plam, node 97 fayl; mustaqil hisob bilan 520 tasodifiy holat; tasdiqlangan tartibda eski va yangi kod natijasi bir xil. Haqiqiy brauzerda va
   jonli bazada sinalmagan. `test-kassa-race.sh` 13a — avvalgidek (sinovning o'zi eskirgan).
 - **Ochiq:** boshlang'ich qoldiqni tuzish / tasdiqlash ekrani yo'q (faqat RPC).
+
+## 162) To'lovlar, xavfsizlik, yangilash tartibi (reliz 77) — 2026-12-29 (saytga hali CHIQARILMAGAN)
+
+Rejaning 2-bosqichi (§161 dagi topshiriq bo'yicha).
+
+- **To'lovlar oynasi:** o'qilmagan ma'lumot «yuklanmadi — Qayta urinish» (nol yoki «qarz yo'q» emas); oy tez almashtirilsa faqat oxirgisi chiziladi; qidiruv so'rov yubormaydi;
+  yozilayotgan to'lov oynasi yopilmaydi; server qayta ishga tushayotgandagi 502–504 navbatdagi to'lovni to'xtatmaydi.
+- **Click:** 1 soatdan ortiq tugallanmagan, kech bekor qilingan va summasi mos kelmagan qatorlar «Click kabineti bilan solishtiring» ro'yxatida (Direktor, moliya menejeri, buxgalter); pul
+  o'zi qo'llanmaydi va qaytarilmaydi. Xizmat to'xtatilganda boshlangan so'rovlar tugatiladi. Click kabinetida to'langan, bu yerda tugallanmagan to'lov qo'lda kiritilmaydi — Click'dan qayta
+  yuborish so'raladi.
+- **Kirish va hisoblar:** telefon almashtirishda joriy parol; o'chirilgan hisob seansi yopiladi; «pending» / «blocked» Direktor huquqsiz (bo'sh holat — avvalgidek faol).
+- **Ariza va imtihon:** serverdagi tekshiruv va chegaralar bilan (eski sahifadan kelgan ariza ham shu tekshiruvdan o'tadi).
+- **Qaytarish PIN'i:** o'rnatilgan bo'lsa serverda ham talab qilinadi; almashtirishda eski PIN. PIN yo'q bo'lsa — avvalgidek.
+- **supabase-js 2.119.2** o'z saytimizdan (`vendor/supabase-js`); AI kaliti faqat yoziladi.
+- **Deploy:** jadvallar boshida bir marta qulflanadi (sahifalar 1–3 s kutadi); aniq commit, bitta qulf, yangi kodni oldindan sinash, xizmat yiqilsa o'zi qaytarish, `rollback.sh <vaqt>`;
+  «Tizim holati»: disk, sertifikat, chala zaxira — qizil. Sinovlar: `tests/run-node.sh`, `migration/run-tests.sh`, GitHub Actions «Sinovlar».
+- **Orqaga qaytarish (baza bilan):** oldingi zanjir, so'ng `refund_pin_set(text,text)`, `fin_pay_checked(text)`, `app.kassa_l2_solo()`, `app.refund_pin_gate()` va
+  `trg_site_enrollment_guard`, `trg_site_application_guard`, `trg_users_self_identity`, `trg_users_deleted_sessions` triggerlari, `progress_state_size` cheklovi olib tashlanadi.
+- **Sinov:** SQL 96 to'plam, node 102 fayl, sahifa ssenariylari 44 o'tish (brauzersiz, joylashuv o'lchovlarisiz), 23d0a9c dan yangilash. Haqiqiy brauzer, Click, SMS va jonli server bilan sinalmagan.
 
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
