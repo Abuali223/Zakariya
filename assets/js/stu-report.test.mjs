@@ -23,7 +23,7 @@ function fn(name) {
   return out.join('\n');
 }
 const topConst = name => AL.find(l => new RegExp(`^const ${name}\\s*=`).test(l)) || '';
-const SRC = [topConst('esc'), topConst('QUARTERS'), topConst('PROV_LBL'), topConst('maskPh'), topConst('SITE_HOST'), ...['fmtSom', 'fmtWhen', 'gradeName', 'classKeyOf', 'supervisedClasses', 'canPayRole', 'stuHwHtml', 'openStudentReport'].map(fn)].join('\n');
+const SRC = [topConst('esc'), topConst('QUARTERS'), topConst('PROV_LBL'), topConst('maskPh'), topConst('SITE_HOST'), ...['tkDay', 'todayStr', 'fmtSom', 'fmtWhen', 'gradeName', 'classKeyOf', 'supervisedClasses', 'canPayRole', 'stuHwHtml', 'openStudentReport'].map(fn)].join('\n');
 
 const ROW = { _id: 'IQ-0701', studentId: 'IQ-0701', name: 'Sinov Yetti', grade: 7, classLetter: 'B', lang: 'uz', score: 88 };
 const PRIV = { birthDate: '2015-03-04', pinfl: '12345678901234', parentPhone: '998001112233', address: 'Sinov ko‘chasi 1' };

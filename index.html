@@ -1160,7 +1160,7 @@ function renderTeachers(){
     const stars="★".repeat(full)+"☆".repeat(5-full);
     return `<div class="tcard">
       <div class="top">
-        ${tc.photo?`<div class="avatar photo"><img src="${esc(tc.photo)}" alt=""></div>`:`<div class="avatar" aria-hidden="true">${esc(initials(tc.name))}</div>`}
+        ${tc.photo?`<div class="avatar photo"><img src="${esc(tc.photo)}" alt="" loading="lazy" decoding="async"></div>`:`<div class="avatar" aria-hidden="true">${esc(initials(tc.name))}</div>`}
         <div><div class="nm">${esc(tc.name)}</div><div class="subj">${esc(lang==="uz"?tc.suz:tc.sru)}</div></div>
       </div>
       <div class="top" style="gap:10px">
@@ -1296,7 +1296,7 @@ function renderTestimonials(){
     const text=(lang==="uz"?r.text_uz:r.text_ru)||r.text_uz||"";
     // Ism (va rasm) faqat yozma rozilik bo'lsa (nameConsent); aks holda faqat «kim» (masalan «5-sinf o'quvchisining onasi»).
     const nm = r.consent ? String(r.name||"").trim() : "";
-    const av = (r.consent && r.photo)?`<span class="rev-av photo"><img src="${esc(r.photo)}" alt=""></span>`:`<span class="rev-av">${nm?esc(initials(nm)):'“'}</span>`;
+    const av = (r.consent && r.photo)?`<span class="rev-av photo"><img src="${esc(r.photo)}" alt="" loading="lazy" decoding="async"></span>`:`<span class="rev-av">${nm?esc(initials(nm)):'“'}</span>`;
     return `<figure class="rev-card">
       <div class="stars" aria-hidden="true">${stars}</div>
       <blockquote>${esc(text)}</blockquote>
