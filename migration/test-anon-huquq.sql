@@ -35,7 +35,10 @@ select zz.chk('A03 anon chaqira oladigan public funksiyalar — faqat ro''yxatda
   '^exam_submit hr_catalog hr_questions hr_start hr_submit site_enroll stop_bus update_bus_position verify_cert verify_doc verify_patta$');
 select zz.chk('A04 kirgan foydalanuvchi va server to''lov funksiyasini avvalgidek chaqira oladi',
   has_function_privilege('authenticated', 'public.apply_payment(text,numeric,text,text)', 'EXECUTE')::text || has_function_privilege('service_role', 'public.reattribute_avans(text,text,numeric,text,text)', 'EXECUTE')::text, '^truetrue$');
+-- jadvalni migratsiya roli (zanjir egasi) yaratadi — standart huquqlar yaratuvchi rolga bog'liq
+select format('set role %I', tableowner) from pg_tables where schemaname = 'public' and tablename = 'users' \gexec
 create table public.zz_yangi (id text primary key, x text);
+reset role;
 select zz.chk('A05 yangi jadval: anon — huquqsiz (RLS unutilgan bo''lsa ham), xodim huquqi avvalgidek', has_table_privilege('anon', 'public.zz_yangi', 'SELECT, INSERT, UPDATE, DELETE')::text || has_table_privilege('authenticated', 'public.zz_yangi', 'SELECT')::text, '^falsetrue$');
 drop table public.zz_yangi;
 -- (R)
