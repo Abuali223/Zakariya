@@ -126,7 +126,7 @@ test('A6-02 (2-raund): A4 hisobotida kassa boshqa daromadi — qisqa nom; «Kiri
 // ---- A6-04 (2-raund): o'quvchi to'lov tarixi — eski 'paid' faktura «To‘langan» (haqiqiy openPayHistory) ----
 const PH = (() => {
   const ctx = vm.createContext({});
-  vm.runInContext(decl('openPayHistory') + '\n;this.__p = { openPayHistory, set: o => Object.assign(this, o) };', ctx);
+  vm.runInContext(decl('credMoveRole') + '\n' + decl('openPayHistory') + '\n;this.__p = { openPayHistory, set: o => Object.assign(this, o) };', ctx);
   return ctx.__p;
 })();
 async function payHistoryHtml(invs) {

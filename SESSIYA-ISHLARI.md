@@ -5435,6 +5435,18 @@ Rejaning 3-bosqichi (§161 dagi topshiriq bo'yicha).
 - **Sayt, kabinet, kirish:** Enter va klaviatura, tushunarli xato matnlari, ruscha oynalar; kirishda tarmoq uzilsa xodim chiqarib yuborilmaydi; anketa qoralamasi 24 soat;
   avtobus ekrani yoniq turadi; kesh yangi sahifaga eski modul bermaydi.
 
+- **Avans faqat aka-ukaga (egasi qarori, 2026-12-29; `reattribute-avans.sql`, `oila-qoidalar.sql`):** boshqa bolaga ko'chirish hammaga, Direktorga ham yopiq. Aka-ukalikni server
+  aniqlaydi — «Aka-uka 10%» bilan bir xil belgi: ikkala kartada bitta ota-ona telefoni va umumiy familiya / ota-ona F.I.Sh; 8 tadan ko'p bolada turgan raqam va «oiladan chiqarish»
+  belgisi — dalil emas. Tanilmagan haqiqiy aka-uka — kartalarga bir xil telefon va F.I.Sh yoziladi. Ko'chiruvchi — Moliya menejeri (o'zi bajargani — tasdiq); Direktor — faqat faol Moliya
+  menejeri bo'lmasa. Izoh majburiy, tarixda kim va nega. Tugma: «To'lov / avans tarixi» → «⇄ Aka-ukasiga ko'chirish». **Adashib biriktirilgan to'lov** — boshqa ish: `reattribute_avans` ga
+  p_ref = shu to'lovning ID'si berilsa (Direktor yoki server; to'lov shu bolaniki, summa undan oshmaydi, bir marta) aka-uka sharti yo'q. «Biriktirish», «Bo'lib biriktirish» va Direktorning
+  «Avansni tuzatish»i o'zgarmadi.
+- **Ota-ona hisobini sinf rahbari tasdiqlaydi (egasi qarori, 2026-12-29; `payer-code-mask.sql` claim_child, `audit-11-elon.sql` child_claim_decide):** hisobning SMS bilan tasdiqlangan
+  telefoni kartadagi raqamlardan biriga teng — darhol, avvalgidek; mos emas yoki telefonsiz (Google, email) — so'rov sinf rahbarining «Tasdiqlash» bo'limiga (menyuda soni; ism, telefon, bola,
+  sabab). Sinfda faol hisobli rahbar bo'lmasa yoki so'rov rahbarning o'z hisobidan bo'lsa — Direktor. Bola boshqa hisobga bog'langan yoki so'ragan xodim kodlarni ko'rsa — avvalgidek Direktor.
+  Rad etilsa, ota-ona kabinetida ko'radi; karta to'g'rilangach kodni qayta kiritsa darhol ulanadi. Chegara: hisobda 5 ta kutilayotgan, kuniga 10 ta, bitta bola bo'yicha 30 kunda 3 ta. Mavjud
+  bog'lanishlar o'zgarmadi. Qoldiq: kartadagi telefonni qabulxona o'zgartira oladi (tarixda ko'rinadi).
+
 **Xodimlar sezadigani:** o'quvchini o'chirishda to'lanmagan qarz summasi aytiladi, tarixi o'qilmasa — alohida ogohlantirish; bosh sahifadagi «To'lovlar» plitkasida va «Nazorat»da
 tuzatilmagan qaytgan to'lovlar; karta orqali maoshda 31 kundan eski yoki kelajakdagi sana rad etiladi; o'rinbosarlikda kun va oy mos bo'lishi shart; tasdiqlangan oyda boshlangan
 ta'til keyingi oyga o'tsa, xabar keyingi oydan kiritishni aytadi; to'langan fakturani o'chirish o'rniga «↩ Qaytarish».
@@ -5449,6 +5461,8 @@ ta'til keyingi oyga o'tsa, xabar keyingi oydan kiritishni aytadi; to'langan fakt
 - cheklovlar — izohi `baza-cheklov.sql` bo'lganlari (`expenses_*_chk`, `refunds_*_chk`, `invoices_amount_chk`, `invoices_status_chk`; `inv_month_chk` oldingi zanjirda ham bor);
 - indekslar `students_studentid_uq`, `invoices_student_month_uq`; triggerlar `trg_student_key_clash` (students), `trg_invoice_row_guard` (invoices);
 - `fin_rows_lite(text)` — aks holda eski «Kassa tekshiruvi» funksiyalar sonini 1 ta ortiq deydi.
+- rad etilgan so'rovlar: `update public.child_claims set status = 'revoked' where status = 'rejected'` — aks holda eski claim_child ularni qayta ocholmaydi. `child_claims.review`,
+  `child_claim_attempts.req` ustunlari va `child_claim_queue()`, `credit_move_kids(text)` qolsa zarari yo'q.
 - Zarari yo'q, qolsa ham bo'ladi: `attendance_mark_day`, `class_supervisor_set`, `price_table_save`, `checkin_hold_decide`, nusxa triggerlari (`trg_archive_deleted`), yangi
   indekslar. `staff_checkins_hold` va `change_log_fails` o'chirilmaydi — avval kutayotgan skanlar ko'rib chiqiladi.
 

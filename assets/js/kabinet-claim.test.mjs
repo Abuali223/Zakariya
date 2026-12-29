@@ -34,8 +34,8 @@ function el() {
   };
   return e;
 }
-function ctxFor({ childIds = [], pending = [], links = [], role = 'parent' } = {}) {
-  const els = { '#kabinet-body': el(), '#kab-tg': el(), '#kab-tg-off': el(), '#kab-tg-out': el(), '#kab-msg': el() };
+function ctxFor({ childIds = [], pending = [], curator = [], rejected = [], add = { ok: false }, links = [], role = 'parent' } = {}) {
+  const els = { '#kabinet-body': el(), '#kab-tg': el(), '#kab-tg-off': el(), '#kab-tg-out': el(), '#kab-msg': el(), '#kab-input': Object.assign(el(), { addEventListener() {} }), '#kab-code': el(), '#kab-add-btn': el() };
   const calls = { removed: [], tg: [] };
   const T = { uz: new Proxy({}, { get: (o, k) => (typeof k === 'string' ? k : undefined) }) };   // matn o'rniga kalit nomi
   const ctx = vm.createContext({
@@ -45,7 +45,7 @@ function ctxFor({ childIds = [], pending = [], links = [], role = 'parent' } = {
       IqrorAuth: {
         getUser: () => ({ uid: 'U_SINOV' }), getRole: () => role, getChildIds: () => childIds.slice(), getActiveChild: () => childIds[0] || '',
         getPendingChildIds: () => pending.slice(), async removeChild(id) { calls.removed.push(id); pending = pending.filter(x => x !== id); },
-        async setActiveChild() {}, async addChild() { return { ok: false }; },
+        async setActiveChild() {}, async addChild() { return add; }, getCuratorChildIds: () => curator.slice(), getRejectedChildIds: () => rejected.slice(),
       },
       IqrorFB: { async tgCall(name, body) { calls.tg.push([name, body]); return name === 'tg-link-status' ? { ok: true, configured: true, links } : { ok: true }; } },
     },
@@ -59,7 +59,8 @@ test('index.html: renderKabinet / renderKabTelegram topildi, tarjimalar bor', ()
   assert.ok(IDX.includes('kab_pending_chip:"Direktor tasdig‘ini kutmoqda"'), 'o‘zbekcha');
   assert.ok(IDX.includes('kab_pending_chip:"Ожидает подтверждения директора"'), 'ruscha');
   assert.ok(IDX.includes("getPendingChildIds: ()=>pendingChildIds.filter(x=>!childIds.includes(x)),"), 'IqrorAuth');
-  assert.ok(IDX.includes("pendingChildIds=rows.filter(x=>String(x.status||'')==='pending')"), 'loadChildIds kutilayotganlarni ham o‘qiydi');
+  assert.ok(IDX.includes("pend=rows.filter(x=>String(x.status||'')==='pending')"), 'loadChildIds kutilayotganlarni ham o‘qiydi');
+  for (const k of ['kab_pending_cur', 'kab_pending_cur_chip', 'kab_pending_nocur', 'kab_rejected', 'kab_rejected_chip']) assert.equal(IDX.split(k + ':"').length, 3, k + ': ikki tilda');
 });
 
 test('A7-01: faol farzandsiz, bitta kutilayotgan — belgi ko‘rinadi, ochilmaydi; × bekor qiladi', async () => {
@@ -116,4 +117,18 @@ test('A7-09: «Uzish» faqat kartadagi bog‘lanishni uzadi (linkId)', async () 
   const un = calls.tg.filter(c => c[0] === 'tg-unlink');
   assert.equal(un.length, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(un[0][1])), { linkId: 'L_OTA' });
+});
+
+test('telefoni kartaga mos kelmagan hisob: sinf rahbari kutilayotgani va rad etilgani aniq aytiladi', async () => {
+  const { ctx, els } = ctxFor({ pending: ['IQ-0007', 'IQ-0009'], curator: ['IQ-0007'], rejected: ['IQ-0008'] });
+  ctx.__k();
+  const h = els['#kabinet-body'].innerHTML;
+  assert.match(h, /<b>IQ-0007<\/b><span>⏳ kab_pending_cur_chip<\/span>/);
+  assert.match(h, /<b>IQ-0009<\/b><span>⏳ kab_pending_chip<\/span>/, 'Direktordagi so‘rov — avvalgidek');
+  assert.match(h, /<b>IQ-0008<\/b><span[^>]*>✖ kab_rejected_chip<\/span>/); assert.match(h, /kab_rejected</); assert.match(h, /data-rm="IQ-0008"/);
+  for (const [by, key] of [['curator', 'kab_pending_cur'], ['nocurator', 'kab_pending_nocur'], ['', 'kab_pending']]) {
+    const A = ctxFor({ add: { ok: false, err: 'pending', by } }); A.ctx.__k();
+    A.els['#kab-input'].value = 'IQ-0007'; A.els['#kab-code'].value = 'KOD'; await A.els['#kab-add-btn'].onclick();
+    assert.equal(A.els['#kab-msg'].textContent, key, by || 'direktor');
+  }
 });

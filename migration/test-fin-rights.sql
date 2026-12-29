@@ -100,6 +100,7 @@ on conflict (id) do update set role = excluded.role, status = excluded.status, "
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "order", pauses) values
   ('s1','T-1','Sinov A',5,'A','uz','',1,'[]'), ('s2','T-2','Sinov B',6,'B','ru','',2,'[]');
 insert into public.student_codes (id, code) values ('s1','K7Q2ZP');
+update public.users set phone = '998900000001', email = '998900000001@phone.x' where id = 'U_NONE';   -- telefoni kartadagi raqamga teng hisob (SMS bilan tasdiqlangan) — kod bilan darhol ulanadi
 insert into public.student_private (id, "parentPhone", address, health) values ('s1','+998900000001','ZZADDR1 ko''chasi','ZZHEALTH1');
 insert into public.teachers (id, "teacherId", name, phone, pauses) values ('tch1','IQT-T1','Sinov O''qituvchi','+998900000003','[]');
 insert into public.staff (id, "staffId", name, phone, position) values ('st1','IQX-T1','Sinov Xodim','+998900000004','Qorovul');

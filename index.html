@@ -916,7 +916,7 @@ const T = {
     kab_login:"Kabinetdan foydalanish uchun avval tizimga kiring (Kirish tugmasi).",
     kab_prompt:"Farzandingizning maktab bergan ID raqamini kiriting (bir nechtasini qo‘shishingiz mumkin):",
     kab_ph:"Masalan: IQ-1004",kab_save:"Saqlash",kab_change:"ID ni o‘zgartirish",kab_add:"Qo‘shish",
-    kab_code_ph:"Maxfiy kod",kab_code_need:"Maxfiy kodni kiriting (maktabdan oling).",kab_code_bad:"Kod noto‘g‘ri. Maktab ma’muriyatidan oling.",kab_code_changed:"Bu kod almashtirilgan — yangi kodni maktabdan oling.",kab_pending:"So‘rov Direktorga yuborildi: farzand bog‘lanishini Direktor tasdiqlaydi (farzand boshqa hisobga allaqachon bog‘langan yoki siz o‘quvchi kodlarini ko‘radigan xodimsiz). Tasdiqlangach farzandingiz shu yerda ko‘rinadi.",kab_pending_chip:"Direktor tasdig‘ini kutmoqda",kab_noclaim:"Bu ish hisobi — farzand biriktirilmaydi. Farzandingiz bo‘lsa, alohida ota-ona hisobidan foydalaning.",
+    kab_code_ph:"Maxfiy kod",kab_code_need:"Maxfiy kodni kiriting (maktabdan oling).",kab_code_bad:"Kod noto‘g‘ri. Maktab ma’muriyatidan oling.",kab_code_changed:"Bu kod almashtirilgan — yangi kodni maktabdan oling.",kab_pending:"So‘rov Direktorga yuborildi: farzand bog‘lanishini Direktor tasdiqlaydi (farzand boshqa hisobga allaqachon bog‘langan yoki siz o‘quvchi kodlarini ko‘radigan xodimsiz). Tasdiqlangach farzandingiz shu yerda ko‘rinadi.",kab_pending_chip:"Direktor tasdig‘ini kutmoqda",kab_pending_cur:"Hisobingiz telefoni maktabdagi raqamga mos kelmadi — so‘rov sinf rahbariga yuborildi. U tasdiqlagach farzandingiz shu yerda ko‘rinadi. Tezroq bo‘lishi uchun sinf rahbariga qo‘ng‘iroq qiling.",kab_pending_cur_chip:"Sinf rahbari (kurator) tasdig‘i kutilmoqda",kab_pending_nocur:"Hisobingiz telefoni maktabdagi raqamga mos kelmadi — so‘rov Direktorga yuborildi. Tasdiqlangach farzandingiz shu yerda ko‘rinadi.",kab_rejected_chip:"Maktab tasdiqlamadi",kab_rejected:"Maktab so‘rovni tasdiqlamadi. Farzandingiz kartasidagi telefon raqamini maktabda to‘g‘rilating, so‘ng ID va kodni qayta kiriting.",kab_noclaim:"Bu ish hisobi — farzand biriktirilmaydi. Farzandingiz bo‘lsa, alohida ota-ona hisobidan foydalaning.",
     kab_children:"Farzandlaringiz",kab_remove:"Olib tashlash",kab_remove_q:"Bu farzand ro‘yxatdan olib tashlansinmi?",
     kab_dup:"Bu ID allaqachon qo‘shilgan.",
     kab_saveerr:"Saqlashda xatolik. Keyinroq urinib ko‘ring.",
@@ -1025,7 +1025,7 @@ const T = {
     kab_login:"Чтобы пользоваться кабинетом, сначала войдите (кнопка «Войти»).",
     kab_prompt:"Введите ID, выданный школой вашему ребёнку (можно добавить несколько):",
     kab_ph:"Например: IQ-1004",kab_save:"Сохранить",kab_change:"Изменить ID",kab_add:"Добавить",
-    kab_code_ph:"Секретный код",kab_code_need:"Введите секретный код (получите в школе).",kab_code_bad:"Неверный код. Обратитесь в администрацию школы.",kab_code_changed:"Этот код заменён — получите новый код в школе.",kab_pending:"Запрос отправлен директору: привязку ребёнка подтверждает директор (ребёнок уже привязан к другой учётной записи или вы сотрудник, который видит коды учеников). После подтверждения ребёнок появится здесь.",kab_pending_chip:"Ожидает подтверждения директора",kab_noclaim:"Это рабочая учётная запись — ребёнка привязать нельзя. Используйте отдельную родительскую учётную запись.",
+    kab_code_ph:"Секретный код",kab_code_need:"Введите секретный код (получите в школе).",kab_code_bad:"Неверный код. Обратитесь в администрацию школы.",kab_code_changed:"Этот код заменён — получите новый код в школе.",kab_pending:"Запрос отправлен директору: привязку ребёнка подтверждает директор (ребёнок уже привязан к другой учётной записи или вы сотрудник, который видит коды учеников). После подтверждения ребёнок появится здесь.",kab_pending_chip:"Ожидает подтверждения директора",kab_pending_cur:"Телефон вашей учётной записи не совпал с номером в школе — запрос отправлен классному руководителю. После его подтверждения ребёнок появится здесь. Чтобы ускорить, позвоните классному руководителю.",kab_pending_cur_chip:"Ожидает подтверждения классного руководителя (куратора)",kab_pending_nocur:"Телефон вашей учётной записи не совпал с номером в школе — запрос отправлен директору. После подтверждения ребёнок появится здесь.",kab_rejected_chip:"Школа не подтвердила",kab_rejected:"Школа не подтвердила запрос. Исправьте номер телефона в карточке ребёнка в школе, затем снова введите ID и код.",kab_noclaim:"Это рабочая учётная запись — ребёнка привязать нельзя. Используйте отдельную родительскую учётную запись.",
     kab_children:"Ваши дети",kab_remove:"Убрать",kab_remove_q:"Убрать этого ребёнка из списка?",
     kab_dup:"Этот ID уже добавлен.",
     kab_saveerr:"Ошибка сохранения. Попробуйте позже.",
@@ -1425,12 +1425,15 @@ function renderKabinet(){
   const childIds = A.getChildIds ? A.getChildIds() : (A.getChildId&&A.getChildId()?[A.getChildId()]:[]);
   const active = A.getActiveChild ? A.getActiveChild() : (childIds[0]||"");
   // Direktor tasdig'ini kutayotgan farzand (A7-01: kod ko'radigan xodim hisobi) — o'chiriladigan belgi, ma'lumoti ochilmaydi.
-  const pendingIds = A.getPendingChildIds ? A.getPendingChildIds() : [];
-  const pendChips = pendingIds.map(id=>`<div class="kab-chip" style="opacity:.75"><button class="kab-chip-main" type="button" disabled style="cursor:default"><b>${esc(id)}</b><span>⏳ ${esc(t.kab_pending_chip)}</span></button><button class="kab-chip-x" data-rm="${esc(id)}" aria-label="${esc(t.kab_remove)}">×</button></div>`).join('');
+  //   Telefoni kartaga mos kelmagan hisob (egasi qarori, 2026-12-29) — sinf rahbari tasdiqlaydi; rad etilsa — natijasi va nima qilish kerakligi.
+  const pendingIds = A.getPendingChildIds ? A.getPendingChildIds() : [], byCur = new Set(A.getCuratorChildIds ? A.getCuratorChildIds() : []);
+  const pendChips = pendingIds.map(id=>`<div class="kab-chip" style="opacity:.75"><button class="kab-chip-main" type="button" disabled style="cursor:default"><b>${esc(id)}</b><span>⏳ ${esc(byCur.has(id)?t.kab_pending_cur_chip:t.kab_pending_chip)}</span></button><button class="kab-chip-x" data-rm="${esc(id)}" aria-label="${esc(t.kab_remove)}">×</button></div>`).join('')
+    + (A.getRejectedChildIds ? A.getRejectedChildIds() : []).map(id=>`<div class="kab-chip" style="opacity:.85"><button class="kab-chip-main" type="button" disabled style="cursor:default"><b>${esc(id)}</b><span style="color:#B42318">✖ ${esc(t.kab_rejected_chip)}</span></button><button class="kab-chip-x" data-rm="${esc(id)}" aria-label="${esc(t.kab_remove)}">×</button></div><div class="small" style="flex-basis:100%;color:#B42318">${esc(t.kab_rejected)}</div>`).join('');
   // Ish hisobi (buxgalter, sotuvchi) farzand biriktirmaydi (claim_child va bazadagi qo'riqchi rad etadi) — shakl o'rniga izoh.
   const noClaim = ['accountant','sales'].includes(String((A.getRole && A.getRole()) || ''));
   const addForm = noClaim ? `<div class="kab-add"><div class="small" style="color:#5b6b66">${esc(t.kab_noclaim)}</div></div>` : `<div class="kab-add"><div class="search-form"><input id="kab-input" type="text" placeholder="${esc(t.kab_ph)}" aria-label="${esc(t.kab_prompt)}"><input id="kab-code" type="text" placeholder="${esc(t.kab_code_ph)}" aria-label="${esc(t.kab_code_ph)}" style="max-width:150px"><button id="kab-add-btn" type="button">${esc(t.kab_add)}</button></div>
       <div id="kab-msg" class="notfound" style="display:none;margin-top:10px"></div></div>`;
+  const pendTxt=r=>r.by==='curator'?t.kab_pending_cur:(r.by==='nocurator'?t.kab_pending_nocur:t.kab_pending);
   function wireAdd(){
     const btn=$("#kab-add-btn"), inp=$("#kab-input"); if(!btn||!inp) return;
     // ID mavjudligini endi server tekshiradi (claim_child: ID + maxfiy kod) — saytda boshqa o'quvchilar ro'yxati yo'q.
@@ -1440,8 +1443,8 @@ function renderKabinet(){
       if(!code){ if(msg){ msg.style.display="block"; msg.textContent=t.kab_code_need; } return; }
       const r=await A.addChild(val, code);
       if(r&&r.ok){ renderKabinet(); }
-      else if(r&&r.err==='pending'){ renderKabinet(); const m2=$("#kab-msg"); if(m2){ m2.style.display="block"; m2.textContent=t.kab_pending; } }
-      else if(msg){ msg.style.display="block"; msg.textContent=(r&&r.err==='changed')?t.kab_code_changed:((r&&r.err==='pending')?t.kab_pending:((r&&r.msg)||((r&&r.err==='code')?t.kab_code_bad:t.kab_saveerr))); }   // r.msg: server xabari (lockout / kod noto'g'ri); pending — kod ko'radigan xodim, Direktor tasdig'i kutilmoqda (A7-01)
+      else if(r&&r.err==='pending'){ renderKabinet(); const m2=$("#kab-msg"); if(m2){ m2.style.display="block"; m2.textContent=pendTxt(r); } }
+      else if(msg){ msg.style.display="block"; msg.textContent=(r&&r.err==='changed')?t.kab_code_changed:((r&&r.err==='pending')?pendTxt(r):((r&&r.msg)||((r&&r.err==='code')?t.kab_code_bad:t.kab_saveerr))); }   // r.msg: server xabari (lockout / kod noto'g'ri); pending — kod ko'radigan xodim, Direktor tasdig'i kutilmoqda (A7-01)
     };
     btn.onclick=add;
     inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); add(); } });
@@ -2755,6 +2758,7 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
       const { doc, getDoc, setDoc, updateDoc, serverTimestamp, collection, addDoc, getDocs, query, where, deleteDoc } = fsMod;
       let justLoggedIn = false, currentUser = null, childIds = [], activeChild = '', userRole = null;
       let loadErr = false;   // hisob yoki farzandlar o'qilmadi (tarmoq): kabinet «farzand yo'q» emas, «yuklanmadi, qayta urinish» deydi
+      let curatorChildIds = [], rejectedChildIds = [];   // kutilayotganlardan sinf rahbari ko'rayotganlari; rad etilganlari (faqat xabar)
       let pendingChildIds = [];   // Direktor tasdig'ini kutayotgan bog'lanishlar (A7-01) — faqat belgi; farzand ma'lumoti YUKLANMAYDI
       // Safari/iOS'да popup ishlamaydi (bo'sh sahifa) — shu qurilmalarда redirect ishlatamiz.
       async function googleSignIn(){
@@ -2806,7 +2810,8 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
       // Faol bog'lanishlar (qaytadi) + kutilayotganlari (pendingChildIds — kabinetda «Direktor tasdig'ini kutmoqda» belgisi; avval jim yo'qolardi).
       //   O'qib bo'lmasa — XATO tashlanadi (chaqiruvchi loadErr ni qo'yadi): bo'sh ro'yxat «farzandi yo'q» degani, xato esa emas.
       async function loadChildIds(uid){ try{ const snap=await getDocs(query(collection(db,'child_claims'), where('uid','==',uid))); const rows=snap.docs.map(d=>d.data()||{});
-          pendingChildIds=rows.filter(x=>String(x.status||'')==='pending').map(x=>String(x.studentId||'')).filter(Boolean);
+          const sids=a=>a.map(x=>String(x.studentId||'')).filter(Boolean), pend=rows.filter(x=>String(x.status||'')==='pending');
+          pendingChildIds=sids(pend); curatorChildIds=sids(pend.filter(x=>x.review==='curator')); rejectedChildIds=sids(rows.filter(x=>x.status==='rejected'));
           return rows.filter(x=>['','active'].includes(String(x.status||''))).map(x=>String(x.studentId||'')).filter(Boolean); }catch(e){ e.kids=true; throw e; } }
       // D6: farzand kartasi faqat O'Z farzandi qatoridan (xom 'students' — owns_student_doc RLS; boshqa bolalar ko'rinmaydi).
       //   Hujjat id'si studentId'dan farq qilishi mumkin (import): avval studentId bo'yicha AYNAN BITTA qator, topilmasa doc id.
@@ -2831,6 +2836,8 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         getRole: ()=>userRole,
         getChildIds: ()=>childIds.slice(),
         getPendingChildIds: ()=>pendingChildIds.filter(x=>!childIds.includes(x)),
+        getCuratorChildIds: ()=>curatorChildIds.slice(),
+        getRejectedChildIds: ()=>rejectedChildIds.slice(),
         getActiveChild: ()=>activeChild,
         getChildId: ()=>activeChild, // eski API bilan moslik
         async addChild(id, code){ id=String(id||'').trim(); code=String(code||'').trim(); if(!id) return {ok:false};
@@ -2840,7 +2847,7 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
           let res; try{ res = await fsMod.rpc('claim_child', { p_sid:id, p_code:code }); }
           catch(e){ return {ok:false, err:'code'}; }
           if(res && res.pending){ try{ childIds = await loadChildIds(currentUser.uid); }catch(e){ loadErr=true; } }   // kutilayotgan belgi darhol ko'rinsin
-          if(!res || !res.ok){ return {ok:false, err:(res&&res.locked)?'locked':((res&&res.reason==='code_changed')?'changed':((res&&res.pending)?'pending':'code')), msg:(res&&res.error)||'' }; }   // code_changed: eski (almashtirilgan) kod; pending: Direktor tasdig'i (A7-01)
+          if(!res || !res.ok){ return {ok:false, err:(res&&res.locked)?'locked':((res&&res.reason==='code_changed')?'changed':((res&&res.pending)?'pending':'code')), msg:(res&&res.error)||'', by:(res&&res.review)||'' }; }   // by: 'curator' | 'nocurator' (telefon mos emas) | '' — Direktor; code_changed: eski (almashtirilgan) kod; pending: Direktor tasdig'i (A7-01)
           try{ childIds = await loadChildIds(currentUser.uid); }catch(e){ loadErr=true; return {ok:false, err:'net', msg:kabTxt('kab_claimed_bad')}; }   // bog'landi, ro'yxat o'qilmadi — «kod noto'g'ri» emas
           // Bog'lanish KANONIK kalit bilan saqlanadi (claim_child -> studentId) — ota-ona doc id kiritgan bo'lsa ham.
           const cid=String((res&&res.studentId)||id);
@@ -2853,7 +2860,7 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
           let ids=null;
           try{ const snap=await getDocs(query(collection(db,'child_claims'), where('uid','==',currentUser.uid))); for(const dd of snap.docs){ if(String((dd.data()||{}).studentId||'')===id) await deleteDoc(doc(db,'child_claims',dd.id)); }
             ids=await loadChildIds(currentUser.uid); }catch(e){ return {ok:false}; }
-          if(ids.includes(id) || pendingChildIds.includes(id)) return {ok:false};
+          if(ids.includes(id) || pendingChildIds.includes(id) || rejectedChildIds.includes(id)) return {ok:false};
           childIds=ids; if(activeChild===id) activeChild=childIds[0]||''; await persistChildren(); return {ok:true}; },
         // Farzandlar o'qilmagan bo'lsa (tarmoq) — kabinet «Qayta urinish» ko'rsatadi
         loadFailed: ()=>loadErr,
@@ -2880,7 +2887,7 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         // R9-1: foydalanuvchi almashdi — oldingisining BARCHA shaxsiy holati darhol tozalanadi (avval yangi foydalanuvchining users qatori
         //   o'qilmasa yoki yo'q bo'lsa eski farzandlar, rol va tanlangan farzand qolardi); «endi kirdi» belgisi shu almashuvda BIR marta.
         const fresh=justLoggedIn; justLoggedIn=false;
-        childIds=[]; pendingChildIds=[]; activeChild=''; userRole=null; loadErr=false;
+        childIds=[]; pendingChildIds=[]; curatorChildIds=[]; rejectedChildIds=[]; activeChild=''; userRole=null; loadErr=false;
         try{ window.IqrorPublic && window.IqrorPublic.setChildren && window.IqrorPublic.setChildren({}); }catch(e){}
         if(!user){ setAuthUI(null); kabRefresh(); return; }
         await loadAccount(user, gen, fresh);

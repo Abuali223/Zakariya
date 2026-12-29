@@ -17,6 +17,13 @@ do $iqror_guard$ begin raise exception 'iqror: reattribute-avans.sql ALOHIDA ish
 --   ★ Money-move — faqat DIREKTOR/MOLIYA yoki server (service_role). BITTA tranzaksiya
 --     (atomik): apply_payment xato bersa — manbadan ayirish ham bekor bo'ladi.
 --
+--   KIMGA (egasi qarori, 2026-12-29): avans BOSHQA bolaga ko'chmaydi — faqat aka-ukaga (app.sibling_why — oila-qoidalar.sql: ikkala
+--     kartada bitta ota-ona telefoni va umumiy familiya / ota-ona ismi). Bu hammaga, Direktorga ham. Kim: Moliya menejeri (o'zi bajargani —
+--     tasdiq); Direktor — faqat faol Moliya menejeri hisobi bo'lmasa; server. Izoh majburiy, kim bajargani jurnalda (note) va tarixda.
+--   ADASHIB BIRIKTIRILGAN TO'LOV — avans ko'chirish emas: p_ref = shu to'lovning ID'si (payments.id). Shunda aka-uka sharti yo'q, lekin
+--     to'lov manba o'quvchiga biriktirilgan haqiqiy to'lov, summa undan oshmasligi va qo'llangan bo'lishi shart; bitta to'lov bir marta
+--     tuzatiladi; faqat Direktor yoki server. Hali biriktirilmagan to'lov avvalgidek (assign_payment, split_payment — ular bu yerga kirmaydi).
+--
 --   Ishlatish (admin TASDIQLAGACH, har biriга alohida). 5-argument p_ref — TAKRORLANISH
 --   himoyasi: bir xil ref bilan ikki marta ishga tushirilса, 2-marta {dup:true} qaytadi
 --   (pul ikki marta KO'CHMAYDI). Har ko'chirishga NOYOB ref bering:
@@ -34,9 +41,9 @@ declare
   v_claims jsonb;
   v_res jsonb;
   v_inserted int := 0;
-  v_k text;
+  v_k text; v_dfrom text; v_dto text; v_srv boolean; v_pay record; v_why text; v_actor text;
 begin
-  -- Ruxsat: pul ko'chirish — faqat direktor/moliya yoki server.
+  -- Ruxsat: pul ko'chirish — faqat direktor/moliya yoki server (kim qaysi holatda — quyida, o'quvchilar aniqlangach).
   v_claims := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
   if not (app.is_admin() or app.is_finance()
           or coalesce(v_claims->>'role','') = 'service_role') then
@@ -49,13 +56,41 @@ begin
   -- p_ref MAJBURIY: takrorlanish himoyasi (va audit izi) HAR DOIM bo'lsin. Refsiz
   --   ikki marta chaqirilса pul ikki marta ko'chib ketardi.
   if coalesce(p_ref, '') = '' then return jsonb_build_object('ok', false, 'reason', 'ref-required'); end if;
+  if length(btrim(coalesce(p_note, ''))) < 3 then
+    return jsonb_build_object('ok', false, 'reason', 'note-required', 'error', 'Nega ko''chirilayotganini yozing (kamida 3 belgi).');
+  end if;
 
   -- Kanonik studentId (audit-7 kabi): _id yoki studentId kelishi mumkin.
-  select "studentId" into v_from from public.students where id = p_from or "studentId" = p_from order by (id = p_from) desc limit 1;
+  select id, "studentId" into v_dfrom, v_from from public.students where id = p_from or "studentId" = p_from order by (id = p_from) desc limit 1;
   v_from := coalesce(nullif(v_from, ''), p_from);
-  select "studentId" into v_to   from public.students where id = p_to   or "studentId" = p_to   order by (id = p_to) desc limit 1;
+  select id, "studentId" into v_dto, v_to   from public.students where id = p_to   or "studentId" = p_to   order by (id = p_to) desc limit 1;
   v_to := coalesce(nullif(v_to, ''), p_to);
   if v_from = v_to then return jsonb_build_object('ok', false, 'reason', 'from=to'); end if;
+  if v_dto is null then return jsonb_build_object('ok', false, 'reason', 'student-notfound', 'error', 'Qabul qiluvchi o''quvchi topilmadi.'); end if;
+
+  -- Kimga va kim (egasi qarori 2026-12-29 — fayl boshidagi izoh).
+  v_srv := coalesce(v_claims->>'role','') = 'service_role';
+  select p.id, p."studentId" as sid, coalesce(p.amount, 0) as amount, coalesce(p.status, '') as status, coalesce(p.provider, '') as provider
+    into v_pay from public.payments p where p.id = p_ref;
+  if found then   -- adashib biriktirilgan to'lovni tuzatish
+    if not (app.is_admin() or v_srv) then
+      raise exception 'Adashib biriktirilgan to''lovni faqat Direktor tuzatadi' using errcode = '42501';
+    end if;
+    if coalesce(v_pay.sid, '') not in (v_from, v_dfrom) or v_pay.status not in ('applied', 'confirmed', 'paid') or v_pay.provider in ('reattr', 'credit')
+       or p_amount > v_pay.amount + 0.5 then
+      return jsonb_build_object('ok', false, 'reason', 'bad-payment',
+        'error', 'Bu to''lov manba o''quvchiga biriktirilgan emas, qo''llanmagan yoki summasi kam.');
+    end if;
+  else
+    v_why := case when v_dfrom is null then 'phone' else app.sibling_why(v_dfrom, v_dto) end;
+    if v_why <> '' then
+      return jsonb_build_object('ok', false, 'reason', 'not-siblings', 'why', v_why, 'error', app.sibling_text(v_why));
+    end if;
+    if not (v_srv or app.credit_move_ok()) then
+      return jsonb_build_object('ok', false, 'reason', 'finance-mgr', 'error', 'Avansni aka-ukaga Moliya menejeri ko''chiradi (egasi qarori).');
+    end if;
+  end if;
+  v_actor := coalesce((select coalesce(nullif(btrim(u.name), ''), nullif(btrim(u.email), ''), u.id) from public.users u where u.id = app.uid()), 'server');
 
   -- Manba avansини qulflab tekshiramiz.
   -- Audit 2026-12-17 (R8-7): IKKALA o'quvchining navbat qulfi OLDINDAN, bitta kanonik tartibda (qulf kaliti — hashtext — bo'yicha; split_payment
@@ -89,10 +124,10 @@ begin
   -- 1) Manbadan AYIRAMIZ + jurnal.
   update public.student_credit set credit = credit - p_amount, "updatedAt" = now() where id = v_from;
   select name into v_fname from public.students where id = v_from or "studentId" = v_from limit 1;
-  insert into public.credit_ledger(id, "studentId", "studentName", delta, "balanceAfter", reason, provider, "at")
+  insert into public.credit_ledger(id, "studentId", "studentName", delta, "balanceAfter", reason, provider, note, "at")
     values (gen_random_uuid()::text, v_from, coalesce(v_fname, ''), -p_amount, v_from_credit - p_amount,
             'reattribute-out' || case when coalesce(p_note,'') <> '' then ' → ' || p_to || ' (' || p_note || ')' else ' → ' || p_to end,
-            'reattr', now());
+            'reattr', case when v_pay.id is null then 'aka-ukaga; ' else 'adashib biriktirilgan to''lov; ' end || v_actor, now());
 
   -- 1b) TO'LOV YOZUVI ham pul bilan birga ko'chadi (Moliya tekshiruvi: P = I + C har o'quvchida). Ikki imzoli
   --     qator: manbadan −, qabul qiluvchiga + (provider 'reattr' — kassa/chek hisobotlariga KIRMAYDI). Avval yozuv

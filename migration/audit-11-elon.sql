@@ -36,22 +36,46 @@ do $iqror_guard$ begin raise exception 'iqror: audit-11-elon.sql ALOHIDA ishga t
 alter table public.child_claims add column if not exists "approvedBy" text;          -- tasdiqlagan Direktor (uid)
 alter table public.child_claims add column if not exists "approvedAt" timestamptz;
 
--- Direktor qarori: p_approve = true — bog'lanish faollashadi (approvedBy — himoya to'ri uni qayta o'tkazmaydi); false — so'rov o'chiriladi
---   (xodim keyin yana so'rashi mumkin; har urinish to'g'ri kod bilan). Faqat 'pending' bog'lanish.
+-- Qaror: p_approve = true — bog'lanish faollashadi (approvedBy — himoya to'ri uni qayta o'tkazmaydi). Faqat 'pending' bog'lanish.
+--   Direktor — istalgan so'rov. SINF RAHBARI (egasi qarori, 2026-12-29; oila-qoidalar.sql) — faqat hisob telefoni kartaga mos kelmagan va
+--   HOZIR o'z sinfidagi bolaning so'rovi, o'z hisobinikidan tashqari (app.curator_claims). Shu orada bola boshqa hisobga bog'langan bo'lsa,
+--   rahbar emas, Direktor hal qiladi (claim_child dagi «boshqa hisobga bog'langan bola» qoidasi) — so'rov Direktor navbatiga o'tadi.
+--   Rad: Direktor navbatidagi so'rov avvalgidek o'chiriladi (xodim keyin yana so'rashi mumkin); telefon sababli so'rov 'rejected' bo'lib
+--   qoladi — hech narsa ochmaydi, ota-ona natijani kabinetda ko'radi.
 create or replace function public.child_claim_decide(p_id text, p_approve boolean) returns jsonb
 language plpgsql security definer set search_path = public, app, pg_temp as $$
-declare v_st text;
+declare v_st text; v_rv text; v_uid text; v_doc text; v_dir boolean := app.is_admin();
 begin
-  if not app.is_admin() then raise exception 'Farzand bog''lanishini faqat Direktor tasdiqlaydi' using errcode = '42501'; end if;
+  if not v_dir and not exists (select 1 from app.curator_claims() q where q.id = p_id and app.uid() = any(q.curators)) then
+    -- rahbarning o'z sinfidagi, allaqachon ko'rilgan so'rovi (Direktor yoki o'zi boshqa oynada hal qilgan) — xato emas
+    if exists (select 1 from public.child_claims cc join public.students s on s.id = app.claim_row(cc."studentId", cc.code)
+                 join lateral app.class_curators(app.student_class_key(s.lang, s.grade, s."classLetter", s.track)) c on c.uid = app.uid()
+                where cc.id = p_id and cc.uid <> c.uid and cc.status in ('active', 'rejected')) then
+      return jsonb_build_object('ok', false, 'reason', 'not_pending');
+    end if;
+    raise exception 'Farzand bog''lanishini faqat Direktor tasdiqlaydi (telefoni mos kelmagan ota-onani — o''z sinfi rahbari)' using errcode = '42501';
+  end if;
   if coalesce(p_id, '') = '' or p_approve is null then return jsonb_build_object('ok', false, 'reason', 'bad_request'); end if;
-  select cc.status into v_st from public.child_claims cc where cc.id = p_id for update;
+  select cc.status, cc.review, cc.uid, app.claim_row(cc."studentId", cc.code) into v_st, v_rv, v_uid, v_doc from public.child_claims cc where cc.id = p_id for update;
   if not found then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
-  if v_st is distinct from 'pending' then return jsonb_build_object('ok', false, 'reason', 'not_pending'); end if;
+  if v_st is distinct from 'pending' or (v_rv is null and not v_dir) then return jsonb_build_object('ok', false, 'reason', 'not_pending'); end if;
   if p_approve then
+    if not v_dir and exists (
+         select 1 from public.child_claims o join public.students s on s.id = v_doc
+          where o.uid <> v_uid and coalesce(nullif(o.status, ''), 'active') = 'active' and o."studentId" in (s.id, s."studentId")
+            and not exists (select 1 from public.users u where u.id = o.uid and u.status = 'blocked')
+            and app.claim_row(o."studentId", o.code) = v_doc) then
+      update public.child_claims set review = null, "updatedAt" = now() where id = p_id;
+      return jsonb_build_object('ok', false, 'reason', 'director');
+    end if;
     update public.child_claims set status = 'active', "approvedBy" = app.uid(), "approvedAt" = now(), "updatedAt" = now() where id = p_id;
     return jsonb_build_object('ok', true, 'status', 'active');
   end if;
-  delete from public.child_claims where id = p_id;
+  if v_rv is not null then
+    update public.child_claims set status = 'rejected', "approvedBy" = app.uid(), "approvedAt" = now(), "updatedAt" = now() where id = p_id;
+  else
+    delete from public.child_claims where id = p_id;
+  end if;
   return jsonb_build_object('ok', true, 'status', 'rejected');
 end $$;
 revoke all on function public.child_claim_decide(text, boolean) from public, anon;

@@ -86,3 +86,9 @@ test('farzandni olib tashlash: xato yoki baza o‘chirmagan bo‘lsa — ok:fals
   const K = kids(); await K.login(); assert.equal((await K.A.removeChild('IQ-1')).ok, true); assert.deepEqual([...K.A.getChildIds()], []);
   K.S.bad = 'child_claims'; const r = await K.A.addChild('IQ-1', 'X'); assert.deepEqual([r.ok, r.err, r.msg], [false, 'net', 'kab_claimed_bad']);
 });
+test('farzandlar: sinf rahbaridagi va rad etilgan so‘rov alohida o‘qiladi, farzand bo‘lib ko‘rinmaydi; rad etilgani × bilan olinadi', async () => {
+  const c = (id, status, review) => ({ id: 'c' + id, uid: 'U', studentId: 'IQ-' + id, status, review });
+  const K = kids({ claims: [c(1, 'active'), c(2, 'pending', 'curator'), c(3, 'pending', 'nocurator'), c(4, 'pending', null), c(5, 'rejected', 'curator')] }); await K.login();
+  assert.deepEqual([[...K.A.getChildIds()], [...K.A.getPendingChildIds()], [...K.A.getCuratorChildIds()], [...K.A.getRejectedChildIds()]], [['IQ-1'], ['IQ-2', 'IQ-3', 'IQ-4'], ['IQ-2'], ['IQ-5']]);
+  assert.equal((await K.A.removeChild('IQ-5')).ok, true); assert.deepEqual([...K.A.getRejectedChildIds()], []);
+});

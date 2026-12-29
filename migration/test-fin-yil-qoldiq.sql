@@ -144,6 +144,7 @@ insert into public.users (id, email, name, role, status, "extraRoles") values
 on conflict (id) do update set role = excluded.role, status = excluded.status, email = excluded.email, name = excluded.name;
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", pauses)
   select 'Y-' || lpad(g::text, 2, '0'), 'Y-' || lpad(g::text, 2, '0'), 'Sinov ' || g, 5, 'A', 'uz', '', '[]' from generate_series(1, 12) g;
+insert into public.student_private (id, "fatherName", "parentPhone") values ('Y-08','Sinov Karim','998000002208'), ('Y-12','Sinov Karim','998000002208');   -- aka-uka: umumiy telefon va ota ismi (avans ko'chirish sharti)
 -- dekabr: 1 000 000 dan; 1–4 — to'lanmagan, 5–8 — to'langan, 9–12 — yarmi
 insert into public.invoices (id, "studentId", "studentName", month, amount, "baseAmount", "grossAmount", "discountParts", "paidAmount", status, "billedFrom", "billedTo", "createdAt")
   select 'Y-' || lpad(g::text, 2, '0') || '__2026-12', 'Y-' || lpad(g::text, 2, '0'), 'Sinov ' || g, '2026-12', 1000000, 1000000, 1000000, '{}',
@@ -196,7 +197,7 @@ select zz.chk('A6 biriktirilmagan dekabr to''lovi qaytarildi', zz.do('U_DIR', $q
 select zz.chk('A7 provayder dekabr to''lovini qaytardi (Y-09: 300 000)', zz.do('SRV', $q$select public.reverse_payment('Y-09__2026-12', 300000, 'click', 'clk_d9')::text$q$), '^ok$');
 update public.payments set status = 'reversed' where id = 'clk_d9';
 select zz.chk('A8 avans boshqa o''quvchiga ko''chdi: Y-08 → Y-12 (600 000: 500 000 dekabr qarziga, 100 000 yanvar fakturasiga)',
-  zz.do('U_DIR', $q$select public.reattribute_avans('Y-08', 'Y-12', 600000, 'sinov', 'ra_yil_1')::text$q$), '^ok$');
+  zz.do('U_FM', $q$select public.reattribute_avans('Y-08', 'Y-12', 600000, 'sinov', 'ra_yil_1')::text$q$), '^ok$');
 select zz.clock('2027-01-03 11:00+05');
 select zz.chk('A9 Click: dekabr qarzi va yanvar (Y-11: 900 000)', zz.click('clk_j11', 'Y-11', 900000), '^ok$');
 select zz.chk('A10 noyabr (vedomostsiz) maoshidan 1 000 000 va dekabrdan 1 500 000 berildi',
