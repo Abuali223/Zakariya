@@ -13,7 +13,8 @@ do $iqror_guard$ begin raise exception 'iqror: oila-qoidalar.sql ALOHIDA ishga t
 --   AKA-UKA (app.sibling_why) — «Aka-uka 10%» chegirmasi bilan bir xil belgi (admin.html computeSiblingSet): ikkala kartada bitta ota-ona
 --     telefoni VA umumiy familiya / ota-ona ismi. Bola kartasida «Aka-uka — oiladan chiqarish» belgisi bo'lsa — yo'q. 8 tadan ko'p
 --     o'qiyotgan bolaning kartasida turgan raqam (maktab raqami) dalil emas. Haqiqiy aka-uka tanilmasa — kartani to'g'rilash (qabulxona
---     yoki Direktor), Moliya menejeri kartani o'zgartira olmaydi: bitta odam o'zi «aka-uka» yasab, pul ko'chirmaydi.
+--     yoki Direktor), Moliya menejeri kartani o'zgartira olmaydi: bitta odam o'zi «aka-uka» yasab, pul ko'chirmaydi. Qo'shimcha lavozimi
+--     (masalan qabulxona) bilan kartani o'zi o'zgartirgan bo'lsa — 30 kun shu bolalar orasida ko'chira olmaydi (app.card_own_edit).
 --   HISOB TELEFONI (app.account_phone) — faqat SMS bilan tasdiqlangan raqam: kirish emaili shu raqamdan yasalgan hisob
 --     (998…@phone.…, auth/lib.cjs phoneToEmail). Google / email hisobida telefon yo'q deb olinadi.
 --   SINF RAHBARI (app.class_curators) — users."homeroomClasses" (yoki faqat kurator bo'lgan xodimning "assignedClasses"i) shu sinfni
@@ -115,6 +116,17 @@ language sql stable security definer set search_path = public, app, pg_temp as $
   select app.has_role('finance_mgr') or (app.is_admin() and not exists (
     select 1 from public.users u where u.role = 'finance_mgr' and coalesce(nullif(u.status, ''), 'active') = 'active'))
 $$;
+-- Chaqiruvchi shu ikki kartadan birining telefonini yoki ota-ona / bola F.I.Sh ini oxirgi 30 kunda O'ZI o'zgartirgan bo'lsa — oxirgi o'zgarish
+--   vaqti (o'zgarishlar tarixidan; yozilgan ustunlar: student-docs.sql, admission-crm.sql). null — o'zgartirmagan.
+--   Ism va F.I.Sh tarixga reliz 78 dan yoziladi: undan oldingi o'zgarish bu yerda ko'rinmaydi (telefon — ko'rinadi).
+create or replace function app.card_own_edit(p_a text, p_b text) returns timestamptz
+language sql stable security definer set search_path = public, app, pg_temp as $$
+  select max(c.at) from public.change_log c
+   where c.actor_uid = app.uid() and c.at > now() - interval '30 days'
+     and (c.tbl = 'student_private' and c.changes ?| array['parentPhone', 'parentPhone2', 'fatherName', 'motherName']
+          and c.row_id in (select s.id from public.students s where s.id in (p_a, p_b) union select s."studentId" from public.students s where s.id in (p_a, p_b))
+          or c.tbl = 'students' and c.changes ? 'name' and c.row_id in (p_a, p_b))
+$$;
 -- Sahifa uchun: shu bolaning aka-ukalari (faqat ism va sinf) va chaqiruvchi ko'chira oladimi. Direktor / Moliya menejeri.
 create or replace function public.credit_move_kids(p_sid text) returns jsonb
 language plpgsql stable security definer set search_path = public, app, pg_temp as $$
@@ -191,7 +203,7 @@ grant execute on function public.child_claim_queue() to authenticated;
 
 do $$ declare f text; begin
   foreach f in array array['app.card_phones(text)', 'app.card_stems(text)', 'app.phone_kids(text)', 'app.sibling_pair(text, text, boolean)', 'app.sibling_why(text, text)', 'app.sibling_text(text)',
-      'app.name_stems(text, boolean)', 'app.credit_move_ok()', 'app.account_phone(text)', 'app.class_curators(text)', 'app.curator_claims()'] loop
+      'app.name_stems(text, boolean)', 'app.credit_move_ok()', 'app.card_own_edit(text, text)', 'app.account_phone(text)', 'app.class_curators(text)', 'app.curator_claims()'] loop
     execute 'revoke all on function ' || f || ' from public, anon, authenticated';
   end loop;
 end $$;

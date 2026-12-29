@@ -293,6 +293,6 @@ grant execute on function public.restore_deleted_student(text) to authenticated,
 -- 8) O'zgarishlar tarixi
 select app.chlog_attach('enrollments', 'status,rejectReason,studentId,assignedTo,trialAt,source');
 select app.chlog_attach('class_seats', 'capacity');
-select app.chlog_attach('students',    'payStatus,activeFrom,stopFrom,pauses,grade,classLetter,track,lang,studentId,exitReason,exitAt');
+select app.chlog_attach('students',    '!name,payStatus,activeFrom,stopFrom,pauses,grade,classLetter,track,lang,studentId,exitReason,exitAt');   -- ism: faqat «o'zgardi» (app.card_own_edit — oila-qoidalar.sql)
 
 notify pgrst, 'reload schema';

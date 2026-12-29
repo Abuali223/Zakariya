@@ -1,6 +1,6 @@
 -- =====================================================================
 -- test-oila-qoidalar.sql — egasining ikki qarori (2026-12-29; oila-qoidalar.sql, reattribute-avans.sql, payer-code-mask.sql, audit-11-elon.sql):
---   (A) avans faqat aka-ukaga ko'chadi: telefon va familiya belgisi, rad sababi, kim (Moliya menejeri; u yo'q bo'lsa Direktor), izoh, tarix;
+--   (A) avans faqat aka-ukaga ko'chadi: telefon va familiya belgisi, rad sababi, kim (Moliya menejeri; u yo'q bo'lsa Direktor; kartani o'zi o'zgartirgani — yo'q), izoh, tarix;
 --   (B) adashib biriktirilgan to'lovni tuzatish — to'lov ID'si bilan, faqat Direktor / server;
 --   (C) ota-ona hisobi telefoni kartaga mos — darhol; mos emas / telefonsiz — sinf rahbari, rahbar yo'q bo'lsa Direktor;
 --   (D) rahbar faqat o'z sinfini ko'radi, ortiqcha ma'lumot berilmaydi; rad, qayta so'rov, chegaralar; eski bog'lanishlar va eski navbat.
@@ -103,10 +103,33 @@ select zz.chk('A12 ro''yxat boshqa rollarga yopiq', left(zz.as('U_KAS', $q$selec
 savepoint fm;
 update public.users set status = 'blocked' where id = 'U_FM';
 select zz.chk('A13 faol Moliya menejeri yo''q — Direktor ko''chira oladi, begona bolaga — baribir yo''q', zz.mv('U_DIR','A1','A2',1000,'r8') || ' ' || zz.mv('U_DIR','A1','C1',1000,'r9'), '^true phone$');
+select json_agg(r) as natija from zz.res r \gset
 rollback to savepoint fm;
+insert into zz.res (name, got, pat, ok) select x.name, x.got, x.pat, x.ok from json_to_recordset(:'natija') x(n int, name text, got text, pat text, ok boolean) where x.name not in (select name from zz.res) order by x.n;   -- natijalar orqaga qaytmaydi
 select zz.chk('A14 karta to''g''rilangach (qabulxona) — aka-uka taniladi', zz.as('U_REC', $q$select public.student_private_put('C1', '{"parentPhone2":"998000005001"}')::text$q$) || ' ' || zz.mv('U_DIR','A1','C1',1000,'r10'), '^\{.*\} finance-mgr$');
 update public.student_private set "parentPhone2" = null where id = 'C1';
 select zz.chk('A15 Moliya menejeri kartani o''zi o''zgartira olmaydi', zz.as('U_FM', $q$with u as (update public.student_private set "parentPhone2" = '998000005001' where id = 'C1' returning 1) select count(*)::text from u$q$), '^(0|ERR 42501.*)$');
+
+-- Kartani o'zi o'zgartirgan (qo'shimcha lavozimi — qabulxona) Moliya menejeri shu bolalar orasida 30 kun ko'chira olmaydi
+savepoint own;
+insert into public.users (id, email, name, role, status, verified, "extraRoles") values ('U_FM2','f2@example.org','Sinov Moliya 2','finance_mgr','active',true,'[]');
+update public.users set "extraRoles" = '["reception"]' where id = 'U_FM';
+select zz.chk('A16 lavozimning o''zi to''sqinlik emas; boshqa maydon (manzil) ham', zz.as('U_FM', $q$select public.student_private_put('A2', '{"address":"Sinov ko''cha"}')::text$q$) || zz.mv('U_FM','A1','A2',1000,'o1'), '\}true$');
+select zz.chk('A16b telefonni o''zi o''zgartirgan — rad', zz.as('U_FM', $q$select public.student_private_put('A2', '{"parentPhone":"998000005078"}')::text$q$), 'ok');
+select zz.chk('A16c … qabul qiluvchi va manba kartasida ham; sababi va muddati aytiladi', zz.mv('U_FM','A1','A2',1000,'o2') || ' ' || zz.as('U_FM', $q$select r ->> 'error' from public.reattribute_avans('A2','A1',1000,'sinov','o3') r$q$),
+  '^own-edit .*o''zingiz o''zgartirgansiz.*Boshqa Moliya menejeri.*' || to_char((now() + interval '30 days') at time zone 'Asia/Tashkent', 'DD\.MM\.YYYY'));
+select zz.chk('A16d … boshqa aka-ukaga (kartalariga tegmagan) — o''tadi; boshqa Moliya menejeri — hammasini', zz.mv('U_FM','A1','A3',1000,'o4') || ' ' || zz.mv('U_FM2','A1','A2',1000,'o5'), '^true true$');
+select zz.chk('A16e … Direktor qoidasi o''zgarmagan', zz.mv('U_DIR','A1','A2',1000,'o6'), '^finance-mgr$');
+update public.change_log set at = now() - interval '31 days' where actor_uid = 'U_FM';
+select zz.chk('A16f 30 kundan keyin — o''tadi', zz.mv('U_FM','A1','A2',1000,'o7'), '^true$');
+select zz.chk('A16g ota-ona F.I.Sh', zz.as('U_FM', $q$select public.student_private_put('A3', '{"motherName":"Karimova Nodira"}')::text$q$), 'ok');
+select zz.chk('A16h', zz.mv('U_FM','A1','A3',1000,'o8'), '^own-edit$');
+select zz.chk('A16i bola familiyasi', zz.as('U_FM', $q$with u as (update public.students set name = 'Karimova Malika Botirovna' where id = 'A2' returning 1) select count(*)::text from u$q$), '^1$');
+select zz.chk('A16j', zz.mv('U_FM','A1','A2',1000,'o9'), '^own-edit$');
+select zz.chk('A16k tarixda ism va F.I.Sh qiymatsiz — faqat «o''zgardi»', (select string_agg(distinct changes::text, ' ' order by changes::text) from public.change_log where actor_uid = 'U_FM' and (changes ? 'name' or changes ? 'motherName')), '^\{"motherName": \["\*\*\*", "\*\*\*"\]\} \{"name": \["\*\*\*", "\*\*\*"\]\}$');
+select json_agg(r) as natija from zz.res r \gset
+rollback to savepoint own;
+insert into zz.res (name, got, pat, ok) select x.name, x.got, x.pat, x.ok from json_to_recordset(:'natija') x(n int, name text, got text, pat text, ok boolean) where x.name not in (select name from zz.res) order by x.n;   -- natijalar orqaga qaytmaydi
 
 -- ===== (B) adashib biriktirilgan to'lov =====
 select zz.chk('B1 Moliya menejeri — yo''q', left(zz.mv('U_FM','A1','C1',400000,'click_x1'), 9), '^ERR 42501$');
