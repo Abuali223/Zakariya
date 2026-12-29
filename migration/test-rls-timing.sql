@@ -1,7 +1,7 @@
 -- =====================================================================
 -- test-rls-timing.sql — RLS orqali VAQT BO'YICHA SIZISH yopilganini tekshirish (migration/rls-timing.sql, rls-initplan.sql,
 --   reports-roles.sql users_upd; mustaqil tekshiruv 2026-11-19, SESSIYA-ISHLARI.md §85):
---   (A) anon — faqat ochiq sayt kontenti (yopiq ro'yxat); maxfiy jadval / ko'rinish — 42501; INSERT — faqat applications (public-forms.sql);
+--   (A) anon — faqat ochiq sayt kontenti (yopiq ro'yxat); maxfiy jadval / ko'rinish — 42501; INSERT — faqat enrollments va applications (public-forms.sql tekshiruvi bilan);
 --   (P) policy va ko'rinishlarda qatorga bog'liq egalik / sinf yordamchilarining XOM chaqiruvi yo'q (hammasi bir martalik o'ramda);
 --       users policy'lari InitPlan o'ramida, users_upd o'zini subso'rov bilan o'qimaydi; profilni saqlash ishlaydi, himoya saqlangan;
 --   (E) TENGLIK: app.my_child_sids() / app.my_student_docs() — owns_child / owns_student_doc bilan barcha kalitlarda (hujjat id,
@@ -127,14 +127,14 @@ select zz.chk('A01 anon SELECT / UPDATE / DELETE — faqat ochiq sayt kontenti (
     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'p', 'f')
       and (has_table_privilege('anon', c.oid, 'SELECT') or has_table_privilege('anon', c.oid, 'UPDATE') or has_table_privilege('anon', c.oid, 'DELETE'))),
   '^achievements_school,achievements_students,admission_steps,bus_routes_public,classes,config,events,exam_questions,exams,faq,gallery,news,plans,settings,teachers_public,testimonials$');
-select zz.chk('A02 anon: maxfiy jadval / ko''rinish — 42501 (filtr bilan ham); ochiq kontent — o''qiladi; ariza INSERT — faqat applications (qabul arizasi — site_enroll RPC)',
+select zz.chk('A02 anon: maxfiy jadval / ko''rinish — 42501 (filtr bilan ham); ochiq kontent — o''qiladi; ariza INSERT — enrollments va applications (tekshiruvli trigger bilan)',
   zz.as(null, $q$select count(*)::text from public.student_phones where "parentPhone" >= '+9'$q$) || ' | '
   || zz.as(null, $q$select count(*)::text from public.student_private where "parentPhone" >= '+9'$q$) || ' | '
   || zz.as(null, $q$select count(*)::text from public.students where name >= 'S'$q$) || ' | '
   || zz.as(null, $q$select count(*)::text from public.users where phone >= '9'$q$) || ' | '
   || zz.as(null, 'select count(*)::text from public.news') || ' | '
   || has_table_privilege('anon', 'public.enrollments', 'INSERT')::text || has_table_privilege('anon', 'public.applications', 'INSERT')::text,
-  '^ERR 42501 [^|]* \| ERR 42501 [^|]* \| ERR 42501 [^|]* \| ERR 42501 [^|]* \| 0 \| falsetrue$');
+  '^ERR 42501 [^|]* \| ERR 42501 [^|]* \| ERR 42501 [^|]* \| ERR 42501 [^|]* \| 0 \| truetrue$');
 
 -- ========== (P) policy / ko'rinish tuzilmasi ==========
 select zz.chk('P01 policy''larda qatorga bog''liq egalik / sinf yordamchisining XOM chaqiruvi yo''q (USING va WITH CHECK)',
