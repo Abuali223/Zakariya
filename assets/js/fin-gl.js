@@ -15,6 +15,8 @@
 //   fin-gl-cf.sql — fin_gl_cf (F5.2, «Pul oqimi» varag'i: BHMS 9, 4-shakl statiyalar bo'yicha — qoralama; relizi ≥ 47 — o.cf).
 //   fin-gl-accrual.sql — fin_gl_accrual (F5.3, «Hisoblash matritsasi» varag'i: statiya × oy, = 2-shakl 270; relizi ≥ 48 — o.accrual).
 //   fin-gl-control.sql — fin_gl_control (F5.5, «Nazorat» varag'i: butunlik, qoldiqlar, ko'rib chiqish; relizi ≥ 50 — o.control).
+//   fin-gl-opening.sql — fin_gl_opening_state / _build / _set / _approve / _void (F4.4, «Boshlang‘ich qoldiq» varag'i: suratdan tuzish, buxgalter
+//   qatorlari va nazorat raqamlari, Direktor tasdig'i; kim nima qila olishini server aytadi — state.can).
 //   Kirish:  openGL(ctx, o) — o: { today, isDir, payroll, manual, export, recon, target, forms, cf, accrual, control }
 //            Sof funksiyalar (fin-gl.test.mjs): monthRange, anText, sourceLabel, kindLabel, osvSheet, osvDrill, cardSheet, journalSheet,
 //            analysisSheet, fileName, stepLabel, mc1Label, closeSummary, payWho, paySummary, taxPayload, payrollSheet,
@@ -48,7 +50,7 @@ const KIND_LBL = { auto: 'avto', manual: 'qo‘lda', opening: 'boshl. qoldiq', c
 const SRC_LBL = { cash_doc: 'Kassa hujjati', cash_fix: 'Qayta tasnif (kassa)', invoice: 'Faktura', payment: 'To‘lov', credit: 'Avans (kredit)',
   bank_line: 'Bank ko‘chirmasi qatori', exp_doc: 'Xarajat hujjati', gl_close: 'Oy yopish', gl_opening: 'Boshlang‘ich qoldiq', payroll: 'Ish haqi vedomosti',
   target_use: 'Maqsadli foydalanish (8840)' };
-const TABS = [['osv', 'OSV'], ['card', 'Kartochka'], ['journal', 'Jurnal'], ['analysis', 'Hisob tahlili'], ['close', 'Oy yopish'], ['recon', 'Solishtiruv'], ['payroll', 'Maosh'], ['manual', 'Qo‘lda yozuv'], ['target', 'Maqsadli reyestr'], ['forms', 'Hisobot shakllari'], ['cf', 'Pul oqimi'], ['accrual', 'Hisoblash matritsasi'], ['control', 'Nazorat']];
+const TABS = [['osv', 'OSV'], ['card', 'Kartochka'], ['journal', 'Jurnal'], ['analysis', 'Hisob tahlili'], ['close', 'Oy yopish'], ['recon', 'Solishtiruv'], ['payroll', 'Maosh'], ['manual', 'Qo‘lda yozuv'], ['target', 'Maqsadli reyestr'], ['forms', 'Hisobot shakllari'], ['cf', 'Pul oqimi'], ['accrual', 'Hisoblash matritsasi'], ['control', 'Nazorat'], ['opening', 'Boshlang‘ich qoldiq']];
 const tabs = () => TABS.filter(([k]) => (k !== 'payroll' || O.payroll) && (k !== 'manual' || O.manual) && (k !== 'recon' || O.recon) && (k !== 'target' || O.target) && (k !== 'forms' || O.forms) && (k !== 'cf' || O.cf) && (k !== 'accrual' || O.accrual) && (k !== 'control' || O.control));
 
 // ---------------------------------------------------------------- sof funksiyalar
@@ -649,6 +651,81 @@ export function packSheets(X, o = {}) {
 }
 export const packFileName = X => `bosh-kitob-toplam-${(X && X.month) || ''}${X && X.masked ? '-ismsiz' : ''}.xlsx`;
 
+// ---------------------------------------------------------------- boshlang'ich qoldiq (F4.4)
+const dk = v => (num(v) ? `${som(Math.abs(r2(v)))} ${num(v) > 0 ? 'Dt' : 'Kt'}` : '0');
+const OPN_WHY = {
+  no_snapshot: d => `${d} holati surati biriktirilmagan — «Suratdan tuzish»ni bosing`,
+  snapshot_hash: () => 'Surat ma’lumoti buzilgan (nazorat yig‘indisi mos emas) — Direktor yangi surat oladi',
+  snapshot_newer: () => 'Yangiroq surat bor — «Qayta tuzish»ni bosing',
+  not_locked: d => `${d} gacha bo‘lgan davr hali yopilmagan — Direktor «Kassa» → «Davr»da suratni davrni yopib oladi`,
+  period_locked: () => 'Bosh kitobning birinchi oyi qulflangan — avval Direktor oyni qayta ochadi',
+  future: () => 'Bosh kitob boshlanadigan kun hali kelmagan',
+  problem_errors: () => 'Pastdagi ro‘yxatda xato (⛔) bor — avval uni hal qiling, keyin qayta tuzing',
+  empty: () => 'Hali birorta qator yo‘q',
+  unbalanced: () => 'Debet va kredit jami teng emas — yetishmayotgan hisobvaraqlarni (ustav, foyda, asosiy vositalar …) kiriting',
+  control_missing: (d, a) => `${a}: buxgalter dasturidagi qoldiq kiritilmagan`,
+  control_diff: (d, a) => `${a}: buxgalter raqami bilan farq bor`,
+};
+export function openWhy(code, asOf) {
+  const [k, a] = String(code || '').split(':');
+  return Object.prototype.hasOwnProperty.call(OPN_WHY, k) ? OPN_WHY[k](dmy(asOf), a || '') : String(code || '');
+}
+export function openSummary(S) {
+  if (!S) return { text: '', tone: 'muted' };
+  const o = S.opening, d = dmy(S.asOf);
+  if (!o) return { text: (S.snapshots || []).length ? `${d} holati: hali tuzilmagan` : `${d} holati surati hali olinmagan`, tone: 'muted' };
+  if (o.status === 'approved') return { text: `Tasdiqlangan — ${o.approvedByName || ''}, ${dmy(o.approvedAt)}`, tone: 'ok' };
+  if (o.status === 'void') return { text: `Bekor qilingan — ${o.voidReason || ''}`, tone: 'muted' };
+  const n = ((o.check || {}).reasons || []).length;
+  return n ? { text: `Tuzilmoqda — tasdiqlashgacha ${n} ta ish qoldi`, tone: 'warn' } : { text: 'Tayyor — Direktor tasdig‘ini kutmoqda', tone: 'ok' };
+}
+// tahrir formasi: har hisobvaraq uchun buxgalter raqami (bo'sh — kiritilmagan, 0 — qoldiq yo'q) va buxgalter qatorlari.
+//   full — server hamma qatorni berganmi (5000 dan ko'p bo'lsa — yo'q: unda qatorlar tahrirlanmaydi, aks holda ko'rinmagani o'chib ketardi)
+export function openForm(S) {
+  const o = (S && S.opening) || {}, A = (o.check || {}).accounts || [];
+  return { dirty: false, full: (o.lines || []).length >= A.reduce((s, a) => s + num(a.lines), 0), note: o.note || '',
+    ctl: A.map(a => ({ account: a.account, fixed: true, side: num(a.control == null ? a.total : a.control) < 0 ? 'K' : 'D', amount: a.control == null ? '' : som(Math.abs(num(a.control))) })),
+    lines: (o.lines || []).filter(l => l.origin === 'accountant').map(l => ({ side: num(l.debit) ? 'D' : 'K', account: l.account, amount: som(num(l.debit) || num(l.credit)),
+      articleId: l.articleId || '', an: anStr(l.analytics), note: l.note || '' })) };
+}
+export function openPayload(f, S) {
+  const o = (S && S.opening) || {}, sys = new Set(((o.check || {}).accounts || []).filter(a => a.required).map(a => a.account));
+  const p = { id: o.id, rev: o.rev, note: String((f && f.note) || '').trim(), controls: [] }, seen = new Set();
+  const side = (x, v) => ({ debit: x.side === 'K' ? 0 : v, credit: x.side === 'K' ? v : 0 });
+  for (const x of (f && f.ctl) || []) {
+    const a = String(x.account || '').trim(), t = String(x.amount == null ? '' : x.amount).trim();
+    if (!t) continue;
+    if (!a) return { err: 'Nazorat raqami: hisobvaraq yozilmagan' };
+    const v = parseAmt(t); if (v == null) return { err: `${a}: nazorat raqami noto‘g‘ri («${t}»)` };
+    if (seen.has(a)) return { err: `${a}: nazorat raqami ikki marta kiritilgan` }; seen.add(a);
+    p.controls.push({ account: a, ...side(x, v) });
+  }
+  if (!f || !f.full) return { p };
+  p.lines = [];
+  for (const [i, x] of (f.lines || []).entries()) {
+    const a = String(x.account || '').trim(), n = i + 1;
+    if (!a && !String(x.amount || '').trim()) continue;   // bo'sh qator
+    if (!a) return { err: `${n}-qator: hisobvaraq yozilmagan` };
+    const v = parseAmt(x.amount); if (!v) return { err: `${n}-qator (${a}): summa noto‘g‘ri` };
+    const an = parseAn(x.an, true); if (an.err) return { err: `${n}-qator (${a}): ${an.err}` };
+    const note = String(x.note || '').trim();
+    if (sys.has(a) && note.length < 3) return { err: `${n}-qator: ${a} ni dastur o‘zi hisoblagan — qo‘shimcha qatorga izoh yozing (farq sababi)` };
+    p.lines.push({ account: a, ...side(x, v), articleId: String(x.articleId || '').trim().toUpperCase() || null, analytics: an.an, note });
+  }
+  return { p };
+}
+export function openSheet(S, o = {}) {
+  const x = S.opening || {}, c = x.check || {};
+  const rows = [[o.org || 'Iqror Academy'], [`Bosh kitobning boshlang‘ich qoldig‘i — ${dmy(S.asOf)} holatiga`], [openSummary(S).text], [],
+    ['Hisobvaraq', 'Nomi', 'Dastur hisobi', 'Tuzatish (yanvar)', 'Buxgalter qatorlari', 'Jami (Dt +, Kt −)', 'Buxgalter raqami', 'Farq']];
+  for (const a of c.accounts || []) rows.push([a.account, a.name || '', r2(a.system), r2(a.adjust), r2(a.accountant), r2(a.total), a.control == null ? '' : r2(a.control), a.diff == null ? '' : r2(a.diff)]);
+  rows.push([], ['Debet jami', '', '', '', '', r2(c.debit)], ['Kredit jami', '', '', '', '', r2(c.credit)], ['Farq (0000)', '', '', '', '', r2(num(c.credit) - num(c.debit))]);
+  if ((x.problems || []).length) { rows.push([], ['Muammo va ogohlantirishlar'], ['Daraja', 'Matn', 'Summa']); for (const p of x.problems) rows.push([CTL_LVL[p.level] || p.level, p.message, p.amount == null ? '' : r2(p.amount)]); }
+  if ((c.reasons || []).length) { rows.push([], ['Tasdiqlash uchun qolgan ishlar']); for (const k of c.reasons) rows.push([openWhy(k, S.asOf)]); }
+  return { name: 'Boshlangich qoldiq', rows, cols: [12, 40, 18, 18, 18, 18, 18, 16].map(w => ({ wch: w })) };
+}
+export const openFileName = S => `bosh-kitob-boshlangich-qoldiq-${(S && S.asOf) || ''}.xlsx`;
+
 // ---------------------------------------------------------------- oyna
 export async function openGL(ctx, o) {
   C = ctx; O = o || {};
@@ -664,10 +741,10 @@ export async function openGL(ctx, o) {
       <div id="gl-doc" style="margin-top:10px"></div>
     </div>
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button>${O.export ? '<button type="button" class="btn ghost2" id="gl-pack" title="E5–E8 va 1C shabloni — tanlangan oy (yoki «Boshi» sanasi oyi)">⬇ Oylik to‘plam (1C)</button><button type="button" class="btn ghost2" id="gl-pack-pdf" title="O‘sha to‘plam — PDF">⬇ To‘plam PDF</button>' : ''}<button type="button" class="btn ghost2" id="gl-pdf" disabled>⬇ PDF</button><button type="button" class="btn gold" id="gl-xlsx" disabled>⬇ Excel (XLSX)</button></div>`;
-  C.openModal('wide'); $('#m-x').onclick = C.closeModal; $('#m-cancel').onclick = C.closeModal;
-  $('#gl-tabs').onclick = ev => { const b = ev.target.closest('[data-tab]'); if (!b) return; SEL.tab = b.dataset.tab; openGL(C, O); };
+  C.openModal('wide'); $('#m-x').onclick = $('#m-cancel').onclick = () => { if (keepOpen()) C.closeModal(); };
+  $('#gl-tabs').onclick = ev => { const b = ev.target.closest('[data-tab]'); if (!b || !keepOpen()) return; SEL.tab = b.dataset.tab; openGL(C, O); };
   filters(today);
-  $('#gl-load').onclick = () => { readFilters(); load(); };
+  $('#gl-load').onclick = () => { if (!keepOpen()) return; readFilters(); load(); };
   $('#gl-xlsx').onclick = () => exportX(); $('#gl-pdf').onclick = () => exportX('pdf');
   if (O.export) { $('#gl-pack').onclick = () => { readFilters(); exportPack(); }; $('#gl-pack-pdf').onclick = () => { readFilters(); exportPack('pdf'); }; }
   load();
@@ -685,6 +762,7 @@ function filters(today) {
   else if (t === 'journal') F.innerHTML = per + acc(false) + lbl('Tur', `<select id="gl-kind" style="${FLD}">${opt('', '— hammasi —', SEL.kind)}${
     Object.keys(KIND_LBL).map(k => opt(k, KIND_LBL[k], SEL.kind)).join('')}</select>`) + lbl('Yozuv № yoki hujjat ID', `<input id="gl-q" value="${esc(SEL.q)}" style="${FLD}">`);
   else if (t === 'analysis') F.innerHTML = per + acc(true);
+  else if (t === 'opening') F.innerHTML = '';
   else F.innerHTML = lbl('Oy', `<input type="month" id="gl-month" value="${esc(SEL.month || '')}" style="${FLD}">`)
     + `<div class="small muted" style="align-self:end;padding-bottom:10px">${t === 'payroll' ? 'Bo‘sh — oxirgi tasdiqlangan tugagan oy' : t === 'manual' || t === 'target' ? 'Bo‘sh — joriy oy' : t === 'recon' || t === 'forms' || t === 'cf' || t === 'accrual' || t === 'control' ? 'Bo‘sh — o‘tgan oy' : 'Bo‘sh — oxirgi tugagan oy'}</div>`;
   void today;
@@ -709,6 +787,7 @@ async function call(limit) {
   if (SEL.tab === 'forms') return C.rpc('fin_gl_forms', { p: SEL.month ? { period: SEL.month } : {} });
   if (SEL.tab === 'cf') return C.rpc('fin_gl_cf', { p: SEL.month ? { period: SEL.month } : {} });
   if (SEL.tab === 'accrual') return C.rpc('fin_gl_accrual', { p: SEL.month ? { period: SEL.month } : {} });
+  if (SEL.tab === 'opening') return C.rpc('fin_gl_opening_state', {});
   if (SEL.tab === 'control') return C.rpc('fin_gl_control', { p: SEL.month ? { period: SEL.month } : {} });
   return C.rpc('fin_gl_close_state', { p_period: SEL.month || null });
 }
@@ -717,7 +796,7 @@ async function load() {
   if (['card', 'analysis'].includes(SEL.tab) && !SEL.account) { $('#gl-body').innerHTML = '<div class="empty">Hisobvaraqni kiriting (masalan, 4010) yoki OSV qatorini bosing.</div>'; return; }
   busy = true; R = null; $('#gl-xlsx').disabled = $('#gl-pdf').disabled = true; $('#gl-doc').innerHTML = '';
   $('#gl-body').innerHTML = '<div class="loading">Yuklanmoqda…</div>';
-  try { R = await call(500); draw(); $('#gl-xlsx').disabled = $('#gl-pdf').disabled = ['close', 'manual'].includes(SEL.tab) || (['forms', 'cf', 'accrual', 'control'].includes(SEL.tab) && !!R.notStarted); }
+  try { R = await call(500); draw(); $('#gl-xlsx').disabled = $('#gl-pdf').disabled = ['close', 'manual'].includes(SEL.tab) || (['forms', 'cf', 'accrual', 'control'].includes(SEL.tab) && !!R.notStarted) || (SEL.tab === 'opening' && !R.opening); }
   catch (e) { $('#gl-body').innerHTML = ''; C.toast(errText(e), true); }
   finally { busy = false; }
 }
@@ -727,6 +806,7 @@ async function exportData() {
   if (SEL.tab === 'forms') return { sheets: formsSheets(R, o), file: formsFileName(R), msg: '1-shakl va 2-shakl (qoralama)' };
   if (SEL.tab === 'cf') return { sheets: cfSheets(R, o), file: cfFileName(R), msg: '4-shakl pul oqimi (qoralama)' };
   if (SEL.tab === 'accrual') { const sh = accrualSheet(R, o); return { sheets: [sh], file: accrualFileName(R), msg: sh.name }; }
+  if (SEL.tab === 'opening') return { sheets: [openSheet(R, o)], file: openFileName(R), msg: 'boshlang‘ich qoldiq' };
   if (SEL.tab === 'control') { const sh = controlSheet(R, o); return { sheets: [sh], file: controlFileName(R), msg: sh.name + (R.masked ? ' (ismsiz)' : '') }; }
   const D = ['card', 'journal'].includes(SEL.tab) && R.truncated ? await call(5000) : R;   // eksport — 5000 qatorgacha
   const sh = { osv: osvSheet, card: cardSheet, journal: journalSheet, analysis: analysisSheet, payroll: payrollSheet, recon: reconSheet, target: targetSheet }[SEL.tab](D, o);
@@ -810,6 +890,7 @@ function draw() {
   else if (t === 'cf') drawCf();
   else if (t === 'accrual') drawAccrual();
   else if (t === 'control') drawControl();
+  else if (t === 'opening') drawOpening();
   else if (t === 'manual') drawManual();
   else drawClose();
 }
@@ -928,6 +1009,65 @@ function drawControl() {
     ${['integrity', 'balances', 'review'].map(g => `<h4 style="margin:12px 0 6px">${esc(CTL_GRP[g])}</h4><div class="tablewrap"><table class="tbl-checks"><thead><tr><th>Tekshiruv</th><th>Daraja</th><th>Izoh</th></tr></thead><tbody>${grp(g)}</tbody></table></div>`).join('')}
     ${list('Kech kiritilgan yozuvlar', it('late').rows, r => `№ ${r.no} · ${dmy(r.day)} · yozilgan ${dmy(r.createdDay)} · ${som(r.amount)} — ${r.basis || ''}`)}
     ${list('Storno va teskari yozuvlar', it('storno').rows, r => `№ ${r.no} · ${dmy(r.day)} · ${som(r.amount)}${r.of != null ? ` · asl № ${r.of}` : ''} — ${r.basis || ''}`)}`;
+}
+// Boshlang'ich qoldiq: hisob-kitob va tekshiruvlar serverda; bu yerda faqat ko'rsatish, buxgalter raqamlari va tugmalar.
+let OF = null;
+const keepOpen = () => { if (SEL.tab !== 'opening' || !OF || !OF.dirty || window.confirm('Boshlang‘ich qoldiqdagi o‘zgarishlar saqlanmagan. Tashlab ketilsinmi?')) { OF = null; return true; } return false; };
+function drawOpening() {
+  const S = R, B = $('#gl-body'), o = S.opening, sm = openSummary(S), tn = TONE[sm.tone], c = (o && o.check) || {}, can = S.can || { edit: true, approve: true };
+  const draft = !!o && o.status === 'draft', live = !!o && o.status !== 'void', ed = draft && can.edit, snaps = S.snapshots || [], sn = snaps[0];
+  if (draft && (!OF || OF.id !== o.id || OF.rev !== o.rev)) OF = Object.assign(openForm(S), { id: o.id, rev: o.rev });
+  const F = draft ? OF : null, probs = live ? o.problems || [] : [], ic = { error: '⛔', warn: '⚠️' };
+  const inp = (attr, v, ph, w) => `<input ${attr} value="${esc(v)}" placeholder="${esc(ph || '')}" style="${FLD};padding:7px 9px;min-width:${w || 110}px">`;
+  const sel = (attr, v) => `<select ${attr} style="${FLD};padding:7px 6px;width:auto">${opt('D', 'Dt', v)}${opt('K', 'Kt', v)}</select>`;
+  const accs = live ? c.accounts || [] : [];
+  const ctlCell = (a, i) => ed ? `<div style="display:flex;gap:4px">${inp(`data-oc="${i}" data-f="amount" inputmode="decimal" aria-label="${esc(a.account)} — buxgalter raqami"`, F.ctl[i].amount, a.required ? 'majburiy' : '', 120)}${sel(`data-oc="${i}" data-f="side"`, F.ctl[i].side)}</div>` : a.control == null ? '—' : esc(dk(a.control));
+  B.innerHTML = `<div class="small" style="background:#eef3f1;border-radius:10px;padding:10px 12px">${chip(sm.text, tn[0], tn[1])}
+      <div style="margin-top:4px">Bosh kitob <b>${esc(dmy(S.start))}</b> dan boshlanadi. Bu yerda har hisobvaraqning <b>${esc(dmy(S.asOf))}</b> oxiridagi qoldig‘i tuziladi va tasdiqlanadi.</div>
+      <div class="small muted">Tartib: 1) Direktor «Kassa» → «Davr»da ${esc(dmy(S.asOf))} holati suratini oladi; 2) buxgalter suratdan tuzadi va o‘z dasturidagi qoldiqlarni kiritadi; 3) hammasi mos bo‘lgach Direktor tasdiqlaydi. Dt — debet, Kt — kredit.</div>
+      <div class="small" style="margin-top:4px">${sn ? `Oxirgi surat: ${num(sn.version)}-versiya, olingan ${esc(dmy(sn.takenAt))}${sn.early ? ' · <b style="color:#B42318">kun tugamasdan olingan</b>' : ''}${sn.hashOk === false ? ' · <b style="color:#B42318">buzilgan</b>' : ''}${sn.locked ? ' · davr yopilgan' : ' · davr yopilmagan'}` : '<b style="color:#B54708">Surat hali yo‘q — tuzib bo‘lmaydi.</b>'}${o && o.builtAt && live ? ` · tuzilgan ${esc(dmy(o.builtAt))}, ${esc(o.builtByName || '')}` : ''}</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      ${can.edit && sn && (!live || draft) ? `<button type="button" class="btn ${draft ? 'ghost2' : 'gold'}" id="gl-obuild">${draft ? '↻ Qayta tuzish' : 'Suratdan tuzish'}</button>` : ''}
+      ${ed ? '<button type="button" class="btn gold" id="gl-osave">Saqlash</button>' : ''}
+      ${draft && can.approve ? `<button type="button" class="btn gold" id="gl-oappr"${c.ready && !F.dirty ? '' : ' disabled'} title="Hamma ish tugagach ochiladi">✓ Tasdiqlash</button>` : ''}
+      ${live && can.approve ? '<button type="button" class="btn ghost2" id="gl-ovoid">Bekor qilish</button>' : ''}</div>
+    <div id="gl-odirty" class="small" style="margin-top:6px;color:#B54708${ed && F.dirty ? '' : ';display:none'}">Saqlanmagan o‘zgarish bor — avval «Saqlash»ni bosing.</div>
+    ${draft && (c.reasons || []).length ? `<div class="small" style="margin-top:8px"><b>Tasdiqlashgacha qolgan ishlar</b><ul style="margin:4px 0 0 18px">${c.reasons.map(k => `<li>${esc(openWhy(k, S.asOf))}</li>`).join('')}</ul></div>` : ''}
+    ${probs.length ? `<div class="small" style="margin-top:8px"><b>Dastur topgan holatlar</b><ul style="margin:4px 0 0 18px">${probs.slice(0, 100).map(p => `<li>${ic[p.level] || 'ℹ️'} ${esc(p.message)}${num(p.amount) ? ` — ${esc(som(p.amount))} so‘m` : ''}</li>`).join('')}</ul>${probs.length > 100 ? `<div class="muted">… yana ${probs.length - 100} ta (Excelda to‘liq)</div>` : ''}</div>` : ''}
+    ${live ? `<h4 style="margin:12px 0 6px">Hisobvaraqlar bo‘yicha qoldiq</h4>
+    ${accs.length ? `<div class="tablewrap"><table id="gl-oacc"><thead><tr><th>Hisob</th><th style="text-align:right">Dastur hisobi</th><th style="text-align:right">Buxgalter qo‘shgan</th><th style="text-align:right">Jami</th><th>Buxgalter dasturidagi qoldiq</th><th style="text-align:right">Farq</th></tr></thead><tbody>
+      ${accs.map((a, i) => `<tr><td data-label="Hisob"><b>${esc(a.account)}</b> ${esc(a.name || '')}${num(a.lines) ? ` <button type="button" class="btn sm ghost2" data-ol-show="${esc(a.account)}">${num(a.lines)} qator</button>` : ''}</td>
+        <td data-label="Dastur hisobi" style="text-align:right;white-space:nowrap">${esc(dk(num(a.system) + num(a.adjust)))}${num(a.adjust) ? `<div class="small muted">shundan yanvar tuzatishi ${esc(dk(a.adjust))}</div>` : ''}</td>
+        <td data-label="Buxgalter qo‘shgan" style="text-align:right;white-space:nowrap">${esc(num(a.accountant) ? dk(a.accountant) : '')}</td><td data-label="Jami" style="text-align:right;white-space:nowrap"><b>${esc(dk(a.total))}</b></td>
+        <td data-label="Buxgalter dasturidagi qoldiq">${ctlCell(a, i)}</td><td data-label="Farq" style="text-align:right;white-space:nowrap;${a.ok ? '' : 'color:#B42318'}">${a.diff == null ? (a.required ? 'kiritilmagan' : '') : num(a.diff) ? esc(dk(a.diff)) : '✓ mos'}</td></tr>`).join('')}
+      <tr><td><b>Jami</b></td><td colspan="5"><b>Debet ${esc(som(c.debit))} · Kredit ${esc(som(c.credit))}</b> ${num(c.debit) === num(c.credit) ? chip('✓ teng', '#027A48', '#ECFDF3') : chip(`farq ${som(Math.abs(num(c.credit) - num(c.debit)))}`, '#B42318', '#FDECEC')}</td></tr></tbody></table></div>`
+      : '<div class="empty">Hali qator yo‘q.</div>'}` : ''}
+    ${ed ? `<h4 style="margin:12px 0 6px">Buxgalter qatorlari</h4><div class="small muted">Dastur bilmaydigan qoldiqlar: asosiy vositalar, materiallar, soliqlar, ustav, taqsimlanmagan foyda va boshqalar. Dastur hisoblagan hisobvaraqqa qo‘shilsa — izoh majburiy.</div>
+      ${F.full ? `<div class="tablewrap" style="margin-top:6px"><table id="gl-oln"><thead><tr><th>Hisob</th><th>Tomon</th><th>Summa</th><th>Statiya</th><th>Tahlil</th><th>Izoh</th><th></th></tr></thead><tbody>
+        ${F.lines.map((l, i) => { const f = (k, ph, w) => inp(`data-ol="${i}" data-f="${k}" aria-label="${i + 1}-qator"`, l[k], ph, w);
+          return `<tr><td data-label="Hisob">${f('account', '0130', 70)}</td><td data-label="Tomon">${sel(`data-ol="${i}" data-f="side"`, l.side)}</td><td data-label="Summa">${f('amount', '1 000 000', 120)}</td><td data-label="Statiya">${f('articleId', 'ixtiyoriy', 80)}</td>
+            <td data-label="Tahlil">${f('an', 'S=…, E=…', 110)}</td><td data-label="Izoh">${f('note', '', 140)}</td><td><button type="button" class="btn sm ghost2" data-odel="${i}" title="Qatorni o‘chirish">×</button></td></tr>`; }).join('')}</tbody></table></div>
+        <div style="margin-top:6px"><button type="button" class="btn ghost2" id="gl-oadd">+ Qator</button></div>` : '<div class="small" style="color:#B54708;margin-top:6px">Qatorlar juda ko‘p — ekranda hammasi ko‘rinmaydi, shuning uchun bu yerda faqat buxgalter raqamlari kiritiladi.</div>'}
+      ${lbl('Umumiy izoh (ixtiyoriy)', `<input id="gl-onote" value="${esc(F.note)}" maxlength="500" style="${FLD}">`)}` : live && o.note ? `<div class="small" style="margin-top:8px">Izoh: ${esc(o.note)}</div>` : ''}`;
+  const dirty = () => { F.dirty = true; const d = $('#gl-odirty'), a = $('#gl-oappr'); if (d) d.style.display = ''; if (a) a.disabled = true; };
+  B.oninput = B.onchange = ev => { const t = ev.target, d = (t && t.dataset) || {}; if (!F) return;
+    if (d.oc != null) { F.ctl[+d.oc][d.f] = t.value; dirty(); } else if (d.ol != null) { F.lines[+d.ol][d.f] = t.value; dirty(); } else if (t && t.id === 'gl-onote') { F.note = t.value; dirty(); } };
+  B.onclick = ev => { const s = ev.target.closest('[data-ol-show]'), x = ev.target.closest('[data-odel]');
+    if (x && F) { F.lines.splice(+x.dataset.odel, 1); F.dirty = true; drawOpening(); }
+    if (s) { const a = s.dataset.olShow, L = (o.lines || []).filter(l => l.account === a), or = { system: 'dastur', adjust: 'yanvar tuzatishi', accountant: 'buxgalter' };
+      $('#gl-doc').innerHTML = `<div class="card" style="padding:12px 14px"><b>${esc(a)} — qatorlar</b>${L.length > 300 ? ` <span class="small muted">(birinchi 300 tasi)</span>` : ''}<div class="tablewrap" style="margin-top:6px"><table><thead><tr><th>Manba</th><th>Tahlil</th><th>Izoh</th><th style="text-align:right">Dt</th><th style="text-align:right">Kt</th></tr></thead><tbody>
+        ${L.slice(0, 300).map(l => `<tr><td data-label="Manba">${esc(or[l.origin] || l.origin)}</td><td data-label="Tahlil">${esc(anText(l.analytics))}</td><td data-label="Izoh" class="small">${esc(l.note || '')}</td>${td(l.debit)}${td(l.credit)}</tr>`).join('')}</tbody></table></div></div>`; } };
+  const act = (id, fn) => { const b = $(id); if (b) b.onclick = async () => { b.disabled = true; try { if (await fn() !== false) { OF = null; await load(); } } catch (e) { C.toast(errText(e), true); } finally { b.disabled = false; } }; };
+  if ($('#gl-oadd')) $('#gl-oadd').onclick = () => { F.lines.push({ side: 'D', account: '', amount: '', articleId: '', an: '', note: '' }); F.dirty = true; drawOpening(); };
+  act('#gl-obuild', async () => { if (F && F.dirty) { C.toast('Avval o‘zgarishlarni saqlang — keyin qayta tuzing', true); return false; }
+    await C.rpc('fin_gl_opening_build', { p: {} }); C.toast('Suratdan tuzildi'); });
+  act('#gl-osave', async () => { const x = openPayload(F, S); if (x.err) { C.toast(x.err, true); return false; } await C.rpc('fin_gl_opening_set', { p: x.p }); C.toast('Saqlandi'); });
+  act('#gl-oappr', async () => { const w = probs.filter(p => p.level === 'warn').length;
+    if (F.dirty || !window.confirm(`${dmy(S.asOf)} holatiga boshlang‘ich qoldiq tasdiqlansinmi?\n\nHisobvaraqlar: ${accs.length} ta\nDebet: ${som(c.debit)}\nKredit: ${som(c.credit)}${w ? `\nOgohlantirishlar: ${w} ta — ko‘rib chiqilgan bo‘lsin` : ''}\n\nTasdiqlangach qoldiqlar bosh kitobga yoziladi va o‘zgarmaydi (xato chiqsa — bekor qilib, qayta tuziladi).`)) return false;
+    await C.rpc('fin_gl_opening_approve', { p: { id: o.id, rev: o.rev } }); C.toast('Boshlang‘ich qoldiq tasdiqlandi'); });
+  act('#gl-ovoid', async () => { const t = window.prompt(o.status === 'approved' ? 'Tasdiqlangan boshlang‘ich qoldiq bekor qilinadi, bosh kitobdagi yozuvlari storno bo‘ladi. Sababi (kamida 5 belgi):' : 'Tuzilayotgan boshlang‘ich qoldiq bekor qilinadi (buxgalter kiritgan qatorlar ham). Sababi (kamida 5 belgi):');
+    if (t == null) return false; const reason = t.trim(); if (reason.length < 5) { C.toast('Sabab kamida 5 belgi bo‘lsin', true); return false; }
+    await C.rpc('fin_gl_opening_void', { p: { id: o.id, reason } }); C.toast('Bekor qilindi'); });
 }
 function drawCf() {
   const S = R, B = $('#gl-body'), sm = cfSummary(S), tn = TONE[sm.tone];

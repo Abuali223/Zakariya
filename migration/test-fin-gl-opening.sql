@@ -177,6 +177,8 @@ select zz.chk('A2 kassir tuza olmaydi, holatni ko''rmaydi',
   '^ERR 42501 \[fin:gl_rights\].* \| ERR 42501 \[fin:gl_rights\]');
 select zz.chk('A3 holat: hali boshlang''ich qoldiq yo''q, 0000 = 0',
   (zz.st() -> 'opening')::text || ' ' || (zz.st() ->> 'gl0000') || ' ' || (zz.st() ->> 'start'), '^null 0 2027-01-01$');
+select zz.chk('A3b tugmalar uchun huquq belgisi: buxgalter tuzadi, Direktor tasdiqlaydi ham',
+  (zz.st() ->> 'can') || ' ' || (zz.st('U_DIR') ->> 'can'), '^\{"edit": true, "approve": false\} \{"edit": true, "approve": true\}$');
 -- Direktor 31-dekabr suratini (hozircha qulfsiz) oladi
 select zz.chk('A4 surat olindi (qulfsiz)',
   zz.as('U_DIR', $x$select public.fin_snapshot_take('{"asOf":"2026-12-31"}') ->> 'id'$x$), '^fs_20261231_1$');
