@@ -8,6 +8,8 @@
 //     4) statik fayllar (/sb, /vendor, /assets, manifest, ikonlar) — keshlanadi; ro'yxatda yo'q yo'l — tegilmaydi;
 //     5) activate: eski keshlar (iqror-v4 — maxfiy fayl qolgan bo'lishi mumkin) o'chiriladi, kesh nomi yangi;
 //     6) chiqish (index.html «Chiqish», admin.html «btn-logout») — avval iqror-* keshlar o'chiriladi, keyin signOut.
+//     7) kod fayllari «no-cache» bilan so'raladi (o'zgarmagan fayl qayta yuklanmaydi, yangisi darhol keladi);
+//     8) yangi sahifa kelgach internet uzilsa — eski reliz moduli berilmaydi; 9) keshda yo'q sahifa — «Internet yo'q», bosh sahifa emas.
 //   Ishga tushirish: node --test tests/sw.test.cjs
 'use strict';
 const { test } = require('node:test');
@@ -27,21 +29,23 @@ function harness(pre) {
   const listeners = {};
   let online = true;
   const keyOf = r => (typeof r === 'string' ? new URL(r, ORIGIN).href : r.url);
-  const Resp = (status, body, url) => ({ status, body, url, redirected: false, clone() { return Resp(status, body, url); } });
+  let ver = 1; const inits = [];
+  const Resp = (status, body, url, tag) => ({ status, body, url, redirected: false, headers: { get: h => (h === 'etag' ? tag || null : null) }, clone() { return Resp(status, body, url, tag); } });
   const caches = {
     keys: async () => [...stores.keys()],
     delete: async n => stores.delete(n),
     open: async n => {
       if (!stores.has(n)) stores.set(n, new Map());
       const m = stores.get(n);
-      return { put: async (rq, rs) => { m.set(keyOf(rq), rs); } };
+      return { put: async (rq, rs) => { m.set(keyOf(rq), rs); }, match: async rq => m.get(keyOf(rq)),
+        keys: async () => [...m.keys()].map(url => ({ url })), delete: async rq => m.delete(keyOf(rq)) };
     },
     match: async rq => { const k = keyOf(rq); for (const m of stores.values()) if (m.has(k)) return m.get(k); return undefined; },
   };
   const ctx = {
-    URL, console, caches,
+    URL, console, caches, Response: class { constructor(body, o) { this.body = body; this.status = o.status; } },
     self: { location: { origin: ORIGIN }, addEventListener: (t, f) => { listeners[t] = f; }, skipWaiting() {}, clients: { claim: async () => {} } },
-    fetch: async rq => { if (!online) throw new TypeError('offline'); const u = new URL(rq.url); return Resp(200, 'BODY ' + u.pathname, rq.url); },
+    fetch: async (rq, init) => { inits.push([new URL(rq.url).pathname, init && init.cache]); if (!online) throw new TypeError('offline'); const u = new URL(rq.url); return Resp(200, (ver > 1 ? 'V' + ver + ' ' : '') + 'BODY ' + u.pathname, rq.url, '"' + ver + '"'); },
   };
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx);
@@ -52,7 +56,7 @@ function harness(pre) {
     try { return { handled: true, resp: await p }; } catch (e) { return { handled: true, error: e }; }
   }
   async function activate() { let w; listeners.activate({ waitUntil: x => { w = x; } }); await w; }
-  return { go, activate, stores, setOnline: v => { online = v; }, allKeys: () => [...stores.values()].flatMap(m => [...m.keys()]) };
+  return { go, activate, stores, inits, deploy: () => { ver++; }, setOnline: v => { online = v; }, allKeys: () => [...stores.values()].flatMap(m => [...m.keys()]) };
 }
 
 test('1) imzolangan tibbiy fayl (navigatsiya): SW tegmaydi, keshga yozilmaydi, oflaynda qaytarilmaydi', async () => {
@@ -96,8 +100,37 @@ test('3) ilova sahifalari keshlanadi va oflaynda qaytadi; sahifa kaliti so\'rov 
   assert.equal(off.resp && off.resp.body, 'BODY /verify.html', 'oflaynda keshdagi sahifa');
   const adm = await H.go('/admin.html', 'navigate');
   assert.equal(adm.resp && adm.resp.body, 'BODY /admin.html');
-  const unk = await H.go('/haydovchi.html', 'navigate');   // keshda yo'q sahifa — bosh sahifa
-  assert.equal(unk.resp && unk.resp.body, 'BODY /index.html');
+});
+
+test('7) kod har safar serverdan so\'raladi, lekin o\'zgarmagani qayta yuklanmaydi (no-cache); deploy darhol ko\'rinadi', async () => {
+  const H = harness();
+  for (const u of ['/admin.html', '/assets/js/chat.js', '/vendor/qr/qrcode.js', '/manifest.json']) await H.go(u, 'navigate');
+  await H.go('/assets/iqror-logo.jpg', 'no-cors');
+  assert.deepEqual(H.inits.map(x => x[1]), ['no-cache', 'no-cache', 'no-cache', 'no-cache', undefined]);
+  H.deploy();
+  assert.equal((await H.go('/admin.html', 'navigate')).resp.body, 'V2 BODY /admin.html');
+});
+
+test('8) yangi sahifa + uzilgan internet: avvalgi reliz moduli berilmaydi; o\'zgarmagan relizda kesh ishlaydi', async () => {
+  const H = harness();
+  for (const u of ['/index.html', '/assets/js/chat.js', '/assets/iqror-logo.jpg']) await H.go(u, 'no-cors');
+  await H.go('/index.html', 'navigate'); H.setOnline(false);
+  assert.equal((await H.go('/assets/js/chat.js', 'cors')).resp.body, 'BODY /assets/js/chat.js');
+  H.setOnline(true); H.deploy(); await H.go('/index.html', 'navigate'); H.setOnline(false);
+  const r = await H.go('/assets/js/chat.js', 'cors');
+  assert.ok(r.error, 'eski modul o\'rniga xato');
+  assert.equal((await H.go('/index.html', 'navigate')).resp.body, 'V2 BODY /index.html');
+  assert.ok((await H.go('/assets/iqror-logo.jpg', 'no-cors')).resp, 'rasm keshda qoladi');
+});
+
+test('9) oflaynda keshda yo\'q sahifa — «Internet yo\'q»; «/» va /index.html — bitta sahifa', async () => {
+  const H = harness();
+  await H.go('/', 'navigate'); H.setOnline(false);
+  for (const u of ['/verify.html?id=1', '/haydovchi.html', '/admin.html']) {
+    const r = await H.go(u, 'navigate');
+    assert.equal(r.resp.status, 503, u); assert.match(r.resp.body, /Internet yo/);
+  }
+  assert.equal((await H.go('/index.html', 'navigate')).resp.body, 'BODY /');
 });
 
 test('4) statik fayllar keshlanadi; ro\'yxatda yo\'q yo\'l va boshqa origin / POST — tegilmaydi', async () => {
