@@ -262,7 +262,8 @@ grant select on public.my_nurse_visits to authenticated, service_role;
 
 -- 5) anon — faqat ochiq sayt kontenti (index.html ochiq bo'limlari, imtihon / haydovchi sahifalari). Qolgan har jadval / ko'rinish:
 --   SELECT / UPDATE / DELETE olinadi (RLS ularni baribir bo'sh qaytarardi — endi vaqt bo'yicha ham hech narsa bilib bo'lmaydi).
---   INSERT tegilmaydi (ariza: enrollments, applications — RLS bilan). config — ochiq hujjatlar (to'lov / AI sozlamasi) uchun qoladi.
+--   config — ochiq hujjatlar (to'lov / AI sozlamasi) uchun qoladi. Yozish huquqi anon'da hech qayerda yo'q (2026-12-29): formalar tekshiruvli
+--   RPC orqali; yagona istisno — applications INSERT (oldin ochilgan imtihon sahifasi, public-forms.sql tekshiruvi bilan).
 do $$
 declare r record;
   v_pub constant text[] := array['achievements_school', 'achievements_students', 'admission_steps', 'bus_routes_public', 'classes', 'config',
@@ -271,11 +272,35 @@ declare r record;
 begin
   for r in select c.relname from pg_class c
             where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'p', 'f')
-              and not (c.relname = any(v_pub))
-              and (has_table_privilege('anon', c.oid, 'SELECT') or has_table_privilege('anon', c.oid, 'UPDATE')
-                   or has_table_privilege('anon', c.oid, 'DELETE'))
+              and has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
   loop
-    execute format('revoke select, update, delete on public.%I from anon', r.relname);
+    if not (r.relname = any(v_pub)) then execute format('revoke select on public.%I from anon', r.relname); end if;
+    if r.relname <> 'applications' then execute format('revoke insert on public.%I from anon', r.relname); end if;
+    execute format('revoke update, delete, truncate, references, trigger on public.%I from anon', r.relname);
+  end loop;
+end $$;
+
+-- 6) Pul funksiyalarini kirmagan odam chaqira olmaydi (ichki tekshiruv ham rad etardi — endi umuman yetib bormaydi).
+do $$
+declare f regprocedure;
+begin
+  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace
+              and p.proname in ('add_credit', 'adjust_credit', 'apply_payment', 'apply_to_invoice', 'reattribute_avans', 'refund_invoice',
+                                'reverse_payment', 'split_payment')
+  loop execute format('revoke all on function %s from public, anon', f); end loop;
+end $$;
+
+-- 7) RLS yoqilmagan jadval (masalan, qo'lda yaratilgan yoki yangi migratsiyada unutilgan) brauzerga ochiq qolmasin: mijoz huquqlari olinadi va
+--   OGOHLANTIRISH chiqadi. O'rnatish to'xtamaydi. Repo'dagi hamma jadvalda RLS bor (test-anon-huquq.sql tekshiradi).
+do $$
+declare r record;
+begin
+  for r in select c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relrowsecurity
+              and (has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE') or has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE'))
+  loop
+    begin execute format('revoke all on public.%I from anon, authenticated', r.relname);
+    exception when others then null; end;
+    raise warning 'OGOHLANTIRISH: public.% jadvalida RLS yoqilmagan — brauzer (anon / authenticated) huquqlari olib tashlandi; kerakli jadval bo''lsa RLS va policy qo''shing', r.relname;
   end loop;
 end $$;
 

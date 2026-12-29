@@ -32,9 +32,12 @@ grant usage, select on all sequences in schema public to anon, authenticated, se
 grant execute on all functions in schema app to anon, authenticated, service_role;
 
 -- Kelajakda qo'shiladigan jadvallar uchun ham avtomatik
-alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated;
+--   (anon — YO'Q: yangi jadval kirmagan odamga o'zi ochilib qolmasin; ommaviy jadvalga huquq o'z faylida aniq beriladi, rls-timing.sql 5-band)
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+alter default privileges in schema public revoke all on tables from anon;
 alter default privileges in schema public grant all on tables to service_role;
-alter default privileges in schema public grant usage, select on sequences to anon, authenticated, service_role;
+alter default privileges in schema public grant usage, select on sequences to authenticated, service_role;
+alter default privileges in schema public revoke all on sequences from anon;
 
 -- PostgREST sxema keshini yangilash (yangi jadvallarni ko'rishi uchun)
 notify pgrst, 'reload schema';
