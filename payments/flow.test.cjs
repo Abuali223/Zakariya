@@ -14,6 +14,7 @@ const orig = Module._load;
 //   state.__beforeApply — keyingi apply_to_invoice / apply_payment RPC'si bajarilishidan OLDIN (sekin RPC hali commit bo'lmagan);
 //   state.__afterApply  — RPC bajarilgandan KEYIN, natija chaqiruvchiga qaytishidan oldin (RPC commit bo'lgan, holat hali yozilmagan);
 //   state.__afterGuardReads = [n, fn] — applied_payments n marta o'qilgandan keyin (bekor posbonni o'qib bo'lgach, yozishdan oldin);
+//   state.__failGuard = N — keyingi N ta applied_payments o'qishi xato beradi (baza bir lahza javob bermadi);
 //   state.__beforeInsert — keyingi payments INSERT'idan oldin (parallel prepare: birinchisi qatorni shu orada yaratadi).
 const mkClient = () => { const f = makeFake(state); const r0 = f.rpc.bind(f), from0 = f.from.bind(f);
   f.rpc = async (fn, p) => {
@@ -25,7 +26,7 @@ const mkClient = () => { const f = makeFake(state); const r0 = f.rpc.bind(f), fr
     return r; };
   f.from = t => { const api = from0(t);
     if (t === 'applied_payments') { const ms = api.maybeSingle;
-      api.maybeSingle = async () => { const r = await ms(); const g = state.__afterGuardReads; if (g && --g[0] === 0) { state.__afterGuardReads = null; await g[1](); } return r; }; }
+      api.maybeSingle = async () => { if (state.__failGuard > 0) { state.__failGuard--; return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }; } const r = await ms(); const g = state.__afterGuardReads; if (g && --g[0] === 0) { state.__afterGuardReads = null; await g[1](); } return r; }; }
     if (t === 'payments') { const ins = api.insert;
       api.insert = async o => { if (state.__beforeInsert) { const h = state.__beforeInsert; state.__beforeInsert = null; await h(); } return ins(o); }; }
     return api; };
@@ -38,7 +39,7 @@ const SECRET = 'TESTSECRET123';
 fs.writeFileSync(CFGFILE, JSON.stringify({ backend: 'supabase', supabaseUrl: 'http://x', serviceRoleKey: 'k', click: { serviceId: '111', secretKey: SECRET } }));
 process.env.IQROR_CONFIG = '_flow-config.json';
 
-const { handlePrepare, handleComplete, md5 } = require('./index.cjs');
+const { handlePrepare, handleComplete, md5, clickOldSign, gracefulServer } = require('./index.cjs');
 
 let fails = 0; const ok = (c, m) => { console.log((c ? '✓ ' : '✗ FAIL ') + m); if (!c) fails++; };
 function sign(p, isComplete) {
@@ -215,7 +216,7 @@ function sign(p, isComplete) {
   const f2 = { click_trans_id: 'CT12S', service_id: '111', merchant_trans_id: 'Sinov Nomalum Ota', merchant_prepare_id: s12.merchant_prepare_id, amount: '900000', action: '1', sign_time: 't12c', error: '-1' };
   f2.sign_string = sign(f2, true);
   const fc = await handleComplete(f2);
-  ok(fc.error === 0 && state.payments['click_CT12S'].status === 'split', 'split: kech kelgan bekor holatni o\'zgartirmadi');
+  ok(fc.error === -4 && state.payments['click_CT12S'].status === 'split', 'split: kech kelgan bekor holatni o\'zgartirmadi, javob -4 (avval tasdiqlangan)');
 
   // ---- yordamchilar: prepare / complete / bekor so'rovlari (imzoli) ----
   const prep = (ct, mti, amount, t) => { const q = { click_trans_id: ct, service_id: '111', merchant_trans_id: mti, amount: String(amount), action: '0', sign_time: t || 'tp' }; q.sign_string = sign(q, false); return q; };
@@ -354,6 +355,75 @@ function sign(p, isComplete) {
     ok((await handleComplete(bad)).error === -1, '16 complete noto\'g\'ri imzo -> -1');
     ok((await handleComplete(comp('CT28', 'S28__2026-12', 500000, '12345'))).error === -6, '16 complete begona prepare_id -> -6');
     ok(state.invoices['S28__2026-12'].status === 'pending' && state.payments['click_CT28'].status === 'prepared' && !state.applied_payments['CT28'], '16 pul qo\'llanmadi, qator o\'zgarmadi'); }
+
+  // 17) Bekor so'rovi paytida posbon o'qilmadi (baza xatosi): «pul qo'llanmagan» deb taxmin qilinmaydi — xato (HTTP 500), hech narsa
+  //     yozilmaydi; Click qayta yuborganda pul qaytariladi. Muvaffaqiyatli complete'da ham xuddi shunday (pul ikki marta qo'llanmasin).
+  { seed('S30', 'S30__2026-12', 500000);
+    const pr = await handlePrepare(prep('CT30', 'S30__2026-12', 500000));
+    await handleComplete(comp('CT30', 'S30__2026-12', 500000, pr.merchant_prepare_id));
+    const row = state.payments['click_CT30'], inv = state.invoices['S30__2026-12']; row.status = 'prepared';   // holat yozuvi yo'qolgan
+    for (const [err, lbl] of [[-5017, 'bekor'], [0, 'complete']]) {
+      state.__failGuard = 1; let thrown = null;
+      try { await handleComplete(comp('CT30', 'S30__2026-12', 500000, pr.merchant_prepare_id, err)); } catch (e) { thrown = e; }
+      ok(!!thrown && row.status === 'prepared' && inv.status === 'paid', `17 ${lbl}: posbon o'qilmadi -> xato, qator o'zgarmadi ★ (${row.status})`); }
+    const c = await handleComplete(comp('CT30', 'S30__2026-12', 500000, pr.merchant_prepare_id, -5017));
+    ok(c.error === -9 && row.status === 'canceled' && row.raw.reversedApplied === true && inv.status === 'pending' && Number(inv.paidAmount) === 0, '17 qayta kelgan bekor -> pul qaytarildi'); }
+
+  // 18) Yakunlangan to'lovga kech bekor: javob -4, pul va holat o'zgarmaydi, qatorda belgi (birinchi vaqt saqlanadi). Qaytarilgan — -9.
+  { seed('S31', 'S31__2026-12', 500000);
+    const pr = await handlePrepare(prep('CT31', 'S31__2026-12', 500000)), row = state.payments['click_CT31'], inv = state.invoices['S31__2026-12'];
+    await handleComplete(comp('CT31', 'S31__2026-12', 500000, pr.merchant_prepare_id));
+    const inv0 = JSON.stringify(inv), ap0 = Object.keys(state.applied_payments).length;
+    const c = await handleComplete(comp('CT31', 'S31__2026-12', 500000, pr.merchant_prepare_id, -5017)), at = row.raw.lateCancelAt;
+    ok(c.error === -4 && row.status === 'paid' && !!at && row.raw.lateCancelError === -5017 && row.raw.mode === 'precise', `18 kech bekor -> -4, belgi yozildi ★ (${c.error}, ${at})`);
+    ok(JSON.stringify(inv) === inv0 && Object.keys(state.applied_payments).length === ap0 && !row.raw.needsManualReverse, '18 pul avtomatik qaytarilmadi');
+    await new Promise(r => setTimeout(r, 5));
+    const c2 = await handleComplete(comp('CT31', 'S31__2026-12', 500000, pr.merchant_prepare_id, -5017));
+    ok(c2.error === -4 && row.raw.lateCancelAt === at, '18 takror bekor -> -4, birinchi vaqt saqlandi');
+    const c3 = await handleComplete(comp('CT31', 'S31__2026-12', 500000, pr.merchant_prepare_id));
+    ok(c3.error === 0 && row.status === 'paid', '18 takror muvaffaqiyatli complete -> avvalgidek 0');
+    row.status = 'reversed'; ok((await handleComplete(comp('CT31', 'S31__2026-12', 500000, pr.merchant_prepare_id, -5017))).error === -9, '18 qaytarilgan to\'lovga bekor -> -9'); }
+
+  // 19) Complete summasi prepare'dagidan boshqa — -2, pul qo'llanmaydi, belgi; to'g'ri summa bilan qayta kelsa — odatdagidek.
+  for (const [ct, sid, mti] of [['CT32', 'S32', 'S32__2026-12'], ['CT33', '', 'Sinov Nomalum Ota']]) {
+    if (sid) seed(sid, mti, 3200000);
+    const pr = await handlePrepare(prep(ct, mti, 100000)), row = state.payments['click_' + ct];
+    const c = await handleComplete(comp(ct, mti, 3200000, pr.merchant_prepare_id));
+    ok(c.error === -2 && row.status === 'prepared' && row.raw.amountMismatch.prepare === 100000 && row.raw.amountMismatch.complete === 3200000 && !state.applied_payments[ct], `19 summa boshqa (${ct}) -> -2, pul qo'llanmadi ★ (${c.error})`);
+    const c2 = await handleComplete(comp(ct, mti, '100000.00', pr.merchant_prepare_id));
+    ok(c2.error === 0 && row.status === (sid ? 'paid' : 'unmatched') && Number(row.amount) === 100000, `19 «100000.00» — o'sha summa -> 0 (${ct}, ${row.status})`); }
+
+  // 20) So'rov turi (action) mos emas -> -3, hech narsa yozilmaydi; eski sign_time — faqat jurnal, rad etilmaydi.
+  { seed('S34', 'S34__2026-12', 500000);
+    const a = prep('CT34', 'S34__2026-12', 500000); a.action = '1'; a.sign_string = sign(a, false);
+    ok((await handlePrepare(a)).error === -3 && !state.payments['click_CT34'], '20 prepare action=1 -> -3, qator yaratilmadi');
+    const pr = await handlePrepare(prep('CT34', 'S34__2026-12', 500000, '2019-01-01 10:00:00'));
+    ok(pr.error === 0, '20 eski sign_time -> qabul qilindi');
+    const b = comp('CT34', 'S34__2026-12', 500000, pr.merchant_prepare_id); b.action = '0'; b.sign_string = sign(b, true);
+    ok((await handleComplete(b)).error === -3 && state.payments['click_CT34'].status === 'prepared', '20 complete action=0 -> -3, qator o\'zgarmadi');
+    const now = Date.parse('2026-12-29T12:00:00+05:00');
+    ok(clickOldSign({ sign_time: '2026-12-29 11:59:00' }, now) === false && clickOldSign({ sign_time: '2026-12-27 11:59:00' }, now) === true && clickOldSign({ sign_time: 'x' }, now) === false, '20 sign_time: bir sutkadan eski — jurnalga'); }
+
+  // 21) Tartibli to'xtash: signal kelganda boshlangan so'rov oxirigacha bajariladi va javob oladi, yangi ulanish yo'q, keyin chiqiladi (0).
+  { let exitCode = null, finish = null, ended = false;
+    const g = gracefulServer(async (req, res) => { await new Promise(r => { finish = r; }); ended = true; res.end('tayyor'); }, 5000, c => { exitCode = c; });
+    await new Promise(r => g.server.listen(0, '127.0.0.1', r));
+    const http = require('http'), port = g.server.address().port, wait = async f => { for (let i = 0; i < 200 && !f(); i++) await new Promise(r => setTimeout(r, 5)); };
+    let body = null; http.get({ port, host: '127.0.0.1', agent: false }, r => { body = ''; r.on('data', d => { body += d; }); });
+    await wait(() => finish); g.stop('SIGTERM');
+    let refused = false; http.get({ port, host: '127.0.0.1', agent: false }, () => {}).on('error', () => { refused = true; });
+    await wait(() => refused); ok(refused && exitCode === null && !ended, '21 to\'xtash signali: yangi ulanish yo\'q, boshlangan so\'rov kutiladi');
+    finish(); await wait(() => exitCode !== null && body === 'tayyor');
+    ok(ended && body === 'tayyor' && exitCode === 0, `21 boshlangan so'rov tugadi, javob ketdi, keyin chiqildi ★ (${exitCode})`);
+    // mijoz ulanishni uzgan bo'lsa ham ish oxirigacha bajariladi
+    exitCode = null; finish = null; ended = false;
+    const g2 = gracefulServer(async (req, res) => { await new Promise(r => { finish = r; }); ended = true; res.end('x'); }, 5000, c => { exitCode = c; });
+    await new Promise(r => g2.server.listen(0, '127.0.0.1', r));
+    const rq = http.get({ port: g2.server.address().port, host: '127.0.0.1', agent: false }, () => {}); rq.on('error', () => {});
+    await wait(() => finish); rq.destroy(); g2.stop('SIGTERM'); await new Promise(r => setTimeout(r, 50));
+    ok(exitCode === null, '21 mijoz uzilgan — ish tugashi kutiladi'); finish(); await wait(() => exitCode !== null); ok(ended && exitCode === 0, '21 ish tugagach chiqildi');
+    const src = fs.readFileSync(path.join(__dirname, 'index.cjs'), 'utf8');
+    ok(/process\.on\('SIGTERM', \(\) => stop\('SIGTERM'\)\)/.test(src), '21 SIGTERM ulangan'); }
 
   fs.unlinkSync(CFGFILE);
   console.log('\n' + (fails ? ('❌ ' + fails + ' FAILED') : '✅ ALL PASS — to\'lov oqimi Supabase backend ustida ishlaydi'));
