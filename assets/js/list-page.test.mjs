@@ -19,7 +19,7 @@ test('blok bitta; «O‘quvchilar» va «To‘lovlar» shu chegaradan foydalanad
   assert.equal(P.LIST_PAGE, 120);
   assert.match(ADM, /let stuLimit=LIST_PAGE, stuSig=null;/);
   assert.match(ADM, /cut=listPageCut\(gkeys\.map\(k=>groups\[k\]\.list\.length\), stuLimit\);/);
-  assert.match(ADM, /\$\('#cls-groups'\)\.innerHTML = archNote \+ gkeys\.slice\(0, cut\.groups\)\.map\(/);
+  assert.match(ADM, /\$\('#cls-groups'\)\.innerHTML = payNote \+ archNote \+ gkeys\.slice\(0, cut\.groups\)\.map\(/);
   assert.match(ADM, /let pmLimit=LIST_PAGE, pmSig=null;/);
   assert.match(ADM, /const pmCut=listPageCut\(pmKeys\.map\(k=>byCls\[k\]\.rows\.length\), pmLimit\);/);
   assert.match(ADM, /const pmHide=gi=>gi>=pmCut\.groups\?` data-pmg="\$\{gi\}" style="display:none"`/, 'chegaradan keyingi guruhlar yashirin');

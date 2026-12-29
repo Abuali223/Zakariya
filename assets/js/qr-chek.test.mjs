@@ -73,7 +73,7 @@ function done({ kLive = true, preLive = false, method = 'cash', kassa = null, vi
   const els = {}, printed = [], ko1 = [];
   const $ = s => { if (s === '#modal') return els.modal || (els.modal = { innerHTML: '' }); const id = s.slice(1); return els.modal && els.modal.innerHTML.includes(`id="${id}"`) ? (els[id] || (els[id] = {})) : null; };
   const c = vm.createContext({ kLive, preLive, method, nm: 'Sinov O‘quvchi', amount: 900000, period: '', receiptPeriod: 'Dekabr 2026', date: '2026-12-27', methLbl: ({ cash: 'Naqd', bank: 'Bank o‘tkazmasi', terminal: 'Terminal' })[method],
-    item: { payId: 'man_1', ts: Date.parse('2026-12-27T08:00:00Z') }, _obResults: new Map(kassa ? [['man_1', { day: '2026-12-27', kassa }]] : [['man_1', { day: '2026-12-27' }]]), esc, fmtSom: som, $, rpDone() {}, toast() {},
+    item: { payId: 'man_1', ts: Date.parse('2026-12-27T08:00:00Z') }, _obResults: new Map(kassa ? [['man_1', { day: '2026-12-27', kassa }]] : [['man_1', { day: '2026-12-27' }]]), esc, fmtSom: som, $, rpDone() {}, toast() {}, navigator: { onLine: false }, own: () => true, phase: 2,
     printReceipt: r => printed.push(r), finMod: async () => ({ printDocById: async (_, id) => ko1.push(id) }), finCtx: () => ({}), Date });
   vm.runInContext(DAYS + '\n' + PDAY + '\n' + cut('    const doReceipt=()=>{', "    // 1) AVVAL outbox'ga durdmli yozamiz. obAdd=false") + `\n;(${view})(finishUI, okBody, queuedBody);`, c);
   return { html: els.modal.innerHTML, els, printed, ko1 };
