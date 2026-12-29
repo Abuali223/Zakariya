@@ -33,6 +33,7 @@ export class El {
   }
   querySelectorAll(sel) {
     if (this._sel.has(sel)) return this._sel.get(sel); let out = [];
+    const tag = /^[a-z]+$/.exec(sel); if (tag) out = [...this._h.matchAll(new RegExp('<' + sel + '((?:\\s[^<>]*)?)>', 'gi'))].map(m => new El(m[1]));
     const d = /^\[data-([a-z0-9-]+)\]$/.exec(sel), c = /^\.([\w-]+)(:checked)?$/.exec(sel);
     if (d) out = [...this._h.matchAll(new RegExp('<[a-z0-9]+([^<>]*\\sdata-' + d[1] + '(?![\\w-])[^<>]*)>', 'gi'))].map(m => new El(m[1]));
     else if (c) { if (c[2]) return this.querySelectorAll('.' + c[1]).filter(e => e.checked); out = [...this._h.matchAll(new RegExp('<[a-z0-9]+([^<>]*class="[^"]*\\b' + c[1] + '\\b[^<>]*)>', 'gi'))].map(m => new El(m[1])); }

@@ -26,7 +26,7 @@ function kab(on, grades) {
 
 test('index.html: idish, chaqiruv, CSS va o‘qish funksiyalari joyida', () => {
   assert.match(IDX, /<div id="kab-att"><\/div><div id="kab-grades"><\/div>/);
-  assert.match(IDX, /renderKabAttendance\(s\.id\); renderKabGrades\(s\.id\);/);
+  assert.match(IDX, /renderKabAttendance\(s\.id\)\); kabLazy\('kab-grades', \(\)=>renderKabGrades\(s\.id\)\);/);
   assert.match(IDX, /\.gtable\{width:100%/);
   assert.match(IDX, /async getGradesEnabled\(\)\{[\s\S]{0,300}doc\(db,'config','academic'\)[\s\S]{0,120}gradesEnabled===true/);
   assert.match(IDX, /async getGrades\(studentId\)\{[\s\S]{0,200}where\('studentId','==',studentId\)/);
