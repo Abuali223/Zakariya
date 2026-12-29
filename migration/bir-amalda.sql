@@ -44,7 +44,10 @@ begin
       insert into public.attendance (id, "studentId", "classKey", month, days)
         values (r.sid || '__' || p_month, r.sid, p_class, p_month, coalesce(v_cur, '{}'::jsonb) || jsonb_build_object(p_day, r.s))
         on conflict (id) do update set "classKey" = excluded."classKey",
-          days = case when jsonb_typeof(attendance.days) = 'object' then attendance.days else '{}'::jsonb end || jsonb_build_object(p_day, excluded.days -> p_day);
+          days = case when jsonb_typeof(attendance.days) = 'object' then attendance.days else '{}'::jsonb end || jsonb_build_object(p_day, excluded.days -> p_day)
+        -- oyning birinchi belgisi: qator yuqorida hali yo'q edi (qulflanmadi), lekin shu orada boshqa xodim uni yaratgan bo'lishi mumkin
+        where r.touched or coalesce(case when jsonb_typeof(attendance.days) = 'object' then attendance.days ->> p_day end, '') = r.was;
+      if not found then v_kept := v_kept || to_jsonb(r.sid); continue; end if;
       v_saved := v_saved || to_jsonb(r.sid);
     exception when others then
       v_fail := v_fail || jsonb_build_object('sid', r.sid, 'err', case when sqlstate = '42501' and sqlerrm like '%row-level security%' then '42501' else sqlerrm end);
