@@ -549,6 +549,9 @@ test('ctlTitle / ctlDetail: band nomi va qisqa izohi; ism faqat names bo‘lsa (
   assert.equal(ctlDetail(it('adv4230'), { E: { 'staff:s1': 'Sinov Hisobdor' } }), '1 ta, 60 000: Sinov Hisobdor — 60 000 (57 kun)');
   assert.equal(ctlDetail(it('manual')), '2 ta, 130 000');
   assert.equal(ctlDetail(it('late')), 'yo‘q');
+  assert.match(ctlDetail({ code: 'mrev', n: 1, sum: 700000 }), /^1 ta, 700 000 — «To‘lovlar» bo‘limida qo‘lda tuzating/); assert.equal(ctlDetail({ code: 'mrev', n: 0 }), 'yo‘q');
+  assert.notEqual(ctlTitle('mrev'), 'mrev');
+  assert.ok(controlSheet({ ...S, items: [{ code: 'mrev', group: 'review', level: 'warn', n: 1, sum: 5, rows: [{ id: 'p1', day: '2027-01-10', amount: 5 }] }] }).rows.some(r => r[0] === 'p1' && r[1] === '10.01.2027' && r[2] === 5));
   assert.equal(ctlDetail({ code: 'forms', n: 1, diff: 100, tech0000: 0, unmapped: [] }), 'aktiv − passiv 100');
 });
 

@@ -379,7 +379,8 @@ const CTL_GRP = { integrity: 'Butunlik (xato bo‘lsa oy qulflanmaydi)', balance
 const CTL_LBL = { tb: 'Aylanma: Dt = Kt (oy va boshidan)', forms: '1-shakl: aktiv = passiv, 0000 qoldig‘i, xaritasiz hisob', cf: '4-shakl: pul qoldig‘i, CF belgisi, ichki o‘tkazmalar',
   accrual: 'Hisoblash matritsasi = 2-shakl 270', nine: '9xxx hisoblari oy oxirida 0', abnormal: 'Tabiatiga teskari qoldiq', acc6390: '6390 — aniqlanmagan to‘lovlar',
   acc5910: '5910 — qarorsiz kamomad', adv4230: '4230 — 30 kundan ortiq harakatsiz hisobdor qoldig‘i', manual: 'Qo‘lda yozuvlar', storno: 'Storno va teskari yozuvlar',
-  late: 'Kech kiritilgan yozuvlar (oy tugaganidan 5 kun keyin)', big: 'Eng katta 10 yozuv' };
+  late: 'Kech kiritilgan yozuvlar (oy tugaganidan 5 kun keyin)', big: 'Eng katta 10 yozuv',
+  mrev: 'To‘lov tizimi qaytargan, lekin o‘quvchi hisobi tuzatilmagan to‘lovlar' };
 const CTL_LVL = { error: 'xato', warn: 'ogohlantirish', info: 'ma’lumot', ok: 'ok' };
 export const ctlTitle = c => CTL_LBL[c] || String(c || '');
 // band qisqa izohi (bir qator)
@@ -398,6 +399,7 @@ export function ctlDetail(i, names) {
     case 'acc6390': case 'acc5910': return n ? som(i.sum) : '0';
     case 'adv4230': return n ? `${n} ta, ${som(i.sum)}: ` + (i.rows || []).slice(0, 5).map(r => `${nm(r.key)} — ${som(r.balance)} (${num(r.days)} kun)`).join(', ') : 'yo‘q';
     case 'late': return n ? `${n} ta, ${som(i.sum)} (${dmy(i.after)} dan keyin yozilgan)` : 'yo‘q';
+    case 'mrev': return n ? `${n} ta, ${som(i.sum)} — «To‘lovlar» bo‘limida qo‘lda tuzating, aks holda 4010 − 6310 mos kelmaydi` : 'yo‘q';
     case 'manual': case 'storno': return n ? `${n} ta, ${som(i.sum)}` : 'yo‘q';
     case 'big': return n ? (i.rows || []).slice(0, 3).map(r => `№ ${r.no} — ${som(r.amount)}`).join(', ') + (n > 3 ? ' …' : '') : 'yo‘q';
     default: return n ? String(n) : '';
@@ -420,6 +422,7 @@ export function controlSheet(S, o = {}) {
   det('Kech kiritilgan yozuvlar', it('late').rows, ['№', 'Sana', 'Yozilgan', 'Summa', 'Asos'], r => [r.no, dmy(r.day), dmy(r.createdDay), r2(r.amount), r.basis || '']);
   det('Qo‘lda yozuvlar', it('manual').rows, ['№', 'Sana', 'Summa', 'Asos', 'Kim'], r => [r.no, dmy(r.day), r2(r.amount), r.basis || '', r.by || '']);
   det('Storno va teskari yozuvlar', it('storno').rows, ['№', 'Sana', 'Summa', 'Asos', 'Asl yozuv №'], r => [r.no, dmy(r.day), r2(r.amount), r.basis || '', r.of == null ? '' : r.of]);
+  det('Qo‘lda tuzatiladigan qaytgan to‘lovlar', it('mrev').rows, ['To‘lov', 'Qaytgan kun', 'Summa'], r => [r.id, dmy(r.day), r2(r.amount)]);
   det('Eng katta yozuvlar', it('big').rows, ['№', 'Sana', 'Summa', 'Asos', 'Tur'], r => [r.no, dmy(r.day), r2(r.amount), r.basis || '', kindLabel(r.kind)]);
   return { name: 'Nazorat', rows, cols: [34, 46, 14, 10, 60].map(w => ({ wch: w })) };
 }

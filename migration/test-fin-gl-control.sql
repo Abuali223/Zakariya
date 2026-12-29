@@ -155,10 +155,10 @@ select zz.chk('B1 obyekt emas, noto''g''ri / kelajak / boshlanishdan oldingi dav
   zz.as('U_ACC', $x$select public.fin_gl_control('[1]')::text$x$) || ' | ' || zz.as('U_ACC', $x$select public.fin_gl_control('{"period":"2027-13"}')::text$x$)
   || ' | ' || zz.as('U_ACC', $x$select public.fin_gl_control('{"period":"2027-02"}')::text$x$) || ' | ' || zz.as('U_ACC', $x$select public.fin_gl_control('{"period":"2026-12"}')::text$x$),
   '^ERR 22023 \[fin:bad_input\].* \| ERR 22023 \[fin:gl_period\].* \| ERR 22023 \[fin:gl_future\].* \| ERR 22023 \[fin:gl_period\] Bosh kitob 01.01.2027 dan boshlangan');
-select zz.chk('B2 bo''sh davr: o''tgan oy bosh kitobdan oldin — joriy oy; bo''sh baza — 13 band, hammasi ok (9xxx ham, big — ma''lumot)',
+select zz.chk('B2 bo''sh davr: o''tgan oy bosh kitobdan oldin — joriy oy; bo''sh baza — 14 band, hammasi ok (9xxx ham, big — ma''lumot)',
   (select (c ->> 'period') || ' ' || (c ->> 'from') || ' ' || (c ->> 'to') || ' ' || (c ->> 'status') || ' ' || jsonb_array_length(c -> 'items') || ' '
           || (c ->> 'level') || ' ' || (c ->> 'errors') || ' ' || (c ->> 'warns') || ' ' || zz.ci(c) from zz.c(null) c),
-  '^2027-01 2027-01-01 2027-01-31 open 13 ok 0 0 big=info/0$');
+  '^2027-01 2027-01-01 2027-01-31 open 14 ok 0 0 big=info/0$');
 select zz.clock('2026-12-15 10:00+05');
 select zz.chk('B3 bosh kitob hali boshlanmagan — faqat holat (notStarted)',
   (select (c ->> 'notStarted') || ' ' || (c ->> 'glStart') || ' ' || (c ->> 'period') from zz.c(null) c), '^true 2027-01-01 2027-01$');
@@ -266,6 +266,25 @@ select zz.chk('E5b qo''lda yozuv asosi o''zgarmaydi (buxgalterga ham)',
 -- natijalar savepoint orqaga qaytarilganda yo'qolmasin
 select coalesce(jsonb_agg(to_jsonb(r) order by n), '[]'::jsonb) as zzkeep from zz.res r \gset
 rollback to savepoint e5;
+truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
+
+-- qo'lda qaytarish kutayotgan to'lov (provayder qaytargan, o'quvchi hisobi tuzatilmagan): sabab nazorat ro'yxatida va bosh sahifa jamida ko'rinadi
+savepoint e7;
+select null from zz.raw($x$insert into public.payments (id, provider, status, amount, "studentId", "createdAt", "reversedAt", raw) values
+  ('mr1', 'click', 'reversed', 700000, 'st1', '2027-01-05 10:00+05', '2027-01-10 10:00+05', '{"needsManualReverse": true}'),
+  ('mr2', 'click', 'reversed', 300000, 'st1', '2027-01-05 10:00+05', '2027-01-11 10:00+05', '{"needsManualReverse": true, "manualReverseDone": true}'),
+  ('mr3', 'click', 'reversed', 200000, 'st1', '2027-01-05 10:00+05', '2027-01-12 10:00+05', '{"reversedApplied": true, "needsManualReverse": false}'),
+  ('mr4', 'click', 'reversed', 100000, 'st1', '2027-01-05 10:00+05', '2027-02-02 10:00+05', '{"needsManualReverse": true}') returning 1$x$);
+select zz.chk('E7 nazorat: faqat tuzatilmagan va shu oy oxirigacha qaytgani — ogohlantirish; ism yo''q; MC-1 «control» xato emas',
+  (select (zz.it(c, 'mrev') ->> 'level') || ' ' || (zz.it(c, 'mrev') ->> 'n') || ' ' || (zz.it(c, 'mrev') ->> 'sum') || ' ' || (zz.it(c, 'mrev') -> 'rows')::text from zz.c() c)
+  || ' | ' || (select (zz.it(c, 'mrev') ->> 'n') || ' ' || (zz.it(c, 'mrev') ->> 'sum') from zz.c('2027-02') c) || ' | ' || (zz.mcc() ~ '^ok')::text,
+  '^warn 1 700000 \[\{"id": "mr1", "day": "2027-01-10", "amount": 700000\}\] \| 2 800000 \| true$');
+select zz.chk('E7b bosh sahifa jami (Direktor)', zz.js(zz.as('U_DIR', $x$select public.dash_fin_totals('2027-02', array['2027-02'], '2027-02-03')::text$x$)) ->> 'mrev', '^\{"n": 2, "sum": 800000\}$');
+select null from (values (zz.as('U_DIR', $x$select public.fin_pay_rev_done('mr1')::text$x$)), (zz.as('U_DIR', $x$select public.fin_pay_rev_done('mr4')::text$x$))) v(x);
+select zz.chk('E7c «Bajarildi» bosilgach — ikkala joyda ham yo''qoladi',
+  (select zz.it(c, 'mrev') ->> 'level' from zz.c('2027-02') c) || ' ' || (zz.js(zz.as('U_DIR', $x$select public.dash_fin_totals('2027-02', array['2027-02'], '2027-02-03')::text$x$)) #>> '{mrev,n}'), '^ok 0$');
+select coalesce(jsonb_agg(to_jsonb(r) order by n), '[]'::jsonb) as zzkeep from zz.res r \gset
+rollback to savepoint e7;
 truncate zz.res; insert into zz.res select * from jsonb_populate_recordset(null::zz.res, :'zzkeep');
 
 -- audit 2026-12-15 (A8-F1): kanal hisob-kitobi komissiya bilan (Dt 5110 sof [OP-03] + Dt 9430 komissiya [EX-41] / Kt 5710 yalpi [OP-03])

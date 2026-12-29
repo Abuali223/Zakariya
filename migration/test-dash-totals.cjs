@@ -33,7 +33,7 @@ const src = [
   grab(/\/\/ DEBT-RULE:BEGIN[\s\S]*?\/\/ DEBT-RULE:END/, 'DEBT-RULE bloki'),
   grab(/function dashFinFromRpc\(T\)\{[\s\S]*?\n\}/, 'dashFinFromRpc'),
   grab(/async function dashFinData\(today\)\{[\s\S]*?\n\}\n/, 'dashFinData'),
-].join('\n') + '\nthis.dashFinData = dashFinData; this.debtAgingCalc = debtAgingCalc;';
+].join('\n') + '\nthis.dashFinData = dashFinData; this.debtAgingCalc = debtAgingCalc; this.cashByMethod = cashByMethod;';
 // har rejim uchun alohida kontekst: soxta loadCol / rpc / curMonth (sahifa muhiti)
 function page(cur, rpcImpl, data, calls) {
   const c = { curMonth: () => cur, esc: s => String(s), finOtherIncome: async () => ({ m: {}, err: '' }), rpc: rpcImpl,
@@ -93,6 +93,9 @@ const sql = `\\set ON_ERROR_STOP on
 begin;
 alter table public.invoices drop constraint if exists inv_month_chk;          -- eski (NOT VALID) qatorlar shunday bo'lishi mumkin
 alter table public.invoices drop constraint if exists inv_paid_nonneg_chk;
+alter table public.invoices drop constraint if exists invoices_amount_chk;
+alter table public.invoices drop constraint if exists invoices_status_chk;
+drop index if exists public.invoices_student_month_uq;                      -- takror fakturalar (tasodifiy qatorlar) ham
 set local session_replication_role = replica;
 insert into public.invoices (id, "studentId", month, status, amount, "paidAmount")
   select x.id, x.sid, x.month, x.status, x.amount::numeric, x.paid::numeric
@@ -108,6 +111,8 @@ select 'PAY|' || coalesce(json_agg(row_to_json(p) order by p.id), '[]') from pub
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"zzdash-dir","role":"authenticated"}', true) \\g /dev/null
 ${COMBOS.map(([c, t]) => `select 'R|${c}|${t}|' || public.dash_fin_totals('${c}', array[${monthsOf(c).map(m => `'${m}'`).join(',')}], '${t}')::text;`).join('\n')}
+select 'LI|' || public.fin_rows_lite('invoices')::text;
+select 'LP|' || public.fin_rows_lite('payments')::text;
 reset role;
 rollback;
 `;
@@ -144,6 +149,15 @@ let pass = 0, fail = 0;
     if (bad.length) { fail++; console.log(`FAIL ${cur} / ${today}:`, bad.slice(0, 8).join(' | ')); }
     else { pass++; console.log(`  ${cur} / ${today}: bir xil — yig'im ${Fs.kirimTuition}, hisoblangan ${Fs.billed}, qarz ${Fs.debt}, qarz yoshi m1/m2/m3 ${AGs.b.m1.ids.size}/${AGs.b.m2.ids.size}/${AGs.b.m3.ids.size} (${AGs.total}), m0 ${AGs.b.m0.sum}, usullar ${Fs.pmKeys.length}, bugun ${Fs.todayCash}`); }
   }
+  // fin_rows_lite (yengil yuklash) = jadvalning o'zi: ekranlar ishlatadigan har maydon va kassa hisobi (cashByMethod — kun, usul, qaytarish) bir xil
+  { const lite = k => { const o = JSON.parse(lines.find(l => l.startsWith(k + '|')).slice(3)); return o.rows.map(a => { const r = {}; o.cols.forEach((c, i) => { r[c] = a[i]; }); r._id = r.id; return r; }); };
+    const LI = lite('LI'), LP = lite('LP'), bad = [], pg = page('2026-12', null, DATA, []);
+    const cmp = (n, full, li, cols) => { if (full.length !== li.length) bad.push(`${n}: ${full.length} / ${li.length} qator`); full.forEach((r, i) => cols.forEach(c => { if (JSON.stringify(r[c] ?? null) !== JSON.stringify((li[i] || {})[c] ?? null)) bad.push(`${n} ${r.id}.${c}`); })); };
+    cmp('faktura', INV, LI, ['id', 'studentId', 'studentName', 'classKey', 'month', 'amount', 'paidAmount', 'status']);
+    cmp("to'lov", PAYS, LP, ['id', 'studentId', 'provider', 'amount', 'status', 'createdAt', 'receivedAt', 'reversedAt', 'payerName']);
+    for (const [f, t] of [['2026-11-01', '2026-11-30'], ['2026-12-01', '2026-12-31'], ['', '']]) { const A = pg.cashByMethod(PAYS, f, t), B = pg.cashByMethod(LP, f, t);
+      const key = x => JSON.stringify([x.byPm, x.total, x.rev, x.list.map(p => [p.id, p.day, p.amount])]); if (key(A) !== key(B)) bad.push(`cashByMethod ${f}`); if (!A.list.length) bad.push('bo‘sh oyna'); }
+    if (bad.length) { fail++; console.log('FAIL fin_rows_lite:', bad.slice(0, 8).join(' | ')); } else console.log(`  fin_rows_lite: ${LI.length} faktura, ${LP.length} to'lov — jadval bilan bir xil`); }
   console.log(`dash_fin_totals ↔ to'liq yuklash: ${pass}/${COMBOS.length} juftlik bir xil (fakturalar ${INV.length}, to'lovlar ${PAYS.length})`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('SINOV XATOSI:', e && (e.stack || e.message)); process.exit(2); });

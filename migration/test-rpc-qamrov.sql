@@ -113,6 +113,19 @@ select zz.chk('K4 sinf kelishi: faqat kirish, faqat o''z sinfi', zz.as('U_DIR', 
 select zz.chk('K5 marketing: faqat son va o''rtacha', zz.as('U_MKT', 'select public.marketing_fee_stats()') || left(zz.as('U_TCH', 'select public.marketing_fee_stats()'), 9), '^\{"avgPaid": 2000, "paidCount": 2\}ERR 42501$');
 select zz.chk('K6 xodim ID''sining eng kattasi: Direktor / HR; boshqaga 0', zz.as('U_HR', $q$select public.payroll_id_high_water('IQX-')$q$) || '/' || zz.as('U_TCH', $q$select public.payroll_id_high_water('IQX-')$q$) || '/' || zz.as('U_HR', $q$select public.payroll_id_high_water('zz')$q$), '^901/0/0$');
 
+-- ---------- M) moliya ekranlari uchun yengil qatorlar: huquq aynan jadvalniki ----------
+insert into public.users (id, email, role, status, "extraRoles") values ('U_ACC', 'ac@x', 'accountant', 'active', '[]') on conflict (id) do update set role = excluded.role;
+delete from public.payments; delete from public.invoices;
+insert into public.invoices (id, "studentId", month, amount, "paidAmount", status) values ('mi1', 'Q-1', '2030-01', 100, 40, 'partial'), ('mi2', 'Q-2', '2030-01', 200, 0, 'pending');
+insert into public.payments (id, "studentId", provider, amount, status, "payerName", "payerPhone", raw) values ('mp1', 'Q-1', 'cash', 40, 'applied', 'Sinov To''lovchi', '998', '{"manual": true, "date": "2030-01-05", "note": "maxfiy"}');
+select string_agg(u || '=' || zz.as(u, $q$select json_array_length(public.fin_rows_lite('invoices') -> 'rows')::text || '/' || json_array_length(public.fin_rows_lite('payments') -> 'rows')$q$), ' ' order by u) as m1
+  from unnest(array['U_ACC', 'U_DIR', 'U_FM', 'U_KAS', 'U_REC', 'U_TCH', 'U_PAR']) u \gset
+select zz.chk('M1 qatorlar: Direktor, moliya, kassir, buxgalter — hammasi; qabulxona — faqat faktura; o''qituvchi — yo''q', :'m1', 'U_ACC=2/1 U_DIR=2/1 U_FM=2/1 U_KAS=2/1 .*U_REC=2/0 U_TCH=0/0');
+select zz.chk('M2 to''lov kuni kalitlari bor, izoh va telefon yo''q; buxgalterga to''lovchi ismi berilmaydi',
+  zz.as('U_DIR', $q$select public.fin_rows_lite('payments') #>> '{rows,0}'$q$) || ' ~ ' || zz.as('U_ACC', $q$select public.fin_rows_lite('payments') #>> '{rows,0}'$q$),
+  '^\["mp1", "Q-1", "cash", 40, "applied", .*"Sinov To''lovchi", \{"date": "2030-01-05", "manual": true\}\] ~ ((?!lovchi|maxfiy|998).)*$');
+select zz.chk('M3 boshqa jadval so''ralmaydi', zz.as('U_DIR', $q$select public.fin_rows_lite('users')::text$q$), '^ERR 22023');
+
 -- ---------- T) faqat server chaqiradigan funksiyalar ----------
 select zz.chk('T1 sahifa ularni chaqira olmaydi', (select string_agg(distinct zz.as('U_DIR', q)::char(9), ',') from unnest(array['select public.tg_prefs(5001)', 'select public.tg_status(''U_PAR'')', 'select public.tg_stop(5001)', 'select public.tg_seen_update(1)',
   'select public.tg_blocked(6001)', 'select public.auth_uid_by_email(''qamrov@example.org'')', 'select public.hik_next_employee_no()']) q), '^ERR 42501$');
