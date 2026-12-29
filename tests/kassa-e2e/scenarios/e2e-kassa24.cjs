@@ -11,7 +11,9 @@
 //      yangi fakturalar qayta yozilmagan (bazadan o'qilgan tarkib hisoblangan bilan bir xil deb topilgan).
 //   4) Yaxlitlash: qadam 0 bilan yaratilgan («eski») faktura 1 so'mgacha aniq; qadam 500 — yangi faktura 500 ga karrali, farq izohda va yalpida;
 //      qayta generatsiya va «↻ Qayta hisoblash» eski fakturaga faqat yaxlitlash sababli tegmaydi, narxi haqiqatan o'zgargani — yaxlit.
-//   5) Sahifa xatolari yo'q.
+//   5) Amal davomida boshqa bo'lim ochilsa: natija yoki haqiqiy sabab (nechtasi bajarilgani bilan) bildirishnomada, «To'lovlar» qayta ochilganda —
+//      o'sha oy nomi bilan; sahifa xatosi yo'q. Yaratish, qayta hisoblash va tozalash uchun.
+//   6) Sahifa xatolari yo'q.
 //   Yangi stend bilan (bash stand.sh reset dev):  node scenarios/e2e-kassa24.cjs
 const E = require('../lib/common.cjs'); const fs = require('fs');
 const OUT = E.OUT;
@@ -134,6 +136,42 @@ const norm = p => { const o = {}; Object.keys(p || {}).sort().forEach(k => { if 
   qadam(1000); reprices.length = 0; await bos('#pm-recalc', 'qayta hisoblandi');
   ok('qadam sozlamasi o‘zgarsa ham (1 000) mavjud fakturalar o‘zgarmaydi', ids4() === '' && inv('IQ-0015').amount === 1234000, ids4());
   qadam(null);
+
+  // ---- 5) amal davomida bo'lim almashdi
+  const tab = k => pg.$eval(`#tabs button[data-tab="${k}"]`, x => x.click());
+  let yiqil = '', nPost = 0;
+  await ctx.route(u => /\/rest\/v1\/(invoices(\?|$)|rpc\/(reprice_invoice|delete_unpaid_invoice))/.test(String(u)), async r => {
+    if (r.request().method() !== 'POST') return r.continue(); nPost++;
+    await new Promise(z => setTimeout(z, 250));
+    if (yiqil && r.request().url().includes(yiqil) && nPost >= 2) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"SINOV SABABI","code":"XX000","hint":"h"}' });
+    return r.continue(); });
+  const ketib = async (sel, fail) => { yiqil = fail; nPost = 0; await pg.evaluate(() => document.querySelectorAll('.toast').forEach(x => x.remove()));   // oldingi amal bildirishnomasi adashtirmasin
+    await pg.click(sel); for (let i = 0; i < 100 && nPost < 1; i++) await new Promise(z => setTimeout(z, 30));
+    await tab('feedback'); const T = new Set();
+    for (let i = 0; i < 400 && ![...T].some(t => t.includes(P)); i++) { await new Promise(z => setTimeout(z, 30)); (await pg.$$eval('.toast', a => a.map(x => x.textContent))).forEach(t => T.add(nb(t))); }
+    yiqil = ''; await new Promise(z => setTimeout(z, 300)); await tab('payments'); await pg.waitForSelector('#pm-gen', { timeout: 15000 });
+    await pg.waitForFunction(() => document.querySelector('#pm-body') && !document.querySelector('#pm-body .loading'), null, { timeout: 15000 }).catch(() => {});
+    return { t: [...T].filter(t => t.includes(P)).join(' | '), hammasi: [...T], m: nb(await pg.$eval('#pm-genmsg', e => e.textContent)), dis: await pg.$eval(sel, e => e.disabled) }; };
+  const tozala = () => q(`set session_replication_role = replica; delete from public.invoices where id in (${SIDS.map(s => `'${s}__${P}'`).join(',')}); set session_replication_role = origin;`);
+  const soni = () => Number(q(`select count(*) from public.invoices where id in (${SIDS.map(s => `'${s}__${P}'`).join(',')})`));
+  await pg.waitForTimeout(500); tozala();
+  const x1 = await ketib('#pm-gen', '/invoices'), n1 = soni();
+  ok('bo‘lim yopilgach yaratish yiqildi: haqiqiy sabab va nechtasi yaratilgani — bildirishnomada va qayta ochilgan «To‘lovlar»da', n1 >= 1 && n1 < 5 && !x1.dis
+    && [x1.t, x1.m].every(z => z.includes(`Xatolik: SINOV SABABI (${P}: ${n1} / 5 ta hisob-faktura yaratildi)`)) && x1.m.startsWith(`${P}: `), [n1, x1]);
+  tozala(); const x2 = await ketib('#pm-gen', '');
+  ok('bo‘lim yopilgach yaratish tugadi: 5 / 5 bildirishnomada, to‘liq xulosa qayta ochilganda', soni() === 5 && x2.t.startsWith(`${P}: 5 / 5 ta hisob-faktura yaratildi ✓`)
+    && x2.m.startsWith(`${P}: 5 ta hisob-faktura yaratildi`) && !/Xatolik/.test(x2.hammasi.join()), x2);
+  await tab('feedback'); await pg.waitForTimeout(200); await tab('payments'); await pg.waitForSelector('#pm-gen', { timeout: 15000 });
+  ok('xulosa bir marta ko‘rsatiladi', nb(await pg.$eval('#pm-genmsg', e => e.textContent)) === '');
+  kontrakt('IQ-0015', 1500000, false); kontrakt('IQ-0003', 1600000, false);
+  const x3 = await ketib('#pm-recalc', '');
+  ok('bo‘lim yopilgach qayta hisoblash tugadi: soni bildirishnomada, xulosa qayta ochilganda', inv('IQ-0015').amount === 1500000 && inv('IQ-0003').amount === 1600000
+    && /: \d+ ta hisob-faktura qayta hisoblandi/.test(x3.t) && x3.m.startsWith(`${P}: `) && /qayta hisoblandi/.test(x3.m) && !/Xatolik/.test(x3.hammasi.join()), x3);
+  kontrakt('IQ-0015', 1700000, false); kontrakt('IQ-0003', 1800000, false);
+  const x4 = await ketib('#pm-recalc', 'reprice_invoice');
+  ok('bo‘lim yopilgach qayta hisoblash yiqildi: haqiqiy sabab va soni', /Xatolik: SINOV SABABI \(\S+: \d+ \/ \d+ ta hisob-faktura qayta hisoblandi\)/.test(x4.t) && x4.m.includes('SINOV SABABI'), x4);
+  const x5 = await ketib('#pm-clear', 'delete_unpaid_invoice');
+  ok('bo‘lim yopilgach tozalash: o‘chirilgani va o‘chmaganlari sababi bilan', /: 1 ta to‘lanmagan hisob-faktura o‘chirildi · ⚠️ \d+ tasi o‘chirilmadi: SINOV SABABI/.test(x5.t) && x5.m.includes('SINOV SABABI') && !x5.dis, x5);
 
   ok('sahifa xatolari yo‘q', allErrs.length === 0, allErrs);
   await b.close();

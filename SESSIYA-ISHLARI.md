@@ -5412,6 +5412,8 @@ Rejaning 2-bosqichi (§161 dagi topshiriq bo'yicha).
   «Tizim holati»: disk, sertifikat, chala zaxira — qizil. Sinovlar: `tests/run-node.sh`, `migration/run-tests.sh`, GitHub Actions «Sinovlar».
 - **Orqaga qaytarish (baza bilan):** oldingi zanjir, so'ng `refund_pin_set(text,text)`, `fin_pay_checked(text)`, `app.kassa_l2_solo()`, `app.refund_pin_gate()` va
   `trg_site_enrollment_guard`, `trg_site_application_guard`, `trg_users_self_identity`, `trg_users_deleted_sessions` triggerlari, `progress_state_size` cheklovi olib tashlanadi.
+  **Yaxlitlangan fakturalar:** orqaga qaytarilgandan keyin (yoki relizdan oldin ochilgan sahifa oynasida) eski sahifa yaxlitlashni bilmaydi — «↻ Qayta hisoblash» to'lanmagan yaxlit
+  fakturalarni yana 1 so'mgacha aniq summaga qaytaradi. Shuning uchun reliz chiqqach xodimlar sahifani yangilashi shart; qaytarilgan bo'lsa — bu tugma bosilmaydi yoki shu oqibati bilan bosiladi.
 - **Sinov:** SQL 96 to'plam, node 102 fayl, sahifa ssenariylari 44 o'tish (brauzersiz, joylashuv o'lchovlarisiz), 23d0a9c dan yangilash. Haqiqiy brauzer, Click, SMS va jonli server bilan sinalmagan.
 
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
