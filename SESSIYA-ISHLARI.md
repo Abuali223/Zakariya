@@ -5411,6 +5411,49 @@ Rejaning 2-bosqichi (§161 dagi topshiriq bo'yicha).
   `trg_site_enrollment_guard`, `trg_site_application_guard`, `trg_users_self_identity`, `trg_users_deleted_sessions` triggerlari, `progress_state_size` cheklovi olib tashlanadi.
 - **Sinov:** SQL 96 to'plam, node 102 fayl, sahifa ssenariylari 44 o'tish (brauzersiz, joylashuv o'lchovlarisiz), 23d0a9c dan yangilash. Haqiqiy brauzer, Click, SMS va jonli server bilan sinalmagan.
 
+## 163) Panel, baza va tezlik (reliz 78) — 2026-12-29 (saytga hali CHIQARILMAGAN)
+
+Rejaning 3-bosqichi (§161 dagi topshiriq bo'yicha).
+
+- **O'qilmagan ma'lumot ustiga saqlanmaydi:** narx va dars jadvali, sozlamalar, davomat, baho, monitoring, xarakteristika, kabinet bo'limlari — internet uzilsa «o'qilmadi —
+  Qayta urinish» (bo'sh yoki standart shakl emas). Foydalanuvchi va narxda faqat o'zgargan maydon yoziladi.
+- **Bitta amalda saqlash (`bir-amalda.sql`):** davomatning faqat shu kuni (`attendance_mark_day` — ikki xodim bir vaqtda saqlasa belgi yo'qolmaydi), sinf rahbari
+  (`class_supervisor_set`), narxlar (`price_table_save` — hammasi yoki hech biri). Funksiya yo'q bo'lsa sahifa avvalgi yo'l bilan ishlaydi.
+- **Baza o'zi to'xtatadi (`baza-cheklov.sql`):** manfiy yoki NaN summa, noto'g'ri sana / oy / holat; takror o'quvchi ID'si; bitta oyga ikkinchi amaldagi faktura; yo'q o'quvchiga
+  faktura; pul turgan fakturani o'chirish yoki boshqa o'quvchi / oyga ko'chirish. Eski qatorlar o'zgarmaydi va o'rnatishni to'xtatmaydi.
+- **Yuz terminali:** 7 kundan eski yoki kelajakdagi vaqtli skan davomatga yozilmay `staff_checkins_hold` ga tushadi: «Xodimlar davomati» tepasida ro'yxat — Direktor «Qabul qilish» /
+  «Rad etish» bosadi, HR faqat ko'radi. Ro'yxat bo'sh bo'lsa ko'rinmaydi.
+- **Tezlik:** Moliya, Buxgalteriya, Arxiv (qarz) va «Moliya tekshiruvi» faktura / to'lovlarni bitta yengil javobda oladi (`fin_rows_lite`): 18 ming faktura va 22 ming to'lovda
+  42 so'rov, 20,7 MB → 2 so'rov, 4,5 MB; ekranlar aynan bir xil (`migration/test-moliya-yengil.cjs`). 1000 tadan ko'p qator kalit bo'yicha sahifalanadi; arizalar soni butun
+  jadvalni yuklamaydi; yangi indekslar (kassa kunlari, oy fakturalari, to'lov vaqti), ortiqcha uchtasi olindi. Fakturalar 8 tadan parallel yaratiladi.
+- **«Bosh kitob» → «Boshlang'ich qoldiq» varag'i:** suratdan tuzish va qatorlar — buxgalter, tasdiqlash va bekor qilish — Direktor (§161 da ochiq qolgan ish).
+- **Tarix va nusxalar:** o'chirilgan xodim kartasi, faktura, xarajat, maosh, avans, monitoring, olimpiada to'liq nusxasi «🗑 O'chirilganlar»da (faqat ko'rish; tiklash — qo'lda);
+  tarixda sana, usul, izoh, kassa hujjati; jurnalga yozilmay qolgan o'zgarish `change_log_fails` da va «Tizim holati»da.
+- **Sayt, kabinet, kirish:** Enter va klaviatura, tushunarli xato matnlari, ruscha oynalar; kirishda tarmoq uzilsa xodim chiqarib yuborilmaydi; anketa qoralamasi 24 soat;
+  avtobus ekrani yoniq turadi; kesh yangi sahifaga eski modul bermaydi.
+
+**Xodimlar sezadigani:** o'quvchini o'chirishda to'lanmagan qarz summasi aytiladi, tarixi o'qilmasa — alohida ogohlantirish; bosh sahifadagi «To'lovlar» plitkasida va «Nazorat»da
+tuzatilmagan qaytgan to'lovlar; karta orqali maoshda 31 kundan eski yoki kelajakdagi sana rad etiladi; o'rinbosarlikda kun va oy mos bo'lishi shart; tasdiqlangan oyda boshlangan
+ta'til keyingi oyga o'tsa, xabar keyingi oydan kiritishni aytadi; to'langan fakturani o'chirish o'rniga «↩ Qaytarish».
+
+**O'rnatish jurnalida o'qiladigan qatorlar («OGOHLANTIRISH»; o'rnatish to'xtamaydi):**
+- `<jadval>: N ta eski qator «…_chk» cheklovidan o'tmaydi` — eski qatorlar o'zgarmadi, lekin shunday qatorni keyin tahrirlash rad etiladi: ro'yxatini ko'rib tuzatish kerak.
+- `N ta o'quvchi ID'si takror` / `N ta o'quvchi-oyda bittadan ko'p amaldagi faktura bor` — noyoblik qo'yilmadi (kalitlar yonida yozilgan). Tuzatilgach keyingi o'rnatishda o'zi quriladi.
+- `hr_applications jonli yangilanishga qo'shilmadi` — ariza belgisi sahifa yangilanganda chiqadi, boshqa ta'siri yo'q.
+- «Kassa tekshiruvi» — reliz 78, ochiq funksiyalar 158. Keyin «Tizim holati»: «O'zgarishlar tarixi» va «Face ID: vaqti shubhali skanlar» qatorlari.
+
+**Orqaga qaytarish (baza bilan):** oldingi zanjir ustidan xatosiz o'tadi (sinaldi), lekin quyidagilar qoladi — qo'lda olinadi:
+- cheklovlar — izohi `baza-cheklov.sql` bo'lganlari (`expenses_*_chk`, `refunds_*_chk`, `invoices_amount_chk`, `invoices_status_chk`; `inv_month_chk` oldingi zanjirda ham bor);
+- indekslar `students_studentid_uq`, `invoices_student_month_uq`; triggerlar `trg_student_key_clash` (students), `trg_invoice_row_guard` (invoices);
+- `fin_rows_lite(text)` — aks holda eski «Kassa tekshiruvi» funksiyalar sonini 1 ta ortiq deydi.
+- Zarari yo'q, qolsa ham bo'ladi: `attendance_mark_day`, `class_supervisor_set`, `price_table_save`, `checkin_hold_decide`, nusxa triggerlari (`trg_archive_deleted`), yangi
+  indekslar. `staff_checkins_hold` va `change_log_fails` o'chirilmaydi — avval kutayotgan skanlar ko'rib chiqiladi.
+
+- **Sinov:** SQL 98 to'plam (4403 tekshiruv), node 112 fayl (joylash sinovlari alohida), sahifa ssenariylari 46 o'tish (1074; yangi `op` va `ba`), 113 ko'rinishli tez aylanish; 77 dan
+  yangilash toza bazaga teng. **Sinalmagan:** haqiqiy brauzer va telefon (joylashuv o'lchovlari ham), haqiqiy terminal, Click, SMS, jonli server, haqiqiy hajmdagi baza va jonli
+  yangilanish (realtime), ekran o'quvchi dasturlar.
+- **Ochiq:** o'chirilgan xodim kartasi va pul yozuvini tiklash tugmasi yo'q (bog'liq yozuvlar qo'lda tekshiriladi).
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.
