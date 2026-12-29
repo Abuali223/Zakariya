@@ -548,7 +548,7 @@ select zz.chk('G05 YOPIQ RO''YXAT (matn): ''sales'' so''zi — faqat shu funksiy
   || coalesce((select string_agg(tablename || '.' || policyname, ',' order by tablename, policyname) from pg_policies
                 where (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~ '\msales\M'), '-') || ' | '
   || coalesce((select string_agg(viewname, ',' order by viewname) from pg_views where schemaname in ('public', 'app') and definition ~ '\msales\M'), '-'),
-  '^app.child_claim_staff_gate,app.is_notify_editor,app.rls_acl,app.rls_gate_any,app.role_set,app.sales_families,app.sales_need,app.u_has,app.users_extra_roles_guard,app.users_sales_claims,app.users_sales_identity_guard,public.claim_child,public.user_unblock \| feedback.fb_ins,teacher_ratings.tr_del,teacher_ratings.tr_ins,teacher_ratings.tr_upd \| -$');
+  '^app.child_claim_staff_gate,app.curator_claims,app.is_notify_editor,app.rls_acl,app.rls_gate_any,app.role_set,app.sales_families,app.sales_need,app.u_has,app.users_extra_roles_guard,app.users_sales_claims,app.users_sales_identity_guard,public.claim_child,public.user_unblock \| feedback.fb_ins,teacher_ratings.tr_del,teacher_ratings.tr_ins,teacher_ratings.tr_upd \| -$');
 
 -- ========== (H) kuchaytirish ==========
 select zz.chk('H01 claim_child: sotuvchi va buxgalter hisobiga farzand biriktirilmaydi (to''g''ri kod bilan ham); bog''lanish yozilmaydi',
@@ -696,6 +696,7 @@ select zz.chk('H15 murojaatlar qutisi: sotuvchi yoza olmaydi (ota-ona nomidan so
   '^ERR 42501 [^|]* \| zzfb2$');
 -- H16: rol yana ota-onaga qaytariladi — bekor qilingan bog'lanish JORIY to'g'ri kod bilan qayta ochiladi (avval «ok», lekin 'revoked' qolardi).
 select zz.as('U_DIR', $q$update public.users set role = 'parent' where id = 'U_PAR2' returning role$q$) as h16r \gset
+update public.users set phone = '998001110001', email = '998001110001@phone.example.org' where id = 'U_PAR2';   -- hisob telefoni kartadagi raqamga teng
 select zz.as('U_PAR2', $q$select public.claim_child('IQ-S02', 'M4R8TX')::text$q$) as h16c \gset
 select zz.chk('H16 rol qaytgach farzandni to''g''ri kod bilan qayta bog''laydi: bog''lanish faol, o''quvchi ko''rinadi',
   :'h16r' || ' | ' || (zz.j(:'h16c') ->> 'ok') || ' | ' || coalesce((select status from public.child_claims where id = 'U_PAR2__IQ-S02'), '-')

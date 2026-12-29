@@ -22,6 +22,7 @@ set local iqror.migrating = '1';
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus") values
   ('TG-1', 'IQ-7001', 'Sinov Bir', 5, 'A', 'uz', ''), ('TG-2', 'IQ-7002', 'Sinov Ikki', 5, 'A', 'uz', ''),
   ('TG-3', 'IQ-7003', 'Sinov Uch', 6, 'B', 'uz', '');
+insert into public.student_private (id, "fatherName", "parentPhone") values ('TG-1','Sinov Karim','998000007001'), ('TG-2','Sinov Karim','998000007001');   -- aka-uka: umumiy telefon va ota ismi (avans ko'chirish sharti)
 insert into public.student_credit (id, "studentId", credit) values ('IQ-7001', 'IQ-7001', 1000000);
 set local iqror.migrating = '';
 

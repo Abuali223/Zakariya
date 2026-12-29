@@ -116,6 +116,8 @@ insert into public.students (id, "studentId", name, grade, "classLetter", lang, 
 insert into public.student_codes (id, code) values ('s1','A1A1A1A1A1A1'), ('s2','B2B2B2B2B2B2'), ('s3','C3C3C3C3C3C3'), ('s4','D4D4D4D4D4D4'),
   ('s5','E5E5E5E5E5E5'), ('s6','F6F6F6F6F6F6'), ('s77','AAAA1111BBBB'), ('s78','CCCC2222DDDD'), ('s79','BBBB3333CCCC'), ('sd1','DD11DD11DD11'), ('sd2','DD22DD22DD22'),
   ('s9','9A9A9A9A9A9A');
+update public.users set phone = v.p, email = v.p || '@phone.example.org' from (values ('U_PA3', '998000000013'), ('U_PA5', '998000000015')) v(id, p) where users.id = v.id;   -- telefoni kartadagi raqamga teng hisob (SMS bilan tasdiqlangan) — kod bilan darhol ulanadi
+insert into public.student_private (id, "parentPhone") values ('s3', '+998000000013'), ('s5', '+998000000015');
 insert into public.student_private (id, pinfl, "fatherName", "parentPhone", address) values
   ('s1','ZZPINFL1','Sinov Ota A','+998000000011','ZZADDR1'), ('s2','ZZPINFL2','Sinov Ota B','+998000000012','ZZADDR2'),
   ('s77','ZZPINFL77','Sinov Eski Ota','+998000000077','ZZADDR77'), ('s78','ZZPINFL78','Sinov Ota Tiklash','+998000000078','ZZADDR78');

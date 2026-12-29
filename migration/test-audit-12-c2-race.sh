@@ -42,11 +42,12 @@ for i in $(seq 1 "$RUNS"); do
 set session_replication_role = replica;
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "order", pauses) values
  ('$A','$A','Sinov Aka $i',5,'A','uz','',1,'[]'), ('$B','$B','Sinov Uka $i',3,'A','uz','',2,'[]');
+insert into public.student_private (id, "fatherName", "parentPhone") values ('$A','Sinov Karim',998001220000 + $i), ('$B','Sinov Karim',998001220000 + $i);
 insert into public.student_credit (id, "studentId", credit) values ('$A','$A',1000000), ('$B','$B',1000000);
 insert into public.payments (id, "studentId", provider, amount, status, matched, click_trans_id) values ('$P','','click',600000,'unmatched',false,'c2sp_${i}');
 SQL
   barrier
-  worker C2_DIR "public.reattribute_avans('$B','$A',100000,'poyga','c2ref_$i') ->> 'ok'" "$TMP/r.$i" &
+  worker C2_FM "public.reattribute_avans('$B','$A',100000,'poyga','c2ref_$i') ->> 'ok'" "$TMP/r.$i" &
   worker C2_FM "public.split_payment('$P','click','[{\"sid\":\"$A\",\"amount\":300000},{\"sid\":\"$B\",\"amount\":300000}]'::jsonb) ->> 'ok'" "$TMP/s.$i" &
   wait
   grep -qi deadlock "$TMP/r.$i" "$TMP/s.$i" && dl=$((dl+1))
@@ -67,10 +68,11 @@ for i in $(seq 1 "$RUNS"); do
 set session_replication_role = replica;
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "order", pauses) values
  ('$A','$A','Sinov Opa $i',5,'A','uz','',1,'[]'), ('$B','$B','Sinov Singil $i',3,'A','uz','',2,'[]');
+insert into public.student_private (id, "fatherName", "parentPhone") values ('$A','Sinov Karim',998001330000 + $i), ('$B','Sinov Karim',998001330000 + $i);
 insert into public.student_credit (id, "studentId", credit) values ('$A','$A',1000000), ('$B','$B',1000000);
 SQL
   barrier
-  worker C2_DIR "public.reattribute_avans('$A','$B',200000,'poyga','c2x1_$i') ->> 'ok'" "$TMP/x1.$i" &
+  worker C2_FM "public.reattribute_avans('$A','$B',200000,'poyga','c2x1_$i') ->> 'ok'" "$TMP/x1.$i" &
   worker C2_FM "public.reattribute_avans('$B','$A',50000,'poyga','c2x2_$i') ->> 'ok'" "$TMP/x2.$i" &
   wait
   grep -qi deadlock "$TMP/x1.$i" "$TMP/x2.$i" && dl=$((dl+1))

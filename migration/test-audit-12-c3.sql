@@ -425,8 +425,8 @@ insert into public.student_credit (id, "studentId", credit) values ('sA', 'sA', 
 set local session_replication_role = origin;
 select zz.clock('2027-01-10 10:00+05');
 select null from (select zz.sync()) x;
--- to'lov sB niki edi: 400 000 sB ga — 300 000 fakturasiga, 100 000 avansiga
-select null from (select zz.as('U_DIR', $x$select public.reattribute_avans('sA', 'sB', 400000, 'Noto''g''ri farzand', 'mv-0001')::text$x$)) x;
+-- pA to'lovi sB niki edi (adashib sA ga biriktirilgan — p_ref = to'lov ID'si, Direktor): 400 000 sB ga — 300 000 fakturasiga, 100 000 avansiga
+select null from (select zz.as('U_DIR', $x$select public.reattribute_avans('sA', 'sB', 400000, 'Noto''g''ri farzand', 'pA')::text$x$)) x;
 select zz.chk('E2.1 avans ko''chirmasi yozildi: Dt 6310 [sA] / Kt 6310 [sB]; sB fakturasiga qo''llangan 300 000 — Dt 6310 Kt 4010',
   zz.sync() || ' | ' || zz.entk('credit', 'reattr'),
   '^1/0/[0-9]+/0/0 \| auto 2027-01-10 \| 4010K300000\{S=sB\};6310D400000\{S=sA,T=reattr\};6310D300000\{S=sB,T=credit_applied\};6310K400000\{S=sB,T=reattr\}$');
@@ -480,6 +480,7 @@ insert into public.config (id, "sickApprovalFrom", "sickRate") values ('finance'
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "stopFrom", pauses) values
   ('T-W', 'T-W', 'Sinov Ketdi', 5, 'A', 'uz', 'chiqdi', '2026-12-31', '[]'),
   ('sA', 'sA', 'Sinov A', 5, 'A', 'uz', '', null, '[]'), ('sB', 'sB', 'Sinov B', 5, 'A', 'uz', '', null, '[]');
+insert into public.student_private (id, "fatherName", "parentPhone") values ('sA', 'Sinov Karim', '998000002205'), ('sB', 'Sinov Karim', '998000002205');   -- aka-uka
 insert into public.sick_notes (id, "studentId", "fromDay", "toDay", "schoolDays", status, "enteredBy", "reviewedBy") values
   ('NW2', 'T-W', '2026-12-15', '2026-12-17', '["2026-12-15","2026-12-16","2026-12-17"]', 'approved', 'NURSE', 'U_FM');
 insert into public.invoices (id, "studentId", "studentName", month, amount, "baseAmount", "paidAmount", status, "billedFrom", "billedTo", "createdAt") values
@@ -490,7 +491,7 @@ set local session_replication_role = origin;
 select zz.clock('2027-01-02 10:00+05');
 select null from (select zz.as('U_FM', $x$select public.sick_note_refund('NW2')::text$x$)) x;
 select zz.clock('2027-01-03 10:00+05');
-select null from (select zz.as('U_DIR', $x$select public.reattribute_avans('sA', 'sB', 300000, 'Noto''g''ri farzand', 'mv-0002')::text$x$)) x;
+select null from (select zz.as('U_FM', $x$select public.reattribute_avans('sA', 'sB', 300000, 'Aka-ukasiga', 'mv-0002')::text$x$)) x;
 select zz.clock('2027-01-04 09:00+05');
 select null from (select zz.as('U_DIR', $x$select public.fin_snapshot_take('{"asOf":"2026-12-31","lock":true}')::text$x$),
                          zz.as('U_ACC', $x$select public.fin_gl_opening_build('{}')::text$x$)) x;

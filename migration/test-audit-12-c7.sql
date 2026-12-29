@@ -22,7 +22,7 @@ do $g$ begin
 end $g$;
 set local iqror.migrating = '1';
 insert into public.users (id, email, role, status, phone) values
-  ('C7-P1', 'c7p1@example.org', 'parent', 'active', '+998 00 000 93 01'), ('C7-P2', 'c7p2@example.org', 'parent', 'active', null),
+  ('C7-P1', '998000009301@phone.example.org', 'parent', 'active', '+998 00 000 93 01'), ('C7-P2', 'c7p2@example.org', 'parent', 'active', null),
   ('C7-DIR', 'c7dir@example.org', 'director', 'active', null), ('C7-FIN', 'c7fin@example.org', 'finance_mgr', 'active', null)
 on conflict (id) do update set role = excluded.role, status = excluded.status, phone = excluded.phone;
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus") values
@@ -86,10 +86,11 @@ select zz.chk('T00 tayyorgarlik: katta farzand bog''landi, Telegram ulandi (stud
   || '|' || coalesce((select "studentIds"::text from public.telegram_links where "tgUserId" = 777001), '-'), '^true\|true\|true\|true\|true\|\["C7-S1"\]$');
 -- 2) Yanvar: ukasi (kartada o'sha raqam) va singlisi (kartada onasining raqami) qo'shiladi; boshqa oila bolasi (o'sha raqam) va
 --    tasdiq kutayotgan bog'lanish ham bor
-select zz.chk('T01 keyin bog''landi: uka (o''sha raqam), singil (boshqa raqam); qo''shni oila — o''z hisobiga',
+select zz.chk('T01 keyin bog''landi: uka (o''sha raqam) — darhol; singil (boshqa raqam) va qo''shni oila (hisobda telefon yo''q) — Direktor tasdig''idan keyin',
   zz.as('C7-P1', format($q$select public.claim_child('IQ-9302', %L)->>'ok'$q$, zz.code('C7-S2')))
   || '|' || zz.as('C7-P1', format($q$select public.claim_child('IQ-9303', %L)->>'ok'$q$, zz.code('C7-S3')))
-  || '|' || zz.as('C7-P2', format($q$select public.claim_child('IQ-9304', %L)->>'ok'$q$, zz.code('C7-S4'))), '^true\|true\|true$');
+  || '|' || zz.as('C7-P2', format($q$select public.claim_child('IQ-9304', %L)->>'ok'$q$, zz.code('C7-S4'))), '^true\|false\|false$');
+select zz.chk('T01b Direktor tasdiqladi', zz.as('C7-DIR', $q$select (public.child_claim_decide('C7-P1__IQ-9303', true)->>'status') || '|' || (public.child_claim_decide('C7-P2__IQ-9304', true)->>'status')$q$), '^active\|active$');
 insert into public.child_claims (id, uid, "studentId", code, status) values ('C7-P1__IQ-9305', 'C7-P1', 'IQ-9305', zz.code('C7-S5'), 'pending');
 
 select zz.chk('T02 R9-2: keyin qo''shilgan uka (kartada o''sha raqam) — Telegram qabul qiluvchisi bor (avval — hech kim)', zz.rcp('IQ-9302'), '^777001$');

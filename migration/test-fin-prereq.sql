@@ -47,6 +47,7 @@ insert into public.users (id, email, role, status, "extraRoles") values
 on conflict (id) do update set role = excluded.role, status = excluded.status, email = excluded.email;
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "order", pauses) values
   ('s1','T-1','Sinov A',5,'A','uz','',1,'[]'), ('s2','T-2','Sinov B',5,'A','uz','',2,'[]'), ('s3','T-3','Sinov C',6,'B','uz','',3,'[]');
+insert into public.student_private (id, "fatherName", "parentPhone") values ('s2','Sinov Karim','998000002203'), ('s3','Sinov Karim','998000002203');   -- aka-uka: umumiy telefon va ota ismi (avans ko'chirish sharti)
 insert into public.invoices (id, "studentId", "studentName", month, amount, "paidAmount", status) values
   ('inv1','T-1','Sinov A','2026-10',1000000,0,'pending'), ('inv2','T-1','Sinov A','2026-11',1000000,0,'pending'),
   ('inv3','T-3','Sinov C','2026-11',800000,0,'pending');

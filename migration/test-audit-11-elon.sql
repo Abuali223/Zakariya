@@ -45,6 +45,7 @@ insert into public.students (id, "studentId", name, grade, "classLetter", lang, 
   ('IQ-1157','IQ-1157','Sinov Beshinchi',5,'A','uz','','',null)
 on conflict (id) do nothing;
 insert into public.student_health (id, "studentId", allergies) values ('IQ-1104','IQ-1104','Sinov allergiya') on conflict (id) do nothing;
+update public.users set phone = '998000001103', email = '998000001103@phone.example.org' where id = 'U_TP';   -- telefoni kartadagi raqamga teng hisob (SMS bilan tasdiqlangan) — kod bilan darhol ulanadi
 insert into public.student_private (id, "fatherName", "parentPhone") values
   ('IQ-1103','Sinov Ota','998000001103'), ('IQ-1104','Sinov Qabul','998000001104'), ('IQ-1151','Sinov Ota','998000001151'),
   ('IQ-1152','Sinov Ota','998000001152'), ('IQ-1157','Sinov Ota','998000001157')

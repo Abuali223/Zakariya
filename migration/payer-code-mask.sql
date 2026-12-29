@@ -180,13 +180,20 @@ grant execute on function app.claim_row(text, text) to authenticated, service_ro
 --   davomatni o'qirdi. Endi qoida BOLA bo'yicha ham: bolada boshqa (bloklanmagan) hisobning FAOL bog'lanishi bo'lsa — yangi bog'lanish
 --   ham Direktor tasdig'iga ('pending', reason 'linked'). Ikki ota-onali oila ishlayveradi: birinchi ota-ona darhol, ikkinchisi (va
 --   o'quvchining o'z hisobi) — Direktor bir marta tasdiqlagach. Tanlov sababi: telefon mosligi (kartadagi raqam) istisno qilinmadi —
---   qabulxona kartadagi telefonni o'zi tahrirlay oladi (priv_upd). Qoldiq xavf: hali hech kim bog'lanmagan bolaga BIRINCHI bog'lanish
---   avvalgidek darhol (kod — yagona isbot). Allaqachon bog'langan ota-onaga xabar (Telegram navbati) — keyingi ish (notify_queue
+--   qabulxona kartadagi telefonni o'zi tahrirlay oladi (priv_upd). Hali hech kim bog'lanmagan bolaga BIRINCHI bog'lanish —
+--   pastdagi telefon qoidasi. Allaqachon bog'langan ota-onaga xabar (Telegram navbati) — keyingi ish (notify_queue
 --   turlari telegram.sql da cheklangan). Direktor — darhol (yuqoridagi kabi).
+--   TELEFON MOS KELMASA — SINF RAHBARI (egasi qarori, 2026-12-29): hisobning tasdiqlangan telefoni (app.account_phone) bola kartasidagi ota-ona
+--   raqamlaridan biriga (app.card_phones) teng bo'lsa — darhol; mos kelmasa yoki hisobda telefon yo'q bo'lsa (Google / email) — 'pending',
+--   review 'curator' (reason 'phone'): sinf rahbari ko'radi va hal qiladi (child_claim_queue, child_claim_decide). Sinfda faol hisobli
+--   rahbar bo'lmasa — 'nocurator' (Direktor). Karta to'g'rilanib raqam mos kelsa, ota-ona kodni qayta kiritsa darhol ulanadi. Yuqoridagi
+--   ikki hol (kod ko'radigan xodim, boshqa hisobga bog'langan bola) — avvalgidek Direktorda. Mavjud bog'lanishlarga tegilmaydi.
+--   So'rovlar chegarasi: bir hisobda ko'pi bilan 5 ta kutilayotgan va kuniga 10 ta yangi so'rov; bir hisob — bir bola bo'yicha 30 kunda 3 ta;
+--   bir bola bo'yicha hamma hisoblardan 5 ta kutilayotgan (reason 'too_many' — qator yozilmaydi).
 create or replace function public.claim_child(p_sid text, p_code text)
 returns jsonb language plpgsql security definer set search_path = public, app, pg_temp as $$
 declare v_uid text := app.uid(); v_fails int; v_ok boolean; v_canon text; v_doc text; v_sidraw text; v_n int; v_review boolean;
-        v_linked boolean;
+        v_linked boolean; v_doc_ck text; v_st text; v_rv text; v_cur record;
 begin
   if v_uid is null then
     raise exception 'auth required' using errcode = '42501';
@@ -249,20 +256,52 @@ begin
        and cc."studentId" in (s.id, s."studentId")
        and not exists (select 1 from public.users u where u.id = cc.uid and u.status = 'blocked')
        and app.claim_row(cc."studentId", cc.code) = v_doc);
-  -- Avval bekor qilingan bog'lanish (masalan, hisob vaqtincha «Sotuvchi» bo'lgan, keyin ota-onaga qaytarilgan) JORIY to'g'ri kod bilan
-  --   yangi so'rovdek qayta ochiladi (aks holda «on conflict do nothing» uni 'revoked' qoldirib, ok qaytarardi va kabinet «kod
-  --   noto'g'ri» derdi). Qo'riqchi (child_claim_staff_gate) ish hisobini rad etadi, kod ko'radigan xodimni 'pending' qiladi.
-  update public.child_claims
-     set status = case when v_review or v_linked then 'pending' else 'active' end, code = p_code,
-         "approvedBy" = null, "approvedAt" = null, "updatedAt" = now()
-   where uid = v_uid and "studentId" = v_canon and status = 'revoked';
-  insert into public.child_claims(id, uid, "studentId", code, status)
-    values (v_uid || '__' || v_canon, v_uid, v_canon, p_code, case when v_review or v_linked then 'pending' else 'active' end)
-    on conflict do nothing;
-  if exists (select 1 from public.child_claims cc where cc.uid = v_uid and cc."studentId" = v_canon and cc.status = 'pending') then
-    return jsonb_build_object('ok', false, 'pending', true, 'studentId', v_canon,
-      'reason', case when v_review then 'staff' when v_linked then 'linked' else 'review' end,
+  v_st := 'active';
+  if v_review or v_linked then v_st := 'pending';
+  elsif not app.is_admin() and not app.account_phone(v_uid) = any(app.card_phones(v_doc)) then
+    v_st := 'pending';
+    select app.student_class_key(s.lang, s.grade, s."classLetter", s.track) into v_doc_ck from public.students s where s.id = v_doc;
+    v_rv := case when exists (select 1 from app.class_curators(v_doc_ck) c where c.uid <> v_uid) then 'curator' else 'nocurator' end;
+  end if;
+  perform pg_advisory_xact_lock(hashtext('iqror_claim:' || v_uid));   -- bir hisobning parallel so'rovlari chegaradan oshmasin
+  select cc.id, coalesce(nullif(cc.status, ''), 'active') as status, cc.review into v_cur
+    from public.child_claims cc where cc.uid = v_uid and cc."studentId" = v_canon for update;
+  if v_cur.id is not null and v_cur.status = 'pending' then
+    -- So'rov allaqachon bor: yangisi ochilmaydi. Telefon sababli kutayotgan so'rov qayta baholanadi — karta to'g'rilangan bo'lsa darhol
+    --   ulanadi; shu orada bola boshqa hisobga bog'langan bo'lsa Direktorga o'tadi. Direktordagi so'rov Direktorda qoladi.
+    if v_cur.review is not null then
+      update public.child_claims set status = v_st, review = v_rv, code = p_code, "updatedAt" = now()
+       where id = v_cur.id and (v_st <> 'pending' or review is distinct from v_rv);
+    end if;
+  elsif v_cur.id is null or v_cur.status <> 'active' then
+    if v_st = 'pending' and (
+         (select count(*) from public.child_claims cc where cc.uid = v_uid and cc.status = 'pending') >= 5
+         or (select count(*) from public.child_claim_attempts a where a.uid = v_uid and a.req is not null and a."at" > now() - interval '24 hours') >= 10
+         or (select count(*) from public.child_claim_attempts a where a.uid = v_uid and a.req = v_canon and a."at" > now() - interval '30 days') >= 3
+         or (select count(*) from public.child_claims cc where cc."studentId" = v_canon and cc.status = 'pending') >= 5) then
+      return jsonb_build_object('ok', false, 'reason', 'too_many',
+        'error', 'So''rovlar juda ko''p — farzandni bog''lash uchun maktab ma''muriyatiga murojaat qiling (kartadagi telefon raqamini tekshirtiring).');
+    end if;
+    -- Avval bekor qilingan bog'lanish (masalan, hisob vaqtincha «Sotuvchi» bo'lgan, keyin ota-onaga qaytarilgan) yoki rad etilgan so'rov
+    --   JORIY to'g'ri kod bilan yangi so'rovdek qayta ochiladi (aks holda «on conflict do nothing» uni 'revoked' qoldirib, ok qaytarardi va
+    --   kabinet «kod noto'g'ri» derdi). Qo'riqchi (child_claim_staff_gate) ish hisobini rad etadi, kod ko'radigan xodimni 'pending' qiladi.
+    update public.child_claims
+       set status = v_st, review = v_rv, code = p_code, "approvedBy" = null, "approvedAt" = null, "updatedAt" = now()
+     where id = v_cur.id;
+    insert into public.child_claims(id, uid, "studentId", code, status, review)
+      values (v_uid || '__' || v_canon, v_uid, v_canon, p_code, v_st, v_rv)
+      on conflict do nothing;
+    if v_st = 'pending' then
+      update public.child_claim_attempts set req = v_canon where id = (select max(a.id) from public.child_claim_attempts a where a.uid = v_uid);
+    end if;
+  end if;
+  select cc.status, cc.review into v_cur from public.child_claims cc where cc.uid = v_uid and cc."studentId" = v_canon;
+  if v_cur.status = 'pending' then
+    return jsonb_build_object('ok', false, 'pending', true, 'studentId', v_canon, 'review', v_cur.review,
+      'reason', case when v_cur.review is not null then 'phone' when v_review then 'staff' when v_linked then 'linked' else 'review' end,
       'error', case
+        when v_cur.review = 'curator' then 'Hisobingiz telefoni o''quvchi kartasidagi raqamga mos kelmadi — bog''lanishni sinf rahbari tasdiqlaydi. Tasdiqlangach farzandingiz kabinetda ko''rinadi.'
+        when v_cur.review = 'nocurator' then 'Hisobingiz telefoni o''quvchi kartasidagi raqamga mos kelmadi — bog''lanishni Direktor tasdiqlaydi. Tasdiqlangach farzandingiz kabinetda ko''rinadi.'
         when v_review then 'Farzand bog''lanishi Direktor tasdig''ini kutmoqda (o''quvchi kodlarini ko''radigan xodim hisobi). Tasdiqlangach farzandingiz kabinetda ko''rinadi.'
         when v_linked then 'Bu farzand boshqa hisobga allaqachon bog''langan — yangi bog''lanishni Direktor tasdiqlaydi. Tasdiqlangach farzandingiz kabinetda ko''rinadi.'
         else 'Farzand bog''lanishi Direktor tasdig''ini kutmoqda. Tasdiqlangach farzandingiz kabinetda ko''rinadi.' end);

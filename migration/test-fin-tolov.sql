@@ -53,6 +53,7 @@ on conflict (id) do update set role = excluded.role, status = excluded.status;
 insert into public.staff (id, "staffId", name, position) values ('stD','IQX-T1','Sinov Direktor','Direktor'), ('st2','IQX-T2','Sinov Moliya','Moliya'), ('st3','IQX-T3','Sinov Xodim','Xodim');
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "order", pauses) values
   ('s1','T-1','Sinov A',5,'A','uz','',1,'[]'), ('s2','T-2','Sinov B',5,'A','uz','',2,'[]'), ('s3',null,'Sinov C',5,'A','uz','',3,'[]');
+insert into public.student_private (id, "fatherName", "parentPhone") values ('s1','Sinov Karim','998000002201'), ('s2','Sinov Karim','998000002201');   -- aka-uka: umumiy telefon va ota ismi (avans ko'chirish sharti)
 insert into public.payments (id, "studentId", provider, amount, status, raw, "createdAt", matched) values
   ('click_u1','','click',300000,'unmatched','{"mode":"freeform"}',now(),false), ('click_u2','','click',300000,'unmatched','{"mode":"freeform"}',now(),false),
   ('click_p1','T-1','click',500000,'prepared','{"mode":"precise"}',now() - interval '3 hours',true),
