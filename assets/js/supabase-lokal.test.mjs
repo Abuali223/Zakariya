@@ -16,7 +16,8 @@ test('mahalliy nusxa: _core.js uni import qiladi, sha256 va versiya README / pac
   for (const n of readdirSync(url('.')).filter(x => x.endsWith('.html'))) assert.ok(!/esm\.sh/.test(R(n)), n);
   assert.ok(R('migration/shim-selftest.html').includes('"/' + file + '"'));
   assert.ok(!/esm\.sh/.test(R('migration/deploy/nginx-security.conf')));
-  const dep = R('deploy.sh'); assert.ok(dep.indexOf('"$WEB/$SBJS"') > 0 && dep.indexOf('"$WEB/$SBJS"') < dep.indexOf('"$WEB/sb/$f"'), 'deploy: kutubxona /sb dan oldin joylanadi');
+  const lib = R('migration/deploy/lib.sh'), list = lib.slice(lib.indexOf('web_files(){'));
+  assert.ok(list.indexOf('vendor assets') > 0 && list.indexOf('vendor assets') < list.indexOf('echo "sb/$f|"') && list.indexOf('echo "sb/$f|"') < list.indexOf('echo "admin.html|shim"'), 'deploy: kutubxona /sb dan, /sb sahifalardan oldin joylanadi');
 });
 
 // ---- soxta brauzer va server ----
