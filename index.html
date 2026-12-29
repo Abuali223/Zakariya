@@ -828,6 +828,9 @@
 
 <script>
 "use strict";
+// Parolni tiklash havolasi: belgi SHU YERDA eslab qolinadi — kirish kutubxonasi yuklangach manzilni o'zi tozalaydi (sekin internetda yangi parol
+//   oynasi chiqmay qolardi).
+window.IQ_RECOVERY = ((location.hash||'')+(location.search||'')).indexOf('type=recovery')!==-1;
 /* ============ Iqror IT MED School — landing (bilingual UZ/RU) ============ */
 const $ = (s,r=document)=>r.querySelector(s);
 const $$ = (s,r=document)=>[...r.querySelectorAll(s)];
@@ -917,6 +920,7 @@ const T = {
     kab_children:"Farzandlaringiz",kab_remove:"Olib tashlash",kab_remove_q:"Bu farzand ro‘yxatdan olib tashlansinmi?",
     kab_dup:"Bu ID allaqachon qo‘shilgan.",
     kab_saveerr:"Saqlashda xatolik. Keyinroq urinib ko‘ring.",
+    auth_login:"Kirish",auth_cab:"Kabinet",auth_pick:"Rolni tanlang",auth_admin:"Admin panel",auth_out:"Chiqish",role_parent:"Ota-ona",role_student:"O‘quvchi",role_teacher:"O‘qituvchi",role_admin:"Administrator",
     kab_load_bad:"Yuklanmadi — internetni tekshirib, qayta urining.",kab_kids_bad:"Farzandlar ro‘yxati yuklanmadi — internetni tekshirib, qayta urining. Bog‘langan farzandlaringiz o‘chmagan.",kab_retry:"Qayta urinish",kab_remove_bad:"Olib tashlanmadi — internetni tekshirib, qayta urining. Farzand hali bog‘langan.",kab_claimed_bad:"Farzand bog‘landi, lekin ma’lumoti yuklanmadi — sahifani yangilang.",kab_dl_bad:"Ma’lumot to‘liq yuklanmadi — hujjat tayyorlanmadi. Internetni tekshirib, qayta urining.",
     kab_missing:"Saqlangan ID bo‘yicha ma’lumot topilmadi:",
     kab_att_title:"Davomat",kab_att_loading:"Davomat yuklanmoqda…",kab_att_none:"Hozircha davomat kiritilmagan.",
@@ -1025,6 +1029,7 @@ const T = {
     kab_children:"Ваши дети",kab_remove:"Убрать",kab_remove_q:"Убрать этого ребёнка из списка?",
     kab_dup:"Этот ID уже добавлен.",
     kab_saveerr:"Ошибка сохранения. Попробуйте позже.",
+    auth_login:"Войти",auth_cab:"Кабинет",auth_pick:"Выберите роль",auth_admin:"Админ-панель",auth_out:"Выйти",role_parent:"Родитель",role_student:"Ученик",role_teacher:"Учитель",role_admin:"Администратор",
     kab_load_bad:"Не загрузилось — проверьте интернет и повторите.",kab_kids_bad:"Список детей не загрузился — проверьте интернет и повторите. Привязка детей не удалена.",kab_retry:"Повторить",kab_remove_bad:"Не удалено — проверьте интернет и повторите. Ребёнок всё ещё привязан.",kab_claimed_bad:"Ребёнок привязан, но данные не загрузились — обновите страницу.",kab_dl_bad:"Данные загрузились не полностью — документ не подготовлен. Проверьте интернет и повторите.",
     kab_missing:"По сохранённому ID данные не найдены:",
     kab_att_title:"Посещаемость",kab_att_loading:"Загрузка посещаемости…",kab_att_none:"Посещаемость пока не внесена.",
@@ -1495,9 +1500,10 @@ function ensureLeaflet(){
 function busAgo(updatedAt){
   let ms=0; try{ const d=updatedAt&&updatedAt.toDate?updatedAt.toDate():new Date(updatedAt); ms=Date.now()-d.getTime(); }catch(e){ return ''; }
   const s=Math.max(0,Math.floor(ms/1000));
-  if(s<60) return s+' soniya oldin';
-  const m=Math.floor(s/60); if(m<60) return m+' daqiqa oldin';
-  const h=Math.floor(m/60); return h+' soat oldin';
+  const ru=lang==='ru';
+  if(s<60) return s+(ru?' с назад':' soniya oldin');
+  const m=Math.floor(s/60); if(m<60) return m+(ru?' мин назад':' daqiqa oldin');
+  const h=Math.floor(m/60); return h+(ru?' ч назад':' soat oldin');
 }
 // Yig'iladigan bo'lim (egasi, 2026-12-25: «Bularni bitta bosish bilan ochiladigan qilish kerak»): sarlavhasi bosilsa ochiladi / yopiladi, yopiq
 //   turganda ham eng kerakli narsa bitta qatorda ko'rinadi (sum — HTML, chaqiruvchi ekranlaydi). Ochiq-yopiqlik SHU o'zgaruvchida: kabinet yoki
@@ -1554,17 +1560,17 @@ async function renderKabBus(){
   const opts=routes.map(r=>`<option value="${esc(r.id)}"${r.id===sel?' selected':''}>${esc(r.name||r.id)}</option>`).join('');
   box.innerHTML=`<div class="kab-att-card" style="margin-top:14px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-        <div class="subs-l" style="margin:0">🚌 Maktab avtobusi</div>
-        <select id="bus-route" style="padding:8px 10px;border:1px solid var(--line,#d7ddd4);border-radius:10px;font-size:14px;max-width:62%">${opts}</select>
+        <div class="subs-l" style="margin:0">🚌 ${lang==='ru'?'Школьный автобус':'Maktab avtobusi'}</div>
+        <select id="bus-route" aria-label="${lang==='ru'?'Маршрут':'Yo‘nalish'}" style="padding:8px 10px;border:1px solid var(--line,#d7ddd4);border-radius:10px;font-size:14px;max-width:62%">${opts}</select>
       </div>
       <div id="bus-map" style="height:300px;border-radius:12px;overflow:hidden;border:1px solid var(--line,#d7ddd4);background:#eef4f2"></div>
-      <div id="bus-status" class="small" style="margin-top:8px;color:var(--muted,#6b7d76)">Yuklanmoqda…</div>
+      <div id="bus-status" class="small" style="margin-top:8px;color:var(--muted,#6b7d76)">${lang==='ru'?'Загрузка…':'Yuklanmoqda…'}</div>
     </div>`;
   const routeSel=$("#bus-route");
   if(routeSel) routeSel.onchange=()=>{ try{ localStorage.setItem('iqror_bus_route',routeSel.value); }catch(e){} startBusMap(routeSel.value); };
   const ok=await ensureLeaflet();
   if($("#kab-bus")!==box) return;
-  if(!ok){ const st=$("#bus-status"); if(st) st.textContent='Xarita yuklanmadi (internetni tekshiring).'; return; }
+  if(!ok){ const st=$("#bus-status"); if(st) st.textContent=lang==='ru'?'Карта не загрузилась (проверьте интернет).':'Xarita yuklanmadi (internetni tekshiring).'; return; }
   startBusMap(sel);
 }
 function startBusMap(routeId){
@@ -1578,7 +1584,7 @@ function startBusMap(routeId){
     // konteyner ko'rinadigan bo'lganda o'lchamини to'g'rilaymiz (yashirin bo'lса buzilmasin)
     try{ const io=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ try{ _busMap && _busMap.invalidateSize(); }catch(_){} } }); io.observe(mapEl); }catch(e){}
   }
-  let firstFix=true;
+  let firstFix=true; const ru=lang==='ru';
   const tick=async()=>{
     if($("#bus-map")!==mapEl){ if(_busTimer){ clearInterval(_busTimer); _busTimer=null; } return; }
     if(document.hidden) return;   // yashirin sahifada so'ralmaydi — qaytilganda ko'pi bilan 7 soniyada yangilanadi
@@ -1587,7 +1593,7 @@ function startBusMap(routeId){
     let stale=false; if(p&&p.updatedAt){ try{ const d=p.updatedAt.toDate?p.updatedAt.toDate():new Date(p.updatedAt); stale=(Date.now()-d.getTime())>120000; }catch(e){} }
     const active = p && p.active!==false && p.lat!=null && p.lng!=null && !stale;
     if(!active){
-      if(s2) s2.innerHTML=`⚪️ <b>Avtobus hozir yo‘lda emas.</b>${p&&p.updatedAt?` <span style="color:var(--muted,#6b7d76)">(oxirgi: ${esc(busAgo(p.updatedAt))})</span>`:''}`;
+      if(s2) s2.innerHTML=`⚪️ <b>${ru?'Автобус сейчас не в пути.':'Avtobus hozir yo‘lda emas.'}</b>${p&&p.updatedAt?` <span style="color:var(--muted,#6b7d76)">(${ru?'последний раз':'oxirgi'}: ${esc(busAgo(p.updatedAt))})</span>`:''}`;
       if(_busMarker){ try{ _busMap.removeLayer(_busMarker); }catch(e){} _busMarker=null; }
       return;
     }
@@ -1597,8 +1603,8 @@ function startBusMap(routeId){
       _busMarker=L.marker(ll,{icon}).addTo(_busMap);
     } else { _busMarker.setLatLng(ll); }
     if(firstFix){ _busMap.setView(ll,15); firstFix=false; }
-    const dirLbl = p.direction==='from_school' ? '🏠 Maktabdan' : '🏫 Maktabga';
-    if(s2) s2.innerHTML=`🟢 <b style="color:#137a5f">Avtobus yo‘lda</b> · ${esc(dirLbl)} · <span style="color:var(--muted,#6b7d76)">yangilandi: ${esc(busAgo(p.updatedAt))}</span>`;
+    const dirLbl = p.direction==='from_school' ? (ru?'🏠 Из школы':'🏠 Maktabdan') : (ru?'🏫 В школу':'🏫 Maktabga');
+    if(s2) s2.innerHTML=`🟢 <b style="color:#137a5f">${ru?'Автобус в пути':'Avtobus yo‘lda'}</b> · ${esc(dirLbl)} · <span style="color:var(--muted,#6b7d76)">${ru?'обновлено':'yangilandi'}: ${esc(busAgo(p.updatedAt))}</span>`;
   };
   tick();
   _busTimer=setInterval(tick,7000);
@@ -2407,7 +2413,6 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
   const V="https://www.gstatic.com/firebasejs/10.12.5";
   // /sb shim firebaseConfig'ni e'tiborsiz qoldiradi (Supabase — sb-config.js). Dummy qiymatlar:
   const firebaseConfig = { apiKey:"x", authDomain:"x", projectId:"x", storageBucket:"x", messagingSenderId:"x", appId:"x", measurementId:"x" };
-  const ROLE_LABELS = { parent:"Ota-ona", student:"O‘quvchi", teacher:"O‘qituvchi", admin:"Administrator" };
 
   let appMod, authMod, fsMod;
   // Mobil tezlik: sahifa chizilib bo'lgach, bo'sh vaqtда Firebase SDK yuklanadi
@@ -2421,12 +2426,12 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
     import(`${V}/firebase-analytics.js?v=3`).then(an=>{try{an.isSupported().then(ok=>{if(ok)window.__an=an.getAnalytics(app);}).catch(()=>{});}catch(e){}}).catch(()=>{});
 
     let db=null, auth=null;
-    try{ fsMod = await import(`${V}/firebase-firestore.js?v=3`);
+    try{ fsMod = await import(`${V}/firebase-firestore.js?v=4`);
       // Offline persistence: internetsiz ko'rilgan ma'lumot keshda saqlanadi, ulanishда yangilanadi
       try{ db = fsMod.initializeFirestore(app, { localCache: fsMod.persistentLocalCache({ tabManager: fsMod.persistentMultipleTabManager() }) }); }
       catch(e){ db = fsMod.getFirestore(app); }
     }catch(e){}
-    try{ authMod = await import(`${V}/firebase-auth.js?v=4`); auth = authMod.getAuth(app);
+    try{ authMod = await import(`${V}/firebase-auth.js?v=5`); auth = authMod.getAuth(app);
       // Safari IndexedDB'ni ishonchsiz saqlaydi — localStorage'ga o'tkazamiz (login saqlanadi)
       try{ await authMod.setPersistence(auth, authMod.browserLocalPersistence); }catch(e){}
     }catch(e){}
@@ -2771,6 +2776,25 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         if(!mark || !(Date.now()-Number(mark)<15*60e3) || !res || !res.user || res.user.isAnonymous) return;
         try{ const ud=await getDoc(doc(db,'users',res.user.uid)); if(!ud.exists() || !ud.data().role) askRole(res.user); }catch(e){}
       }).catch(()=>{});
+      // Kirish oynalari matni: ruscha sayt — ruscha (server qaytargan xabarlar o'zbekcha).
+      const L=(uz,ru)=>document.documentElement.lang==='ru' ? ru : uz;
+      function authErrText(e){
+        const c=String((e&&e.code)||''), m=String((e&&e.message)||'');
+        if(c.includes('email-already-in-use')) return L('Bu email allaqachon ro‘yxatdan o‘tgan — «Kirish»ni tanlang.','Этот email уже зарегистрирован — выберите «Войти».');
+        if(c.includes('invalid-cred')||c.includes('wrong-password')||c.includes('user-not-found')) return L('Email yoki parol noto‘g‘ri.','Неверный email или пароль.');
+        if(c.includes('banned')||/user is banned/i.test(m)) return L('Hisobingiz bloklangan. Administratorga murojaat qiling.','Ваш аккаунт заблокирован. Обратитесь к администратору.');
+        if(c.includes('email-not-confirmed')) return CONFIRM_TXT();
+        if(c.includes('same-password')) return L('Yangi parol eskisidan farqli bo‘lsin.','Новый пароль должен отличаться от старого.');
+        if(c.includes('weak-password')) return L('Parol juda kuchsiz — uzunroq qiling, katta va kichik harf hamda raqam qo‘shing.','Слишком слабый пароль — сделайте длиннее, добавьте заглавную и строчную буквы и цифру.');
+        if(c.includes('invalid-email')) return L('Email formati noto‘g‘ri.','Неверный формат email.');
+        if(c.includes('too-many')) return L('Juda ko‘p urinish. Birozdan so‘ng qayta urining.','Слишком много попыток. Повторите немного позже.');
+        if(c.includes('network')) return L('Internet bilan aloqa yo‘q — tekshirib, qayta urining.','Нет связи с интернетом — проверьте и повторите.');
+        if(c.includes('session-expired')) return L('Havola eskirgan — qaytadan so‘rang.','Ссылка устарела — запросите новую.');
+        if(c.includes('operation-not-allowed')||c.includes('email-not-sent')) return L('Hozir email bilan ro‘yxatdan o‘tib bo‘lmaydi — telefon raqamingiz bilan ro‘yxatdan o‘ting.','Сейчас регистрация по email недоступна — зарегистрируйтесь по номеру телефона.');
+        return L('Xatolik: ','Ошибка: ')+(c||m||'?');
+      }
+      const CONFIRM_TXT=()=>L('Hisob ochilgan, lekin email tasdiqlanmaguncha kirib bo‘lmaydi. Pochtangizga (va «Spam»ga) tasdiqlash xati kelgan bo‘lsa — havolani bosing. Xat kelmasa, telefon raqamingiz bilan ro‘yxatdan o‘ting yoki maktabga murojaat qiling.',
+        'Аккаунт создан, но войти нельзя, пока email не подтверждён. Если на почту (или в «Спам») пришло письмо — нажмите ссылку в нём. Если письма нет, зарегистрируйтесь по номеру телефона или обратитесь в школу.');
       const kabTxt=k=>{ try{ return window.IqrorPublic.text(k)||''; }catch(e){ return ''; } };
       const kabRefresh=()=>{ if(location.hash==='#kabinet' && window.IqrorPublic && window.IqrorPublic.renderKabinet) window.IqrorPublic.renderKabinet(); };
       // Bir oiladan bir nechta farzand: childIds — barcha farzand ID lari, activeChild — hozir ko'rilayotgani.
@@ -2888,13 +2912,13 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
       function buildAuthUI(){
         const nav=document.getElementById('navdrop')||document.querySelector('.nav-inner'); if(!nav||document.getElementById('auth-ui')) return;
         const w=document.createElement('div'); w.id='auth-ui'; w.style.cssText='display:flex;align-items:center;gap:8px';
-        w.innerHTML=`<button id="auth-login" class="btn-cta" style="background:var(--teal);color:#fff">Kirish</button>
+        w.innerHTML=`<button id="auth-login" class="btn-cta" style="background:var(--teal);color:#fff" data-t="auth_login">${kabTxt('auth_login')}</button>
           <span id="auth-chip" style="display:none;align-items:center;gap:8px;font-size:13.5px;font-weight:600">
             <span id="auth-name"></span><span id="auth-role" class="chip it"></span>
-            <button id="auth-kab" class="chip" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--teal-2);background:var(--it-bg);color:var(--teal)"><svg viewBox="0 -960 960 960" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M234-276q51-39 114-61.5T480-360q69 0 132 22.5T726-276q35-41 54.5-93T800-480q0-133-93.5-226.5T480-800q-133 0-226.5 93.5T160-480q0 59 19.5 111t54.5 93Zm246-164q-59 0-99.5-40.5T340-580q0-59 40.5-99.5T480-720q59 0 99.5 40.5T620-580q0 59-40.5 99.5T480-440Zm0 360q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Z"/></svg>Kabinet</button>
-            <button id="auth-pickrole" class="chip" style="display:none;cursor:pointer;border:1px solid var(--gold);background:var(--med-bg);color:var(--med-fg)">Rolni tanlang</button>
-            <a id="auth-admin" href="./admin.html" style="display:none;align-items:center;gap:6px;background:var(--gold);color:var(--on-gold);padding:8px 12px;border-radius:10px;font-weight:700;text-decoration:none"><svg viewBox="0 -960 960 960" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M520-600v-240h320v240H520ZM120-440v-400h320v400H120Zm400 320v-400h320v400H520Zm-400 0v-240h320v240H120Z"/></svg>Admin panel</a>
-            <button id="auth-out" style="background:transparent;color:var(--ink);border:1px solid var(--border);padding:8px 12px;border-radius:10px;font-weight:600;cursor:pointer">Chiqish</button></span>`;
+            <button id="auth-kab" class="chip" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--teal-2);background:var(--it-bg);color:var(--teal)"><svg viewBox="0 -960 960 960" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M234-276q51-39 114-61.5T480-360q69 0 132 22.5T726-276q35-41 54.5-93T800-480q0-133-93.5-226.5T480-800q-133 0-226.5 93.5T160-480q0 59 19.5 111t54.5 93Zm246-164q-59 0-99.5-40.5T340-580q0-59 40.5-99.5T480-720q59 0 99.5 40.5T620-580q0 59-40.5 99.5T480-440Zm0 360q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Z"/></svg><span data-t="auth_cab">${kabTxt('auth_cab')}</span></button>
+            <button id="auth-pickrole" class="chip" style="display:none;cursor:pointer;border:1px solid var(--gold);background:var(--med-bg);color:var(--med-fg)" data-t="auth_pick">${kabTxt('auth_pick')}</button>
+            <a id="auth-admin" href="./admin.html" style="display:none;align-items:center;gap:6px;background:var(--gold);color:var(--on-gold);padding:8px 12px;border-radius:10px;font-weight:700;text-decoration:none"><svg viewBox="0 -960 960 960" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M520-600v-240h320v240H520ZM120-440v-400h320v400H120Zm400 320v-400h320v400H520Zm-400 0v-240h320v240H120Z"/></svg><span data-t="auth_admin">${kabTxt('auth_admin')}</span></a>
+            <button id="auth-out" style="background:transparent;color:var(--ink);border:1px solid var(--border);padding:8px 12px;border-radius:10px;font-weight:600;cursor:pointer" data-t="auth_out">${kabTxt('auth_out')}</button></span>`;
         nav.appendChild(w);
         document.getElementById('auth-login').onclick=()=>openPhoneAuth('login');
         // Chiqishda Service Worker keshi ham tozalanadi (audit 2026-12-17, R7-5): umumiy qurilmada keyingi foydalanuvchiga hech narsa qolmasin.
@@ -2909,7 +2933,7 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         document.body.classList.toggle('is-auth', !!u);
         if(u){ login.style.display='none'; chip.style.display='inline-flex';
           document.getElementById('auth-name').textContent=u.name||'';
-          const r=document.getElementById('auth-role'); const lbl=ROLE_LABELS[u.role]||''; r.textContent=lbl; r.style.display=lbl?'inline-block':'none';
+          const r=document.getElementById('auth-role'); const rk='role_'+(u.role||''), lbl=kabTxt(rk); if(lbl) r.setAttribute('data-t',rk); else r.removeAttribute('data-t'); r.textContent=lbl; r.style.display=lbl?'inline-block':'none';
           const pk=document.getElementById('auth-pickrole'); if(pk) pk.style.display = (u.role || u.bad) ? 'none' : 'inline-block';
         } else { login.style.display='inline-block'; chip.style.display='none'; }
       }
@@ -2921,9 +2945,9 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         bg.style.cssText='position:fixed;inset:0;background:rgba(9,58,52,.55);display:grid;place-items:center;z-index:100;padding:18px;overflow:auto';
         bg.innerHTML=`<div role="dialog" aria-modal="true" aria-labelledby="ph-title" style="background:#fff;border-radius:18px;max-width:420px;width:100%;padding:24px;box-shadow:0 12px 32px rgba(13,81,72,.2);font-family:var(--sans)">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-            <h3 id="ph-title" style="font-family:var(--serif);font-size:21px;margin:0;color:var(--ink)">Kirish</h3>
-            <button id="ph-x" aria-label="Yopish" style="border:none;background:transparent;font-size:22px;cursor:pointer;color:var(--muted)">×</button></div>
-          <div id="ph-body"></div></div>`;
+            <h3 id="ph-title" style="font-family:var(--serif);font-size:21px;margin:0;color:var(--ink)">${L('Kirish','Вход')}</h3>
+            <button type="button" id="ph-x" aria-label="${L('Yopish','Закрыть')}" style="border:none;background:transparent;font-size:22px;cursor:pointer;color:var(--muted)">×</button></div>
+          <form id="ph-body" novalidate onsubmit="return false" style="margin:0"></form></div>`;
         document.body.appendChild(bg);
         const $=id=>document.getElementById(id);
         const prevFocus=document.activeElement; let resendTimer=null;
@@ -2933,12 +2957,14 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         $('ph-x').onclick=close; bg.onclick=e=>{ if(e.target===bg) close(); };
         const INP='width:100%;border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:15px;font-family:var(--sans);margin-top:8px;box-sizing:border-box';
         const BTN='width:100%;background:var(--gold);color:var(--on-gold);border:none;border-radius:10px;padding:13px;font-weight:700;font-size:15px;cursor:pointer;margin-top:12px';
-        const LINK='color:var(--teal);font-weight:600;cursor:pointer';
+        const LINK='background:none;border:0;padding:4px 0;font:inherit;font-weight:600;color:var(--teal);cursor:pointer';
+        // Har qadam — <form>: Enter (telefon klaviaturasida «Go») asosiy tugmani bosgandek ishlaydi, parol menejeri maydonlarni taniydi.
+        const go=fn=>{ $('ph-body').onsubmit=e=>{ e.preventDefault(); const b=$('ph-go'); if(b && !b.disabled) fn(); return false; }; };
         const st={ role:'parent', phone:'', password:'', ticket:'' };
         // SMS kod FAQAT O'zbekiston raqamlariga yuboriladi (maktab qoidasi) — maydon O'zbekiston raqami uchun.
-        const phoneField=id=>`<input id="${id}" type="tel" inputmode="numeric" autocomplete="tel" placeholder="+998 90 123 45 67" value="+998 " style="${INP}">
-          <div style="font-size:12px;color:var(--muted);margin-top:4px">SMS kod faqat O‘zbekiston raqamiga (+998) yuboriladi.</div>`;
-        const passField=(id,ph)=>`<div style="position:relative"><input id="${id}" type="password" autocomplete="off" placeholder="${ph||'Parol'}" style="${INP};padding-right:44px"><button type="button" data-eye="${id}" aria-label="Ko‘rsatish" style="position:absolute;right:8px;top:19px;border:none;background:transparent;cursor:pointer;font-size:16px">👁</button></div>`;
+        const phoneField=(id,ac)=>`<input id="${id}" type="tel" inputmode="numeric" autocomplete="${ac||'tel'}" aria-label="${L('Telefon raqami','Номер телефона')}" placeholder="+998 90 123 45 67" value="+998 " style="${INP}">
+          <div style="font-size:12px;color:var(--muted);margin-top:4px">${L('SMS kod faqat O‘zbekiston raqamiga (+998) yuboriladi.','SMS-код отправляется только на номера Узбекистана (+998).')}</div>`;
+        const passField=(id,ph,ac)=>`<div style="position:relative"><input id="${id}" type="password" autocomplete="${ac||'new-password'}" aria-label="${ph}" placeholder="${ph}" style="${INP};padding-right:44px"><button type="button" data-eye="${id}" aria-label="${L('Parolni ko‘rsatish','Показать пароль')}" style="position:absolute;right:8px;top:19px;border:none;background:transparent;cursor:pointer;font-size:16px">👁</button></div>`;
         const errBox=`<div id="ph-err" role="alert" style="display:none;background:#fdece3;border:1px solid #f0d3c4;color:#C2410C;border-radius:10px;padding:9px 12px;font-size:13px;margin-top:10px"></div>`;
         // Server xabari MATN sifatida (HTML emas) — xabarda admin/HR yozgan maydonlar (lavozim va h.k.) bo'lishi mumkin.
         const escT=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2946,7 +2972,7 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         // Maydonga fokus — kursor OXIRIGA ('+998 ' ortiga): aks holda raqam prefiksdan OLDIN yozilib buzilardi.
         const focusEnd=id=>setTimeout(()=>{ try{ const i=$(id); i.focus(); const n=i.value.length; i.setSelectionRange(n,n); }catch(e){} },40);
         const pwChk=`<div id="ph-pwchk" style="font-size:12.5px;color:var(--muted);margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px">
-          <span data-c="len">○ 8+ belgi</span><span data-c="upper">○ Katta harf</span><span data-c="lower">○ Kichik harf</span><span data-c="digit">○ Raqam</span></div>`;
+          <span data-c="len">○ ${L('8+ belgi','8+ символов')}</span><span data-c="upper">○ ${L('Katta harf','Заглавная буква')}</span><span data-c="lower">○ ${L('Kichik harf','Строчная буква')}</span><span data-c="digit">○ ${L('Raqam','Цифра')}</span></div>`;
         const ERR_CSS={background:'#fdece3',borderColor:'#f0d3c4',color:'#C2410C'}, WARN_CSS={background:'#FEF3E2',borderColor:'#F6C77E',color:'#92500E'};
         const showMsg=(m,css)=>{ const e=$('ph-err'); if(e){ e.textContent=m; Object.assign(e.style,css); e.style.display='block'; } };
         const showErr=m=>showMsg(m,ERR_CSS);
@@ -2960,100 +2986,101 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         function wirePwLive(passId){ const p=$(passId); if(!p) return; const upd=()=>{ const v=AuthAPI.validatePassword(p.value); const box=$('ph-pwchk'); if(box) box.querySelectorAll('[data-c]').forEach(s=>{ const good=v.checks[s.dataset.c]; s.textContent=(good?'✓ ':'○ ')+s.textContent.slice(2); s.style.color=good?'#1F7A4D':'var(--muted)'; }); }; p.oninput=upd; upd(); }
         // Qayta yuborish tugmasi: secs soniyadan keyin bosiladi (server aytgan kutish; 0 — darhol).
         function startResend(purpose, secs){ let s=(secs==null?60:Math.max(0,Math.ceil(Number(secs)||0))); const a=$('ph-resend'); if(!a) return; if(resendTimer)clearInterval(resendTimer);
-          const ready=()=>{ a.textContent='Qayta yuborish'; a.style.opacity='1'; a.style.pointerEvents='auto'; a.onclick=()=>doResend(purpose); };
+          const ready=()=>{ a.textContent=L('Qayta yuborish','Отправить ещё раз'); a.disabled=false; a.style.opacity='1'; a.style.pointerEvents='auto'; a.onclick=()=>doResend(purpose); };
           if(s<=0){ ready(); return; }
-          a.style.opacity='.5'; a.style.pointerEvents='none'; a.textContent=`Qayta yuborish (${s}s)`;
-          resendTimer=setInterval(()=>{ s--; if(s<=0){ clearInterval(resendTimer); ready(); } else a.textContent=`Qayta yuborish (${s}s)`; },1000); }
+          a.disabled=true; a.style.opacity='.5'; a.style.pointerEvents='none'; const cd=()=>`${L('Qayta yuborish','Отправить ещё раз')} (${s}s)`; a.textContent=cd();
+          resendTimer=setInterval(()=>{ s--; if(s<=0){ clearInterval(resendTimer); ready(); } else a.textContent=cd(); },1000); }
         // SMS yetib bormasa (smsFailed) — server aniq xato aytadi va bu urinish sanalmaydi: «Qayta yuborish» DARHOL bosiladi.
-        async function doResend(purpose){ clrErr(); const a=$('ph-resend'); if(a){a.style.pointerEvents='none';a.style.opacity='.5';} const r=await AuthAPI.requestOtp(st.phone,purpose);
-          startResend(purpose, (r&&r.smsFailed) ? 0 : (r&&r.resendAfter)); if(!r.ok) showErr(r.error||'Yuborilmadi.'); else if(r.warning) showWarn(r.warning); }
+        async function doResend(purpose){ clrErr(); const a=$('ph-resend'); if(a){a.disabled=true;a.style.pointerEvents='none';a.style.opacity='.5';} const r=await AuthAPI.requestOtp(st.phone,purpose);
+          startResend(purpose, (r&&r.smsFailed) ? 0 : (r&&r.resendAfter)); if(!r.ok) showErr(r.error||L('Yuborilmadi.','Не отправлено.')); else if(r.warning) showWarn(r.warning); }
         function render(step){
           clrErr(); st.step=step;
-          const T={login:'Kirish',reg_role:'Ro‘yxatdan o‘tish',reg_form:'Ro‘yxatdan o‘tish',reg_otp:'Tasdiqlash kodi',reg_name:'Ism-familiya',reset_form:'Parolni tiklash',reset_otp:'Tasdiqlash kodi',reset_pass:'Yangi parol'};
-          $('ph-title').textContent=T[step]||'Kirish'; const B=$('ph-body');
+          const T={login:L('Kirish','Вход'),reg_role:L('Ro‘yxatdan o‘tish','Регистрация'),reg_form:L('Ro‘yxatdan o‘tish','Регистрация'),reg_otp:L('Tasdiqlash kodi','Код подтверждения'),reg_name:L('Ism-familiya','Имя и фамилия'),reset_form:L('Parolni tiklash','Восстановление пароля'),reset_otp:L('Tasdiqlash kodi','Код подтверждения'),reset_pass:L('Yangi parol','Новый пароль')};
+          $('ph-title').textContent=T[step]||T.login; const B=$('ph-body');
           if(step==='login'){
-            B.innerHTML=`<p style="color:var(--muted);font-size:13.5px;margin:2px 0 4px">Telefon raqamingiz va parolingiz bilan kiring.</p>
-              ${phoneField('ph-phone')}${passField('ph-pass')}${errBox}
-              <button id="ph-go" style="${BTN}">Kirish</button>
-              <div style="text-align:center;font-size:13px;margin-top:10px"><a id="ph-forgot" style="${LINK}">Parolni unutdingizmi?</a></div>
-              <div style="text-align:center;font-size:13.5px;color:var(--muted);margin-top:8px">Hisobingiz yo‘qmi? <a id="ph-toreg" style="${LINK}">Ro‘yxatdan o‘tish</a></div>
-              <div style="text-align:center;font-size:12.5px;margin-top:12px;border-top:1px solid var(--border);padding-top:10px"><a id="ph-email" style="${LINK}">Email yoki Google bilan</a></div>`;
+            B.innerHTML=`<p style="color:var(--muted);font-size:13.5px;margin:2px 0 4px">${L('Telefon raqamingiz va parolingiz bilan kiring.','Войдите по номеру телефона и паролю.')}</p>
+              ${phoneField('ph-phone','username')}${passField('ph-pass',L('Parol','Пароль'),'current-password')}${errBox}
+              <button type="submit" id="ph-go" style="${BTN}">${L('Kirish','Войти')}</button>
+              <div style="text-align:center;font-size:13px;margin-top:10px"><button type="button" id="ph-forgot" style="${LINK}">${L('Parolni unutdingizmi?','Забыли пароль?')}</button></div>
+              <div style="text-align:center;font-size:13.5px;color:var(--muted);margin-top:8px">${L('Hisobingiz yo‘qmi?','Нет аккаунта?')} <button type="button" id="ph-toreg" style="${LINK}">${L('Ro‘yxatdan o‘tish','Зарегистрироваться')}</button></div>
+              <div style="text-align:center;font-size:12.5px;margin-top:12px;border-top:1px solid var(--border);padding-top:10px"><button type="button" id="ph-email" style="${LINK}">${L('Email yoki Google bilan','Через email или Google')}</button></div>`;
             wireMask('ph-phone'); wireEyes(); $('ph-toreg').onclick=()=>render('reg_role'); $('ph-forgot').onclick=()=>render('reset_form');
-            $('ph-email').onclick=()=>{ close(); openAuthModal(); }; $('ph-go').onclick=doLogin;
+            $('ph-email').onclick=()=>{ close(); openAuthModal(); }; go(doLogin);
             focusEnd('ph-phone');
           } else if(step==='reg_role'){
-            B.innerHTML=`<p style="color:var(--muted);font-size:13.5px;margin:2px 0 10px">Kim sifatida ro‘yxatdan o‘tasiz?</p>
+            B.innerHTML=`<p style="color:var(--muted);font-size:13.5px;margin:2px 0 10px">${L('Kim sifatida ro‘yxatdan o‘tasiz?','Кем вы регистрируетесь?')}</p>
               <div style="display:flex;flex-direction:column;gap:10px">
-                <button data-role="staff" style="text-align:left;border:1px solid var(--border);background:var(--bg);border-radius:12px;padding:14px 16px;font-size:16px;font-weight:600;color:var(--ink);cursor:pointer">👤 Xodim</button>
-                <button data-role="parent" style="text-align:left;border:1px solid var(--border);background:var(--bg);border-radius:12px;padding:14px 16px;font-size:16px;font-weight:600;color:var(--ink);cursor:pointer">👨‍👩‍👧 Ota-ona</button></div>
-              <div style="text-align:center;font-size:13.5px;color:var(--muted);margin-top:12px">Hisobingiz bormi? <a id="ph-tologin" style="${LINK}">Kirish</a></div>`;
+                <button type="button" data-role="staff" style="text-align:left;border:1px solid var(--border);background:var(--bg);border-radius:12px;padding:14px 16px;font-size:16px;font-weight:600;color:var(--ink);cursor:pointer">👤 ${L('Xodim','Сотрудник')}</button>
+                <button type="button" data-role="parent" style="text-align:left;border:1px solid var(--border);background:var(--bg);border-radius:12px;padding:14px 16px;font-size:16px;font-weight:600;color:var(--ink);cursor:pointer">👨‍👩‍👧 ${L('Ota-ona','Родитель')}</button></div>
+              <div style="text-align:center;font-size:13.5px;color:var(--muted);margin-top:12px">${L('Hisobingiz bormi?','Уже есть аккаунт?')} <button type="button" id="ph-tologin" style="${LINK}">${L('Kirish','Войти')}</button></div>`;
             bg.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{ st.role=b.dataset.role; render('reg_form'); });
             $('ph-tologin').onclick=()=>render('login');
           } else if(step==='reg_form'){
-            B.innerHTML=`<p style="color:var(--muted);font-size:13.5px;margin:2px 0 2px">${st.role==='staff'?'Xodim':'Ota-ona'} sifatida. Raqamingizga tasdiqlash kodi yuboriladi.${st.role==='staff'?' Rolingizni (o‘qituvchi, kassir, qorovul va h.k.) administrator tasdiqlashda belgilaydi.':''}</p>
-              ${phoneField('ph-phone')}${passField('ph-pass','Parol')}${pwChk}${passField('ph-pass2','Parolni takrorlang')}${errBox}
-              <button id="ph-go" style="${BTN}">Kod yuborish</button>
-              <div style="text-align:center;font-size:13.5px;color:var(--muted);margin-top:10px"><a id="ph-back" style="${LINK}">← Orqaga</a></div>`;
-            wireMask('ph-phone'); wireEyes(); wirePwLive('ph-pass'); $('ph-back').onclick=()=>render('reg_role'); $('ph-go').onclick=doRegRequest;
+            B.innerHTML=`<p style="color:var(--muted);font-size:13.5px;margin:2px 0 2px">${st.role==='staff'?L('Xodim sifatida. Raqamingizga tasdiqlash kodi yuboriladi. Rolingizni (o‘qituvchi, kassir, qorovul va h.k.) administrator tasdiqlashda belgilaydi.','Как сотрудник. На ваш номер придёт код подтверждения. Вашу роль (учитель, кассир, охранник и т. д.) назначит администратор при подтверждении.'):L('Ota-ona sifatida. Raqamingizga tasdiqlash kodi yuboriladi.','Как родитель. На ваш номер придёт код подтверждения.')}</p>
+              ${phoneField('ph-phone','username')}${passField('ph-pass',L('Parol','Пароль'))}${pwChk}${passField('ph-pass2',L('Parolni takrorlang','Повторите пароль'))}${errBox}
+              <button type="submit" id="ph-go" style="${BTN}">${L('Kod yuborish','Отправить код')}</button>
+              <div style="text-align:center;font-size:13.5px;color:var(--muted);margin-top:10px"><button type="button" id="ph-back" style="${LINK}">← ${L('Orqaga','Назад')}</button></div>`;
+            wireMask('ph-phone'); wireEyes(); wirePwLive('ph-pass'); $('ph-back').onclick=()=>render('reg_role'); go(doRegRequest);
             focusEnd('ph-phone');
           } else if(step==='reg_otp'||step==='reset_otp'){
             const isReg=step==='reg_otp';
-            B.innerHTML=`<p style="color:var(--muted);font-size:13.5px;margin:2px 0 4px">${AuthAPI.prettyPhone(st.phone)} raqamiga yuborilgan 6 xonali kodni kiriting.</p>
-              <input id="ph-code" type="tel" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••" style="${INP};letter-spacing:10px;text-align:center;font-size:22px;font-weight:700">${errBox}
-              <button id="ph-go" style="${BTN}">Tasdiqlash</button>
-              <div style="text-align:center;font-size:13px;margin-top:10px"><a id="ph-resend" style="${LINK}">Qayta yuborish (60s)</a></div>
-              <div style="text-align:center;font-size:13.5px;color:var(--muted);margin-top:6px"><a id="ph-back" style="${LINK}">← Orqaga</a></div>`;
-            $('ph-back').onclick=()=>render(isReg?'reg_form':'reset_form'); $('ph-go').onclick=()=>doVerify(isReg?'register':'reset'); startResend(isReg?'register':'reset');
+            B.innerHTML=`<p style="color:var(--muted);font-size:13.5px;margin:2px 0 4px">${L(`${AuthAPI.prettyPhone(st.phone)} raqamiga yuborilgan 6 xonali kodni kiriting.`,`Введите 6-значный код, отправленный на номер ${AuthAPI.prettyPhone(st.phone)}.`)}</p>
+              <input id="ph-code" type="tel" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="${L('Tasdiqlash kodi','Код подтверждения')}" placeholder="••••••" style="${INP};letter-spacing:10px;text-align:center;font-size:22px;font-weight:700">${errBox}
+              <button type="submit" id="ph-go" style="${BTN}">${L('Tasdiqlash','Подтвердить')}</button>
+              <div style="text-align:center;font-size:13px;margin-top:10px"><button type="button" id="ph-resend" style="${LINK}"></button></div>
+              <div style="text-align:center;font-size:13.5px;color:var(--muted);margin-top:6px"><button type="button" id="ph-back" style="${LINK}">← ${L('Orqaga','Назад')}</button></div>`;
+            $('ph-back').onclick=()=>render(isReg?'reg_form':'reset_form'); go(()=>doVerify(isReg?'register':'reset')); startResend(isReg?'register':'reset');
             setTimeout(()=>{try{$('ph-code').focus();}catch(e){}},40);
           } else if(step==='reg_name'){
-            B.innerHTML=`<p style="color:var(--muted);font-size:13.5px;margin:2px 0 4px">Telefon tasdiqlandi ✓. Ism va familiyangizni kiriting.</p>
-              <input id="ph-first" placeholder="Ism" autocomplete="given-name" style="${INP}"><input id="ph-last" placeholder="Familiya" autocomplete="family-name" style="${INP}">${errBox}
-              <button id="ph-go" style="${BTN}">Yakunlash</button>`;
-            $('ph-go').onclick=doRegister; setTimeout(()=>{try{$('ph-first').focus();}catch(e){}},40);
+            B.innerHTML=`<p style="color:var(--muted);font-size:13.5px;margin:2px 0 4px">${L('Telefon tasdiqlandi ✓. Ism va familiyangizni kiriting.','Телефон подтверждён ✓. Введите имя и фамилию.')}</p>
+              <input id="ph-first" aria-label="${L('Ism','Имя')}" placeholder="${L('Ism','Имя')}" autocomplete="given-name" style="${INP}"><input id="ph-last" aria-label="${L('Familiya','Фамилия')}" placeholder="${L('Familiya','Фамилия')}" autocomplete="family-name" style="${INP}">${errBox}
+              <button type="submit" id="ph-go" style="${BTN}">${L('Yakunlash','Завершить')}</button>`;
+            go(doRegister); setTimeout(()=>{try{$('ph-first').focus();}catch(e){}},40);
           } else if(step==='reset_form'){
-            B.innerHTML=`<p style="color:var(--muted);font-size:13.5px;margin:2px 0 4px">Telefon raqamingizni kiriting — tasdiqlash kodi yuboriladi.</p>
-              ${phoneField('ph-phone')}${errBox}<button id="ph-go" style="${BTN}">Kod yuborish</button>
-              <div style="text-align:center;font-size:13.5px;color:var(--muted);margin-top:10px"><a id="ph-tologin" style="${LINK}">← Kirishga qaytish</a></div>`;
-            wireMask('ph-phone'); $('ph-tologin').onclick=()=>render('login'); $('ph-go').onclick=doResetRequest;
+            B.innerHTML=`<p style="color:var(--muted);font-size:13.5px;margin:2px 0 4px">${L('Telefon raqamingizni kiriting — tasdiqlash kodi yuboriladi.','Введите номер телефона — придёт код подтверждения.')}</p>
+              ${phoneField('ph-phone')}${errBox}<button type="submit" id="ph-go" style="${BTN}">${L('Kod yuborish','Отправить код')}</button>
+              <div style="text-align:center;font-size:13.5px;color:var(--muted);margin-top:10px"><button type="button" id="ph-tologin" style="${LINK}">← ${L('Kirishga qaytish','Вернуться ко входу')}</button></div>`;
+            wireMask('ph-phone'); $('ph-tologin').onclick=()=>render('login'); go(doResetRequest);
             focusEnd('ph-phone');
           } else if(step==='reset_pass'){
-            B.innerHTML=`<p style="color:var(--muted);font-size:13.5px;margin:2px 0 4px">Yangi parol kiriting (eskisidan farqli bo‘lsin).</p>
-              ${passField('ph-pass','Yangi parol')}${pwChk}${passField('ph-pass2','Yangi parolni takrorlang')}${errBox}<button id="ph-go" style="${BTN}">Parolni saqlash</button>`;
-            wireEyes(); wirePwLive('ph-pass'); $('ph-go').onclick=doResetConfirm; setTimeout(()=>{try{$('ph-pass').focus();}catch(e){}},40);
+            B.innerHTML=`<p style="color:var(--muted);font-size:13.5px;margin:2px 0 4px">${L('Yangi parol kiriting (eskisidan farqli bo‘lsin).','Введите новый пароль (отличный от старого).')}</p>
+              ${passField('ph-pass',L('Yangi parol','Новый пароль'))}${pwChk}${passField('ph-pass2',L('Yangi parolni takrorlang','Повторите новый пароль'))}${errBox}<button type="submit" id="ph-go" style="${BTN}">${L('Parolni saqlash','Сохранить пароль')}</button>`;
+            wireEyes(); wirePwLive('ph-pass'); go(doResetConfirm); setTimeout(()=>{try{$('ph-pass').focus();}catch(e){}},40);
           }
         }
-        const BAD_PHONE='Telefon raqam noto‘g‘ri. O‘zbekiston raqamini kiriting: +998 90 123 45 67.';
+        const BAD_PHONE=L('Telefon raqam noto‘g‘ri. O‘zbekiston raqamini kiriting: +998 90 123 45 67.','Неверный номер телефона. Введите номер Узбекистана: +998 90 123 45 67.');
         // SMS kod faqat O'zbekiston raqamlariga (server ham tekshiradi) — chet el raqami bilan kod so'rash mumkin emas.
-        const badPhone=v=>(AuthAPI.phoneHint&&AuthAPI.phoneHint(v))||BAD_PHONE;
-        const UZ_ONLY='SMS kod faqat O‘zbekiston raqamlariga yuboriladi. O‘zbekistondagi raqamingizni kiriting yoki «Email yoki Google bilan» kiring.';
+        const badPhone=v=>L((AuthAPI.phoneHint&&AuthAPI.phoneHint(v))||BAD_PHONE, BAD_PHONE);
+        const badPass=pv=>L(pv.errors.join('. '),'Пароль: минимум 8 символов, заглавная и строчная буквы и цифра.');
+        const UZ_ONLY=L('SMS kod faqat O‘zbekiston raqamlariga yuboriladi. O‘zbekistondagi raqamingizni kiriting yoki «Email yoki Google bilan» kiring.','SMS-код отправляется только на номера Узбекистана. Введите узбекский номер или войдите «Через email или Google».');
         async function doLogin(){ clrErr(); const phone=AuthAPI.normPhone($('ph-phone').value), pass=$('ph-pass').value;
-          if(!phone){ showErr(badPhone($('ph-phone').value)); return; } if(!pass){ showErr('Parolni kiriting.'); return; }
-          const b=$('ph-go'); b.disabled=true; b.textContent='Kirilmoqda…'; const r=await AuthAPI.login(phone,pass);
-          if(r.ok) close(); else { b.disabled=false; b.textContent='Kirish'; showErr(r.error||'Kirib bo‘lmadi.'); } }
+          if(!phone){ showErr(badPhone($('ph-phone').value)); return; } if(!pass){ showErr(L('Parolni kiriting.','Введите пароль.')); return; }
+          const b=$('ph-go'); b.disabled=true; b.textContent=L('Kirilmoqda…','Вход…'); const r=await AuthAPI.login(phone,pass);
+          if(r.ok) close(); else { b.disabled=false; b.textContent=L('Kirish','Войти'); showErr(r.error||L('Kirib bo‘lmadi.','Войти не удалось.')); } }
         async function doRegRequest(){ clrErr(); const phone=AuthAPI.normPhone($('ph-phone').value), p1=$('ph-pass').value, p2=$('ph-pass2').value;
-          if(!phone){ showErr(badPhone($('ph-phone').value)); return; } if(phone.slice(0,3)!=='998'){ showErr(UZ_ONLY); return; } const pv=AuthAPI.validatePassword(p1); if(!pv.ok){ showErr(pv.errors.join('. ')); return; }
-          if(p1!==p2){ showErr('Parollar mos emas.'); return; } st.phone=phone; st.password=p1;
-          const b=$('ph-go'); b.disabled=true; b.textContent='Yuborilmoqda…'; const r=await AuthAPI.requestOtp(phone,'register'); b.disabled=false; b.textContent='Kod yuborish';
-          if(r.ok){ render('reg_otp'); if(r.warning) showWarn(r.warning); } else if(r.redirect==='login'){ showErr(r.error); setTimeout(()=>render('login'),1600); } else showErr(r.error||'Kod yuborilmadi.'); }
+          if(!phone){ showErr(badPhone($('ph-phone').value)); return; } if(phone.slice(0,3)!=='998'){ showErr(UZ_ONLY); return; } const pv=AuthAPI.validatePassword(p1); if(!pv.ok){ showErr(badPass(pv)); return; }
+          if(p1!==p2){ showErr(L('Parollar mos emas.','Пароли не совпадают.')); return; } st.phone=phone; st.password=p1;
+          const b=$('ph-go'); b.disabled=true; b.textContent=L('Yuborilmoqda…','Отправка…'); const r=await AuthAPI.requestOtp(phone,'register'); b.disabled=false; b.textContent=L('Kod yuborish','Отправить код');
+          if(r.ok){ render('reg_otp'); if(r.warning) showWarn(r.warning); } else if(r.redirect==='login'){ showErr(r.error); setTimeout(()=>render('login'),1600); } else showErr(r.error||L('Kod yuborilmadi.','Код не отправлен.')); }
         async function doVerify(purpose){ clrErr(); const code=($('ph-code').value||'').replace(/\D/g,'');
-          if(code.length!==6){ showErr('6 xonali kodni kiriting.'); return; } const b=$('ph-go'); b.disabled=true; b.textContent='Tekshirilmoqda…';
-          const r=await AuthAPI.verifyOtp(st.phone,purpose,code); b.disabled=false; b.textContent='Tasdiqlash';
-          if(r.ok){ st.ticket=r.ticket; render(purpose==='register'?'reg_name':'reset_pass'); } else showErr(r.error||'Kod noto‘g‘ri.'); }
+          if(code.length!==6){ showErr(L('6 xonali kodni kiriting.','Введите 6-значный код.')); return; } const b=$('ph-go'); b.disabled=true; b.textContent=L('Tekshirilmoqda…','Проверка…');
+          const r=await AuthAPI.verifyOtp(st.phone,purpose,code); b.disabled=false; b.textContent=L('Tasdiqlash','Подтвердить');
+          if(r.ok){ st.ticket=r.ticket; render(purpose==='register'?'reg_name':'reset_pass'); } else showErr(r.error||L('Kod noto‘g‘ri.','Неверный код.')); }
         async function doRegister(){ clrErr(); const fn=$('ph-first').value.trim(), ln=$('ph-last').value.trim();
-          if(!fn||!ln){ showErr('Ism va familiyani kiriting.'); return; } const b=$('ph-go'); b.disabled=true; b.textContent='Yakunlanmoqda…';
+          if(!fn||!ln){ showErr(L('Ism va familiyani kiriting.','Введите имя и фамилию.')); return; } const b=$('ph-go'); b.disabled=true; b.textContent=L('Yakunlanmoqda…','Завершение…');
           const r=await AuthAPI.register(st.ticket,st.password,fn,ln,st.role);
-          if(!r.ok){ b.disabled=false; b.textContent='Yakunlash'; if(r.redirect==='login'){ showErr(r.error); setTimeout(()=>render('login'),1600); } else showErr(r.error||'Xatolik.'); return; }
-          if(r.pending){ $('ph-title').textContent='Tayyor'; $('ph-body').innerHTML=okBox('✓ '+(r.message||'Ro‘yxatdan o‘tdingiz! Administrator tasdig‘ini kuting.'))+`<button id="ph-done" style="${BTN}">Yopish</button>`; $('ph-done').onclick=close; }
-          else { const lr=await AuthAPI.login(st.phone,st.password); if(lr.ok) close(); else { $('ph-title').textContent='Tayyor'; $('ph-body').innerHTML=okBox('✓ Ro‘yxatdan o‘tdingiz! Endi kiring.')+`<button id="ph-done" style="${BTN}">Kirish</button>`; $('ph-done').onclick=()=>render('login'); } } }
+          if(!r.ok){ b.disabled=false; b.textContent=L('Yakunlash','Завершить'); if(r.redirect==='login'){ showErr(r.error); setTimeout(()=>render('login'),1600); } else showErr(r.error||L('Xatolik.','Ошибка.')); return; }
+          if(r.pending){ $('ph-title').textContent=L('Tayyor','Готово'); $('ph-body').innerHTML=okBox('✓ '+(L(r.message||'Ro‘yxatdan o‘tdingiz! Administrator tasdig‘ini kuting.','Вы зарегистрированы! Дождитесь подтверждения администратора.')))+`<button type="button" id="ph-done" style="${BTN}">${L('Yopish','Закрыть')}</button>`; $('ph-done').onclick=close; }
+          else { const lr=await AuthAPI.login(st.phone,st.password); if(lr.ok) close(); else { $('ph-title').textContent=L('Tayyor','Готово'); $('ph-body').innerHTML=okBox('✓ '+L('Ro‘yxatdan o‘tdingiz! Endi kiring.','Вы зарегистрированы! Теперь войдите.'))+`<button type="button" id="ph-done" style="${BTN}">${L('Kirish','Войти')}</button>`; $('ph-done').onclick=()=>render('login'); } } }
         async function doResetRequest(){ clrErr(); const phone=AuthAPI.normPhone($('ph-phone').value);
           if(!phone){ showErr(badPhone($('ph-phone').value)); return; } if(phone.slice(0,3)!=='998'){ showErr(UZ_ONLY); return; } st.phone=phone;
-          const b=$('ph-go'); b.disabled=true; b.textContent='Yuborilmoqda…'; const r=await AuthAPI.requestOtp(phone,'reset'); b.disabled=false; b.textContent='Kod yuborish';
-          if(r.ok){ render('reset_otp'); if(r.warning) showWarn(r.warning); } else showErr(r.error||'Kod yuborilmadi.'); }
+          const b=$('ph-go'); b.disabled=true; b.textContent=L('Yuborilmoqda…','Отправка…'); const r=await AuthAPI.requestOtp(phone,'reset'); b.disabled=false; b.textContent=L('Kod yuborish','Отправить код');
+          if(r.ok){ render('reset_otp'); if(r.warning) showWarn(r.warning); } else showErr(r.error||L('Kod yuborilmadi.','Код не отправлен.')); }
         async function doResetConfirm(){ clrErr(); const p1=$('ph-pass').value, p2=$('ph-pass2').value; const pv=AuthAPI.validatePassword(p1);
-          if(!pv.ok){ showErr(pv.errors.join('. ')); return; } if(p1!==p2){ showErr('Parollar mos emas.'); return; }
-          const b=$('ph-go'); b.disabled=true; b.textContent='Saqlanmoqda…'; const r=await AuthAPI.resetConfirm(st.ticket,p1);
-          if(r.ok){ $('ph-title').textContent='Tayyor'; $('ph-body').innerHTML=okBox('✓ '+(r.message||'Parol yangilandi.'))+`<button id="ph-done" style="${BTN}">Kirish</button>`; $('ph-done').onclick=()=>render('login'); }
-          else { b.disabled=false; b.textContent='Parolni saqlash'; showErr(r.error||'Xatolik.'); } }
+          if(!pv.ok){ showErr(badPass(pv)); return; } if(p1!==p2){ showErr(L('Parollar mos emas.','Пароли не совпадают.')); return; }
+          const b=$('ph-go'); b.disabled=true; b.textContent=L('Saqlanmoqda…','Сохранение…'); const r=await AuthAPI.resetConfirm(st.ticket,p1);
+          if(r.ok){ $('ph-title').textContent=L('Tayyor','Готово'); $('ph-body').innerHTML=okBox('✓ '+(L(r.message||'Parol yangilandi.','Пароль обновлён.')))+`<button type="button" id="ph-done" style="${BTN}">${L('Kirish','Войти')}</button>`; $('ph-done').onclick=()=>render('login'); }
+          else { b.disabled=false; b.textContent=L('Parolni saqlash','Сохранить пароль'); showErr(r.error||L('Xatolik.','Ошибка.')); } }
         render(startMode==='register'?'reg_role':(startMode==='reset'?'reset_form':'login'));
       }
       function openAuthModal(){
@@ -3061,30 +3088,33 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         const bg=document.createElement('div'); bg.id='auth-modal';
         bg.style.cssText='position:fixed;inset:0;background:rgba(9,58,52,.55);display:grid;place-items:center;z-index:100;padding:18px;overflow:auto';
         const inp='width:100%;border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:15px;font-family:var(--sans);margin-top:8px';
+        const LNK='background:none;border:0;padding:4px 0;font:inherit;font-weight:600;color:var(--teal);cursor:pointer';
         bg.innerHTML=`<div role="dialog" aria-modal="true" aria-labelledby="am-title" style="background:#fff;border-radius:18px;max-width:420px;width:100%;padding:26px;box-shadow:0 12px 32px rgba(13,81,72,.2);font-family:var(--sans)">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px">
-            <h3 style="font-family:var(--serif);font-size:21px;margin:0;color:var(--ink)" id="am-title">Kirish</h3>
-            <button id="am-x" aria-label="Yopish" style="border:none;background:transparent;font-size:22px;cursor:pointer;color:var(--muted)">×</button></div>
-          <p style="color:var(--muted);font-size:13.5px;margin:2px 0 6px">Kirgach, rolingizni (ota-ona / o‘quvchi / o‘qituvchi) tanlaysiz.</p>
-          <button id="am-google" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--border);background:#fff;border-radius:10px;padding:11px;font-size:15px;font-weight:600;cursor:pointer;margin:8px 0">
+            <h3 style="font-family:var(--serif);font-size:21px;margin:0;color:var(--ink)" id="am-title">${L('Kirish','Вход')}</h3>
+            <button type="button" id="am-x" aria-label="${L('Yopish','Закрыть')}" style="border:none;background:transparent;font-size:22px;cursor:pointer;color:var(--muted)">×</button></div>
+          <p style="color:var(--muted);font-size:13.5px;margin:2px 0 6px">${L('Kirgach, rolingizni (ota-ona / o‘quvchi) tanlaysiz.','После входа вы выберете роль (родитель / ученик).')}</p>
+          <button type="button" id="am-google" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--border);background:#fff;border-radius:10px;padding:11px;font-size:15px;font-weight:600;cursor:pointer;margin:8px 0">
             <svg width="17" height="17" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.9 2.4 30.3 0 24 0 14.6 0 6.4 5.4 2.5 13.3l7.9 6.1C12.3 13.2 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-2.8-.4-4.1H24v7.8h12.4c-.3 2.1-1.6 5.2-4.6 7.3l7.1 5.5c4.2-3.9 6.6-9.6 6.6-16.5z"/><path fill="#FBBC05" d="M10.4 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C.9 16.5 0 20.1 0 24s.9 7.5 2.5 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.3 0 11.6-2.1 15.5-5.7l-7.1-5.5c-2 1.4-4.6 2.3-8.4 2.3-6.3 0-11.7-3.7-13.6-9.1l-7.9 6.1C6.4 42.6 14.6 48 24 48z"/></svg>
-            Google bilan davom etish</button>
-          <div id="am-orwrap" style="text-align:center;color:var(--muted);font-size:13px;margin:6px 0">— yoki email bilan —</div>
-          <div id="am-namewrap" style="display:none"><input id="am-name" aria-label="Ism-familiya" placeholder="Ism-familiya" style="${inp}"></div>
-          <input id="am-email" type="email" autocomplete="email" aria-label="Email" placeholder="Email" style="${inp}">
-          <input id="am-pass" type="password" autocomplete="current-password" aria-label="Parol" placeholder="Parol (kamida 6 belgi)" style="${inp}">
-          <div id="am-err" style="display:none;background:#fdece3;border:1px solid #f0d3c4;color:#C2410C;border-radius:10px;padding:9px 12px;font-size:13px;margin-top:10px"></div>
-          <button id="am-submit" style="width:100%;background:var(--gold);color:var(--on-gold);border:none;border-radius:10px;padding:13px;font-weight:700;font-size:15px;cursor:pointer;margin-top:12px">Kirish</button>
-          <div id="am-forgot-wrap" style="text-align:center;font-size:13px;margin-top:10px"><a id="am-forgot" style="color:var(--teal);font-weight:600;cursor:pointer">Parolni unutdingizmi?</a></div>
-          <div id="am-back-wrap" style="display:none;text-align:center;font-size:13.5px;margin-top:10px"><a id="am-back" style="color:var(--teal);font-weight:600;cursor:pointer">← Kirishga qaytish</a></div>
+            ${L('Google bilan davom etish','Продолжить через Google')}</button>
+          <div id="am-orwrap" style="text-align:center;color:var(--muted);font-size:13px;margin:6px 0">— ${L('yoki email bilan','или по email')} —</div>
+          <form id="am-form" novalidate onsubmit="return false" style="margin:0">
+          <div id="am-namewrap" style="display:none"><input id="am-name" autocomplete="name" aria-label="${L('Ism-familiya','Имя и фамилия')}" placeholder="${L('Ism-familiya','Имя и фамилия')}" style="${inp}"></div>
+          <input id="am-email" type="email" autocomplete="username" aria-label="Email" placeholder="Email" style="${inp}">
+          <input id="am-pass" type="password" autocomplete="current-password" aria-label="${L('Parol','Пароль')}" placeholder="${L('Parol','Пароль')}" style="${inp}">
+          <div id="am-err" role="alert" style="display:none;background:#fdece3;border:1px solid #f0d3c4;color:#C2410C;border-radius:10px;padding:9px 12px;font-size:13px;margin-top:10px"></div>
+          <button type="submit" id="am-submit" style="width:100%;background:var(--gold);color:var(--on-gold);border:none;border-radius:10px;padding:13px;font-weight:700;font-size:15px;cursor:pointer;margin-top:12px">${L('Kirish','Войти')}</button></form>
+          <div id="am-forgot-wrap" style="text-align:center;font-size:13px;margin-top:10px"><button type="button" id="am-forgot" style="${LNK}">${L('Parolni unutdingizmi?','Забыли пароль?')}</button></div>
+          <div id="am-back-wrap" style="display:none;text-align:center;font-size:13.5px;margin-top:10px"><button type="button" id="am-back" style="${LNK}">← ${L('Kirishga qaytish','Вернуться ко входу')}</button></div>
           <div id="am-toggle-wrap" style="text-align:center;font-size:13.5px;color:var(--muted);margin-top:10px">
-            <span id="am-toggle-txt">Hisobingiz yo‘qmi?</span>
-            <a id="am-toggle" style="color:var(--teal);font-weight:600;cursor:pointer"> Ro‘yxatdan o‘tish</a></div>
+            <span id="am-toggle-txt"></span>
+            <button type="button" id="am-toggle" style="${LNK}"></button></div>
         </div>`;
         document.body.appendChild(bg);
         let mode='login';
+        const OK_CSS='display:block;background:#e9f8f0;border:1px solid #bfe6d4;color:#1F7A4D;border-radius:10px;padding:9px 12px;font-size:13px;margin-top:10px', ERR_CSS='display:block;background:#fdece3;border:1px solid #f0d3c4;color:#C2410C;border-radius:10px;padding:9px 12px;font-size:13px;margin-top:10px';
         const $m=id=>document.getElementById(id);
-        const showErr=m=>{ $m('am-err').textContent=m; $m('am-err').style.display='block'; };
+        const showErr=m=>{ const e=$m('am-err'); e.style.cssText=ERR_CSS; e.textContent=m; };
         const prevFocus=document.activeElement;
         function closeAM(){ if(bg.parentNode) bg.remove(); document.removeEventListener('keydown',amKey); try{ prevFocus&&prevFocus.focus&&prevFocus.focus(); }catch(e){} }
         function amKey(e){ if(e.key==='Escape'){ e.preventDefault(); closeAM(); } }
@@ -3094,8 +3124,8 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         bg.onclick=e=>{ if(e.target===bg) closeAM(); };
         function setMode(m){
           mode=m; const isLogin=m==='login', isReg=m==='register', isReset=m==='reset';
-          $m('am-title').textContent = isReset?'Parolni tiklash':(isReg?'Ro‘yxatdan o‘tish':'Kirish');
-          $m('am-submit').textContent = isReset?'Tiklash havolasini yuborish':(isReg?'Ro‘yxatdan o‘tish':'Kirish');
+          $m('am-title').textContent = isReset?L('Parolni tiklash','Восстановление пароля'):(isReg?L('Ro‘yxatdan o‘tish','Регистрация'):L('Kirish','Вход'));
+          $m('am-submit').textContent = isReset?L('Tiklash havolasini yuborish','Отправить ссылку'):(isReg?L('Ro‘yxatdan o‘tish','Зарегистрироваться'):L('Kirish','Войти'));
           $m('am-namewrap').style.display = isReg?'block':'none';
           $m('am-pass').style.display = isReset?'none':'block';
           $m('am-google').style.display = isReset?'none':'flex';
@@ -3104,52 +3134,48 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
           $m('am-toggle-wrap').style.display = isReset?'none':'block';
           $m('am-back-wrap').style.display = isReset?'block':'none';
           $m('am-pass').autocomplete = isReg?'new-password':'current-password';
-          $m('am-toggle-txt').textContent = isLogin?'Hisobingiz yo‘qmi?':'Hisobingiz bormi?';
-          $m('am-toggle').textContent = isLogin?' Ro‘yxatdan o‘tish':' Kirish';
-          $m('am-err').style.display='none'; $m('am-submit').disabled=false;
+          $m('am-toggle-txt').textContent = isLogin?L('Hisobingiz yo‘qmi?','Нет аккаунта?'):L('Hisobingiz bormi?','Уже есть аккаунт?');
+          $m('am-toggle').textContent = isLogin?L('Ro‘yxatdan o‘tish','Зарегистрироваться'):L('Kirish','Войти');
+          $m('am-err').style.display='none'; $m('am-submit').disabled=false; $m('am-submit').style.display='';
         }
         $m('am-toggle').onclick=()=> setMode(mode==='login'?'register':'login');
         $m('am-forgot').onclick=()=> setMode('reset');
         $m('am-back').onclick=()=> setMode('login');
+        setMode('login');
         $m('am-google').onclick=()=>{ justLoggedIn=true; googleSignIn()
-          .then(()=>closeAM()).catch(e=>{ justLoggedIn=false; showErr('Google: '+(e.code||e.message)); }); };
-        $m('am-submit').onclick=async()=>{
+          .then(()=>closeAM()).catch(e=>{ justLoggedIn=false; showErr('Google: '+authErrText(e)); }); };
+        const showOk=t=>{ const e=$m('am-err'); e.style.cssText=OK_CSS; e.textContent=t; $m('am-submit').style.display='none'; };
+        $m('am-form').onsubmit=async ev=>{
+          ev.preventDefault(); if($m('am-submit').disabled || $m('am-submit').style.display==='none') return;   // Enter ham shu yerga keladi
           const email=$m('am-email').value.trim(), pass=$m('am-pass').value;
           if(mode==='reset'){
-            if(!email){ showErr('Emailingizni kiriting'); return; }
+            if(!email){ showErr(L('Emailingizni kiriting','Введите email')); return; }
             $m('am-submit').disabled=true;
             try{ await sendPasswordResetEmail(auth, email);
-              const e=$m('am-err'); e.style.cssText='display:block;background:#e9f8f0;border:1px solid #bfe6d4;color:#1F7A4D;border-radius:10px;padding:9px 12px;font-size:13px;margin-top:10px';
-              e.textContent='✓ Tiklash havolasi '+email+' ga yuborildi. Pochtangizni (va «Spam»ni) tekshiring.';
-              $m('am-submit').style.display='none';
-            }catch(err){ $m('am-submit').disabled=false; showErr('Yuborilmadi: '+(err.code||err.message)); }
+              showOk('✓ '+L('Tiklash havolasi '+email+' ga yuborildi. Pochtangizni (va «Spam»ni) tekshiring.','Ссылка отправлена на '+email+'. Проверьте почту (и «Спам»).'));
+            }catch(err){ $m('am-submit').disabled=false; showErr(authErrText(err)); }
             return;
           }
-          if(!email||!pass){ showErr('Email va parolni kiriting'); return; }
+          if(!email||!pass){ showErr(L('Email va parolni kiriting','Введите email и пароль')); return; }
           $m('am-submit').disabled=true; justLoggedIn=true;
           try{
             if(mode==='register'){
               const cred=await createUserWithEmailAndPassword(auth,email,pass);
+              // Serverda email tasdig'i yoqilgan bo'lsa seans kelmaydi: oyna jim yopilmaydi — odam hali kirmaganini va nima qilishni biladi.
+              if(cred.needsConfirm){ justLoggedIn=false; showOk(CONFIRM_TXT()); return; }
               // Ism sarlavhada darhol: profil yangilanishi (USER_UPDATED) kirish tinglovchisini endi qayta ishga tushirmaydi.
               const nm=$m('am-name').value.trim(); if(nm){ try{ await updateProfile(cred.user,{displayName:nm}); if(currentUser) setAuthUI({ name:nm, role:userRole }); }catch(e){} }
-              // Email tasdiqlash havolasi yuborilmaydi (chalkashlik oldini olish uchun) — tekshiruvni admin panelda "Tasdiqlangan" orqali qiladi
             } else { await signInWithEmailAndPassword(auth,email,pass); }
             closeAM();
           }catch(e){
             justLoggedIn=false; $m('am-submit').disabled=false;
-            const c=e.code||''; let m='Xatolik: '+c;
-            if(c.includes('email-already-in-use')) m='Bu email allaqachon ro‘yxatdan o‘tgan — “Kirish”ni tanlang.';
-            else if(c.includes('invalid-cred')||c.includes('wrong-password')||c.includes('user-not-found')) m='Email yoki parol noto‘g‘ri.';
-            else if(c.includes('banned')||/user is banned/i.test(String(e.message||''))) m='Hisobingiz bloklangan. Administratorga murojaat qiling.';
-            else if(c.includes('weak-password')) m='Parol juda kuchsiz (kamida 6 belgi).';
-            else if(c.includes('invalid-email')) m='Email formati noto‘g‘ri.';
-            showErr(m);
+            showErr(authErrText(e));
           }
         };
       }
       // Parolni tiklash havolasidан qaytганда (URL'да type=recovery) — yangi parol formasi.
       function checkPasswordRecovery(){
-        try{ const h=(location.hash||'')+(location.search||''); if(h.indexOf('type=recovery')!==-1) setTimeout(openNewPasswordModal,300); }catch(e){}
+        if(window.IQ_RECOVERY){ window.IQ_RECOVERY=false; setTimeout(openNewPasswordModal,300); }
       }
       function openNewPasswordModal(){
         if(document.getElementById('pw-modal')) return;
@@ -3157,25 +3183,26 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         bg.style.cssText='position:fixed;inset:0;background:rgba(9,58,52,.55);display:grid;place-items:center;z-index:110;padding:18px';
         const inp='width:100%;border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:15px;font-family:var(--sans);margin-top:8px';
         bg.innerHTML=`<div role="dialog" aria-modal="true" style="background:#fff;border-radius:18px;max-width:420px;width:100%;padding:26px;box-shadow:0 12px 32px rgba(13,81,72,.2);font-family:var(--sans)">
-          <h3 style="font-family:var(--serif);font-size:21px;margin:0 0 6px;color:var(--ink)">Yangi parol</h3>
-          <p style="color:var(--muted);font-size:13.5px;margin:2px 0 6px">Hisobingiz uchun yangi parol kiriting (kamida 6 belgi).</p>
-          <input id="pw-new" type="password" autocomplete="new-password" placeholder="Yangi parol" style="${inp}">
-          <input id="pw-new2" type="password" autocomplete="new-password" placeholder="Yangi parolni takrorlang" style="${inp}">
-          <div id="pw-err" style="display:none;background:#fdece3;border:1px solid #f0d3c4;color:#C2410C;border-radius:10px;padding:9px 12px;font-size:13px;margin-top:10px"></div>
-          <button id="pw-save" style="width:100%;background:var(--gold);color:var(--on-gold);border:none;border-radius:10px;padding:13px;font-weight:700;font-size:15px;cursor:pointer;margin-top:12px">Parolni saqlash</button>
+          <h3 style="font-family:var(--serif);font-size:21px;margin:0 0 6px;color:var(--ink)">${L('Yangi parol','Новый пароль')}</h3>
+          <p style="color:var(--muted);font-size:13.5px;margin:2px 0 6px">${L('Hisobingiz uchun yangi parol kiriting (kamida 6 belgi).','Введите новый пароль для аккаунта (минимум 6 символов).')}</p>
+          <form id="pw-form" novalidate onsubmit="return false" style="margin:0">
+          <input id="pw-new" type="password" autocomplete="new-password" aria-label="${L('Yangi parol','Новый пароль')}" placeholder="${L('Yangi parol','Новый пароль')}" style="${inp}">
+          <input id="pw-new2" type="password" autocomplete="new-password" aria-label="${L('Yangi parolni takrorlang','Повторите новый пароль')}" placeholder="${L('Yangi parolni takrorlang','Повторите новый пароль')}" style="${inp}">
+          <div id="pw-err" role="alert" style="display:none;background:#fdece3;border:1px solid #f0d3c4;color:#C2410C;border-radius:10px;padding:9px 12px;font-size:13px;margin-top:10px"></div>
+          <button type="submit" id="pw-save" style="width:100%;background:var(--gold);color:var(--on-gold);border:none;border-radius:10px;padding:13px;font-weight:700;font-size:15px;cursor:pointer;margin-top:12px">${L('Parolni saqlash','Сохранить пароль')}</button></form>
         </div>`;
         document.body.appendChild(bg);
         const $p=id=>document.getElementById(id);
         const perr=m=>{ $p('pw-err').textContent=m; $p('pw-err').style.display='block'; };
-        $p('pw-save').onclick=async()=>{
+        $p('pw-form').onsubmit=async ev=>{ ev.preventDefault(); if($p('pw-save').disabled) return;
           const p1=$p('pw-new').value, p2=$p('pw-new2').value;
-          if(!p1||p1.length<6){ perr('Parol kamida 6 belgi bo‘lsin'); return; }
-          if(p1!==p2){ perr('Parollar mos emas'); return; }
+          if(!p1||p1.length<6){ perr(L('Parol kamida 6 belgi bo‘lsin','Пароль — минимум 6 символов')); return; }
+          if(p1!==p2){ perr(L('Parollar mos emas','Пароли не совпадают')); return; }
           $p('pw-save').disabled=true;
           try{ await updatePassword(null, p1);
             try{ history.replaceState(null,'',location.pathname); }catch(e){}
-            bg.remove(); alert('✓ Parol yangilandi. Endi hisobingizdan foydalanishingiz mumkin.');
-          }catch(e){ $p('pw-save').disabled=false; perr('Xatolik: '+(e.code||e.message)+'. Havola eskirgan bo‘lishi mumkin — qaytadan «Parolni unutdingizmi?» qiling.'); }
+            bg.remove(); alert('✓ '+L('Parol yangilandi. Endi hisobingizdan foydalanishingiz mumkin.','Пароль обновлён. Теперь можно пользоваться аккаунтом.'));
+          }catch(e){ $p('pw-save').disabled=false; perr(authErrText(e)+' '+L('Havola eskirgan bo‘lsa — qaytadan «Parolni unutdingizmi?» qiling.','Если ссылка устарела — запросите её снова: «Забыли пароль?».')); }
         };
         setTimeout(()=>{ try{ $p('pw-new').focus(); }catch(e){} },40);
       }
@@ -3184,10 +3211,10 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
         const bg=document.createElement('div'); bg.id='role-modal';
         bg.style.cssText='position:fixed;inset:0;background:rgba(9,58,52,.55);display:grid;place-items:center;z-index:100;padding:18px';
         bg.innerHTML=`<div role="dialog" aria-modal="true" aria-labelledby="role-title" style="background:#fff;border-radius:18px;max-width:440px;width:100%;padding:28px;box-shadow:0 12px 32px rgba(13,81,72,.2);font-family:var(--sans)">
-          <h3 id="role-title" style="font-family:var(--serif);font-size:22px;margin:0 0 6px;color:var(--ink)">Rolingizni tanlang</h3>
-          <p style="color:var(--muted);font-size:14.5px;margin:0 0 18px">Iqror maktabida kimsiz? Administrator keyin maktab ma'lumotlari asosida tekshiradi va kerak bo‘lsa to‘g‘rilaydi.</p>
+          <h3 id="role-title" style="font-family:var(--serif);font-size:22px;margin:0 0 6px;color:var(--ink)">${L('Rolingizni tanlang','Выберите роль')}</h3>
+          <p style="color:var(--muted);font-size:14.5px;margin:0 0 18px">${L('Iqror maktabida kimsiz? Administrator keyin maktab ma’lumotlari asosida tekshiradi va kerak bo‘lsa to‘g‘rilaydi.','Кто вы в школе Iqror? Администратор позже проверит по данным школы и при необходимости исправит.')}</p>
           <div style="display:flex;flex-direction:column;gap:10px">
-            ${[['parent','👨‍👩‍👧 Ota-ona'],['student','🎓 O‘quvchi']].map(r=>`<button data-role="${r[0]}" style="text-align:left;border:1px solid var(--border);background:var(--bg);border-radius:12px;padding:14px 16px;font-size:16px;font-weight:600;color:var(--ink);cursor:pointer">${r[1]}</button>`).join('')}
+            ${[['parent','👨‍👩‍👧 '+kabTxt('role_parent')],['student','🎓 '+kabTxt('role_student')]].map(r=>`<button type="button" data-role="${r[0]}" style="text-align:left;border:1px solid var(--border);background:var(--bg);border-radius:12px;padding:14px 16px;font-size:16px;font-weight:600;color:var(--ink);cursor:pointer">${r[1]}</button>`).join('')}
           </div></div>`;
         document.body.appendChild(bg);
         const rolePrev=document.activeElement;
@@ -3203,7 +3230,7 @@ if(!PUB_DEMO){ TEACHERS=[]; SCHOOL_ACH=[]; STUDENT_ACH=[]; NEWS=[]; EVENTS=[]; P
             if(currentUser && currentUser.uid===user.uid) userRole=btn.dataset.role;
             closeRole(); setAuthUI({ name:user.displayName||user.email, role:btn.dataset.role });
             try{ window.IqrorFB && window.IqrorFB.event('role_selected',{role:btn.dataset.role}); }catch(e){}
-          }catch(e){ alert('Saqlab bo‘lmadi: '+(e.code||e.message)); }
+          }catch(e){ alert(L('Saqlab bo‘lmadi: ','Не сохранено: ')+(e.code||e.message)); }
         });
       }
     }
