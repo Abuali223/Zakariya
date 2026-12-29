@@ -14,9 +14,9 @@ set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 mode=${1:-hammasi} pat=${2:-test-*.sql}
 case "$mode" in hammasi|toplam|poyga|yuklama) ;; *) sed -n '5,8p' "$0" >&2; exit 2;; esac
-export PGHOST=${PGHOST:-/var/run/postgresql} PGPORT=${PGPORT:-5432} PGUSER=${PGUSER:-postgres} PGOPTIONS="${PGOPTIONS:-} -c client_min_messages=warning"
+export PGHOST=${PGHOST:-/var/run/postgresql} PGPORT=${PGPORT:-5432} PGUSER=${PGUSER:-postgres}
 case "$PGHOST" in /*|localhost|127.0.0.1|::1) ;; *) echo "❌ faqat lokal sinov klasteri (PGHOST=$PGHOST)" >&2; exit 2;; esac
-q(){ psql -qXAt -v ON_ERROR_STOP=1 "$@"; }
+q(){ PGOPTIONS='-c client_min_messages=warning' psql -qXAt -v ON_ERROR_STOP=1 "$@"; }   # faqat xizmat buyruqlari (sinovlar NOTICE'ni ham tekshiradi)
 q -d postgres -c 'select 1' >/dev/null || { echo "❌ PostgreSQL'ga ulanib bo'lmadi: $PGHOST:$PGPORT ($PGUSER)" >&2; exit 2; }
 [ "$(q -d postgres -c "select to_regclass('public.users') is null and to_regclass('public.payments') is null")" = t ] \
   || { echo "❌ bu klasterda maktab bazasi bor — sinov yurgizilmaydi" >&2; exit 2; }
@@ -38,11 +38,12 @@ shablon(){
     else echo "❌ zanjir, $i-marta: $(grep -E '^-> ' "$SINOV_LOG/zanjir-$i.log" | tail -1)"; grep -m3 -A2 ERROR "$SINOV_LOG/zanjir-$i.log"; return 1; fi
   done; }
 
-toplam1(){   # natija: kod<TAB>PASS<TAB>FAIL<TAB>nom
-  local f=$1 n d t log rc; n=$(basename "$f" .sql); d="sinov_t_$(printf %s "$n" | tr -c 'a-z0-9' _)"; log="$SINOV_LOG/$n.log"
+toplam1(){   # natija: kod<TAB>PASS<TAB>FAIL<TAB>nom  (PASS yozmaydigan to'plam «N / N» jamini yozadi — shundan olinadi)
+  local f=$1 n d t log rc p; n=$(basename "$f" .sql); d="sinov_t_$(printf %s "$n" | tr -c 'a-z0-9' _)"; log="$SINOV_LOG/$n.log"
   for t in 1 2 3 4 5 6; do q -d postgres -c "drop database if exists $d" -c "create database $d template $TPL" 2>/dev/null && break; sleep 1; done
   timeout 900 psql -X -d "$d" -f "$f" > "$log" 2>&1; rc=$?
-  printf '%s\t%s\t%s\t%s\n' "$rc" "$(grep -c PASS "$log")" "$(grep -v JAMI "$log" | grep -cE '(^|[ |])FAIL( |$|:|\|)|(^|: )ERROR: ')" "$n"
+  p=$(grep -c PASS "$log"); [ "$p" != 0 ] || p=$(sed -nE 's#^[a-z0-9-]+: ([0-9]+) / \1$#\1#p' "$log" | tail -1)
+  printf '%s\t%s\t%s\t%s\n' "$rc" "${p:-0}" "$(grep -v JAMI "$log" | grep -cE '(^|[ |])FAIL( |$|:|\|)|(^|: )ERROR: ')" "$n"
   q -d postgres -c "drop database if exists $d" 2>/dev/null; }
 export -f toplam1
 

@@ -335,6 +335,14 @@ Sinov: `node --test tests/deploy-restore.test.mjs` — soxta sudo / systemctl / 
 paketlari, `npm` xatosida baza o'zgarmasligi, paketlarni qayta o'rnatmaslik, root zaxira nusxasi va cron qatorini almashtirish,
 `backup.sh` (avval tozalash, disk tekshiruvi, storage to'liq / kunlik nusxa va tiklash, sirlar ro'yxati).
 
+## Sinovlar: deploy'dan oldin
+
+- `bash tests/run-node.sh` — sahifa va server kodi (~10 s); `bash tests/run-node.sh joylash` — joylash, zaxira, tiklash skriptlari
+  (~6 daqiqa, root); `bash migration/run-tests.sh` — baza zanjiri va SQL sinovlari (~2 daqiqa; faqat lokal PostgreSQL 16 da, jonli
+  bazada o'zi rad etadi). Uchalasi ham o'tkazib yuborilgan sinovlarni sanab ko'rsatadi.
+- GitHub'da har push'dan keyin shularning o'zi yuradi: repo sahifasi → **Actions** → «Sinovlar» (`.github/workflows/sinov.yml`; kalitsiz,
+  joylamaydi). Deploy buyrug'i natijani KUTMAYDI: avval shu yerda commit yonidagi yashil belgini ko'ring, keyin buyruqni bering.
+
 ## Tashqi kuzatuv (UptimeRobot) va Telegram ogohlantirish
 Server o'zini o'zi kuzatolmaydi (o'chib qolsa — xabar ham yubormaydi). Bepul tashqi xizmat (UptimeRobot yoki shunga o'xshash —
 Better Stack, Freshping) har 5 daqiqada 4 manzilni tekshiradi:
