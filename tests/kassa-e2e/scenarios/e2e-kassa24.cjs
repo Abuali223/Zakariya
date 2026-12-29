@@ -141,9 +141,9 @@ const norm = p => { const o = {}; Object.keys(p || {}).sort().forEach(k => { if 
   const tab = k => pg.$eval(`#tabs button[data-tab="${k}"]`, x => x.click());
   let yiqil = '', nPost = 0;
   await ctx.route(u => /\/rest\/v1\/(invoices(\?|$)|rpc\/(reprice_invoice|delete_unpaid_invoice))/.test(String(u)), async r => {
-    if (r.request().method() !== 'POST') return r.continue(); nPost++;
+    if (r.request().method() !== 'POST') return r.continue(); const k = ++nPost;   // yaratish parallel — nechanchi so'rovligi kelganda belgilanadi
     await new Promise(z => setTimeout(z, 250));
-    if (yiqil && r.request().url().includes(yiqil) && nPost >= 2) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"SINOV SABABI","code":"XX000","hint":"h"}' });
+    if (yiqil && r.request().url().includes(yiqil) && k >= 2) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"SINOV SABABI","code":"XX000","hint":"h"}' });
     return r.continue(); });
   const ketib = async (sel, fail) => { yiqil = fail; nPost = 0; await pg.evaluate(() => document.querySelectorAll('.toast').forEach(x => x.remove()));   // oldingi amal bildirishnomasi adashtirmasin
     await pg.click(sel); for (let i = 0; i < 100 && nPost < 1; i++) await new Promise(z => setTimeout(z, 30));

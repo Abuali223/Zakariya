@@ -27,7 +27,7 @@ const NAMES = ['SA_WORKDAYS', 'SA_RULES', 'hmToMin', 'personRules', '_saDate', '
   'trackOf', 'priceKeyOf', 'priceOf', 'pmNum', 'fmtSom', 'INV_PART_LBL', 'invPartKind', 'invPartsNorm', 'invPartsSame', 'invPartsText',
   'computeTuition', 'applyReferral', 'applyReferralUnits', 'reconcileInvoice', 'pmNormPhone', 'pmValidPhone', 'pmSurnameStems',
   'computeSiblingSet', 'sibSlotHeld', 'statusSkipCertain', 'prevMonthStr', 'classKeyOf', 'monSlug', 'MON_SLUG_ALIAS', 'monCanon',
-  'MON_DISC_SUBJECTS', 'monDiscountSlugs', 'discGroup', 'discountEffective', 'discApplyEff', 'sickNoteDays', 'pmInvStep', 'pmLoadCtx'];
+  'MON_DISC_SUBJECTS', 'monDiscountSlugs', 'discGroup', 'discountEffective', 'discApplyEff', 'sickNoteDays', 'pmInvStep', 'pmReferralMaps', 'pmLoadCtx'];
 const plain = v => JSON.parse(JSON.stringify(v == null ? null : v));
 // Soxta baza: { kolleksiya: { hujjat id: ma'lumot } } — shim'dagi kabi where('f','==' | 'in' | '>', v).
 function load(DB) {
@@ -43,6 +43,7 @@ function load(DB) {
     },
     getDoc: async r => { const d = (DB[r.name] || {})[r.id]; return { id: r.id, exists: () => !!d, data: () => (d ? plain(d) : undefined) }; },
     tkDay: d => String(d || '2026-12-17').slice(0, 10),
+    setDoc: async (r, d) => { if (DB.__fail && DB.__fail(r.name)) throw new Error('aloqa uzildi'); (DB[r.name] = DB[r.name] || {})[r.id] = plain(d); }, serverTimestamp: () => 'HOZIR', errMsg: e => String(e.message),
     rpc: async () => ({ cashStep: 500 }), rpcMissing: () => false,
     console,
   };
@@ -166,4 +167,24 @@ test('discImpactTxt: oldin → keyin summalari fakturadagidek yaxlit', () => {
   assert.match(f('teacher_child', 2900500), /2 900 500 so‘m → <b>1 450 500 so‘m<\/b>/);
   assert.match(f('contract', 2900300, { contractAmount: 2111167 }), /2 900 000 so‘m → <b>2 111 000 so‘m<\/b>/);
   assert.match(f('sibling_force', 2999000), /≈ −300 000 so‘m\/oy/);   // 2 999 000 → 2 699 100 → 2 699 000
+});
+
+// ---- Tavsiya bonusi: noyabr fakturasi bonus bilan yaratilgan, jurnal qatori esa yozilmay qolgan (aloqa uzilgan). Noyabr qayta yaratilmay dekabr
+//   yaratilsa — bonus ikkinchi marta berilmasin; jurnal noyabr oyi bilan tiklansin. Eski (kartadagi) va yangi (tasdiqlangan so'rov) qoidada.
+test('tavsiya bonusi: jurnalga yozilmay qolgani keyingi oyda ikkinchi marta qo‘llanmaydi', async () => {
+  const S = [stu('IQ-1401', 10, 'MED'), stu('IQ-1402', 10, 'MED')], NOV = 'IQ-1401__2026-11';
+  const bon = async (yangi, inv, fail) => {
+    const DB = baseDB({ price_table: Object.fromEntries(Object.entries(P10).map(([k, v]) => [k, { amount: v }])), invoices: inv ? { [NOV]: Object.assign({ studentId: 'IQ-1401', month: '2026-11', status: 'pending', amount: 2700000, referralUsedIds: ['IQ-1402'] }, inv) } : {} });
+    if (yangi) { DB.config.finance.discountApprovalFrom = '2026-10'; DB.referral_requests['IQ-1402'] = { status: 'approved', referrerId: 'IQ-1401' }; } else DB.student_private['IQ-1402'] = { referrerId: 'IQ-1401' };
+    if (fail) DB.__fail = n => n === 'referral_ledger';
+    const X = load(DB), net = async m => { const r = await X.pmLoadCtx(m, S, 0, new Set()), M = X.pmReferralMaps(S, r.privOf, r.ledger, m, r.refOpts), t = X.computeTuition(S[0], r.privOf('IQ-1401'), r.ctx);
+      X.applyReferralUnits(t, M.existRef['IQ-1401'] || 0, M.pendingRef['IQ-1401'] || [], M.unit); return t.net; };
+    return { dek: await net('2026-12'), noy: await net('2026-11'), L: plain(DB.referral_ledger['IQ-1402']) }; };
+  for (const yangi of [false, true]) {
+    assert.deepEqual(await bon(yangi, {}), { dek: 3000000, noy: 2700000, L: { referrerId: 'IQ-1401', amount: 300000, month: '2026-11', appliedAt: 'HOZIR' } }, 'tiklandi: ' + yangi);
+    assert.deepEqual(await bon(yangi, {}, true), { dek: 3000000, noy: 2700000, L: null }, 'jurnal yana yozilmasa ham ikki marta berilmaydi: ' + yangi);
+    assert.equal((await bon(yangi, null)).dek, 2700000, 'ishlatilmagan bonus — beriladi: ' + yangi);
+    for (const status of ['canceled', 'reversed']) assert.equal((await bon(yangi, { status })).dek, 2700000, 'bekor qilingan fakturadagi bonus ishlatilmagan: ' + status + yangi);
+    assert.equal((await bon(yangi, { studentId: 'IQ-9999' })).dek, 2700000, 'boshqa o‘quvchi fakturasi hisoblanmaydi: ' + yangi);
+  }
 });

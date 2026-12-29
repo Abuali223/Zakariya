@@ -15166,6 +15166,18 @@ async function pmLoadCtx(month, students, amount, held){
   // Referral jurnali — KRITIK (o'qilmasa XATO): bo'sh deb olinsa, ishlatilgan referral yana «yangi» bo'lib ikki marta qo'llanardi,
   //   mavjudi esa fakturadan tushib qolardi (to'langan fakturani qayta hisoblashda ham noto'g'ri summa).
   let ledger=[]; { const l=await getDocs(collection(db,'referral_ledger')); ledger=l.docs.map(d=>({id:d.id,...(d.data()||{})})); }
+  //   Faktura yaratilib, jurnal qatori yozilmay qolgan (aloqa uzilgan) tavsiya: faktura o'zi qaysi tavsiyani ishlatganini biladi (referralUsedIds).
+  //   HAR QANDAY oy hisobidan oldin jurnalga qaytariladi — shu oy qayta yaratilmay keyingi oyga o'tilsa, bonus ikkinchi marta berilmasin. Faqat
+  //   jurnalda yo'q (berilishi mumkin bo'lgan) tavsiyalar tekshiriladi. Yozilmasa ham shu hisobda ishlatilgan deb olinadi, keyingi safar yana yoziladi.
+  { const inL=new Set(ledger.map(l=>String(l.id))), cand={};
+    const add=(nid,rid)=>{ nid=String(nid||''); rid=String(rid||'').trim(); if(nid && rid && nid!==rid && !inL.has(nid)) (cand[rid]=cand[rid]||new Set()).add(nid); };
+    if(refApproved) Object.entries(refApproved).forEach(([nid,rid])=>add(nid,rid)); else students.forEach(s=>{ const nid=String(s.studentId||s._id); add(nid, (privOf(nid)||{}).referrerId); });
+    const rids=Object.keys(cand);
+    for(let i=0;i<rids.length;i+=100){ const is=await getDocs(query(collection(db,'invoices'), where('studentId','in',rids.slice(i,i+100))));
+      for(const d of is.docs){ const x=d.data()||{}, rid=String(x.studentId||''); if(x.status==='canceled'||x.status==='reversed'||!x.month) continue;
+        for(const n0 of (Array.isArray(x.referralUsedIds)?x.referralUsedIds:[])){ const nid=String(n0||''); if(!(cand[rid]&&cand[rid].has(nid)) || inL.has(nid)) continue;
+          const row={ referrerId:rid, amount:refUnit, month:String(x.month) }; inL.add(nid); ledger.push({ id:nid, ...row });
+          try{ await setDoc(doc(db,'referral_ledger',nid), { ...row, appliedAt:serverTimestamp() }); }catch(e){} } } } }
   // MONITORING LAG: shu oy (M) invoysiga O'TGAN OY (M-1) TASDIQLANGAN monitoring balli qo'llanadi.
   // Har o'quvchi uchun o'sha oydagi fanlar bo'yicha o'rtacha (approved) ball; yo'q bo'lsa — chegirma yo'q.
   const monMonth=prevMonthStr(month);
@@ -15664,7 +15676,7 @@ let PM_MSG='';
 function pmGenEnd(btn, txt){ const m=$('#pm-month'); delete btn.dataset.busy; btn.disabled=!!m && finMonthLocked(m.value); btn.textContent=txt; }
 function pmGenMsg(btn, month, html){ const el=$('#pm-genmsg'), same=!!el && btn.isConnected; if(!same) html=`<b>${esc(month)}:</b> `+html;
   if(el) el.innerHTML=html; else PM_MSG=html; return same; }
-function pmGenFail(btn, month, e, part){ const t='Xatolik: '+errMsg(e)+(part?` (${month}: ${part})`:''); toast(t,true); pmGenMsg(btn, month, `<span style="color:#B42318">${esc(t)}</span>`); }
+function pmGenFail(btn, month, e, part, hint){ const t='Xatolik: '+errMsg(e)+(part?` (${month}: ${part})`:''); toast(t,true); pmGenMsg(btn, month, `<span style="color:#B42318">${esc(t)}</span>${hint?'<br>'+esc(hint):''}`); }
 function pmReload(){ const m=$('#pm-month'); if(m) m.dispatchEvent(new Event('change')); }
 async function renderPayments(){
   $('#view').innerHTML = `<div class="page-head"><h2>To‘lovlar</h2></div>
@@ -16105,8 +16117,7 @@ async function renderPayments(){
         }catch(e){ failed=failed||e; }
         finally{ doneN++; btn.textContent=`Yaratilmoqda… ${doneN} / ${todo.length}`; } } };
       await Promise.all(Array.from({length:Math.min(8,todo.length)}, worker));
-      if(failed){ $('#pm-genmsg').innerHTML=`<div style="color:#B42318"><b>⚠️ Oxirigacha yetmadi: ${created} ta hisob-faktura yaratildi (${todo.length} tadan)</b> — ${esc(errMsg(failed))}. Sababini bartaraf qilib, tugmani qayta bosing: yaratilganlari takrorlanmaydi, qolganlari yaratiladi.</div>`;
-        if(created) load(); throw failed; }
+      if(failed) throw failed;   // sababi va nechtasi yaratilgani — pmGenFail (bo'lim yopilgan bo'lsa ham)
       btn.textContent='Yaratilmoqda…';
       // Yetishmayotgan ledger qatorlarini tiklaymiz (REPAIR — mavjud invoice'lar uchun).
       for(let i=0;i<repairLedger.length;i+=400){ const b=writeBatch(db); repairLedger.slice(i,i+400).forEach(x=>{ b.set(doc(db,'referral_ledger',x.id), {referrerId:x.referrerId, amount:refUnit, month, appliedAt:serverTimestamp()}); referrals++; }); await b.commit(); }
@@ -16147,7 +16158,7 @@ async function renderPayments(){
       if(sickLostList.length) html+=`<div style="margin-top:8px;color:#B42318"><b>⚠️ ${sickLostList.length} o‘quvchida kasal kun summasi fakturadan katta — ortig‘i qoplanmadi</b> (eski qoida: davomatdagi «Bemor» kunlari keyingi oyga o‘tmaydi). «Narx jadvali»da «Bemor kuni ma’lumotnoma bilan» o‘tish oyini belgilang; kerak bo‘lsa farqni o‘quvchi avansiga qo‘shing.<div class="small">${sickLostList.slice(0,25).map(esc).join(' · ')}${sickLostList.length>25?` …yana ${sickLostList.length-25}`:''}</div></div>`;
       toast(pmGenMsg(btn, month, html) ? 'Tayyor ✓' : `${month}: ${todo.length?`${created} / ${todo.length} ta hisob-faktura yaratildi ✓`:'yangi hisob-faktura yaratilmadi'} — batafsil «To‘lovlar»da`);
       pmReload();
-    }catch(e){ pmGenFail(btn, month, e, todo.length?`${created} / ${todo.length} ta hisob-faktura yaratildi`:''); if(created) pmReload(); }
+    }catch(e){ pmGenFail(btn, month, e, todo.length?`${created} / ${todo.length} ta hisob-faktura yaratildi`:'', todo.length?'Sababini bartaraf qilib, tugmani qayta bosing: yaratilganlari takrorlanmaydi, qolganlari yaratiladi.':''); if(created) pmReload(); }
     pmGenEnd(btn, 'Hisob-fakturalar yaratish');
   });
   if($('#pm-old')) $('#pm-old').addEventListener('click',()=>openOldPay(load));
