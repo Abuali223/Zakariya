@@ -143,7 +143,7 @@ function topFn(name) {   // yuqori darajadagi funksiya: tanasi surilgan, 0-ustun
   return out.join('\n');
 }
 const topConst = name => AL.find(l => l.startsWith(`const ${name}=`)) || '';
-const MON_SRC = [topConst('MON_HINT_NEW'), topConst('MON_HINT_OLD'), topFn('monSlug'), topFn('monBadge'), topFn('renderMonitoring')].join('\n');
+const MON_SRC = [topConst('MON_HINT_NEW'), topConst('MON_HINT_OLD'), topFn('monSlug'), topFn('monBadge'), topFn('docsByIds'), topFn('renderMonitoring')].join('\n');
 const tickM = () => new Promise(r => setTimeout(r, 5));
 
 function monEnv(dbRows, role = 'zavuch') {
@@ -189,7 +189,8 @@ function monEnv(dbRows, role = 'zavuch') {
     stuInPeriod: () => true, stuArcChip: () => '', esc: v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
     $, db: {}, doc: (_d, coll, id) => ({ coll, id }), collection: (_d, c) => c, where: (f, op, v) => ({ f, op, v }), query: (c, w) => ({ c, w }),
     getDoc: async ref => { if (holdR) await new Promise(r => rgates.push(r)); const r = DB.get(ref.id); return { exists: () => !!r, data: () => ({ ...r }) }; },
-    getDocs: async q => ({ docs: q.w.v.filter(id => DB.has(id)).map(id => ({ id, data: () => ({ ...DB.get(id) }) })) }),
+    getDocs: async q => { if (holdR) await new Promise(r => rgates.push(r)); return { docs: q.w.v.filter(id => DB.has(id)).map(id => ({ id, data: () => ({ ...DB.get(id) }) })) }; },
+    readFailHtml: (w, e) => `<div>${w} o‘qilmadi ${e.message}</div>`, wireRetry: () => {},
     setDoc: (ref, d) => { calls.writes.push([ref.id, d.score, d.status]); return write(ref.id, id => DB.set(id, { ...(DB.get(id) || {}), score: d.score, status: d.status })); },
     deleteDoc: ref => write(ref.id, id => DB.delete(id)),
     serverTimestamp: () => 'TS', auth: { currentUser: { uid: 'U_Z' } }, confirm: () => true, document: { createElement: () => ({ querySelectorAll: () => [] }) },
