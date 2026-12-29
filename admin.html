@@ -1883,6 +1883,27 @@ function canManageStaffCol(){ return SESSION.isAdmin || SESSION.role==='hr'; }
 function canPaySalary(){ return SESSION.isAdmin || SESSION.role==='kassir' || SESSION.role==='treasurer'; }
 // O'quvchi yozuvini boshqara oladimi (qo'shish/tahrir/o'chir/import). Kassir — FAQAT ko'rish.
 function canManageStudents(){ return SESSION.isAdmin || SESSION.role==='admin' || SESSION.role==='admin_head' || SESSION.role==='zavuch' || SESSION.role==='reception'; }
+// STU-DOCS:BEGIN
+// BOLANING HUJJAT RAQAMLARI (JSHSHIR, metrika) va SOG'LIQ IZOHI (egasi, 2026-12-29; migration/student-docs.sql): qiymatini faqat Direktor
+//   (va «Tibbiyot»da hamshira) ko'radi. Qabulxona kiritadi / almashtiradi — «kiritilgan ✓» ko'rinadi, qiymat bazadan kelmaydi; O'IBDO' — belgini.
+//   Boshqa maxfiy maydonlar (telefon, manzil, ota-ona) avvalgidek. O'qish: privRead (Direktor — jadval, boshqalar — student_private_open
+//   ko'rinishi), yozish: privWrite (qabulxona — student_private_put RPC). Bazada ular hali yo'q (eski baza) — avvalgi yo'l bilan.
+const STU_DOC_K=['pinfl','metrika','health'], STU_DOC_HAS={ pinfl:'hasPinfl', metrika:'hasMetrika', health:'hasHealth' };
+function canReadStuDocs(){ return !!SESSION.isAdmin; }
+const stuDocHidden=k=>STU_DOC_K.includes(k) && !canReadStuDocs();
+const stuDocHas=(p,k)=>{ const x=p||{}; return x[STU_DOC_HAS[k]]===true || String(x[k]==null?'':x[k]).trim()!==''; };
+let _privOpenOff=false;   // true — ko'rinish bazada yo'q (eski baza)
+async function privRead(run){
+  if(canReadStuDocs() || _privOpenOff) return run('student_private');
+  try{ return await run('student_private_open'); }
+  catch(e){ const c=String((e&&e.code)||''); if(!(c==='PGRST205' || c==='42P01' || /Could not find the table|does not exist/i.test(String((e&&e.message)||'')))) throw e;
+    _privOpenOff=true; return run('student_private'); }
+}
+async function privWrite(id, patch){
+  if(!canReadStuDocs()){ try{ return await rpc('student_private_put', { p_id:String(id), p_patch:patch }); }catch(e){ if(!rpcMissing(e)) throw e; } }
+  return setDoc(doc(db,'student_private',id), patch, {merge:true});
+}
+// STU-DOCS:END
 // Yangi o'quvchi KARTASINI yaratish (INSERT) — bazadagi students_ins bilan AYNAN bir xil: direktor yoki qabulxona (asosiy yoki
 //   qo'shimcha lavozim — app.is_reception rol to'plamini ko'radi). Ma'muriyat rahbari / O'IBDO' uchun baza INSERT'ni rad etadi: «Qabul»dagi
 //   «✅ Qabul qilish» ular uchun formani ochmaydi (avval to'liq to'ldirilgan forma saqlashda RLS xatosi bilan yo'qolardi).
@@ -5931,7 +5952,7 @@ async function openDataQuality(){
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button></div>`;
   openModal(); $('#m-x').onclick=closeModal; $('#m-cancel').onclick=closeModal;
   let studs, privs;
-  try{ [studs, privs] = await Promise.all([ loadCol('students','order'), getDocs(collection(db,'student_private')) ]); }
+  try{ [studs, privs] = await Promise.all([ loadCol('students','order'), privRead(c=>getDocs(collection(db,c))) ]); }
   catch(e){ const b=$('#dq-body'); if(b) b.innerHTML=`<div class="empty">Xatolik: ${esc(e.code||e.message)}</div>`; return; }
   const pmap={}; privs.docs.forEach(d=>{ pmap[d.id]=d.data()||{}; });
   const list=studs.map(s=>{ const id=s._id||s.id; return Object.assign({}, pmap[id]||{}, s, {_id:id}); });   // telefon/pinfl/contract -> student_private
@@ -5967,6 +5988,7 @@ async function openDataQuality(){
     + sect('⚠️ Kontrakt — summa kiritilmagan', '#B54708', '«Kontrakt» toifasi tanlangan, lekin oylik summa yo‘q → fakturaga tushmaydi (o‘tkazib yuboriladi). Tuzatish: «💸 Chegirma so‘rash» → «Kontrakt» (summa bilan; Direktor va Moliya menejeri tasdiqlaydi).', contractNoAmt)
     + collHtml
     + dupHtml
+    + (canReadStuDocs() ? '' : `<div class="small muted" style="margin-top:6px">ℹ️ Takroriy JSHSHIR — Direktor ochganda tekshiriladi (raqamlar qabulxonaga ko‘rinmaydi).</div>`)
     + (noPhone.length ? `<div class="small muted" style="margin-top:6px">ℹ️ ${noPhone.length} o‘quvchida ota-ona telefoni umuman yo‘q (ixtiyoriy — lekin aka-uka chegirmasi va kabinet uchun kerak).</div>` : '');
   b.querySelectorAll('[data-dqfix]').forEach(btn=>btn.onclick=()=>{ const id=btn.getAttribute('data-dqfix'); const row=list.find(x=>x._id===id); closeModal(); openForm('students', row); });
 }
@@ -5980,7 +6002,7 @@ async function renderStudents(){
   const canChek = canPayRole();   // 🧾 QR kodli to'lov cheki — «To'lovlar»da chek chiqara oladiganlar (qabulxona — yo'q)
   const canDisc = canReqDiscount();   // 💸 chegirma / grant / tavsiya — holat va so'rov (Direktor + Moliya menejeri tasdiqlaydi)
   $('#view').innerHTML = `<div class="page-head"><h2>O‘quvchilar <span id="stu-total" class="chip it" style="font-size:13px;vertical-align:middle">…</span></h2>
-    <div class="ph-actions"><input id="stu-search" class="search-inp" placeholder="Qidiruv: ism, ID, JSHSHIR yoki telefon…" autocomplete="off">
+    <div class="ph-actions"><input id="stu-search" class="search-inp" placeholder="Qidiruv: ism, ID${canReadStuDocs()?', JSHSHIR':''} yoki telefon…" autocomplete="off">
       <select id="stu-fgrade" class="search-inp" style="max-width:160px"><option value="">Barcha sinflar</option>${[0,1,2,3,4,5,6,7,8,9,10,11].map(g=>`<option value="${g}">${gradeName(g)}</option>`).join('')}<option value="13">Variativ</option></select>
       <select id="stu-flang" class="search-inp" style="max-width:130px"><option value="">Barcha tillar</option><option value="uz">O‘zbek</option><option value="ru">Rus</option></select>
       ${canFin?`<input type="month" id="stu-fmonth" class="search-inp" style="max-width:150px" title="Qarzdorlik oyi — eski oylarni ham tanlash mumkin" value="${curMonth()}">
@@ -6168,7 +6190,7 @@ async function renderStudents(){
   (async()=>{
     let ps,fs,cs;
     try{ [ps,fs,cs] = await Promise.all([
-      TO9(getDocs(collection(db,'student_private'))),
+      TO9(privRead(c=>getDocs(collection(db,c)))),
       canMng?Promise.resolve(null):TO9(getDocs(collection(db,'student_phones'))),
       TO9(getDocs(collection(db,'student_codes'))),
     ]); }catch(e){ return; }
@@ -6425,7 +6447,7 @@ async function openStudentReport(sid, row, opts){
     //   ota-ona). Boshqa lavozimlar (qabulxona, kassir, moliya) uchun bo'lim «ko'rsatilmaydi» — «Ma'lumot yo'q» noto'g'ri xulosa bermasin.
     const ckS=classKeyOf(s), canHw=SESSION.isAdmin || SESSION.role==='zavuch' || (SESSION.assignedClasses||[]).includes(ckS) || supervisedClasses().has(ckS);
     const [privD, attSnap, monSnap, invSnap, hwmSnap, sumSnap, charSnap, noteSnap, achSnap, RC] = await Promise.all([
-      getDoc(doc(db,'student_private',sid)).then(d=>d.exists()?d.data():{}).catch(()=>({})),
+      privRead(c=>getDoc(doc(db,c,sid))).then(d=>d.exists()?d.data():{}).catch(()=>({})),
       getDocs(query(collection(db,'attendance'), where('studentId','==',qid))).catch(()=>({docs:[]})),
       getDocs(query(collection(db,'monitoring'), where('studentId','==',qid))).catch(()=>({docs:[]})),
       getDocs(query(collection(db,'invoices'), where('studentId','==',qid))).catch(()=>({docs:[]})),
@@ -6512,12 +6534,17 @@ async function openStudentReport(sid, row, opts){
     // D7: ota-ona raqami TO'LIQ faqat direktorga. Boshqalarga (qabulxona, O'IBDO', kassir…) oynada ham, «🖨 Ichki hisobot»da ham
     //   NIQOBLI (maskPh) — chop etish / PDF raqamni qurilmaga saqlash yo'li edi (JORIY-ETISH-REJA D7 bandi; audit 2026-12-15).
     const PH=k=>{ const v=P(k); return v ? (SESSION.isAdmin ? v : (maskPh(v)||'—')) : '—'; };
+    // Hujjat raqamlari va sog'liq izohi — qiymati faqat Direktorga (stuDocHidden). Qabulxona / O'IBDO' oynada «kiritilgan ✓» ni ko'radi; rasmiy
+    //   hujjatda (profil, ma'lumotnoma) o'rniga chiziq — qo'lda yoziladi yoki hujjatni Direktor chop etadi. Boshqa rollarda — avvalgidek «—».
+    const docCell=k=>!stuDocHidden(k) ? (P(k)||'—') : !(STU_DOC_HAS[k] in privD || P(k)) ? '—' : stuDocHas(privD,k) ? 'kiritilgan ✓ (qiymatini Direktor va hamshira ko‘radi)' : 'kiritilmagan';
+    const DOC_LINE='______________________', docPaper=k=>stuDocHidden(k) ? DOC_LINE : (P(k)||'—');
+    const docPaperNote=()=>{ if(stuDocHidden('pinfl')) toast('JSHSHIR va metrika hujjatda bo‘sh chiziq bilan chiqadi: qo‘lda yozing yoki hujjatni Direktor chop etsin'); };
     // To'liq bio — barcha maydonlar student_private'dan (maxfiy, faqat admin/zavuch/ota-ona)
     const bioRows=[
       ['O‘quvchi ID',s.studentId||s._id],['Familiya, ism, sharif',s.name||'—'],
-      ['Tug‘ilgan sana',fmtBD(P('birthDate'))],['JSHSHIR',P('pinfl')||'—'],['Metrika seriyasi',P('metrika')||'—'],
+      ['Tug‘ilgan sana',fmtBD(P('birthDate'))],['JSHSHIR',docCell('pinfl')],['Metrika seriyasi',docCell('metrika')],
       ['Sinf',clsName],['Yo‘nalish',s.track||'—'],['Qaysi maktabdan kelgan',P('prevSchool')||'—'],
-      ['Yashash manzili',P('address')||'—'],['Kim bilan yashaydi',P('livesWith')||'—'],['Sog‘liq holati',P('health')||'—'],
+      ['Yashash manzili',P('address')||'—'],['Kim bilan yashaydi',P('livesWith')||'—'],['Sog‘liq holati',docCell('health')],
       ['Qiziqishlari',P('interests')||'—'],['To‘garaklar',P('clubs')||'—'],['Vasiy',P('guardian')||'—'],
       ['Ota',parentLine('fatherName','fatherWork')],['Ona',parentLine('motherName','motherWork')],
       ['Telefon (ota)',PH('parentPhone')],['Telefon (ona)',PH('parentPhone2')]
@@ -6622,7 +6649,9 @@ async function openStudentReport(sid, row, opts){
       let qrURL=''; try{ if(okTok && typeof qrcode!=='undefined'){ const q=qrcode(0,'M'); q.addData(verifyURL); q.make(); qrURL=q.createDataURL(4,10); } }catch(e){}
       // D8: universitetga beriladigan rasmiy profilda sog'liq ma'lumoti YO'Q (JSHSHIR qoladi). Ichki hisobotda (xodimlar uchun) qoladi.
       //   D7: ota-ona raqamlari — faqat direktor chop etganda; boshqalarda qatorlar umuman chiqmaydi (rasmiy hujjatda niqobli raqam emas).
-      const bio=bioRows.filter(x=>x[0]!=='Sog‘liq holati' && (SESSION.isAdmin || !/^Telefon \(/.test(x[0])));
+      const bio=bioRows.filter(x=>x[0]!=='Sog‘liq holati' && (SESSION.isAdmin || !/^Telefon \(/.test(x[0])))
+        .map(x=>x[0]==='JSHSHIR'?[x[0],docPaper('pinfl')]:x[0]==='Metrika seriyasi'?[x[0],docPaper('metrika')]:x);
+      docPaperNote();
       const profInner=`
         <div class="p-head">${emblem}
           <div><div class="p-name">IQROR ACADEMY</div><div class="p-sub">IT va tibbiyot yo‘nalishlari bo‘yicha xususiy maktab</div><div class="p-addr">${SITE_URL}</div></div>
@@ -6730,8 +6759,8 @@ async function openStudentReport(sid, row, opts){
                   : `Ushbu ma’lumotnoma <b>${nm}</b>${bdTxt} Iqror Academy xususiy maktabida${afOk?` <b>${fmtD(afD)}</b> dan`:''}${exitD?` <b>${fmtD(exitD)}</b> gacha`:''} tahsil olganini tasdiqlaydi (oxirgi sinf: <b>${esc(clsNat)}</b>).`)
           : `Ushbu ma’lumotnoma <b>${nm}</b>${bdTxt} hozirda Iqror Academy xususiy maktabida <b>${esc(clsNat)}</b>da tahsil olayotganini tasdiqlaydi.${pending&&exitD?` Chiqish sanasi: <b>${fmtD(exitD)}</b>.`:''}`;
         const persRows=[
-          ['O‘quvchi ID',s.studentId||s._id],['Familiya, ism, sharif',s.name||'—'],['Tug‘ilgan sana',bd||'—'],['JSHSHIR',P('pinfl')||'—'],
-          ['Metrika (tug‘ilganlik guvohnomasi)',P('metrika')||'—'],['Yashash manzili',P('address')||'—'],
+          ['O‘quvchi ID',s.studentId||s._id],['Familiya, ism, sharif',s.name||'—'],['Tug‘ilgan sana',bd||'—'],['JSHSHIR',docPaper('pinfl')],
+          ['Metrika (tug‘ilganlik guvohnomasi)',docPaper('metrika')],['Yashash manzili',P('address')||'—'],
           ['Ota',parentLine('fatherName','fatherWork')],['Ona',parentLine('motherName','motherWork')],['Vasiy',P('guardian')||'—']
         ];
         const eduRows=[
@@ -6760,6 +6789,7 @@ async function openStudentReport(sid, row, opts){
           if(ach.length) achHTML=`<div class="p-sec">${charHTML?'5':'4'}. Yutuqlar</div><ul style="margin:4px 0;padding-left:20px">${ach.map(o=>{ const what=[o.name, o.subject&&o.name?`(${o.subject})`:o.subject].filter(Boolean).join(' ');
             const tail=[LV[o.level]||o.level, RS[String(o.result)]||o.result].filter(Boolean).join(' — ');
             return `<li style="margin:3px 0">${o.date?`<b>${esc(String(o.date))}:</b> `:''}${esc(what)}${tail?' — '+esc(tail):''}</li>`; }).join('')}</ul>`; }
+        docPaperNote();
         const trInner=`
           <div class="p-head">${emblem}
             <div><div class="p-name">IQROR ACADEMY</div><div class="p-sub">IT va tibbiyot yo‘nalishlari bo‘yicha xususiy maktab</div><div class="p-addr">${SITE_URL}</div></div>
@@ -6977,7 +7007,7 @@ function openForm(name, row, prefill, afterSaveCb){
     $('#modal').innerHTML=`<div class="modal-h"><h3>Tahrirlash — ${esc(s.title)}</h3><button class="x" id="m-x">×</button></div><div class="modal-b" id="m-loading" data-gen="${g}"><div class="loading">${esc(row.name||row._id)} — yuklanmoqda…</div></div>`;
     openModal(); $('#m-x').onclick=closeModal;
     const live=()=>{ const el=document.getElementById('m-loading'); return g===_openGen && !!el && el.dataset.gen===String(g); };
-    getDoc(doc(db, s.privateCol, row._id)).then(d=>{ const pd=(d && d.exists()) ? (d.data()||{}) : null;
+    privRead(c=>getDoc(doc(db, c, row._id))).then(d=>{ const pd=(d && d.exists()) ? (d.data()||{}) : null;
       if(pd) Object.keys(pd).forEach(k=>{ if(k!=='id' && row[k]==null) row[k]=pd[k]; });
       _privLoaded.add(row); return true; }, e=>{
       if(live()){ $('#m-loading').innerHTML=`<div class="empty">⚠️ Maxfiy ma’lumotlarni (telefon, manzil, JSHSHIR…) o‘qib bo‘lmadi${e&&(e.code||e.message)?` (${esc(e.code||e.message)})`:''} — forma ochilmadi.</div><div style="display:flex;gap:8px;justify-content:center"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn gold" id="m-retry">Qayta urinish</button></div>`;
@@ -7037,6 +7067,10 @@ function openFormNow(name, row, prefill, afterSaveCb){
         <div class="pid-fix" data-k="${f.k}" style="display:none;margin-top:6px"></div>
         <p class="small muted" style="margin:6px 0 0">${isEdit?'ID pasport raqami kabi — o‘zgartirilmaydi (maosh, avans, qoldiq shu ID bilan bog‘langan).':'ID avtomatik beriladi; keyin o‘zgarmaydi va o‘chirilgandan keyin ham boshqa odamga qayta berilmaydi.'}</p></div>`; }
     if(f.t==='discinfo') return discPanelHtml(f, isEdit, row);
+    // Hujjat raqami / sog'liq izohi: ko'rish huquqi yo'q rolga qiymat chiqmaydi — faqat «kiritilgan» belgisi; yangisini yozish mumkin.
+    if(isEdit && name==='students' && stuDocHidden(f.k)){ const has=stuDocHas(row, f.k);
+      return `<div><label>${esc(f.l)}${has?' <span class="chip it" data-dochas="'+f.k+'">kiritilgan ✓</span>':''}</label><input name="${f.k}" type="text" value="" autocomplete="off" ${f.inputmode?`inputmode="${f.inputmode}"`:''} ${f.maxlength?`maxlength="${f.maxlength}"`:''} placeholder="${has?'almashtirish uchun yangisini yozing':esc(f.placeholder||'')}">
+        <p class="small muted" style="margin:6px 0 0">${has?'Qiymatni faqat Direktor va hamshira ko‘radi. Bo‘sh qoldirsangiz — o‘zgarmaydi.':'Kiritilmagan. Saqlangach qiymatini faqat Direktor va hamshira ko‘radi.'}</p></div>`; }
     if(f.t==='select'){
       // Bazadagi qiymat variantlar ichida bo'lmasa (eski/qo'lda yozilgan) — u «joriy qiymat» sifatida tanlangan qoladi:
       //   aks holda brauzer birinchi variantni tanlab, boshqa maydon tahririda bu qiymat JIM almashib ketardi.
@@ -7340,14 +7374,16 @@ function openFormNow(name, row, prefill, afterSaveCb){
         try{ const fd=await getDoc(doc(db,name,row._id)); fresh=fd.exists()?(fd.data()||{}):null; }
         catch(e2){ toast('Yozuvni bazadan tekshirib bo‘lmadi (tarmoq) — qayta urinib ko‘ring',true); stop(); return; }
         if(!fresh){ toast('Bu yozuv bazada topilmadi — boshqa joyda o‘chirilgan bo‘lishi mumkin. Sahifani yangilang (o‘zgarishlar saqlanmadi).',true); stop(); return; }
-        if(s.privateCol){ try{ const pd=await getDoc(doc(db,s.privateCol,row._id)); curPriv=pd.exists()?(pd.data()||{}):{}; }catch(_){ curPriv=null; } }
+        if(s.privateCol){ try{ const pd=await privRead(c=>getDoc(doc(db,c,row._id))); curPriv=pd.exists()?(pd.data()||{}):{}; }catch(_){ curPriv=null; } }
         patch={}; Object.keys(data).forEach(k=>{ if(_changed(k, data[k], rawEmpty)) patch[k]=data[k]; });
         // Biznes ID: o'quvchi — qulflangan, HECH QACHON yozilmaydi (faqat bazada bo'sh bo'lsa hujjat kaliti bilan to'ldiriladi);
         //   o'qituvchi/xodim — o'zgartirilsa rekey_payroll_id orqali (pastda), aks holda yozilmaydi.
         if(s.docId){ delete patch[s.docId]; if(fresh[s.docId]==null || fresh[s.docId]==='') patch[s.docId]=row._id; }
         if(s.autoId && !s.docId) delete patch[s.autoId.field];   // ID — faqat rekey_payroll_id orqali (pastda); oddiy PATCH bilan HECH QACHON
         if(s.privateCol){ privPatch={};
-          s.privateFields.forEach(k=>{ if(_renderedPriv.has(k) && _changed(k, privData[k], rawEmpty)) privPatch[k]=privData[k]; }); }
+          //   Qiymati ko'rsatilmaydigan maydon (hujjat raqami, sog'liq izohi): bo'sh qoldirilgani — «tegilmadi», o'chirish emas.
+          s.privateFields.forEach(k=>{ if(stuDocHidden(k) && String(privData[k]==null?'':privData[k]).trim()==='') return;
+            if(_renderedPriv.has(k) && _changed(k, privData[k], rawEmpty)) privPatch[k]=privData[k]; }); }
         // Bazadagi qiymat oyna ochilgandagidan farq qiladimi (boshqa joyda o'zgartirilgan)?
         const conflicts=[], critical=[];
         const chk=(obj, src)=>{ Object.keys(obj).forEach(k=>{
@@ -7481,10 +7517,10 @@ function openFormNow(name, row, prefill, afterSaveCb){
               // + aka-uka GURUHLASH kirishlari (ota/ona F.I.Sh va telefon): bular o'zgarsa butun oilaning 10%
               //   chegirmasi o'zgarishi mumkin -> shu oy hisob-fakturalarini qayta hisoblash kerak.
               if(name==='students'){ ['specialCategory','contractAmount','siblingDiscount','referrerId','fatherName','motherName','parentPhone','parentPhone2'].forEach(k=>{ if(k in privPatch) billingChanged=true; }); }
-              await setDoc(doc(db,s.privateCol,savedId), privPatch, {merge:true});
+              await privWrite(savedId, privPatch);
             }
           } else if(Object.keys(privData).length){
-            await setDoc(doc(db,s.privateCol,savedId), privData, {merge:true});
+            await privWrite(savedId, privData);
           }
         }
         catch(err){
@@ -9100,7 +9136,7 @@ async function renderArchive(opts){
     <p class="small muted" style="margin:-8px 0 14px">Chiqarilgan va maktabni bitirgan o‘quvchilar. Ular faol ro‘yxat va sonlarda hisoblanmaydi; barcha ma’lumoti (davomat, monitoring, uy vazifalari, to‘lovlar, ota-ona bog‘lanishi) saqlanadi. Boshqa maktab so‘rasa — «📨 Ma’lumotnoma» (QR kod bilan tekshiriladi; telefon, sog‘liq va to‘lov ma’lumotisiz).</p>
     <div class="card" style="padding:12px 16px;margin-bottom:12px">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
-        <input id="ar-q" class="search-inp" placeholder="Qidiruv: ism, ID, JSHSHIR yoki telefon…" autocomplete="off" value="${esc(opts.q||'')}">
+        <input id="ar-q" class="search-inp" placeholder="Qidiruv: ism, ID${canReadStuDocs()?', JSHSHIR':''} yoki telefon…" autocomplete="off" value="${esc(opts.q||'')}">
         <select id="ar-type" class="search-inp" style="max-width:180px"><option value="">Hammasi</option><option value="left">Chiqarilganlar</option><option value="grad">🎓 Bitiruvchilar</option></select>
         <select id="ar-grade" class="search-inp" style="max-width:150px"><option value="">Barcha sinflar</option>${[0,1,2,3,4,5,6,7,8,9,10,11].map(g=>`<option value="${g}">${gradeName(g)}</option>`).join('')}<option value="13">Variativ</option></select>
         <label class="small" style="display:flex;flex-direction:column;gap:3px">Chiqqan: dan<input type="date" id="ar-f" style="${F}"></label>
@@ -9155,7 +9191,7 @@ async function renderArchive(opts){
   draw();
   // Fonda: maxfiy maydonlar (JSHSHIR bo'yicha qidiruv, CSV) va qolgan qarz — sahifa darhol chiziladi, kelgach qayta chiziladi.
   const privP=(async()=>{ const ids=arc.map(s=>String(s._id));
-    for(let i=0;i<ids.length;i+=50){ try{ const sn=await getDocs(query(collection(db,'student_private'), where('id','in',ids.slice(i,i+50)))); sn.docs.forEach(d=>{ priv[d.id]=d.data()||{}; }); }catch(e){ return false; } }
+    for(let i=0;i<ids.length;i+=50){ try{ const sn=await privRead(c=>getDocs(query(collection(db,c), where('id','in',ids.slice(i,i+50))))); sn.docs.forEach(d=>{ priv[d.id]=d.data()||{}; }); }catch(e){ return false; } }
     return true; })();
   privP.then(()=>draw());
   (async()=>{ try{ const iv=await finRows('invoices'); const m={};
@@ -11430,7 +11466,7 @@ const CHLOG_FLD={ specialCategory:'Toifa', contractAmount:'Kontrakt summasi', si
   preparedBy:'Tayyorlagan', prepNote:'Tayyorlovchi izohi', approvedBy:'Tasdiqlagan', returnNote:'Qaytarish sababi', totals:'Jami',
   version:'Versiya', runId:'Oy', personId:'Xodim ID', payable:'To‘lanadigan', cardDue:'Shundan kartaga', needsDirector:'Direktor tasdig‘i kerak', directorOkBy:'Direktor tasdiqlagan',
   method:'To‘lov usuli', cashDocId:'Kassa hujjati', payee:'Kimga berildi', payerName:'To‘lovchi (matni)', receivedAt:'Pul tushgan vaqt', reversedAt:'Qaytarilgan vaqt', articleId:'Statiya', counterpartyId:'Kontragent',
-  expDocId:'Xarajat hujjati', parentPhone:'Ota telefoni', parentPhone2:'Ona telefoni', exitReason:'Chiqish sababi', exitAt:'Chiqqan sana', capacity:'O‘rinlar soni', updatedAt:'Yangilangan vaqt', updatedBy:'Kim yangilagan', createdAt:'Yaratilgan vaqt', createdBy:'Kim yaratgan' };
+  expDocId:'Xarajat hujjati', parentPhone:'Ota telefoni', parentPhone2:'Ona telefoni', pinfl:'JSHSHIR', metrika:'Metrika', health:'Sog‘liq izohi', exitReason:'Chiqish sababi', exitAt:'Chiqqan sana', capacity:'O‘rinlar soni', updatedAt:'Yangilangan vaqt', updatedBy:'Kim yangilagan', createdAt:'Yaratilgan vaqt', createdBy:'Kim yaratgan' };
 const CHLOG_OP={ INSERT:'qo‘shildi', UPDATE:'o‘zgardi', DELETE:'o‘chirildi' };
 const CHLOG_PM=Object.assign({ card:'Karta / bank' }, PROV_LBL);   // usul (method / provider) — nomi bilan
 function chlogVal(v){
@@ -15266,8 +15302,12 @@ function openHealthCard(students){
     $('#hc-body').textContent='Yuklanmoqda…';
     let h={}; try{ const d=await getDoc(doc(db,'student_health',String(s.studentId||s._id))); if(d.exists()) h=d.data()||{}; }
     catch(e){ $('#hc-body').textContent='Xatolik: '+errMsg(e); return; }
+    // Hujjat raqamlari va qabulda yozilgan sog'liq izohi (student_docs — Direktor va hamshira; faqat ko'rish). Ko'rinish yo'q (eski baza) — chiqmaydi.
+    let dv=null, dErr=''; try{ const d=await getDoc(doc(db,'student_docs',String(s._id))); dv=d.exists()?(d.data()||{}):{}; }
+    catch(e){ if(!/PGRST205|42P01/.test(String((e&&e.code)||''))) dErr=errMsg(e); }
     if(cur!==s) return;
-    $('#hc-body').innerHTML=`${L('Allergiya', `<input id="hc-al" value="${esc(h.allergies||'')}" style="${fld}">`)}${L('Surunkali kasallik', `<input id="hc-ch" value="${esc(h.chronic||'')}" style="${fld}">`)}
+    const dRow=(t,v)=>`<div>${t}: <b>${esc(String(v==null?'':v).trim()||'kiritilmagan')}</b></div>`;
+    $('#hc-body').innerHTML=`${dErr?`<div class="small" style="color:#B42318">Hujjat raqamlari o‘qilmadi: ${esc(dErr)}</div>`:dv?`<div id="hc-docs" class="small" style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;line-height:1.7">${dRow('JSHSHIR',dv.pinfl)}${dRow('Metrika',dv.metrika)}${dRow('Qabulda yozilgan sog‘liq izohi',dv.health)}</div>`:''}${L('Allergiya', `<input id="hc-al" value="${esc(h.allergies||'')}" style="${fld}">`)}${L('Surunkali kasallik', `<input id="hc-ch" value="${esc(h.chronic||'')}" style="${fld}">`)}
       ${L('Doimiy dori', `<input id="hc-md" value="${esc(h.medications||'')}" style="${fld}">`)}${L('Izoh', `<textarea id="hc-nt" rows="3" style="${fld}">${esc(h.note||'')}</textarea>`)}
       ${h.updatedAt?`<div class="small muted" style="margin-top:6px">Oxirgi o‘zgarish: ${esc(tkDay(h.updatedAt))}</div>`:''}`;
     $('#hc-save').disabled=false; });

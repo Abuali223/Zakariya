@@ -3,7 +3,7 @@
 # «Kassa» brauzer ssenariylari — hammasi ketma-ket, har biri YANGI stend bilan (LOKAL; ishga-tushirish.md §3.2, 3-qadam).
 #   bash run-all.sh                     — to'liq to'plam: kassa 1–30 + to'lov va eski oqimlar (dev va prod zanjir) + arxiv, sotuvchi, uy vazifasi,
 #                                          to'lov biriktirish sababi, F3.1 sanalar, dizayn
-#   bash run-all.sh k5 k3 pay:dev ui     — tanlanganlari (kN, kh — kassir hisobotlari, op — bosh kitob boshlang'ich qoldig'i, ba — bazadagi bitta amallar, pdf — PDF yuklash, pay:dev|prod, legacy:dev|prod, ar — o'quvchilar arxivi, sl — «Sotuvchi» roli, hw — uy vazifasi,
+#   bash run-all.sh k5 k3 pay:dev ui     — tanlanganlari (kN, kh — kassir hisobotlari, op — bosh kitob boshlang'ich qoldig'i, ba — bazadagi bitta amallar, hj — bolaning hujjat raqamlari, pdf — PDF yuklash, pay:dev|prod, legacy:dev|prod, ar — o'quvchilar arxivi, sl — «Sotuvchi» roli, hw — uy vazifasi,
 #                                          pb — biriktirilmagan to'lov sababi va telefon takliflari, f31 — yakunlangan sana va provayder qaytarishi,
 #                                          vd — oylik vedomosti tartibi va hujjatlar, kt — maoshning karta / naqd qismi, ui — yagona dizayn). Dizayn bitta — yangi (v2); eski dizayn (v1) 2026-11-24 da olib tashlangan,
 #                                          «kN:v2» kabi eski yozuv ham qabul qilinadi, «:v1» — rad.
@@ -43,6 +43,7 @@ run(){   # kN | pay:dev|prod | legacy:dev|prod | ar | sl | hw | pb | f31 | vd | 
     kt) fresh dev "$spec" && one "$name" e2e-karta.cjs ;;   # maoshning karta va naqd qismi (reliz 72; egasi 2026-12-26)
     op) fresh dev "$spec" && one "$name" e2e-boshlangich.cjs ;;   # bosh kitobning boshlang'ich qoldig'i varag'i (2026-12-29)
     ba) fresh dev "$spec" && one "$name" e2e-amallar.cjs ;;   # bazadagi bitta amallar: davomat, sinf rahbari, narxlar, shubhali skanlar (reliz 78)
+    hj) fresh dev "$spec" && one "$name" e2e-hujjat.cjs ;;   # bolaning hujjat raqamlari va sog'liq izohi: kim ko'radi, kim kiritadi (egasi 2026-12-29)
     pdf) fresh dev "$spec" && one "$name" e2e-pdf.cjs ;;   # hisobot va ro'yxatlar PDF da (reliz 68; egasi 2026-12-24)
     ui) fresh dev "$spec" && one "$name" e2e-ui.cjs ;;   # yagona dizayn (egasi 2026-11-24)
     *) echo "$spec: noma'lum ssenariy" >> "$SUM" ;;
@@ -50,7 +51,7 @@ run(){   # kN | pay:dev|prod | legacy:dev|prod | ar | sl | hw | pb | f31 | vd | 
 }
 if [ $# -gt 0 ]; then SPECS=("$@"); else
   SPECS=(); for n in 5 3 1 2 4 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do SPECS+=("k$n"); done
-  SPECS+=(kh vd kt op ba pdf pay:dev legacy:dev pay:prod legacy:prod ar sl hw pb f31 ui)
+  SPECS+=(kh vd kt op ba hj pdf pay:dev legacy:dev pay:prod legacy:prod ar sl hw pb f31 ui)
 fi
 for s in "${SPECS[@]}"; do run "$s"; done
 bash "$E2E_DIR/stand.sh" down >/dev/null 2>&1 || true

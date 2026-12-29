@@ -23,7 +23,8 @@ function fn(name) {
   return out.join('\n');
 }
 const topConst = name => AL.find(l => new RegExp(`^const ${name}\\s*=`).test(l)) || '';
-const SRC = [topConst('esc'), topConst('QUARTERS'), topConst('PROV_LBL'), topConst('maskPh'), topConst('SITE_HOST'), ...['tkDay', 'todayStr', 'fmtSom', 'fmtWhen', 'gradeName', 'classKeyOf', 'supervisedClasses', 'canPayRole', 'stuHwHtml', 'openStudentReport'].map(fn)].join('\n');
+const STUDOCS = ADM.slice(ADM.indexOf('// STU-DOCS:BEGIN'), ADM.indexOf('// STU-DOCS:END'));   // hujjat raqamlari: kim ko'radi (privRead)
+const SRC = [STUDOCS, topConst('esc'), topConst('QUARTERS'), topConst('PROV_LBL'), topConst('maskPh'), topConst('SITE_HOST'), ...['tkDay', 'todayStr', 'fmtSom', 'fmtWhen', 'gradeName', 'classKeyOf', 'supervisedClasses', 'canPayRole', 'stuHwHtml', 'openStudentReport'].map(fn)].join('\n');
 
 const ROW = { _id: 'IQ-0701', studentId: 'IQ-0701', name: 'Sinov Yetti', grade: 7, classLetter: 'B', lang: 'uz', score: 88 };
 const PRIV = { birthDate: '2015-03-04', pinfl: '12345678901234', parentPhone: '998001112233', address: 'Sinov ko‘chasi 1' };
@@ -56,7 +57,8 @@ function env({ role = 'reception', isAdmin = false, cert = CERT, certErr = null,
     SESSION: { role, isAdmin, roles: roles || [role], homeroomClasses: homeroom, assignedClasses: assigned },
     $: s => els[s] || null, document: { createElement: () => mk() }, openModal: () => {}, closeModal: () => {}, renderMath: () => {},
     db: {}, doc: (_d, c, id) => ({ c, id }), collection: (_d, c) => c, where: (f, op, v) => ({ f, op, v }), query: (c, w) => ({ c, w }),
-    getDoc: async ref => { calls.reads.push(ref.c); return ref.c === 'student_private' ? { exists: () => true, data: () => ({ ...PRIV }) } : { exists: () => false, data: () => ({}) }; },
+    getDoc: async ref => { calls.reads.push(ref.c); return ref.c === 'student_private' ? { exists: () => true, data: () => ({ ...PRIV }) }
+      : ref.c === 'student_private_open' ? { exists: () => true, data: () => ({ ...PRIV, pinfl: undefined, hasPinfl: true, hasMetrika: false, hasHealth: false }) } : { exists: () => false, data: () => ({}) }; },
     getDocs: async q => { calls.reads.push(q.c); return { docs: (rows[q.c] || []).map((d, i) => ({ id: d.id || q.c + i, data: () => ({ ...d }) })) }; },
     rpc: async (name, args) => { calls.rpc.push([name, { ...args }]); if (certErr) throw certErr; return cert; },
     printHTML: h => calls.printed.push(h), toast: () => {}, cache: {}, renderStudents: () => {}, openRecordPayment: (list, re, o) => calls.pay.push(o), openReceiptPicker: (rr, who, o) => calls.chek.push([rr, who, o]),
@@ -259,12 +261,16 @@ test('audit 12-15 (D7): 🎓 rasmiy profil — direktordan boshqasida telefon qa
   assert.match(p, /O‘QUVCHI PROFILI — RASMIY MA’LUMOTNOMA/);
   assert.doesNotMatch(p, /Telefon \(|998001112233|\*\*\*/, 'qabulxona profili — raqamsiz');
   assert.doesNotMatch(p, /Sog‘liq holati/);
-  assert.match(p, /JSHSHIR<\/td><td><b>12345678901234<\/b>/, 'JSHSHIR qoladi (D8)');
+  assert.match(p, /JSHSHIR<\/td><td><b>_{10,}<\/b>/, 'JSHSHIR qatori qoladi (D8), qabulxonada — qo‘lda yozish uchun chiziq');
+  assert.match(p, /Metrika seriyasi<\/td><td><b>_{10,}<\/b>/);
+  assert.match(R.body(), /JSHSHIR<\/td><td><b>kiritilgan ✓/); assert.match(R.body(), /Metrika seriyasi<\/td><td><b>kiritilmagan/); assert.doesNotMatch(R.body() + p, /12345678901234/);
+  assert.ok(!R.calls.reads.includes('student_private'), 'qabulxona to‘liq jadvalni so‘ramaydi');
   const D = env({ role: 'director', isAdmin: true });
   await D.open();
   await D.els['#rep-prof'].onclick();
   const q = D.calls.printed[0] || '';
   assert.match(q, /Telefon \(ota\)<\/td><td><b>998001112233<\/b>/, 'direktor chop etganda — avvalgidek');
+  assert.match(q, /JSHSHIR<\/td><td><b>12345678901234<\/b>/, 'Direktor — raqam bilan');
   assert.doesNotMatch(q, /Sog‘liq holati/);
 });
 

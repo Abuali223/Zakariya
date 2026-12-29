@@ -236,6 +236,7 @@ set local iqror.migrating = '1';
 \ir baza-cheklov.sql
 -- 2026-12-29: bitta amalda (yarim yozilmaydigan) saqlashlar: davomat kuni, sinf rahbari, narx jadvali
 \ir bir-amalda.sql
+\ir student-docs.sql
 -- YANGI migratsiyalar SHU QATORDAN YUQORIGA qo'shiladi: rls-timing.sql, rls-plpgsql.sql va rls-initplan.sql doim OXIRGI uch fayl (chain.sh tekshiradi).
 \ir rls-timing.sql
 \ir rls-plpgsql.sql
