@@ -5345,7 +5345,7 @@ qarori: kassa ishga tushgach to'lovchiga termal chek berilmasdi. Egasi qarorni o
 - **Sinov:** `qr-chek.test.mjs` 9 — admin.html dagi haqiqiy funksiyalar, to'qima ma'lumot. `e2e-kassa.cjs` va `e2e-kassa2.cjs` yangi qoidaga moslandi, lekin bu muhitda
   brauzer yo'q — ishga tushirilmadi. Haqiqiy brauzerda, termal printerda va jonli saytda sinalmagan.
 
-## 159) QR kodli chek «O'quvchilar» bo'limida ham (reliz 75) — 2026-12-27 (saytga hali CHIQARILMAGAN)
+## 159) QR kodli chek «O'quvchilar» bo'limida ham (reliz 75) — 2026-12-27
 
 Egasi (2026-12-27): «o'quvchi bo'limida ham bo'lsin».
 
@@ -5356,7 +5356,7 @@ Egasi (2026-12-27): «o'quvchi bo'limida ham bo'lsin».
 - **Baza va server o'zgarmadi** (migratsiya yo'q); `SERVER_VER` avvalgidek.
 - **Sinov:** `qr-chek.test.mjs` 12, `stu-report.test.mjs` +1 (haqiqiy funksiyalar, to'qima ma'lumot). Haqiqiy brauzerda, printerda va jonli saytda sinalmagan.
 
-## 160) Click to'lovlarini biriktirish: kod, kuchsiz ism mosligi, ikkinchi to'lov — 2026-12-29 (saytga hali CHIQARILMAGAN)
+## 160) Click to'lovlarini biriktirish: kod, kuchsiz ism mosligi, ikkinchi to'lov — 2026-12-29 (saytda)
 
 Egasi (2026-12-29): «Ha, Click'ni tuzat».
 
@@ -5372,6 +5372,25 @@ Egasi (2026-12-29): «Ha, Click'ni tuzat».
 - **Sinov:** `attr`, `flow` (complete imzosi va prepare id ham), `sb-admin` kengaydi; soxta baza yo'q ustun bo'yicha o'qishni rad etadi. Lokal PostgreSQL 16 da
   (to'liq zanjir) parallel to'lovlar ham tekshirildi. Haqiqiy Click so'rovi va jonli server bilan sinalmagan.
 - **Ochiq qoldi:** uzoq vaqt `prepared` da turgan qatorlar ro'yxati, bekor so'rovidagi baza xatosi, yakunlangan to'lovning kech bekori.
+
+## 161) Oylik hisobi va yil yakuni (reliz 76) — 2026-12-29 (saytga hali CHIQARILMAGAN)
+
+Egasi (2026-12-29): «Audit natijasiga ko'ra dasturni tuzatish rejasini tuzib shu reja bo'yicha ishla». Shu — 1-bosqich.
+
+- **Oylik (`admin.html`):** faol oralig'ida birorta ish kuni bo'lmagan xodimga 0 (avval to'liq oylik) — to'rt joyda bitta `payFraction()`. Yo'qlama qoidasi o'zgarmadi.
+- **Vedomostdan oldin ro'yxat (`payWarnData`):** birinchi skanidan oldingi kunlari yo'qlama bo'lganlar, oyda skani yo'qlar, ishga kirgan sanasi bo'sh to'liq oylik
+  olganlar, vedomostga kirmaganlar (sababi bilan). Yuborishni to'xtatmaydi; o'qilmagan ma'lumot aytiladi.
+- **Yangi xodim / o'qituvchi kartasi:** ishga kirgan sana — bugun (tahrirlanadi). Mavjud kartalarga tegilmaydi.
+- **Oy tugagach:** tasdiqlangan ushlanma hozirgi davomatdan farq qilsa — hisobotda ko'rinadi (summa o'zgarmaydi).
+- **Summa yozish:** avans tuzatish va fakturadan ayirishda tiyin to'g'ri o'qiladi; Exceldan qo'yilgan «…,00» summani 100 barobar oshirmaydi.
+- **Davrni yopish (`fin-period.sql`):** boshlangan, lekin tasdiqlanmagan vedomost bilan yopilmaydi (kerak bo'lmasa — izohda «vedomostsiz YYYY-MM»); biriktirilmagan
+  to'lovlar soni va jami ko'rib tasdiqlanadi (eski sahifada — izohda «biriktirilmagan: N ta»). To'lov qabul qilishga tegilmagan.
+- **Surat:** «kun tugamasdan» / «davr yopilmasdan» belgilari. Boshlang'ich qoldiq (`fin-gl-opening.sql`) — suratgacha o'tgan yanvar amallari teskari hisoblanadi;
+  suratdan keyin yopilgan davrga yozuv kirsa, tasdiq to'xtaydi (yangi surat kerak).
+- **Baza:** `fin_snapshots` ga ikki ustun (`early`, `locked`); eski qatorlar o'zgarmaydi. Qaytarish — oldingi zanjirni qayta ishga tushirish (sinaldi).
+- **Sinov:** SQL 91 to'plam, node 97 fayl; mustaqil hisob bilan 520 tasodifiy holat; tasdiqlangan tartibda eski va yangi kod natijasi bir xil. Haqiqiy brauzerda va
+  jonli bazada sinalmagan. `test-kassa-race.sh` 13a — avvalgidek (sinovning o'zi eskirgan).
+- **Ochiq:** boshlang'ich qoldiqni tuzish / tasdiqlash ekrani yo'q (faqat RPC).
 
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
