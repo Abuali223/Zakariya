@@ -39,7 +39,7 @@ test('HR xabarlari, manzil va nomzod anketasi — «Iqror Academy»', () => {
 
 test('Bosh kitob Excel eksporti: tashkilot nomi bo‘sh bo‘lsa — «Iqror Academy»', () => {
   const GL = read('./fin-gl.js');
-  assert.equal((GL.match(/o(?:rg|\.org) \|\| 'Iqror Academy'/g) || []).length, 9);
+  assert.equal((GL.match(/o(?:rg|\.org) \|\| 'Iqror Academy'/g) || []).length, 10);
 });
 
 test('kassa ekrani: kirill harf faqat izohlarda; «Q» blankalari', () => {
