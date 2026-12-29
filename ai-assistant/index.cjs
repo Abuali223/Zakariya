@@ -241,7 +241,9 @@ function bearer(req){
   return m ? m[1].trim() : '';
 }
 async function userRole(uid){
-  try{ const d = await db.collection('users').doc(uid).get(); return d.exists ? String((d.data()||{}).role||'') : ''; }
+  // Tasdiq kutayotgan / bloklangan hisob — rolsiz (bazadagi rol funksiyalari bilan bir xil).
+  try{ const d = await db.collection('users').doc(uid).get(); const u = d.exists ? (d.data()||{}) : {};
+    return ['pending','blocked'].includes(String(u.status||'')) ? '' : String(u.role||''); }
   catch(e){ return ''; }
 }
 // Ota-ona shu bolaga bog'langanmi — bazadagi app.owns_child qoidasi bilan bir xil: faqat FAOL bog'lanish, va sid FAQAT bitta

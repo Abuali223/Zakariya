@@ -309,7 +309,7 @@ const otpOf = (state, phone, purpose) => state.otp_codes.filter(o => o.phone ===
     let r = await H.requestOtp({ phone: newPh, purpose: 'change_phone' });
     ok('change_phone requires auth', r.ok === false && /kiring/.test(r.error || ''), JSON.stringify(r));
     // authed -> OTP yuboriladi (lastCode captured'ning oxirgisi = shu SMS)
-    r = await H.requestOtp({ phone: newPh, purpose: 'change_phone', jwt: uid });
+    r = await H.requestOtp({ phone: newPh, purpose: 'change_phone', jwt: uid, password: 'Passw0rd' });
     ok('change_phone otp ok (authed)', r.ok === true, JSON.stringify(r));
     r1 = await H.verifyOtp({ phone: newPh, purpose: 'change_phone', code: lastCode() });
     ok('change_phone verify -> ticket', r1.ok === true && !!r1.ticket, JSON.stringify(r1));
@@ -818,6 +818,108 @@ const otpOf = (state, phone, purpose) => state.otp_codes.filter(o => o.phone ===
     ok('ro‘yxat ticketi ishladi', r1.ok === true, JSON.stringify(r1));
     ok('parol tiklash: birinchi marta — ok', a.ok === true, JSON.stringify(a));
     ok('parol tiklash: o‘sha ticket qayta — rad', b.ok === false && /muddati/.test(b.error || ''), JSON.stringify(b));
+  }
+
+  // ---------------- telefon almashtirish: joriy parol, raqam tekshiruvi chegarasi ----------------
+  sec('telefon almashtirish: seansning o‘zi yetmaydi — joriy parol server talabi; rollar bo‘yicha hech kim qulflanib qolmaydi');
+  {
+    const reg = async (s, ph, role) => {
+      await s.H.requestOtp({ phone: ph, purpose: 'register' });
+      const t = await s.H.verifyOtp({ phone: ph, purpose: 'register', code: s.lastCode() });
+      await s.H.register({ ticket: t.ticket, password: 'Passw0rd', firstName: 'Sinov', lastName: 'Aka', role });
+      return s.state.users.find(u => u.phone === ph);
+    };
+    const s = setup();
+    const u = await reg(s, '998900000701', 'parent');
+    const n0 = s.captured.length;
+    let r = await s.H.requestOtp({ phone: '998900000702', purpose: 'change_phone', jwt: u.id });
+    ok('parolsiz (eski ochiq sahifa) — aniq xabar, SMS yo‘q', r.ok === false && r.needPassword === true && /joriy parol/.test(r.error) && /yangilang/.test(r.error) && s.captured.length === n0, JSON.stringify(r));
+    r = await s.H.requestOtp({ phone: '998900000702', purpose: 'change_phone', jwt: u.id, password: 'Xato0000' });
+    ok('xato parol — rad, SMS yo‘q', r.ok === false && /Joriy parol noto‘g‘ri/.test(r.error) && s.captured.length === n0, JSON.stringify(r));
+    ok('o‘z kirishi buzilmadi (telefon + parol)', (await s.H.login({ phone: '998900000701', password: 'Passw0rd' })).ok === true);
+    // Har rol: telefon hisobi (Direktor, kassir, ota-ona) va eski email hisobi — to'g'ri parol bilan almashtiradi va yangi raqam bilan kiradi
+    const roles = [['director', '998900000711'], ['kassir', '998900000712'], ['parent', '998900000713']];
+    for (const [role, ph] of roles) {
+      const x = await reg(s, ph, 'parent'); x.role = role; x.status = role === 'director' ? '' : 'active';
+      const nw = ph.slice(0, 11) + String(4 + Number(ph.slice(-1)));
+      r = await s.H.requestOtp({ phone: nw, purpose: 'change_phone', jwt: x.id, password: 'Passw0rd' });
+      const v = await s.H.verifyOtp({ phone: nw, purpose: 'change_phone', code: s.lastCode() });
+      const c = await s.H.changePhoneConfirm({ ticket: v.ticket });
+      const l = await s.H.login({ phone: nw, password: 'Passw0rd' });
+      ok(role + ': to‘g‘ri parol bilan almashtirdi va yangi raqam bilan kirdi', r.ok && c.ok && l.ok === true && l.role === role, JSON.stringify({ r, c, l }));
+    }
+    s.state.authUsers.push({ id: 'uid_mail', email: 'xodim@maktab.test', password: 'Email0ne' });
+    s.state.users.push({ id: 'uid_mail', email: 'xodim@maktab.test', role: 'zavuch', status: null });
+    r = await s.H.requestOtp({ phone: '998900000721', purpose: 'change_phone', jwt: 'uid_mail', password: 'Email0ne' });
+    ok('eski email hisobi — o‘z emaili paroli bilan tekshiriladi', r.ok === true, JSON.stringify(r));
+    s.state.authUsers.push({ id: 'uid_goog', email: 'ona@gmail.test', password: null, providers: ['google'] });
+    s.state.users.push({ id: 'uid_goog', email: 'ona@gmail.test', role: 'parent', status: 'active' });
+    r = await s.H.requestOtp({ phone: '998900000722', purpose: 'change_phone', jwt: 'uid_goog', password: 'Nimadir1' });
+    ok('paroli yo‘q (Google) hisob — administratorga yo‘naltiriladi', r.ok === false && /administrator/.test(r.error), JSON.stringify(r));
+  }
+  {
+    // Parol tanlash: bitta hisobga 5 ta xato (parallel ham), keyin to'g'ri parol ham kutadi; kirish (login) bundan ta'sirlanmaydi
+    const s = setup();
+    s.state.authUsers.push({ id: 'uid_p', email: '998900000731@phone.test', password: 'Passw0rd' });
+    s.state.users.push({ id: 'uid_p', phone: '998900000731', email: '998900000731@phone.test', role: 'parent', status: 'active' });
+    const rs = await Promise.all(Array.from({ length: 12 }, (_, i) => s.H.requestOtp({ phone: '998900000732', purpose: 'change_phone', jwt: 'uid_p', password: 'Xato000' + i })));
+    ok('12 parallel xato parol — faqat 5 tasi tekshirildi', rs.filter(x => x.wrongPassword).length === 5 && rs.filter(x => x.locked).length === 7, JSON.stringify(rs.map(x => x.error)));
+    ok('login ta’sirlanmadi', (await s.H.login({ phone: '998900000731', password: 'Passw0rd' })).ok === true);
+    // Baza / GoTrue uzilishi urinish deb sanalmaydi
+    const s2 = setup();
+    s2.state.authUsers.push({ id: 'uid_p', email: '998900000731@phone.test', password: 'Passw0rd' });
+    s2.state.users.push({ id: 'uid_p', phone: '998900000731', role: 'parent', status: 'active' });
+    s2.state.__failGetUser = true;
+    const { out: dn } = await captureErr(async () => { const a = []; for (let i = 0; i < 7; i++) a.push(await s2.H.requestOtp({ phone: '998900000732', purpose: 'change_phone', jwt: 'uid_p', password: 'Passw0rd' })); return a; });
+    s2.state.__failGetUser = false;
+    const up = await s2.H.requestOtp({ phone: '998900000732', purpose: 'change_phone', jwt: 'uid_p', password: 'Passw0rd' });
+    ok('kirish xizmati uzilsa — «vaqtincha band», keyin to‘g‘ri parol ishlaydi', dn.every(x => /vaqtincha band/.test(x.error)) && up.ok === true, JSON.stringify({ dn: dn[6], up }));
+  }
+  {
+    // «Bu telefon band» — bitta hisob soatiga 10 ta raqamdan ortig'ini so'rab ko'ra olmaydi
+    const s = setup({ otpMaxPerIpHour: 1000 });
+    s.state.authUsers.push({ id: 'uid_p', email: '998900000731@phone.test', password: 'Passw0rd' });
+    s.state.users.push({ id: 'uid_p', phone: '998900000731', role: 'parent', status: 'active' });
+    for (let i = 0; i < 40; i++) s.state.users.push({ id: 'x' + i, phone: '9989100000' + String(10 + i), role: 'parent', status: 'active' });
+    const rs = [];
+    for (let i = 0; i < 40; i++) rs.push(await s.H.requestOtp({ phone: '9989100000' + String(10 + i), purpose: 'change_phone', jwt: 'uid_p', password: 'Passw0rd' }));
+    ok('40 ta raqamdan 10 tasiga javob, qolgani «Juda ko‘p so‘rov»', rs.filter(x => /telefon band/.test(x.error || '')).length === 10 && rs.filter(x => /Juda ko‘p so‘rov/.test(x.error || '')).length === 30, JSON.stringify(rs.map(x => x.error).slice(0, 14)));
+  }
+
+  // ---------------- SMS chegaralari parallel so'rovda ham ----------------
+  sec('SMS chegaralari bir vaqtda kelgan so‘rovlarda ham ushlanadi (raqam, IP, umumiy, ro‘yxat ulushi)');
+  {
+    const s = setup();
+    const a = await Promise.all(Array.from({ length: 21 }, () => s.H.requestOtp({ phone: '998900000801', purpose: 'register', _ip: '198.51.100.81' })));
+    ok('bitta raqamga 21 parallel — 1 ta SMS', s.captured.length === 1 && a.filter(x => x.ok).length === 1, s.captured.length);
+    const s2 = setup();
+    await Promise.all(Array.from({ length: 28 }, (_, i) => s2.H.requestOtp({ phone: '9989000008' + String(10 + i), purpose: 'register', _ip: '198.51.100.82' })));
+    ok('bitta IP dan 28 raqam parallel — 20 ta SMS (IP chegarasi)', s2.captured.length === 20, s2.captured.length);
+    const s3 = setup({ otpMaxGlobalPerHour: 30 });
+    await captureErr(() => Promise.all(Array.from({ length: 60 }, (_, i) => s3.H.requestOtp({ phone: '9989000009' + String(10 + i), purpose: 'register', _ip: '203.0.113.' + i }))));
+    ok('60 ta turli IP va raqam parallel — ro‘yxat ulushi (18) dan oshmaydi', s3.captured.length === 18, s3.captured.length);
+  }
+
+  // ---------------- o'chirilgan hisob ----------------
+  sec('«Foydalanuvchilar»dan o‘chirilgan hisob — seans berilmaydi; qayta ro‘yxatdan o‘tish ochiq; baza xatosi «o‘chirilgan» emas');
+  {
+    const s = setup();
+    const ph = '998900000901';
+    await s.H.requestOtp({ phone: ph, purpose: 'register' });
+    let t = await s.H.verifyOtp({ phone: ph, purpose: 'register', code: s.lastCode() });
+    await s.H.register({ ticket: t.ticket, password: 'Passw0rd', firstName: 'Sinov', lastName: 'Aka', role: 'parent' });
+    s.state.__failSelect = { users: true };
+    const { out: d } = await captureErr(() => s.H.login({ phone: ph, password: 'Passw0rd' }));
+    ok('users o‘qilmadi — «vaqtincha band» (token ham yo‘q)', d.ok === false && /vaqtincha band/.test(d.error) && !d.access_token, JSON.stringify(d));
+    s.state.__failSelect = null;
+    s.state.users = s.state.users.filter(u => u.phone !== ph); s.state.otp_codes.length = 0;
+    await new Promise(res => setTimeout(res, 1100));   // yangi ticket boshqa soniyada imzolansin
+    const r = await s.H.login({ phone: ph, password: 'Passw0rd' });
+    ok('qator yo‘q — token berilmaydi, aniq xabar', r.ok === false && !r.access_token && !r.refresh_token && /o‘chirilgan/.test(r.error), JSON.stringify(r));
+    await s.H.requestOtp({ phone: ph, purpose: 'register' });
+    t = await s.H.verifyOtp({ phone: ph, purpose: 'register', code: s.lastCode() });
+    const g = await s.H.register({ ticket: t.ticket, password: 'Yangi0ne', firstName: 'Sinov', lastName: 'Aka', role: 'parent' });
+    ok('qaytadan ro‘yxatdan o‘tib kira oladi', g.ok === true && (await s.H.login({ phone: ph, password: 'Yangi0ne' })).ok === true, JSON.stringify(g));
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

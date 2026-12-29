@@ -309,10 +309,10 @@ function wirePhone(p) {
   const d = String(p == null ? "" : p).replace(/\D/g, "");
   return d ? "+" + d : String(p == null ? "" : p);
 }
-// purpose: 'register' | 'reset' | 'change_phone'. change_phone uchun jwt kerak (joriy seans tokeni).
+// purpose: 'register' | 'reset' | 'change_phone'. change_phone uchun jwt (joriy seans tokeni) VA password (joriy parol) kerak.
 export async function requestOtp(phone, purpose, opts) {
   const o = opts || {};
-  return post("/request-otp", { phone: wirePhone(phone), purpose, jwt: o.jwt });
+  return post("/request-otp", { phone: wirePhone(phone), purpose, jwt: o.jwt, password: o.password });
 }
 export async function verifyOtp(phone, purpose, code) {
   return post("/verify-otp", { phone: wirePhone(phone), purpose, code });
