@@ -2641,6 +2641,16 @@ async function loadCol(name, orderField){
   return arr;
 }
 
+// Moliya, Buxgalteriya, Arxiv (qarz) va Moliya tekshiruvi — faktura / to'lov qatorlari yengil shaklda, BITTA javobda (fin_rows_lite —
+//   migration/dash-totals.sql: faqat shu ekranlar ishlatadigan ustunlar; ruxsat va buxgalter ko'rinishlari jadvalni o'qigandagidek). Natija
+//   loadCol bilan bir xil shaklda. Funksiya yo'q (eski baza) — avvalgidek butun jadval; boshqa xato — chaqiruvchiga (ekranda ko'rinadi).
+//   Yangi ustun kerak bo'lsa — avval funksiyaga qo'shiladi: bu yerda yo'q maydon jim bo'sh chiqadi. Sinovi: migration/test-moliya-yengil.cjs.
+async function finRows(name){
+  let r; try{ r=await rpc('fin_rows_lite',{ p_table:name }); }catch(e){ if(!rpcMissing(e)) throw e; return loadCol(name); }
+  if(!r || !Array.isArray(r.cols) || !Array.isArray(r.rows)) throw new Error('fin_rows_lite: javob noto‘g‘ri');
+  return r.rows.map(v=>{ const o={}; r.cols.forEach((k,i)=>{ o[k]=v[i]; }); o._id=o.id; return o; });
+}
+
 /* Jadvaldagi qisqartirilgan izoh (.cell-hint): bosilsa to'liq ochiladi / qayta yopiladi. Faqat matn haqiqatan kesilgan bo'lsa
    (yoki allaqachon ochiq bo'lsa) ishlaydi; izoh ichidagi tugma / havola bosilishiga tegmaydi. */
 document.addEventListener('click', e=>{
@@ -2902,7 +2912,7 @@ function dashFinFromRpc(T){
   const b={ m0:bk(A.m0), m1:bk(A.m1), m2:bk(A.m2), m3:bk(A.m3) };
   const coll={}; Object.keys(T.coll||{}).forEach(k=>{ coll[k]=num(T.coll[k]); });
   const byPm={}; (Array.isArray(T.pm)?T.pm:[]).forEach(p=>{ if(Array.isArray(p)) byPm[String(p[0]==null?'':p[0])]=num(p[1]); });
-  return { coll, billed:num(T.billed), debt:num(T.debt), byPm, todayCash:num(T.today),
+  return { coll, billed:num(T.billed), debt:num(T.debt), byPm, todayCash:num(T.today), mrev:{ n:num(T.mrev&&T.mrev.n), sum:num(T.mrev&&T.mrev.sum) },
     aging:{ b, total:b.m1.sum+b.m2.sum+b.m3.sum, students:b.m1.ids.size+b.m2.ids.size+b.m3.ids.size, old2n:b.m2.ids.size+b.m3.ids.size, old2sum:b.m2.sum+b.m3.sum, pendSum:b.m0.sum, pendN:b.m0.ids.size } };
 }
 // Moliya hisob-kitobi (faqat o'qish) — bosh sahifadagi moliya bloklari uchun (kirim, chiqim, qarz, oqim, to'lov usullari).
@@ -2954,7 +2964,7 @@ async function dashFinData(today){
   const pmKeys=Object.keys(byPm).sort((a,b)=>byPm[b]-byPm[a]);
   const pmTotal=pmKeys.reduce((s,k)=>s+byPm[k],0);
   // aging — faqat server jamlarida (zaxira yo'lda qarz yoshini plitka avvalgidek F.INV dan hisoblaydi — dv2DebtAging)
-  return { INV, EXP, CREDITS, PAYS, PAYERR, INVERR, EXPERR, CREDERR, OTHERR, paidAmt, emonth, monthColl, otherOf, kirimOf, expOf, mLbl, fmtC, S, cur, months, flow, kirim, kirimTuition, kirimOther, chiqim, foyda, marja, avans, debt, billed, todayCash, aging:SV?SV.aging:null, src:SV?'server':'yuklash', byCat, catKeys, maxCat, byPm, pmKeys, pmTotal };
+  return { INV, EXP, CREDITS, PAYS, PAYERR, INVERR, EXPERR, CREDERR, OTHERR, paidAmt, emonth, monthColl, otherOf, kirimOf, expOf, mLbl, fmtC, S, cur, months, flow, kirim, kirimTuition, kirimOther, chiqim, foyda, marja, avans, debt, billed, todayCash, aging:SV?SV.aging:null, mrev:SV?SV.mrev:null, src:SV?'server':'yuklash', byCat, catKeys, maxCat, byPm, pmKeys, pmTotal };
 }
 
 /* ===================== YANGI DIZAYN (v2): Direktor bosh sahifasi («Statistika») =====================
@@ -3247,7 +3257,8 @@ async function renderDashboardV2(){
       body=`<div class="dv2-h"><h3>To‘lovlar — ${esc(DV2_MON[Number(F.cur.slice(5,7))-1]||F.cur)}</h3>${go('payments','To‘lovlar')}</div>
         <div class="dv2-num">${dv2Big(F.kirimTuition,{money:true})}<small>so‘m</small></div>
         <div class="dv2-stripes" role="img" aria-label="Yig‘ilish ${rate==null?'—':rate+'%'}">${Array.from({length:segs},(_,i)=>`<i class="${i<on?'on':''}"></i>`).join('')}</div>
-        <div class="dv2-foot"><b>${rate==null?'—':rate+'%'}</b> · hisoblangan ${esc(F.fmtC(billed))} · qoldi <b>${esc(F.fmtC(F.debt))}</b>${F.PAYERR?'':` · bugun tushdi: <b>${esc(F.fmtC(F.todayCash))}</b>`}</div>`; }
+        <div class="dv2-foot"><b>${rate==null?'—':rate+'%'}</b> · hisoblangan ${esc(F.fmtC(billed))} · qoldi <b>${esc(F.fmtC(F.debt))}</b>${F.PAYERR?'':` · bugun tushdi: <b>${esc(F.fmtC(F.todayCash))}</b>`}</div>
+        ${F.mrev&&F.mrev.n?`<div class="dv2-foot" id="dv2-mrev" style="color:#B45309">⚠️ To‘lov tizimi qaytargan <b>${dv2N(F.mrev.n)}</b> ta to‘lov (${esc(F.fmtC(F.mrev.sum))} so‘m) o‘quvchi hisobida hali tuzatilmagan — «To‘lovlar» bo‘limida tuzating</div>`:''}`; }
     put('dv2-k-pay', body); }
 
   // Qarzdorlik (yoshi bo'yicha)
@@ -4174,6 +4185,10 @@ function supervisorOf(users, key){
    assignedClasses'i esa DARS beradigan sinflar bo'lgani uchun teginilmaydi).
    Sinf nomi o'zgarsa eski kalit hamma joydan olib tashlanadi. */
 async function reconcileSupervisor(newKey, oldKey, newUid){
+  // Bazada bitta amal (class_supervisor_set — migration/bir-amalda.sql): eski rahbardan olish va yangisiga berish birga yoki hech biri
+  //   (avval ketma-ket yozilib, internet o'rtada uzilsa sinf ikki rahbarli yoki rahbarsiz qolardi). Funksiya yo'q — quyidagi avvalgi yo'l.
+  try{ const r=await rpc('class_supervisor_set',{ p_key:newKey, p_old:oldKey||null, p_uid:newUid||'' }); cache.users=null; return Number(r&&r.changed)||0; }
+  catch(e){ if(!rpcMissing(e)) throw e; }
   const users = await loadCol('users', null);
   const batch = writeBatch(db); let n=0;
   users.forEach(u=>{
@@ -4362,7 +4377,16 @@ async function renderAttendance(){
       //   sinfda «✓ Davomat saqlangan» chiqib, uning davomati belgilanmay qolardi); xabarda sinf va sana aytiladi.
       const live=()=>myGen===attGen, whose=()=>live()?'':`${cls.label}, ${date}: `;
       try{
-        const entries=Object.entries(state);
+        const entries=Object.entries(state), failed=[], kept=[]; let toSave=entries, byDay=false;
+        // Bazada bitta amal (attendance_mark_day — migration/bir-amalda.sql): faqat SHU KUN belgilari yoziladi — ikki xodim bir vaqtda (hatto har xil
+        //   kunni) saqlasa ham hech birining belgisi yo'qolmaydi. Qoida o'sha: tegilmagan va shu orada boshqa xodim o'zgartirgan belgi ustiga yozilmaydi.
+        try{ for(let i=0;i<entries.length;i+=200){
+            const res=await rpc('attendance_mark_day',{ p_class:ck, p_month:ym, p_day:dd, p_marks:entries.slice(i,i+200).map(([sid,st])=>({ sid, s:st, was:String(existing[sid]||''), touched:touched.has(sid) })) });
+            (res&&res.kept||[]).forEach(x=>kept.push(String(x)));
+            (res&&res.failed||[]).forEach(x=>failed.push({ sid:String(x.sid), err:x.err==='42501'?'ruxsat yo‘q':(x.err||'xato') })); }
+          byDay=true; toSave=entries.filter(([sid])=>!kept.includes(sid)); }
+        catch(e){ if(!rpcMissing(e)) throw e; }
+        if(!byDay){   // eski baza — avvalgi yo'l (oy qaytadan o'qilib, kun ustiga qo'shiladi)
         // Shim jsonb'ni chuqur birlashtirmaydi (days ustunini butunlay almashtiradi) — avval shu oydagi
         // mavjud kunlarni o'qib, yangi kunni ustiga qo'shamiz, aks holda oldingi kunlar o'chib ketadi.
         const existDays={}; let readOk=false;
@@ -4376,13 +4400,13 @@ async function renderAttendance(){
         //   sinfning qolgan qismi jim yo'qolardi — kurator faqat «Xatolik: 42501»ni ko'rardi.)
         // Shu ekran ochilgandan keyin BOSHQA xodim shu kunni o'zgartirgan bo'lsa (masalan «Bemor» qo'ygan) va bu yerda
         //   o'quvchi belgisiga TEGILMAGAN bo'lsa — eski/standart belgi bilan ustiga yozmaymiz (kasal kun chegirmasi yo'qolmasin).
-        const failed=[], kept=[];
-        const toSave=entries.filter(([sid])=>{ const cur=String(((existDays[sid]||{})[dd])||''), loaded=String(existing[sid]||'');
+        toSave=entries.filter(([sid])=>{ const cur=String(((existDays[sid]||{})[dd])||''), loaded=String(existing[sid]||'');
           if(!touched.has(sid) && cur!==loaded){ kept.push(sid); return false; } return true; });
         for(let i=0;i<toSave.length;i+=8){
           await Promise.all(toSave.slice(i,i+8).map(async([sid,status])=>{ const merged=Object.assign({}, existDays[sid]||{}, {[dd]:status});
             try{ await setDoc(doc(db,'attendance',`${sid}__${ym}`),{studentId:sid,classKey:ck,month:ym,days:merged},{merge:true}); }
             catch(e){ failed.push({ sid, err:(e&&(e.code||e.message))||'xato' }); } }));
+        }
         }
         const okSids=toSave.map(e=>e[0]).filter(sid=>!failed.some(f=>f.sid===sid));
         // Saqlangan belgi shu ekranning keyingi «Saqlash» uchun yangi asosi: aks holda avval tegilgan o'quvchi eski belgi bilan
@@ -4401,7 +4425,7 @@ async function renderAttendance(){
         if(failed.length){ const nm=sid=>{ const st=cls.list.find(x=>String(x.studentId||x._id)===String(sid)); return st?(st.name||sid):sid; };
           toast(`${whose()}Saqlandi: ${okSids.length} ta. SAQLANMADI ${failed.length} ta: ${failed.slice(0,4).map(f=>nm(f.sid)).join(', ')}${failed.length>4?'…':''} (${failed[0].err}). Qayta «Saqlash» bosing; takrorlansa — administratorga.`, true); }
         else toast(whose()+'Davomat saqlandi ✓'+(kept.length?` · ${kept.length} o‘quvchining belgisini shu orada boshqa xodim o‘zgartirgan — uniki saqlandi (sahifani yangilang)`:''));
-      }catch(e){ toast(whose()+'Xatolik: '+errMsg(e),true); }
+      }catch(e){ toast(whose()+'Davomat SAQLANMADI: '+errText(e),true); }
       btn.disabled=false; btn.textContent='Saqlash';
     });
   };
@@ -5966,7 +5990,7 @@ async function renderStudents(){
       <button class="btn ghost2" id="stu-export-pdf">⬇ PDF</button>`:''}
       ${canDel?`<button class="btn ghost2" id="stu-import">⬆ Import (Excel/CSV)</button>
       <button class="btn ghost2" id="stu-sheet">📊 Google Sheets</button>
-      <input type="file" id="stu-file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="display:none">`:''}${canMng?`<button class="btn ghost2" id="stu-dq" title="Ma'lumot sifati: noto‘g‘ri ota-ona telefoni, kontrakt summasi yo‘q, takroriy JSHSHIR">⚠️ Sifat</button><button class="btn gold" id="add">+ Qo‘shish</button>`:''}${canSeeArchive()?'<button class="btn ghost2" id="stu-arch" title="Chiqarilgan va maktabni bitirgan o‘quvchilar: ma’lumotlari, ketish sabablari, boshqa maktabga ma’lumotnoma">🗄 Arxiv</button>':''}${SESSION.isAdmin?'<button class="btn ghost2" id="stu-trash" title="O‘chirilgan o‘quvchilarni tiklash">🗑 O‘chirilganlar</button>':''}</div></div>
+      <input type="file" id="stu-file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="display:none">`:''}${canMng?`<button class="btn ghost2" id="stu-dq" title="Ma'lumot sifati: noto‘g‘ri ota-ona telefoni, kontrakt summasi yo‘q, takroriy JSHSHIR">⚠️ Sifat</button><button class="btn gold" id="add">+ Qo‘shish</button>`:''}${canSeeArchive()?'<button class="btn ghost2" id="stu-arch" title="Chiqarilgan va maktabni bitirgan o‘quvchilar: ma’lumotlari, ketish sabablari, boshqa maktabga ma’lumotnoma">🗄 Arxiv</button>':''}${SESSION.isAdmin?'<button class="btn ghost2" id="stu-trash" title="O‘chirilgan o‘quvchilarni tiklash; o‘chirilgan boshqa yozuvlarni ko‘rish">🗑 O‘chirilganlar</button>':''}</div></div>
     ${canDel?`<div id="stu-bulk" class="card" style="display:none;padding:10px 16px;margin-bottom:12px;background:#fff7e8;border:1px solid #f0d9a8;align-items:center;gap:12px"><b><span id="stu-selc">0</span> ta tanlandi</b><button class="btn sm danger" id="stu-buldel">🗑 Tanlanganlarni o‘chirish</button><button class="btn sm ghost" id="stu-bulclr">Bekor</button></div>`:''}
     <div id="cls-groups"><div class="card"><div class="loading">Yuklanmoqda…</div></div></div>`;
   const updateBulk=()=>{ if(!canDel) return; const cg=$('#cls-groups'); const n=cg?cg.querySelectorAll('.stu-sel:checked').length:0;
@@ -5984,9 +6008,11 @@ async function renderStudents(){
       if(!confirm(`${ids.length} ta o‘quvchi BUTUNLAY o‘chiriladi:\n\n${names.slice(0,20).join(', ')}${names.length>20?` …yana ${names.length-20}`:''}\n\nBu qaytarilmaydi. Davom etilsinmi?`)) return;
       // Tarixi (hisob/to'lov/avans/davomat/ota-ona ulanishi/tibbiy yozuv) bor o'quvchilar — alohida ogohlantirish.
       //   medical — hamshira yozuvlari (sog'liq kartasi, kasallik ma'lumotnomasi, murojaat; student_history, audit-10-davomat.sql).
-      { const withHist=[]; for(const id of ids){ const r=(cache['students']||[]).find(x=>x._id===id)||{}; const sid=String(r.studentId||id);
-          try{ const h=await rpc('student_history',{ p_sid:sid }); if(h && (['invoices','payments','attendance','claims','medical'].some(k=>Number(h[k])>0) || Number(h.credit)>0)) withHist.push(r.name||sid); }catch(e){} }
-        if(withHist.length && !confirm(`⚠️ ${withHist.length} ta o‘quvchida TARIX bor (hisob-faktura/to‘lov/avans/davomat/ota-ona ulanishi/tibbiy yozuv):\n${withHist.slice(0,15).join(', ')}${withHist.length>15?' …':''}\n\nKetgan o‘quvchi uchun o‘chirish O‘RNIGA «Chiqarish» (holat: chiqdi) tavsiya etiladi — tarix saqlanadi.\nBaribir hammasi o‘chirilsinmi?`)) return; }
+      //   Tarixi o'qilmaganlar ham aytiladi (avval jim o'tib, tarixi yo'qdek o'chirilardi); to'lanmagan qarz — summasi bilan.
+      { const withHist=[], noRead=[]; let debt=0, debtN=0, rdErr=''; for(const id of ids){ const r=(cache['students']||[]).find(x=>x._id===id)||{}; const sid=String(r.studentId||id);
+          try{ const h=await rpc('student_history',{ p_sid:sid }); if(h && (['invoices','payments','attendance','claims','medical'].some(k=>Number(h[k])>0) || Number(h.credit)>0)) withHist.push(r.name||sid); if(!h) noRead.push(r.name||sid); else if(Number(h.debt)>0){ debt+=Number(h.debt); debtN++; } }catch(e){ noRead.push(r.name||sid); rdErr=errText(e); } }
+        if(noRead.length && !confirm(`⚠️ ${noRead.length} ta o‘quvchining tarixi O‘QILMADI${rdErr?` (${rdErr})`:''}:\n${noRead.slice(0,15).join(', ')}${noRead.length>15?' …':''}\n\nUlar qarzdor yoki to‘lov qilgan bo‘lishi mumkin. Internetni tekshirib, keyinroq qayta urinish tavsiya etiladi.\nBaribir davom etilsinmi?`)) return;
+        if(withHist.length && !confirm(`⚠️ ${withHist.length} ta o‘quvchida TARIX bor (hisob-faktura/to‘lov/avans/davomat/ota-ona ulanishi/tibbiy yozuv):\n${withHist.slice(0,15).join(', ')}${withHist.length>15?' …':''}${debt>0?`\n\nTO‘LANMAGAN QARZ: ${debtN} ta o‘quvchida, jami ${fmtSom(Math.round(debt))}`:''}\n\nKetgan o‘quvchi uchun o‘chirish O‘RNIGA «Chiqarish» (holat: chiqdi) tavsiya etiladi — tarix saqlanadi.\nBaribir hammasi o‘chirilsinmi?`)) return; }
       const btn=$('#stu-buldel'); btn.disabled=true; btn.textContent='O‘chirilmoqda…';
       let done=0; const bad=[]; for(const id of ids){ try{ await deleteDoc(doc(db,'students',id)); try{ await deleteDoc(doc(db,'student_private',id)); }catch(e){} try{ await deleteDoc(doc(db,'student_codes',id)); }catch(e){} done++; }catch(e){ bad.push(errMsg(e)); } }
       cache.students=null;   // o'chirilgan o'quvchilar keshda qolmasin
@@ -7468,7 +7494,7 @@ function openFormNow(name, row, prefill, afterSaveCb){
           if(String(err&&err.code)==='23503'){ cache.teachers=null; populateDynselects(name, isEdit?row:null); }
           stop(); return; }
       }
-      if(s.afterSave){ try{ await s.afterSave(data, isEdit?_snapRaw:null, formVals); }catch(err){ toast('Saqlandi, lekin sinf rahbarini biriktirishda xatolik: '+(err.code||err.message), true); } }
+      if(s.afterSave){ try{ await s.afterSave(data, isEdit?_snapRaw:null, formVals); }catch(err){ toast('Saqlandi, lekin sinf rahbarini biriktirishda xatolik: '+errText(err), true); } }
       cache[name]=null;   // KESH yangilanadi — tahrirlangan yozuv boshqa bo'limlarda ham (To'lovlar/Moliya…) darhol aks etsin
       if(rekeyRes && rekeyRes.moved && (Number(rekeyRes.salary)||Number(rekeyRes.advances)||Number(rekeyRes.children)))
         toast(`Saqlandi ✓ — ID «${idWant}» (bir martalik tuzatish; endi o‘zgarmaydi): ${Number(rekeyRes.salary)||0} ta maosh, ${Number(rekeyRes.advances)||0} ta avans yozuvi${Number(rekeyRes.children)?`, ${rekeyRes.children} ta «xodim farzandi» bog‘lanishi`:''} yangi ID’ga ko‘chirildi`);
@@ -7826,11 +7852,12 @@ async function delDoc(name,id,label){
   //   «Chiqarish» (holat: chiqdi) tavsiya etiladi: tarix o'quvchisiz «yetim» qoladi (qarz/hisobot nomsiz).
   if(name==='students'){
     const row=(cache.students||[]).find(r=>String(r._id)===String(id))||{}; const sid=String(row.studentId||id);
-    let h=null; try{ h=await rpc('student_history',{ p_sid:sid }); }catch(e){ h=null; }
-    if(h){ const parts=[ Number(h.invoices)?`${h.invoices} hisob-faktura${Number(h.paid)?` (${h.paid} tasi to‘langan)`:''}`:'', Number(h.payments)?`${h.payments} to‘lov`:'',
+    let h=null, hErr=''; try{ h=await rpc('student_history',{ p_sid:sid }); if(!h) hErr='javob bo‘sh'; }catch(e){ h=null; hErr=errText(e); }
+    if(!h && !confirm(`⚠️ Bu o‘quvchining tarixi (faktura, to‘lov, qarz, avans, davomat) O‘QILMADI: ${hErr}.\n\nU qarzdor yoki to‘lov qilgan bo‘lishi mumkin. Internetni tekshirib, keyinroq qayta urinish tavsiya etiladi.\n\nTarixi noma’lum holda BUTUNLAY o‘chirilsinmi?`)) return;
+    if(h){ const debt=Math.round(Number(h.debt)||0), parts=[ debt>0?`TO‘LANMAGAN QARZ ${fmtSom(debt)}`:'', Number(h.invoices)?`${h.invoices} hisob-faktura${Number(h.paid)?` (${h.paid} tasi to‘langan)`:''}`:'', Number(h.payments)?`${h.payments} to‘lov`:'',
         Number(h.credit)>0?`avans ${fmtSom(h.credit)}`:'', Number(h.attendance)?`${h.attendance} oy davomat`:'', Number(h.grades)?'baholar':'', Number(h.claims)?`${h.claims} ota-ona ulanishi`:'',
         Number(h.medical)?`${h.medical} ta tibbiy yozuv (hamshira)`:'' ].filter(Boolean);
-      if(parts.length && !confirm(`⚠️ Bu o‘quvchida TARIX bor: ${parts.join(', ')}.\n\nO‘chirsangiz bu yozuvlar o‘quvchisiz («yetim») qoladi. Ketgan o‘quvchi uchun o‘chirish O‘RNIGA «⏯️ Holat → Chiqarish» tavsiya etiladi (tarix saqlanadi, hisob-faktura chiqmaydi).\n\nBaribir BUTUNLAY o‘chirilsinmi?`)) return; }
+      if(parts.length && !confirm(`⚠️ Bu o‘quvchida TARIX bor: ${parts.join(', ')}.\n\nO‘chirsangiz bu yozuvlar o‘quvchisiz («yetim») qoladi${debt>0?', qarzni undirish va yopish qiyinlashadi':''}. Ketgan o‘quvchi uchun o‘chirish O‘RNIGA «⏯️ Holat → Chiqarish» tavsiya etiladi (tarix saqlanadi, hisob-faktura chiqmaydi).\n\nBaribir BUTUNLAY o‘chirilsinmi?`)) return; }
   }
   try{ await deleteDoc(doc(db,name,id));
     // O'quvchini o'chirsa — maxfiy ma'lumoti va ota-ona ulanish kodi ham o'chadi (orfan qolmasin; kod
@@ -9131,7 +9158,7 @@ async function renderArchive(opts){
     for(let i=0;i<ids.length;i+=50){ try{ const sn=await getDocs(query(collection(db,'student_private'), where('id','in',ids.slice(i,i+50)))); sn.docs.forEach(d=>{ priv[d.id]=d.data()||{}; }); }catch(e){ return false; } }
     return true; })();
   privP.then(()=>draw());
-  (async()=>{ try{ const iv=await loadCol('invoices'); const m={};
+  (async()=>{ try{ const iv=await finRows('invoices'); const m={};
       iv.forEach(x=>{ if(['canceled','reversed'].includes(x.status)) return; const amt=Number(x.amount)||0, paid=x.status==='paid'?amt:(Number(x.paidAmount)||0), d=Math.max(0,amt-paid); if(d>0.5){ const k=String(x.studentId||''); m[k]=(m[k]||0)+d; } });
       debt=m; }catch(e){ debt=null; } draw(); })();
   if($('#ar-grad')) $('#ar-grad').onclick=()=>openGraduation(all, ()=>renderArchive(opts));
@@ -9196,15 +9223,45 @@ async function openGraduation(all, onDone){
     if(onDone) onDone();
   };
 }
-// «O'chirilganlar» (faqat direktor): arxivdagi o'quvchilar va tiklash (restore_deleted_student).
+// «O'chirilganlar» (faqat direktor): arxivdagi o'quvchilar va tiklash (restore_deleted_student); xodim kartalari, pul va o'quv yozuvlari —
+//   faqat ko'rish (nusxa admission-crm.sql trg_archive_deleted bilan saqlanadi; tiklash tugmasi yo'q — bog'liq yozuvlar tekshirilib, qo'lda).
+const DEL_TBL={ students:'O‘quvchilar', teachers:'O‘qituvchilar', staff:'Xodimlar', invoices:'Hisob-fakturalar', expenses:'Xarajatlar', salary_payments:'Maosh berish', staff_advances:'Xodim avanslari', monitoring:'Monitoring ballari', olympiads:'Olimpiadalar' };
+// Bitta o'chirilgan yozuv: [kimniki / nima, tafsiloti] — oddiy matn (esc — chizishda). nm(id) — o'quvchi yoki xodim ismi.
+function delRowText(tbl, x, nm){ x=x||{}; const j=a=>a.filter(v=>v!=null&&v!=='').join(' · '), pm=v=>v?(CHLOG_PM[v]||String(v)):'', S=v=>(v==null||v==='')?'':fmtSom(v), st=()=>x.studentName||nm(x.studentId)||'';
+  if(tbl==='teachers') return [x.name||'—', j([x.teacherId, x.subject_uz||x.subject, x.cameraId?'Kamera ID '+x.cameraId:''])];
+  if(tbl==='staff') return [x.name||'—', j([x.staffId, x.position, x.cameraId?'Kamera ID '+x.cameraId:''])];
+  if(tbl==='invoices') return [st()||'—', j([x.studentId, x.month, S(x.amount), Number(x.paidAmount)>0?'to‘langan '+S(x.paidAmount):''])];
+  if(tbl==='expenses') return [x.category||'—', j([x.date||x.month, S(x.amount), pm(x.method), x.note])];
+  if(tbl==='salary_payments') return [x.teacherName||nm(x.teacherId)||nm(String(x.payeeRef||'').split(':').pop())||'—', j([x.month?x.month+' oyi uchun':'', S(x.paid==null||x.paid===''?x.net:x.paid), pm(x.method), x.date, x.note])];
+  if(tbl==='staff_advances') return [x.teacherName||nm(x.teacherId)||nm(String(x.payeeRef||'').split(':').pop())||'—', j([x.month?x.month+' oyi uchun':'', S(x.amount), pm(x.method), x.date, x.note])];
+  if(tbl==='monitoring') return [st()||'—', j([x.studentId, x.subject, x.period, (x.score==null||x.score==='')?'':x.score+' ball'])];
+  if(tbl==='olympiads') return [st()||'—', j([x.studentId, x.name, x.subject, x.level, x.result, x.date])];
+  return [String(x.name||x.id||'—'), '']; }
 async function openDeletedStudents(){
-  $('#modal').innerHTML=`<div class="modal-h"><h3>O‘chirilgan o‘quvchilar</h3><button class="x" id="m-x">×</button></div>
-    <div class="modal-b"><p class="small muted" style="margin-top:0">O‘chirilgan o‘quvchining to‘liq nusxasi arxivda saqlanadi. Tiklanganda karta (va maxfiy ma’lumoti) qaytadi, fakturalar va to‘lovlar ID orqali yana bog‘lanadi, ota-ona kodi o‘zgarmaydi.</p><div id="ds-list"><div class="loading">Yuklanmoqda…</div></div></div>
+  $('#modal').innerHTML=`<div class="modal-h"><h3>O‘chirilganlar</h3><button class="x" id="m-x">×</button></div>
+    <div class="modal-b"><label class="small" style="display:flex;flex-direction:column;gap:4px;max-width:280px;margin-bottom:10px">Bo‘lim<select id="ds-tbl" class="search-inp">${Object.entries(DEL_TBL).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+    <p class="small muted" id="ds-note" style="margin-top:0">O‘chirilgan o‘quvchining to‘liq nusxasi arxivda saqlanadi. Tiklanganda karta (va maxfiy ma’lumoti) qaytadi, fakturalar va to‘lovlar ID orqali yana bog‘lanadi, ota-ona kodi o‘zgarmaydi.</p><div id="ds-list"><div class="loading">Yuklanmoqda…</div></div></div>
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button></div>`;
   openModal(); $('#m-x').onclick=closeModal; $('#m-cancel').onclick=closeModal;
-  const load=async()=>{ let rows=[]; try{ const s=await getDocs(query(collection(db,'deleted_records'), where('tbl','==','students'))); rows=s.docs.map(d=>({_id:d.id,...d.data()})); }
-    catch(e){ if(document.getElementById('ds-list')) $('#ds-list').innerHTML=`<div class="empty">Xatolik: ${esc(e.code||e.message)}</div>`; return; }
-    if(!document.getElementById('ds-list')) return;
+  const stuNote=$('#ds-note').innerHTML; let gen=0;
+  // Boshqa bo'limlar — faqat ko'rish (eng so'nggi 300 tasi).
+  const loadView=async tbl=>{ const g=++gen, box=$('#ds-list'), LIM=300, live=()=>g===gen && $('#ds-list')===box;
+    $('#ds-note').innerHTML='Faqat ko‘rish: o‘chirilgan yozuvning to‘liq nusxasi bazada saqlanadi. Bu bo‘limda tiklash tugmasi yo‘q — kerak bo‘lsa, administratorga murojaat qiling (bog‘liq yozuvlar tekshirilib, qo‘lda tiklanadi).';
+    box.innerHTML='<div class="loading">Yuklanmoqda…</div>'; let rows;
+    try{ const s=await getDocs(query(collection(db,'deleted_records'), where('tbl','==',tbl), orderBy('deletedAt','desc'), limit(LIM))); rows=s.docs.map(d=>({_id:d.id,...d.data()})); }
+    catch(e){ if(live()){ box.innerHTML=`<div class="empty">O‘qilmadi: ${esc(errText(e))}<br><button type="button" class="btn sm" data-retry="1" style="margin-top:10px">↻ Qayta urinish</button></div>`; wireRetry(box, ()=>loadView(tbl)); } return; }
+    const names={}, rd=n=>loadCol(n).catch(()=>[]);   // ismlar — yordamchi: o'qilmasa ID ko'rinadi
+    const [us,su,te,sf]=await Promise.all([ rd('users'), (cache.students&&cache.students.length)?cache.students:rd('students'), rd('teachers'), rd('staff') ]);
+    if(!live()) return;
+    [...us,...su,...te,...sf].forEach(x=>[x._id,x.studentId,x.teacherId,x.staffId].forEach(k=>{ if(k && !names[k]) names[k]=x.name||x.email||''; }));
+    const nm=id=>names[String(id||'')]||(id?String(id):'');
+    box.innerHTML=rows.length?`<div class="tablewrap"><table><thead><tr><th>Yozuv</th><th>Tafsiloti</th><th>O‘chirilgan</th><th>Kim o‘chirgan</th></tr></thead><tbody>${rows.map(r=>{ const [a,b]=delRowText(tbl, r.row, nm);
+      return `<tr><td data-label="Yozuv"><b>${esc(a)}</b></td><td data-label="Tafsiloti" class="small">${esc(b||'—')}</td><td data-label="O‘chirilgan" style="white-space:nowrap">${esc(fmtDayUz(tkDay(r.deletedAt)))}</td><td data-label="Kim o‘chirgan" class="small">${r.deletedBy?esc(nm(r.deletedBy)):'<span class="muted">Tizim</span>'}</td></tr>`; }).join('')}</tbody></table></div>${rows.length>=LIM?`<div class="small muted" style="padding:8px 0">Eng so‘nggi ${LIM} tasi ko‘rsatildi.</div>`:''}`:'<div class="empty">Bu bo‘limda o‘chirilgan yozuv yo‘q (nusxalar 78-yangilanishdan boshlab saqlanadi).</div>';
+    labelTable(); };
+  $('#ds-tbl').addEventListener('change',()=>{ const t=$('#ds-tbl').value; if(t!=='students'){ loadView(t); return; } gen++; $('#ds-note').innerHTML=stuNote; $('#ds-list').innerHTML='<div class="loading">Yuklanmoqda…</div>'; load(); });
+  const load=async()=>{ let rows=[]; const g=gen; try{ const s=await getDocs(query(collection(db,'deleted_records'), where('tbl','==','students'))); rows=s.docs.map(d=>({_id:d.id,...d.data()})); }
+    catch(e){ if(g===gen && document.getElementById('ds-list')) $('#ds-list').innerHTML=`<div class="empty">Xatolik: ${esc(e.code||e.message)}</div>`; return; }
+    if(g!==gen || !document.getElementById('ds-list')) return;   // shu orada boshqa bo'lim tanlangan
     rows.sort((a,b)=>String(b.deletedAt||'').localeCompare(String(a.deletedAt||'')));
     $('#ds-list').innerHTML=rows.length?`<div class="tablewrap"><table><thead><tr><th>O‘quvchi</th><th>Sinf</th><th>O‘chirilgan</th><th></th></tr></thead><tbody>${rows.map(r=>{ const x=r.row||{};
       return `<tr><td data-label="O‘quvchi">${esc(x.name||r.rowId)}<div class="small muted">${esc(x.studentId||'')}</div></td><td data-label="Sinf">${esc(classLabelOf(x))}</td>
@@ -10588,6 +10645,7 @@ async function renderStaffAttendance(){
       ${canEdit?`<label style="align-self:flex-end">&nbsp;<button class="btn ghost" id="sa-cam-import" style="width:100%" title="HIK hisobot faylidagi (Report, .xls) ismlarga qarab Kamera ID'larni avtomatik to‘ldirish">⇪ Kamera ID (HIK fayl)</button></label>`:''}
       ${canEdit?`<label style="align-self:flex-end">&nbsp;<button class="btn ghost" id="sa-hol" style="width:100%" title="Bayramlar va choraklar orasidagi ta’til — shu kunlarda o‘qituvchi va xodimlardan yo‘qlama ushlanmaydi (oylik to‘liq)">🎉 Bayram / ta’til kunlari</button></label>`:''}
     </div></div>
+    <div id="sa-hold"></div>
     <div id="sa-body"><div class="loading">Yuklanmoqda…</div></div>`;
   const hhmm=iso=>{ const p=tzHMParts(iso); return p?String(p.h).padStart(2,'0')+':'+String(p.m).padStart(2,'0'):'—'; };
   const fmtDur=min=>{ if(min==null) return '<span class="muted">—</span>'; min=Math.round(min); const h=Math.floor(min/60), m=min%60; return (h?h+' soat ':'')+(m||!h?m+' daq':''); };
@@ -10942,6 +11000,58 @@ async function renderStaffAttendance(){
   });
   if(SA_OPEN_MON){ $('#sa-mode').value='month'; $('#sa-month').value=SA_OPEN_MON; SA_OPEN_MON=''; }   // «Tasdiqlash»dagi oylik navbatidan o'tilgan
   route();
+  if(canEdit) saHoldBox($('#sa-hold'), route);
+}
+// Vaqti shubhali terminal skanlari (staff_checkins_hold — migration/staff-attendance.sql): terminal soati noto'g'ri bo'lsa yoki uzoq vaqt internetsiz
+//   turgan bo'lsa, skan davomatga darhol yozilmaydi — shu yerda ko'riladi. Bitta skan butun kunni «keldi» qiladi va maoshga ta'sir qiladi, shuning
+//   uchun qarorni Direktor beradi (checkin_hold_decide); HR faqat ko'radi (baza ham shunday). Bo'sh bo'lsa — hech narsa chizilmaydi.
+const SA_HOLD_WHY={ old:'Terminal vaqti juda eski', future:'Terminal vaqti kelajakda' };
+function saHoldTime(v){ const s=String(v==null?'':v), d=new Date(s); if(!s || isNaN(d)) return '—'; const z=new Date(d.getTime()+5*3600e3).toISOString(); return `${z.slice(8,10)}.${z.slice(5,7)}.${z.slice(0,4)} ${z.slice(11,16)}`; }
+async function saHoldBox(box, onDone, all){
+  if(!box) return; const _g=VIEW_GEN, live=()=>_g===VIEW_GEN && $('#sa-hold')===box;
+  let rows; try{ const s=await getDocs(query(collection(db,'staff_checkins_hold'), where('decision','is',null))); rows=s.docs.map(d=>({_id:d.id,...d.data()})); }
+  catch(e){ if(!live()) return; const c=String((e&&e.code)||''), m=String((e&&e.message)||'');
+    if(c==='PGRST205'||c==='42P01'||/does not exist|Could not find the table/i.test(m)){ box.innerHTML=''; return; }   // eski baza — jadval yo'q
+    box.innerHTML=`<div class="card" style="padding:12px 18px;margin-bottom:14px"><span class="small" style="color:#B42318">Vaqti shubhali skanlar ro‘yxati o‘qilmadi (${esc(errText(e))}).</span> <button type="button" class="btn sm" data-retry="1">↻ Qayta urinish</button></div>`;
+    wireRetry(box, ()=>saHoldBox(box, onDone, all)); return; }
+  if(!live()) return;
+  if(!rows.length){ box.innerHTML=''; return; }
+  const who={}; const put=(a,lbl)=>(a||[]).forEach(x=>{ const c=String(x.cameraId==null?'':x.cameraId).trim(); if(c && !who[c]) who[c]={ name:x.name||String(x._id), kind:lbl(x) }; });
+  const rd=n=>loadCol(n).catch(()=>[]);
+  const [st,te,su]=await Promise.all([ rd('staff'), rd('teachers'), (cache.students&&cache.students.length)?cache.students:rd('students') ]);
+  if(!live()) return;
+  put(st, x=>x.position||'Xodim'); put(te, ()=>'O‘qituvchi'); put(su, x=>'O‘quvchi · '+classLabelOf(x));
+  rows.sort((a,b)=>String(b.ts||'').localeCompare(String(a.ts||'')));
+  const dir=SESSION.isAdmin, LIM=50, shown=all?rows:rows.slice(0,LIM);
+  const tr=r=>{ const w=who[String(r.personId||'').trim()]||{}; return `<tr>
+      <td data-label="Kim">${esc(w.name||r.name||'(noma’lum)')}<div class="small muted">${esc(w.kind||'Hech kimga bog‘lanmagan')} · Kamera ID ${esc(r.personId||'—')}</div></td>
+      <td data-label="Terminal vaqti" style="white-space:nowrap">${esc(saHoldTime(r.ts))}<div class="small muted">${r.status==='in'?'kirish':r.status==='out'?'chiqish':'o‘tish'}</div></td>
+      <td data-label="Serverga kelgan" style="white-space:nowrap">${esc(saHoldTime(r.createdAt))}</td>
+      <td data-label="Sabab" class="small">${esc(SA_HOLD_WHY[r.reason]||'Vaqti shubhali')}</td>
+      ${dir?`<td class="td-actions"><div class="row-actions"><button type="button" class="btn sm gold" data-hold-ok="${esc(r._id)}" title="Skan terminal ko‘rsatgan kunning davomatiga yoziladi">Qabul qilish</button><button type="button" class="btn sm ghost2" data-hold-no="${esc(r._id)}" title="Davomatga yozilmaydi">Rad etish</button></div></td>`:''}</tr>`; };
+  box.innerHTML=`<div class="card" id="sa-hold-card" style="margin-bottom:14px;border:1px solid #F0D9A8">
+    <div class="cls-card-head"><h3>⏰ Vaqti shubhali skanlar</h3><span class="cls-count">${rows.length} ta — ${dir?'qaror kutmoqda':'Direktor ko‘rib chiqadi'}</span></div>
+    <div class="small muted" style="margin:0 20px 10px">Terminal yuborgan vaqt server soatidan ancha farq qiladi (terminal soati noto‘g‘ri yoki u uzoq vaqt internetsiz turgan). Bu skanlar hozircha davomatga <b>yozilmagan</b>. «Qabul qilish» — odam terminal ko‘rsatgan kunda «keldi» bo‘ladi va bu maosh hisobiga ta’sir qiladi; «Rad etish» — yozilmaydi (nusxasi bazada qoladi). Terminal soatini ham tekshiring.</div>
+    ${dir&&rows.length>1?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 20px 10px"><button type="button" class="btn sm" id="sa-hold-allok">Hammasini qabul qilish (${rows.length})</button><button type="button" class="btn sm ghost2" id="sa-hold-allno">Hammasini rad etish (${rows.length})</button></div>`:''}
+    <div class="tablewrap"><table><thead><tr><th>Kim</th><th>Terminal vaqti</th><th>Serverga kelgan</th><th>Sabab</th>${dir?'<th></th>':''}</tr></thead><tbody>${shown.map(tr).join('')}</tbody></table></div>
+    ${rows.length>shown.length?`<div style="padding:10px 20px"><button type="button" class="btn sm ghost" id="sa-hold-more">Hammasini ko‘rsatish (yana ${rows.length-shown.length} ta)</button></div>`:''}</div>`;
+  labelTable();
+  const more=$('#sa-hold-more'); if(more) more.onclick=()=>saHoldBox(box, onDone, true);
+  if(!dir) return;
+  let busy=false;
+  const decide=async(ids, accept)=>{
+    if(busy) return; const one=ids.length===1?rows.find(r=>r._id===ids[0]):null, w=one?(who[String(one.personId||'').trim()]||{}):{};
+    const what=one?`«${w.name||one.name||one.personId}», terminal vaqti ${saHoldTime(one.ts)}`:`${ids.length} ta skan`;
+    if(!confirm(accept?`${what} — davomatga yozilsinmi?\n\nOdam terminal ko‘rsatgan kunda «keldi» bo‘ladi (maosh hisobiga ta’sir qiladi).`:`${what} — rad etilsinmi?\n\nDavomatga yozilmaydi.`)) return;
+    busy=true; let n=0;
+    try{ for(let i=0;i<ids.length;i+=500){ const r=await rpc('checkin_hold_decide',{ p_ids:ids.slice(i,i+500), p_accept:accept }); n+=Number(r&&r.n)||0; }
+      toast(`${n} ta skan ${accept?'davomatga yozildi':'rad etildi'} ✓${n<ids.length?` · ${ids.length-n} tasi avvalroq ko‘rib chiqilgan`:''}`); }
+    catch(e){ toast(`Xatolik: ${errText(e)}${n?` (${n} tasi saqlandi)`:''}`,true); }
+    if(!live()) return; saHoldBox(box, onDone, all); if(accept && n && onDone) onDone(); };
+  box.querySelectorAll('[data-hold-ok]').forEach(b=>{ b.onclick=()=>decide([b.dataset.holdOk], true); });
+  box.querySelectorAll('[data-hold-no]').forEach(b=>{ b.onclick=()=>decide([b.dataset.holdNo], false); });
+  if($('#sa-hold-allok')) $('#sa-hold-allok').onclick=()=>decide(rows.map(r=>r._id), true);
+  if($('#sa-hold-allno')) $('#sa-hold-allno').onclick=()=>decide(rows.map(r=>r._id), false);
 }
 // «Bog'lanmagan» Kamera ID (terminal skani) — KIMGA tegishli? Avval MAVJUD (Kamera ID'si hali yo'q) xodim/o'qituvchiga bog'lash
 //   taklif qilinadi (ism bo'yicha mosi yuqorida); yangi xodim yaratish — faqat haqiqatan yangi odam bo'lsa. Avval tugma HAR
@@ -11278,7 +11388,7 @@ const CHLOG_TBL={ student_private:'O‘quvchi: chegirma/toifa', students:'O‘qu
   notify_settings:'Xabarnoma sozlamalari', telegram_links:'Telegram ulanishi', cash_desks:'Kassa', cash_days:'Kassa kuni', cash_docs:'Kassa hujjati', cash_doc_fixes:'Kassa hujjatini tuzatish',
   fin_org:'Tashkilot rekvizitlari', fin_signatories:'Imzo qo‘yuvchilar', fin_counterparties:'Kontragent', fin_articles:'Statiya (xarajat moddasi)', fin_op_rules:'Provodka qoidasi', fin_exp_docs:'Naqdsiz xarajat hujjati' };
 // Bitta nomli maydon ayrim jadvalda boshqa ma'noda: ta'tildagi «paid» — haqli / haqsiz belgisi, maoshdagisi — to'landi.
-const CHLOG_FLD_T={ staff_leaves:{ paid:'Haqli (ta’til)' } };
+const CHLOG_FLD_T={ staff_leaves:{ paid:'Haqli (ta’til)' }, expenses:{ kind:'Xarajat turi' }, payments:{ createdAt:'Kiritilgan vaqt' }, refunds:{ createdAt:'Qaytarilgan vaqt' } };
 const CHLOG_FLD={ specialCategory:'Toifa', contractAmount:'Kontrakt summasi', siblingDiscount:'Aka-uka chegirmasi', referrerId:'Tavsiya qilgan', teacherId:'O‘qituvchi ID',
   payStatus:'Holat', activeFrom:'Faollashtirish sanasi', stopFrom:'To‘xtatish sanasi', pauses:'To‘xtatilgan davrlar', grade:'Sinf', classLetter:'Sinf harfi', track:'Yo‘nalish',
   lang:'Til', studentId:'O‘quvchi ID', month:'Oy', amount:'Summa', paidAmount:'To‘langan', status:'Holat', baseAmount:'Asosiy narx', discount:'Chegirma (so‘m)',
@@ -11301,8 +11411,10 @@ const CHLOG_FLD={ specialCategory:'Toifa', contractAmount:'Kontrakt summasi', si
   invoiceCreators:'Hisob-faktura yaratuvchi', referralAmount:'Tavsiya bonusi summasi', payrollApprovalFrom:'Maosh Direktor tasdiqlagan vedomost bilan (o‘tish oyi)',
   preparedBy:'Tayyorlagan', prepNote:'Tayyorlovchi izohi', approvedBy:'Tasdiqlagan', returnNote:'Qaytarish sababi', totals:'Jami',
   version:'Versiya', runId:'Oy', personId:'Xodim ID', payable:'To‘lanadigan', cardDue:'Shundan kartaga', needsDirector:'Direktor tasdig‘i kerak', directorOkBy:'Direktor tasdiqlagan',
-  capacity:'O‘rinlar soni', updatedAt:'Yangilangan vaqt', updatedBy:'Kim yangilagan', createdAt:'Yaratilgan vaqt', createdBy:'Kim yaratgan' };
+  method:'To‘lov usuli', cashDocId:'Kassa hujjati', payee:'Kimga berildi', payerName:'To‘lovchi (matni)', receivedAt:'Pul tushgan vaqt', reversedAt:'Qaytarilgan vaqt', articleId:'Statiya', counterpartyId:'Kontragent',
+  expDocId:'Xarajat hujjati', parentPhone:'Ota telefoni', parentPhone2:'Ona telefoni', exitReason:'Chiqish sababi', exitAt:'Chiqqan sana', capacity:'O‘rinlar soni', updatedAt:'Yangilangan vaqt', updatedBy:'Kim yangilagan', createdAt:'Yaratilgan vaqt', createdBy:'Kim yaratgan' };
 const CHLOG_OP={ INSERT:'qo‘shildi', UPDATE:'o‘zgardi', DELETE:'o‘chirildi' };
+const CHLOG_PM=Object.assign({ card:'Karta / bank' }, PROV_LBL);   // usul (method / provider) — nomi bilan
 function chlogVal(v){
   if(v===null||v===undefined||v==='') return '—';
   if(v===true) return 'Ha'; if(v===false) return 'Yo‘q';
@@ -11350,7 +11462,9 @@ async function renderChangeLog(){
     return `${z.toISOString().slice(0,10)} ${String(z.getUTCHours()).padStart(2,'0')}:${String(z.getUTCMinutes()).padStart(2,'0')}`; };
   const fv=(k,v)=>{ if(v===null||v===undefined||v==='') return chlogVal(v);
     if(k==='role'||k==='blockedRole') return ROLE_LABEL[v]||String(v);
-    if(k==='blockedAt') return tkTime(v);
+    if(k==='blockedAt'||k==='createdAt'||k==='receivedAt'||k==='reversedAt') return tkTime(v);
+    if(k==='method'||k==='provider') return CHLOG_PM[v]||String(v);
+    if(v==='***') return 'ko‘rsatilmaydi';
     if(k==='blockedBy'||k==='userUid') return names[String(v)]||chlogVal(v);
     return chlogVal(v); };
   const chg=r=>{ const c=r.changes||{};
@@ -12216,14 +12330,14 @@ async function renderFinance(){
   let INV=[], students=[];
   try{
     [INV, students] = await Promise.all([
-      loadCol('invoices'),
+      finRows('invoices'),
       (cache.students&&cache.students.length)?Promise.resolve(cache.students):loadCol('students','order')
     ]);
     cache.students=students;
   }catch(e){ $('#fin-body').innerHTML=`<div class="card"><div class="empty">Xatolik: ${esc(e.code||e.message)}</div></div>`; return; }
   // Avans (student_credit) — o'quvchilar balansidagi ortiqcha to'lovlar (keyingi oy fakturasiga o'tadi). D9: oldindan to'lov rejasi yo'q.
   let credits=[]; try{ credits=await loadCol('student_credit'); }catch(e){}
-  let PAYS=[], PAYERR=''; try{ PAYS=await loadCol('payments'); }catch(e){ PAYS=[]; PAYERR=String((e&&(e.code||e.message))||'xato'); }   // to'lov usuli (kassa asosida); o'qilmasa xato ko'rsatiladi
+  let PAYS=[], PAYERR=''; try{ PAYS=await finRows('payments'); }catch(e){ PAYS=[]; PAYERR=String((e&&(e.code||e.message))||'xato'); }   // to'lov usuli (kassa asosida); o'qilmasa xato ko'rsatiladi
   const avansTotal = credits.reduce((s,c)=>s+Math.max(0,Number(c.credit)||0),0);
   const avansCount = credits.filter(c=>Number(c.credit)>0).length;
 
@@ -12805,12 +12919,12 @@ async function renderAccounting(){
 
   let INV=[], EXP=[], CREDITS=[], ADV=[], REF=[], SAL=[], PAYS=[], PAYERR='', OTH={ m:{}, err:'' }, DOCS=[];
   const reload=async()=>{
-    try{ [INV,EXP]=await Promise.all([loadCol('invoices'),loadCol('expenses')]);
+    try{ [INV,EXP]=await Promise.all([finRows('invoices'),loadCol('expenses')]);
       try{ CREDITS=await loadCol('student_credit'); }catch(e){ CREDITS=[]; }
       try{ ADV=await loadCol('staff_advances'); }catch(e){ ADV=[]; }
       try{ REF=await loadCol('refunds'); }catch(e){ REF=[]; }
       try{ SAL=await loadCol('salary_payments'); }catch(e){ SAL=[]; }
-      PAYERR=''; try{ PAYS=await loadCol('payments'); }catch(e){ PAYS=[]; PAYERR=String((e&&(e.code||e.message))||'xato'); }   // to'lov usuli (kassa asosida) — A4 hisobot
+      PAYERR=''; try{ PAYS=await finRows('payments'); }catch(e){ PAYS=[]; PAYERR=String((e&&(e.code||e.message))||'xato'); }   // to'lov usuli (kassa asosida) — A4 hisobot
       OTH=await finOtherIncome();   // kassadagi boshqa daromad (A6-02) — Kirim / Foyda
       DOCS=[]; if(expReg()){ try{ DOCS=await loadCol('fin_exp_docs'); }catch(e){ DOCS=[]; } }   // F2.1: xarajat hujjatlari (usul, kontragent, №, statiya qatorlari)
       return true; }
@@ -13973,8 +14087,7 @@ async function openFinanceAudit(){
   // Har o'qishni majburiy qilamiz; biror manba o'qilmasa — tekshiruvni to'xtatib xato ko'rsatamiz.
   let invs, pays, creds;
   try{
-    const [si,sp,sc]=await Promise.all([ getDocs(collection(db,'invoices')), getDocs(collection(db,'payments')), getDocs(collection(db,'student_credit')) ]);
-    invs=si.docs.map(d=>({_id:d.id,...d.data()})); pays=sp.docs.map(d=>({_id:d.id,...d.data()})); creds=sc.docs.map(d=>({_id:d.id,...d.data()}));
+    [invs, pays, creds]=await Promise.all([ finRows('invoices'), finRows('payments'), loadCol('student_credit') ]);
   }catch(e){ const b=$('#fa-body'); if(b) b.innerHTML=`<div class="small" style="color:#B42318;background:#FDECEC;border-radius:10px;padding:12px 14px">Ma'lumotni o'qib bo'lmadi (${esc(e.code||e.message)}). Tekshiruv BAJARILMADI — internetni tekshirib qayta oching.</div>`; return; }
   const body=$('#fa-body'); if(!body) return;
   const R=Math.round, fmtN=n=>fmtSom(n);
@@ -14177,16 +14290,19 @@ async function renderPriceTable(){
       toast('Saqlandi ✓'); renderPriceTable(); }
     catch(e){ toast(String(e.code)==='23514'||String(e.code)==='22023'?String(e.message):('Xatolik: '+errMsg(e)),true); bsb.disabled=false; } });
   const save=$('#pt-save'); if(save) save.addEventListener('click',async()=>{
-    save.disabled=true; save.textContent='Saqlanmoqda…';
+    save.disabled=true; save.textContent='Saqlanmoqda…'; let n=0;
     try{
       // Faqat O'ZGARGAN qiymatlar yoziladi: boshqa oynada (boshqa Direktor) shu orada o'zgartirilgan narx yoki stavka eski nusxa bilan
       //   qaytarib qo'yilmasin. Solishtirish — bazadan o'qilgan (keyin shu yerda saqlangan) qiymat bilan; bazada yo'q qator yoziladi.
-      const inputs=[...$('#pt-body').querySelectorAll('.pt-amt')];
-      let n=0;
+      const inputs=[...$('#pt-body').querySelectorAll('.pt-amt')], chg=[];
       for(let i=0;i<inputs.length;i++){ const el=inputs[i], k=el.dataset.key, amt=Number(el.value.replace(/\D/g,''))||0, was=existing[k];
         if(was && (Number(was.amount)||0)===amt) continue;
-        const row={grade:Number(el.dataset.grade)||0, track:el.dataset.track||'', lang:el.dataset.lang||'uz', amount:amt, order:i};
-        await setDoc(doc(db,'price_table',k), Object.assign({}, row, {updatedAt:serverTimestamp()})); existing[k]=Object.assign({}, was, row); n++; }
+        chg.push([k, {grade:Number(el.dataset.grade)||0, track:el.dataset.track||'', lang:el.dataset.lang||'uz', amount:amt, order:i}]); }
+      // Hamma narx birga yoziladi yoki hech biri (price_table_save — migration/bir-amalda.sql); funksiya yo'q — avvalgidek bittadan.
+      if(chg.length){ let one=false;
+        try{ await rpc('price_table_save',{ p_rows:chg.map(([k,row])=>Object.assign({ id:k }, row)) }); one=true; chg.forEach(([k,row])=>{ existing[k]=Object.assign({}, existing[k], row); }); n=chg.length; }
+        catch(e){ if(!rpcMissing(e)) throw e; }
+        if(!one) for(const [k,row] of chg){ await setDoc(doc(db,'price_table',k), Object.assign({}, row, {updatedAt:serverTimestamp()})); existing[k]=Object.assign({}, existing[k], row); n++; } }
       const sr=Number(($('#pt-sick').value||'').replace(/\D/g,''))||40000;
       const lr=Number(($('#pt-lesson').value||'').replace(/\D/g,''))||40000;   // o'rinbosarlik 1 dars haqi
       // Tushlik/tanaffus: bo'sh -> 60 daq (kunlik sof ish soati shundan hisoblanadi).
@@ -14197,7 +14313,7 @@ async function renderPriceTable(){
       if(Object.keys(patch).length){ await setDoc(doc(db,'config','finance'), Object.assign({}, patch, {updatedAt:serverTimestamp()}), {merge:true}); finRaw=Object.assign({}, finRaw, patch); }
       $('#pt-msg').textContent=`✓ ${n?`${n} ta narx o‘zgardi`:'narxlar o‘zgarmagan'}, kasal kun (${fmtSom(sr)}), o‘rinbosarlik 1 dars (${fmtSom(lr)}) va tushlik/tanaffus (${ab} daq/kun) saqlandi. Davomat ushlanmasi soatbay hisoblanadi.`;
       toast('Saqlandi ✓');
-    }catch(e){ toast('Xatolik: '+errMsg(e),true); }
+    }catch(e){ toast((n?`${n} ta narx saqlandi, qolgani SAQLANMADI: `:'SAQLANMADI: ')+errText(e),true); }
     save.disabled=false; save.textContent='Saqlash';
   });
 }

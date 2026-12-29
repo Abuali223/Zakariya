@@ -79,7 +79,8 @@ export function orderBy(field, dir) { return { _c: "order", field, dir: dir || "
 export function limit(n) { return { _c: "limit", n }; }
 
 // «ilike» — Firestore'da yo'q, faqat shu shim uchun: katta-kichik harfsiz qidiruv («*» — istalgan matn), masalan bir xil ism.
-const OPS = { "==": "eq", "!=": "neq", ">": "gt", ">=": "gte", "<": "lt", "<=": "lte", "ilike": "ilike" };
+//   «is» — ham shim uchun: bo'sh (null) qiymatni topish — where(ustun, 'is', null); «==» null bilan hech narsa topmaydi (SQL qoidasi).
+const OPS = { "==": "eq", "!=": "neq", ">": "gt", ">=": "gte", "<": "lt", "<=": "lte", "ilike": "ilike", "is": "is" };
 function applyCons(q, cons) {
   for (const c of cons || []) {
     if (c._c === "where") {

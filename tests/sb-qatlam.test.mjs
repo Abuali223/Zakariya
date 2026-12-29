@@ -19,7 +19,7 @@ const MAX = 1000;
 function mijoz(tables, opt = {}) {
   const log = [], chans = [];
   const cmp = { eq: (a, b) => String(a) === String(b), neq: (a, b) => a !== b, gt: (a, b) => a > b, gte: (a, b) => a >= b, lt: (a, b) => a < b, lte: (a, b) => a <= b,
-    ilike: (a, b) => new RegExp('^' + b.replace(/\*/g, '.*') + '$', 'i').test(a) };
+    is: (a, b) => b === null ? a == null : a === b, ilike: (a, b) => new RegExp('^' + b.replace(/\*/g, '.*') + '$', 'i').test(a) };
   const from = t => {
     const s = { t, op: 'select', f: [], ord: [], body: null, lim: null, rng: null, ret: false, one: false };
     const q = {
@@ -69,6 +69,7 @@ test('filtr, tartib va chegara', async () => {
   assert.equal(ids(await Q('s', F.orderBy('n', 'desc'))).join(), 'a,c,b');
   assert.equal(ids(await Q('s', F.orderBy('n'), F.limit(2))).join(), 'b,c');
   assert.equal(c.log.at(-1).lim, 2); assert.equal(c.log.at(-1).rng, null, 'chegarali so‘rov sahifalanmaydi');
+  c.tables.s[1].n2 = 5; assert.equal(ids(await Q('s', F.where('n2', 'is', null))).join(), 'a,c'); assert.deepEqual(c.log.at(-1).f, [['is', 'n2', null]], 'bo‘sh qiymat — IS NULL (== emas)');
   const e = await Q('s', F.where('n', '==', 99)); assert.ok(e.empty && e.size === 0);
 });
 

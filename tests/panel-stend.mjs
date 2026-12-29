@@ -43,7 +43,7 @@ export class El {
   addEventListener(t, f) { (this._on[t] = this._on[t] || []).push(f); }
   async fire(t, ev) { const e = Object.assign({ target: this, preventDefault() {}, stopPropagation() {} }, ev); for (const f of this._on[t] || []) await f(e); if (this['on' + t]) await this['on' + t](e); }
 }
-for (const n of ['removeEventListener', 'appendChild', 'remove', 'focus', 'click', 'scrollIntoView', 'setAttribute', 'removeAttribute', 'insertAdjacentHTML', 'insertAdjacentElement', 'after', 'before', 'append', 'prepend', 'select']) El.prototype[n] = function () {};
+for (const n of ['removeEventListener', 'appendChild', 'remove', 'focus', 'click', 'scrollIntoView', 'setAttribute', 'removeAttribute', 'insertAdjacentHTML', 'insertAdjacentElement', 'after', 'before', 'append', 'prepend', 'select', 'contains']) El.prototype[n] = function () {};
 El.prototype.getAttribute = function (a) { return a.startsWith('data-') ? (this.dataset[camel(a.slice(5))] ?? null) : null; };
 El.prototype.closest = () => null; El.prototype.getContext = () => null;
 
@@ -52,7 +52,7 @@ const get = (r, f) => f.startsWith('raw->>') ? (r.raw || {})[f.slice(6)] : r[f];
 // boot: T — {jadval: [{id, …}]}; net(jadval, shartlar) — kechiktirish (Promise) yoki xato (throw); rpc — {nom: fn}.
 export function boot({ T = {}, role = 'director', net = () => {}, netW = () => {}, rpc = {}, online = true } = {}) {
   const root = new El(); root.innerHTML = BODY; const log = [], toasts = [], store = new Map(), wl = {}, S = { T, net, netW, rpc, log, toasts, confirms: [], ok: true };
-  const rows = async (t, c) => { log.push({ t, c }); await S.net(t, c); return (S.T[t] || []).filter(r => c.every(w => !w.f || (get(r, w.f) != null && OPS[w.o](get(r, w.f), w.v)))); };
+  const rows = async (t, c) => { log.push({ t, c }); await S.net(t, c); return (S.T[t] || []).filter(r => c.every(w => !w.f || (w.o === 'is' ? get(r, w.f) == null : get(r, w.f) != null && OPS[w.o](get(r, w.f), w.v)))); };
   const snap = a => { const docs = a.map(r => ({ id: r.id, exists: () => true, data: () => ({ ...r }) })); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f) }; };
   const q = s => { const m = /^#([\w-]+)$/.exec(s); return m ? root.byId(m[1]) : new El(); };
   const nav = { userAgent: 'node', get onLine() { return online; } }; S.setOnline = v => { online = v; };

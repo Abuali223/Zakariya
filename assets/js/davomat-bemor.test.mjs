@@ -194,7 +194,7 @@ test('G3 (2-raund): toifa o‘qilmasa — harakatli (tugma bor, baza tekshiradi)
 //   soxta getDocs bilan). Haqiqatan manbasiz avans esa avvalgidek «Ortiqcha».
 const FA = (() => {
   const ctx = vm.createContext({});
-  vm.runInContext(decl('openFinanceAudit') + '\n;this.__f = { openFinanceAudit, set: o => Object.assign(this, o) };', ctx);
+  vm.runInContext(decl('openFinanceAudit') + '\n' + decl('finRows') + '\n' + decl('rpcMissing') + '\n;this.__f = { openFinanceAudit, set: o => Object.assign(this, o) };', ctx);
   return ctx.__f;
 })();
 const FA_STU = [{ _id: 'IQ-0950', studentId: 'IQ-0950', name: 'Sinov Ketgan Bemor', payStatus: 'chiqdi' },
@@ -202,7 +202,7 @@ const FA_STU = [{ _id: 'IQ-0950', studentId: 'IQ-0950', name: 'Sinov Ketgan Bemo
 async function finAudit(cols) {
   const els = {}, el = () => ({ innerHTML: '', onclick: null, querySelectorAll: () => [], querySelector: () => null });
   FA.set({
-    SESSION: { isAdmin: true }, cache: { students: FA_STU }, loadCol: async () => FA_STU, db: {},
+    SESSION: { isAdmin: true }, cache: { students: FA_STU }, loadCol: async n => cols[n] || FA_STU, db: {}, rpc: async () => { throw Object.assign(new Error('yo‘q'), { code: 'PGRST202' }); },   // yengil funksiyasiz (eski) baza
     $: sel => (els[sel] = els[sel] || el()), collection: (_db, name) => ({ name }),
     getDocs: async c => { const rows = cols[c.name]; if (rows === 'ERR') throw new Error('o‘qilmadi'); return { docs: (rows || []).map(x => ({ id: x._id, data: () => ({ ...x }) })) }; },
     openModal: () => {}, closeModal: () => {}, toast: () => {}, openPayHistory: () => {},
