@@ -16531,7 +16531,7 @@ async function openRefund(ctx, reload){
     const cbEl=$('#rf-clawback');
     let claw=!!(cbEl && cbEl.checked && studCredit>0);
     // avans ham naqd beriladi: jami summani server hisoblaydigan avans bilan ko'rsatamiz (oyna ochilgandan keyin avans o'zgargan bo'lishi mumkin)
-    if(viaKassa && claw){ studCredit=await readCredit(); claw=studCredit>0; }
+    if(viaKassa && claw){ try{ studCredit=await readCredit(); }catch(e){ toast('O‘quvchi avansini o‘qib bo‘lmadi — internetni tekshirib, qayta urinib ko‘ring',true); return; } claw=studCredit>0; }
     { const e=rfStepErr(amount); if(e){ toast(e,true); return; } }   // reliz 71
     const ask = (isCred && !viaKassa) ? `O‘quvchi avansidan ${fmtSom(amount)} ${cMethod==='bank'?'bank o‘tkazmasi':'karta'} orqali qaytarilsinmi?\nKimga: ${payee}\nSabab: ${reason}\n\nAvans darhol kamayadi (kassa hujjati yo‘q); pulni ${cMethod==='bank'?'bank orqali':'terminal orqali'} qaytaring.`
       : isCred ? `O‘quvchi avansidan ${fmtSom(amount)} naqd qaytarish tasdiqlansinmi?\nKimga: ${payee}\nSabab: ${reason}\n\nPulni kassir «Kassa» bo‘limidan beradi; avans pul berilgan kuni kamayadi.`

@@ -45,7 +45,7 @@ class El {
 }
 for (const n of ['removeEventListener', 'appendChild', 'remove', 'focus', 'click', 'scrollIntoView', 'setAttribute', 'removeAttribute', 'insertAdjacentHTML', 'insertAdjacentElement', 'after', 'before', 'append', 'prepend', 'select']) El.prototype[n] = function () {};
 El.prototype.getAttribute = function (a) { return a.startsWith('data-') ? (this.dataset[camel(a.slice(5))] ?? null) : null; };
-El.prototype.closest = () => null; El.prototype.getContext = () => null;
+El.prototype.closest = s => s === 'label' ? new El() : null; El.prototype.getContext = () => null;
 
 const OPS = { '==': (a, b) => a === b, '>=': (a, b) => a >= b, '<=': (a, b) => a <= b, '<': (a, b) => a < b, '>': (a, b) => a > b, in: (a, b) => b.includes(a) };
 const get = (r, f) => f.startsWith('raw->>') ? (r.raw || {})[f.slice(6)] : r[f];
@@ -175,6 +175,13 @@ test('To‘lov tarixi: biror qismi o‘qilmasa — nollar emas, ogohlantirish; t
 test('Qaytarish oynasi: avans o‘qilmasa — ochilmaydi (0 deb olinmaydi)', async () => {
   const S = boot({ T: payT(), rpc: { refund_pin_status: () => true }, net: failOn('student_credit') });
   await S.fn.openRefund({ type: 'invoice', invoice: { studentId: 'T-2', _id: 'x' }, paid: 1000 }); assert.ok(S.toasts.some(t => /^!.*avansini o‘qib bo‘lmadi/.test(t))); assert.ok(!S.$('#modal-bg').classList.contains('show'));
+});
+test('Qaytarish oynasi: tasdiqlashda avans qayta o‘qilmasa — sababi aytiladi, hech narsa yuborilmaydi', async () => {
+  const S = boot({ T: payT(), rpc: { refund_pin_status: () => false, kassa_refund_request: () => ({ ok: true }) } }); vm.runInContext('KASSA.live=true', S.ctx); S.T.student_credit = [{ id: 'T-2', credit: 70000 }];
+  await S.fn.openRefund({ type: 'invoice', invoice: { studentId: 'T-2', _id: 'x' }, paid: 1000000, name: 'Sinov 2' });
+  S.$('#rf-method').value = 'cash'; S.$('#rf-reason').value = 'sinov'; S.$('#rf-payee').value = 'Sinov Ota-ona'; S.$('#rf-clawback').checked = true; S.net = failOn('student_credit');
+  await S.$('#rf-do').onclick(); assert.ok(S.toasts.some(t => /^!.*avansini o‘qib bo‘lmadi/.test(t))); assert.ok(!S.log.some(l => l.rpc === 'kassa_refund_request'));
+  S.net = () => {}; await S.$('#rf-do').onclick(); assert.ok(S.log.some(l => l.rpc === 'kassa_refund_request' && l.p.p.clawback === true));
 });
 test('Chek: onlayn to‘lovda oy — pul tushgan faktura oyi; topilmasa oy yozilmaydi (ochilgan qator oyi emas)', async () => {
   const P = o => Object.assign({ id: 'click_9', click_trans_id: '9', studentId: 'T-1', provider: 'click', amount: 500000, status: 'paid', createdAt: '2026-10-05T07:00:00.000Z' }, o), al = (m, c = 1) => ({ id: 'a' + m + c, paymentId: 'click_9', month: m, fromCash: c });
