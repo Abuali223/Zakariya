@@ -34,7 +34,7 @@ function el() {
   };
   return e;
 }
-function ctxFor({ childIds = [], pending = [], curator = [], rejected = [], add = { ok: false }, links = [], role = 'parent' } = {}) {
+function ctxFor({ childIds = [], pending = [], curator = [], rejected = [], add = { ok: false }, links = [], role = 'parent', phone } = {}) {
   const els = { '#kabinet-body': el(), '#kab-tg': el(), '#kab-tg-off': el(), '#kab-tg-out': el(), '#kab-msg': el(), '#kab-input': Object.assign(el(), { addEventListener() {} }), '#kab-code': el(), '#kab-add-btn': el() };
   const calls = { removed: [], tg: [] };
   const T = { uz: new Proxy({}, { get: (o, k) => (typeof k === 'string' ? k : undefined) }) };   // matn o'rniga kalit nomi
@@ -46,6 +46,7 @@ function ctxFor({ childIds = [], pending = [], curator = [], rejected = [], add 
         getUser: () => ({ uid: 'U_SINOV' }), getRole: () => role, getChildIds: () => childIds.slice(), getActiveChild: () => childIds[0] || '',
         getPendingChildIds: () => pending.slice(), async removeChild(id) { calls.removed.push(id); pending = pending.filter(x => x !== id); },
         async setActiveChild() {}, async addChild() { return add; }, getCuratorChildIds: () => curator.slice(), getRejectedChildIds: () => rejected.slice(),
+        ...(phone == null ? {} : { hasPhone: () => phone }),
       },
       IqrorFB: { async tgCall(name, body) { calls.tg.push([name, body]); return name === 'tg-link-status' ? { ok: true, configured: true, links } : { ok: true }; } },
     },
@@ -60,7 +61,7 @@ test('index.html: renderKabinet / renderKabTelegram topildi, tarjimalar bor', ()
   assert.ok(IDX.includes('kab_pending_chip:"Ожидает подтверждения директора"'), 'ruscha');
   assert.ok(IDX.includes("getPendingChildIds: ()=>pendingChildIds.filter(x=>!childIds.includes(x)),"), 'IqrorAuth');
   assert.ok(IDX.includes("pend=rows.filter(x=>String(x.status||'')==='pending')"), 'loadChildIds kutilayotganlarni ham o‘qiydi');
-  for (const k of ['kab_pending_cur', 'kab_pending_cur_chip', 'kab_pending_nocur', 'kab_rejected', 'kab_rejected_chip']) assert.equal(IDX.split(k + ':"').length, 3, k + ': ikki tilda');
+  for (const k of ['kab_pending_cur', 'kab_pending_cur_chip', 'kab_pending_nocur', 'kab_rejected', 'kab_rejected_chip', 'kab_pending_cur_nop', 'kab_pending_nocur_nop', 'kab_rejected_nop']) assert.equal(IDX.split(k + ':"').length, 3, k + ': ikki tilda');
 });
 
 test('A7-01: faol farzandsiz, bitta kutilayotgan — belgi ko‘rinadi, ochilmaydi; × bekor qiladi', async () => {
@@ -131,4 +132,18 @@ test('telefoni kartaga mos kelmagan hisob: sinf rahbari kutilayotgani va rad eti
     A.els['#kab-input'].value = 'IQ-0007'; A.els['#kab-code'].value = 'KOD'; await A.els['#kab-add-btn'].onclick();
     assert.equal(A.els['#kab-msg'].textContent, key, by || 'direktor');
   }
+});
+
+test('telefonsiz hisob (Google / email): «raqam mos kelmadi» emas, o‘z matni; telefonli hisobda — avvalgidek', async () => {
+  for (const [phone, s] of [[false, '_nop'], [true, '']]) {
+    const R = ctxFor({ rejected: ['IQ-0008'], phone }); R.ctx.__k();
+    assert.ok(R.els['#kabinet-body'].innerHTML.includes(`>kab_rejected${s}</div>`), 'rad etilgan: ' + phone);
+    for (const [by, key] of [['curator', 'kab_pending_cur' + s], ['nocurator', 'kab_pending_nocur' + s], ['', 'kab_pending']]) {
+      const A = ctxFor({ add: { ok: false, err: 'pending', by }, phone }); A.ctx.__k();
+      A.els['#kab-input'].value = 'IQ-0007'; A.els['#kab-code'].value = 'KOD'; await A.els['#kab-add-btn'].onclick();
+      assert.equal(A.els['#kab-msg'].textContent, key, by + phone);
+    }
+  }
+  const src = /hasPhone: \(\)=>(.+?),   \/\//.exec(IDX)[1], has = email => vm.runInNewContext(src, { currentUser: email === undefined ? null : { email } });
+  assert.deepEqual(['998901234567@phone.iqroacademy.uz', 'ota@example.org', '998901234567@example.org', null, undefined].map(has), [true, false, false, false, false]);
 });
