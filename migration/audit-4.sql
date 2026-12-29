@@ -144,12 +144,9 @@ do $$ begin
       add constraint enr_status_chk check (status is null or status ~ '^[A-Za-z_]+$') not valid;
   end if;
 exception when others then null; end $$;
-do $$ begin
-  if not exists (select 1 from pg_constraint where conname = 'inv_month_chk') then
-    alter table public.invoices
-      add constraint inv_month_chk check (month is null or month ~ '^[0-9]{4}-[0-9]{2}$') not valid;
-  end if;
-exception when others then null; end $$;
+-- Faktura oyi: endi baza-cheklov.sql triggeri tekshiradi (faqat yangi yoki o'zgargan oy). Avvalgi cheklov eski buzuq oyli fakturaning boshqa
+--   maydonlarini ham tahrirlatmasdi — olib tashlanadi.
+alter table public.invoices drop constraint if exists inv_month_chk;
 
 -- =====================================================================
 -- A-01 / A-05 [P0] + finance[1]/finance[2] — To'lov waterfall ATOMIK EMAS edi:

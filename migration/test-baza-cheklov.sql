@@ -1,6 +1,6 @@
 -- =====================================================================
 -- test-baza-cheklov.sql — ma'lumot butunligi va bir amalda saqlash sinovi (baza-cheklov.sql, bir-amalda.sql, change-log.sql, admission-crm.sql):
---   (A) noto'g'ri summa / sana / oy / holat rad etiladi, to'g'risi o'tadi; eski qator va takror bo'lsa o'rnatish to'xtamaydi;
+--   (A) noto'g'ri summa / sana / oy / holat rad etiladi, to'g'risi o'tadi; eski buzuq qator ishlatilaveradi;
 --   (B) takror o'quvchi ID'si va bitta oyga ikkinchi faktura; (C) pul turgan faktura o'chirilmaydi / ko'chirilmaydi, yo'q o'quvchiga yozilmaydi;
 --   (D) o'zgarishlar tarixi: sana, usul, izoh; jurnal yozilmasa iz qoladi; (E) o'chirilgan karta va pul yozuvining to'liq nusxasi;
 --   (F) davomat kuni, sinf rahbari, narx jadvali; (G) ta'til xabari, o'rinbosarlik oyi; (H) indekslar va jonli yangilanish.
@@ -27,13 +27,14 @@ begin
   execute 'reset role'; perform set_config('request.jwt.claims', '', true);
   return coalesce(r, '<null>');
 end $$;
+create or replace function zz.try(p_q text) returns text language plpgsql as $$ begin execute p_q; return 'o''tdi'; exception when others then return sqlstate; end $$;
 create table if not exists zz.res (n serial, name text, got text, pat text, ok boolean);
 create or replace function zz.chk(p_name text, p_got text, p_pat text) returns void language plpgsql as $$
 begin insert into zz.res (name, got, pat, ok) values (p_name, p_got, p_pat, coalesce(p_got ~ p_pat, false)); end $$;
 
 set local session_replication_role = replica;
 insert into public.users (id, email, role, status, "homeroomClasses", "assignedClasses", "extraRoles") values
-  ('U_DIR', 'd@x', 'director', 'active', '[]', '[]', '[]'), ('U_FM', 'f@x', 'finance_mgr', 'active', '[]', '[]', '[]'),
+  ('U_DIR', 'd@x', 'director', 'active', '[]', '[]', '[]'), ('U_FM', 'f@x', 'finance_mgr', 'active', '[]', '[]', '[]'), ('U_ACC', 'a@x', 'accountant', 'active', '[]', '[]', '[]'),
   ('U_HR', 'h@x', 'hr', 'active', '[]', '[]', '[]'), ('U_REC', 'r@x', 'reception', 'active', '[]', '[]', '[]'),
   ('U_K1', 'k1@x', 'kurator', 'active', '["uz-5-A"]', '["uz-5-A"]', '[]'), ('U_K2', 'k2@x', 'kurator', 'active', '[]', '[]', '[]'),
   ('U_T1', 't1@x', 'teacher', 'active', '["uz-6-A"]', '["uz-5-A"]', '["kurator"]')
@@ -60,14 +61,28 @@ select zz.chk('A3 faktura: ' || x.n, zz.as('U_DIR', format('insert into public.i
                ('13-oy', '2030-13', '5', 'pending', '^ERR 23514'), ('to''g''ri', '2030-01', '5', 'pending', '^1$')) x(n, m, a, s, p);
 select zz.chk('A4 qaytarish: manfiy summa rad', zz.as('U_DIR', $q$insert into public.refunds (id, target, "targetId", "studentId", amount, reason) values ('a4', 'credit', 'T-1', 'T-1', -5, 'x')$q$), '^ERR (23514|42501)');
 select zz.chk('A5 hamma cheklov tasdiqlangan (toza baza)', (select count(*)::text from pg_constraint where contype = 'c' and not convalidated and connamespace = 'public'::regnamespace), '^0$');
--- eski buzuq qator: cheklov qo'yiladi, tasdiqlanmaydi, xato chiqmaydi; qator joyida
-alter table public.expenses drop constraint expenses_amount_chk;
-insert into public.expenses (id, date, month, category, amount) values ('eski_manfiy', '2029-01-05', '2029-01', 'Boshqa', -7);
-select app.put_check('expenses', 'expenses_amount_chk', $e$amount >= 0 and amount < 1e12$e$);
-select zz.chk('A6 eski buzuq qator o''rnatishni to''xtatmaydi va o''zgarmaydi',
-  (select convalidated::text from pg_constraint where conname = 'expenses_amount_chk') || ':' || (select trim_scale(amount) from public.expenses where id = 'eski_manfiy'), '^false:-7$');
-select zz.chk('A7 … yangi buzuq qator baribir rad', zz.as('U_FM', $q$insert into public.expenses (id, date, month, category, amount, method) values ('a7', '2030-01-05', '2030-01', 'Boshqa', -1, 'bank')$q$), '^ERR 23514');
-select zz.chk('A8 … eskisini o''chirish mumkin', zz.as('U_DIR', $q$delete from public.expenses where id = 'eski_manfiy'$q$), '^1$');
+-- eski (tekshiruvdan oldin yozilgan) buzuq qatorlar: o'zgarmagan ustun qayta tekshirilmaydi — qator ishlatilaveradi
+set local session_replication_role = replica;
+insert into public.expenses (id, date, month, category, amount, method, kind) values ('eski_manfiy', '2026-12-05', '2026-12', 'Boshqa', -7, 'bank', 'expense'),
+  ('eski_sana', '2026-12-05T00:00:00', '2026-12', 'Boshqa', 7000, 'bank', 'expense'), ('eski_oy', '2026-12-05', 'dekabr', 'Boshqa', 7000, 'bank', 'expense'), ('eski_nan', '2026-12-05', '2026-12', 'Boshqa', 'NaN', 'bank', 'expense');
+insert into public.invoices (id, "studentId", month, amount, "paidAmount", status) values ('eski_f1', 'T-2', '2031-13', 100, 0, 'zzz'), ('eski_f2', 'T-2', '2031-02', -5, 0, 'pending');
+insert into public.refunds (id, target, "targetId", "studentId", amount, reason, month) values ('eski_r', 'credit', 'T-1', 'T-1', -3, 'x', 'dekabr');
+set local session_replication_role = origin;
+select zz.chk('A6 eski buzuq xarajat: boshqa ustunni tahrirlash — o''tadi: ' || x, zz.as('U_DIR', format($q$update public.expenses set note = 'izoh' where id = %L$q$, x)), '^1$') from unnest(array['eski_manfiy', 'eski_sana', 'eski_oy', 'eski_nan']) x;
+select zz.chk('A6b … yil yakunidagi tasnif (statiya) — o''tadi: ' || x, zz.as('U_ACC', format($q$select public.fin_exp_classify('[{"id":"%s","articleId":"EX-01","note":"izoh"}]')$q$, x)), '"ok": true')
+  from unnest(array['eski_manfiy', 'eski_sana']) x;
+select zz.chk('A6c … qiymatning o''zi o''zgarmagan', (select string_agg(id || '=' || amount || '/' || date, ' ' order by id) from public.expenses where id like 'eski%'),
+  '^eski_manfiy=-7/2026-12-05 eski_nan=NaN/2026-12-05 eski_oy=7000/2026-12-05 eski_sana=7000/2026-12-05T00:00:00$');
+select zz.chk('A6d eski buzuq faktura va qaytarish: boshqa ustun — o''tadi', zz.as('U_DIR', $q$update public.invoices set "discountInfo" = 'x' where id in ('eski_f1', 'eski_f2')$q$) || zz.as('U_DIR', $q$update public.refunds set reason = 'y' where id = 'eski_r'$q$), '^2(1|0|ERR 42501.*)$');
+select zz.chk('A6e … to''liq qatorli saqlash (upsert, sahifa shunday yozadi) — o''tadi', zz.as('U_DIR', $q$insert into public.expenses (id, date, month, category, amount, method, note) values ('eski_manfiy', '2026-12-05', '2026-12', 'Boshqa', -7, 'bank', 'z') on conflict (id) do update set note = excluded.note, amount = excluded.amount$q$), '^1$');
+select zz.chk('A7 eski qatorning o''sha ustuniga yana buzuq qiymat — rad, sababi o''zbekcha', zz.as('U_DIR', $q$update public.expenses set amount = -8 where id = 'eski_manfiy'$q$) || '#' || zz.as('U_DIR', $q$update public.expenses set date = '2026-1-6' where id = 'eski_sana'$q$)
+  || '#' || zz.as('U_DIR', $q$update public.invoices set amount = -6 where id = 'eski_f2'$q$), '^ERR 23514 \[qiymat:expenses_amount_chk\] Xarajat summasi noto''g''ri[^#]*#ERR 23514 \[qiymat:expenses_date_chk\] Xarajat sanasi[^#]*#ERR 23514 \[qiymat:invoices_amount_chk\] Hisob-faktura summasi');
+select zz.chk('A7b … to''g''risiga tuzatish — o''tadi; to''g''ri qatorni buzish — rad', zz.as('U_DIR', $q$update public.expenses set amount = 7 where id = 'eski_manfiy'$q$) || zz.as('U_DIR', $q$update public.expenses set amount = 'NaN' where id = 'eski_manfiy'$q$), '^1ERR 23514');
+select zz.chk('A8 eskisini o''chirish mumkin', zz.as('U_DIR', $q$delete from public.expenses where id in ('eski_manfiy', 'eski_sana', 'eski_oy', 'eski_nan')$q$), '^4$');
+select zz.chk('A9 server (service_role) va skript ham yangi buzuq qiymat yoza olmaydi', (select string_agg(zz.try(x), ' ') from unnest(array[$q$insert into public.expenses (id, amount) values ('a9', 'NaN')$q$, $q$insert into public.refunds (id, amount) values ('a9', 0)$q$, $q$update public.invoices set month = '2030-1' where id = 'T-1__2030-03'$q$]) x), '^23514 23514 23514$');
+set local session_replication_role = replica;
+delete from public.invoices where id like 'eski%'; delete from public.refunds where id like 'eski%';
+set local session_replication_role = origin;
 
 -- ---------- B) takrorlar ----------
 select zz.chk('B1 band ID — aniq xabar', zz.as('U_REC', $q$insert into public.students (id, "studentId", name, grade, "classLetter", lang) values ('yangi1', 'T-1', 'Sinov D', 4, 'A', 'uz')$q$), '^ERR 23505 \[\] O''quvchi ID''si «T-1» band');
