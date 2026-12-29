@@ -113,7 +113,7 @@ Bu ikki Node xizmati Firebase Admin SDK o'rniga **Supabase service_role** ishlat
 29. ☐ Login qilmagan foydalanuvchi `student_private` (PII) ni O'QIY OLMAYDI
 30. ☐ `secrets` jadvali mijozga umuman ko'rinmaydi
 31. ☐ Ota-ona/o'qituvchi boshqa sinf yoki fan ma'lumotini ko'ra olmaydi
-32. ☐ (ixtiyoriy) `migration/test-rls.cjs` ni jonli bazaga qarshi yuguring
+32. ☐ `migration/verify-db.sh` toza (huquq sinovlari — `bash migration/run-tests.sh` — faqat lokal bazada, jonli bazada yurgizilmaydi)
 
 ## E. Cutover (100% muvofiq bo'lgach)
 33. ☐ DNS/domenни yangi frontend'ga o'tkazing (`iqror.uz` → Supabase-frontend)
@@ -126,5 +126,5 @@ Bu ikki Node xizmati Firebase Admin SDK o'rniga **Supabase service_role** ishlat
 - `migration/run-shim-test.cjs` — Firestore-shim (frontend) tarjimasi **17/17 PASS** (tarmoqsiz)
 - `server/sb-admin.test.cjs` — server-shim (Admin SDK) tarjimasi **13/13 PASS**
 - `payments/flow.test.cjs` — to'lov oqimi (prepare→complete→paid) **9/9 PASS**
-- `migration/test-rls.cjs` — RLS **25/25 PASS** (haqiqiy PostgreSQL 16)
+- `bash migration/run-tests.sh` — baza zanjiri, RLS va barcha SQL sinovlari (lokal PostgreSQL 16)
 - `migration/switch-backend.cjs supabase --dry` — 9 o'rin, xatosiz

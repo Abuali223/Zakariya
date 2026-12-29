@@ -70,7 +70,7 @@ psql "$PGURL" -c "select count(*) from students;"        # 46
 psql "$PGURL" -c "select count(*) from invoices;"        # 58
 psql "$PGURL" -c "select count(*) from student_private;" # 32
 ```
-RLS ishlashini `test-rls.cjs` bilan sinash mumkin (test roli bilan).
+RLS ishlashini lokal sinov bazasida `test-rls-matrix.sql` bilan tekshiring (barcha sinovlar: `bash migration/run-tests.sh`; jonli bazada yurgizilmaydi).
 
 ## 7. Frontend'ni Supabase'ga ulash  (shimlar TAYYOR — `sb/` papkada)
 Frontend Firebase SDK o'rniga `sb/` ichidagi **shim**larni ishlatadi (bir xil API,

@@ -295,7 +295,7 @@ select zz.put('V5', zz.pay('U_KAS', 'man_v5_0001', 'T-2', 7000, 'cash', '', null
 select zz.put('V5v', zz.as('U_FM', format('select public.kassa_doc_void(%L, %L)::text', (select "cashDocId" from public.payments where id = 'man_v5_0001'), 'Boshqa o''quvchiga yozilgan')));
 select zz.chk('V5 avansga tushgan to''lov ham bekor qilinadi (Moliya menejeri): avans qaytadi, jurnalda teskari yozuv',
   (select trim_scale(credit)::text from public.student_credit where id = 'T-2') || ':' ||
-  (select trim_scale(delta) || '/' || reason from public.credit_ledger where "studentId" = 'T-2' order by "at" desc, delta limit 1), '^110000:-7000/manual$');
+  (select trim_scale(delta) || '/' || reason from public.credit_ledger where "studentId" = 'T-2' and delta < 0 order by "at" desc, delta limit 1), '^110000:-7000/manual$');
 
 -- ---------- Orderga bog'langan to'lov qatori: faqat kassa funksiyalari orqali ----------
 select zz.put('LK', (select id from public.payments where "cashDocId" is not null and status = 'applied' and provider = 'cash' order by id limit 1));

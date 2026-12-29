@@ -300,7 +300,7 @@ select zz.chk('Q2 yoqish: oxirgi 7 kunda to''g''ridan-to''g''ri yozuv bor — ra
   || ' | ' || zz.as('U_DIR', $q$select public.fin_org_set('{"directGuard":true}')::text$q$),
   '^OK \| 1 \| ERR P0001 \[fin:guard_dirty\].*: 1 ta');
 select zz.chk('Q3 7 kundan eski yozuv xalaqit bermaydi; Moliya menejeri yoqa olmaydi; Direktor yoqdi — o''zgarishlar tarixida (fin_org.extra)',
-  zz.try($q$update public.fin_direct_log set at = now() - interval '8 days'$q$)
+  zz.try($q$update public.fin_direct_log set at = app.fin_now() - interval '8 days'$q$)
   || ' | ' || zz.as('U_FM', $q$select public.fin_org_set('{"directGuard":true}')::text$q$)
   || ' | ' || coalesce(zz.js(zz.as('U_DIR', $q$select public.fin_org_set('{"directGuard":true}')::text$q$)) #>> '{extra,directGuard}', 'ERR')
   || ' | ' || zz.chlog('fin_org', 'extra', 'U_DIR'),

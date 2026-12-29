@@ -52,6 +52,8 @@ build(){
   for r in anon authenticated service_role; do
     e2e_psql -q -d postgres -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname = '$r') then create role $r nologin; end if; end \$\$" >/dev/null
   done
+  # jonlidagidek (Supabase): server roli qator cheklovlarini chetlab o'tadi — bo'lmasa to'lov / bot yozuvlari stendda sababsiz rad etiladi
+  e2e_psql -q -d postgres -c "do \$\$ begin if not (select rolbypassrls from pg_roles where rolname = 'service_role') then alter role service_role bypassrls; end if; end \$\$" >/dev/null
   e2e_psql -q -v ON_ERROR_STOP=1 -d "$E2E_DB" -f "$E2E_DIR/stubs.sql" >/dev/null
   if ! bash "$REPO_ROOT/migration/chain.sh" $flag --no-lock-timeout | e2e_psql -q -d "$E2E_DB" > "$L/logs/chain.log" 2>&1 || grep -q ERROR "$L/logs/chain.log"; then
     echo "stand.sh: zanjir XATO — $(grep -E '^-> ' "$L/logs/chain.log" | tail -1)" >&2; grep -m3 -B2 ERROR "$L/logs/chain.log" >&2 || true; exit 1

@@ -61,7 +61,7 @@ insert into public.students (id, "studentId", name, grade, "classLetter", lang, 
   -- R2-4: 11-A — o'tgan yil bitiruvchisi (arxiv, oxirgi kalitida), joriy o'quvchi, shu yil chiqqan, shu yil 11-B ga o'tgan
   ('IQ-1221','IQ-1221','Sinov Bitiruvchi',11,'A','uz','chiqdi',current_setting('zz.grad'),current_setting('zz.grad'),'bitirdi'),
   ('IQ-1222','IQ-1222','Sinov Joriy 11A',11,'A','uz','',null,null,null),
-  ('IQ-1223','IQ-1223','Sinov Shu Yil Chiqdi',11,'A','uz','chiqdi',current_setting('zz.m') || '-01',current_setting('zz.m') || '-01','boshqa'),
+  ('IQ-1223','IQ-1223','Sinov Shu Yil Chiqdi',11,'A','uz','chiqdi',greatest(date_trunc('month', app.tashkent_now())::date, make_date(app.acad_year_start(app.tashkent_now()::date), 9, 2))::text,greatest(date_trunc('month', app.tashkent_now())::date, make_date(app.acad_year_start(app.tashkent_now()::date), 9, 2))::text,'boshqa'),   -- shu o'quv yilida (sentyabrda — 2-sentyabrdan)
   ('IQ-1224','IQ-1224','Sinov 11B ga Otdi',11,'B','uz','',null,null,null)
 on conflict (id) do nothing;
 -- R2-1 monitoring: o'tgan oy (lag) va joriy oy — IT: Matematika + Informatika, MED: Biologiya + Kimyo (hammasi tasdiqlangan)

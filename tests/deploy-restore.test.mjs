@@ -40,6 +40,7 @@ fs.chmodSync(TMP, 0o755);   // nobody (xizmat va papka egasi o'rnida) ichkariga 
 process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) {} });
 const S = path.join(TMP, 'r');          // deploy sinovlari papkasi (har sinovda qaytadan; soxta origin shu yo'lni o'z ichiga oladi)
 const ORIGIN = path.join(TMP, 'origin');
+const HMAC = crypto.randomBytes(32).toString('hex');
 let seq = 0;
 
 // ---------------------------------------------------------------- sandbox: tizim yo'llari -> sinov papkasi
@@ -124,8 +125,11 @@ case "\${1:-}" in
         printf '%s\\t%s\\t%s\\n' "$tool" "$i" "$*" >> "$ST/docker.log"
         [ "$i" = 1 ] && cat > /dev/null
         case "$tool" in
-          pg_dump) printf -- '--\\n-- PostgreSQL database dump (soxta: %s)\\n--\\nSELECT 1;\\n\\n--\\n-- PostgreSQL database dump complete\\n--\\n' "$*";;
-          psql) case "$*" in *fin_gl_sync_night*) echo "soxta sverka";; esac;;
+          pg_dump) case "$*" in *"-n auth"*) [ ! -f "$ST/auth-fail" ] || exit 1;; esac
+                   printf -- '--\\n-- PostgreSQL database dump (soxta: %s)\\n--\\nSELECT 1;\\n\\n--\\n-- PostgreSQL database dump complete\\n--\\n' "$*";;
+          psql) if [ "$*" = "-U postgres -d postgres -q" ] && [ "$(cat "$ST/sql-fail" 2>/dev/null || echo 0)" -gt 0 ]; then
+                  echo $(( $(cat "$ST/sql-fail") - 1 )) > "$ST/sql-fail"; echo "-> rls.sql"; echo "ERROR:  deadlock detected"; exit 3; fi
+                case "$*" in *fin_gl_sync_night*) echo "soxta sverka";; esac;;
         esac
         exit 0;;
 esac
@@ -135,11 +139,18 @@ exit 1
 ST=${ST}; u=root
 while [ $# -gt 0 ]; do case "$1" in
   -u) u=$2; shift 2;;
-  -l) f="$ST/crontab.$u"; [ -s "$f" ] || { echo "no crontab for $u" >&2; exit 1; }; cat "$f"; exit 0;;
+  -l) f="$ST/crontab.$u"; [ ! -f "$ST/crontab-broken" ] || { echo "crontab: cannot open: Input/output error" >&2; exit 1; }; [ -s "$f" ] || { echo "no crontab for $u" >&2; exit 1; }; cat "$f"; exit 0;;
   -) cat > "$ST/crontab.$u"; exit 0;;
   *) shift;; esac; done
 `,
     pgrep: '#!/bin/sh\nexit 0\n',
+    // soxta curl: /health — standart portdagi xizmat active bo'lsa «ok», aks holda ulanish xatosi
+    curl: `#!/bin/bash
+ST=${ST}; u=""
+for a; do case "$a" in http://127.0.0.1:8790/health) u=iqror-pay;; http://127.0.0.1:8791/health) u=iqror-ai;; http://127.0.0.1:8792/health) u=iqror-auth;; esac; done
+[ -n "$u" ] && [ "$(cat "$ST/$u.active" 2>/dev/null)" = active ] || exit 7
+case " $* " in *" -o /dev/null "*) ;; *) echo ok;; esac
+`,
     node: `#!/bin/sh\nexec ${process.execPath} "$@"\n`,
     // soxta npm: faqat «ci» — package-lock.json dagi har paket uchun node_modules/<nom>/package.json (versiya bilan) va kichik index.js;
     //   state/npm-fail bo'lsa — tarmoq xatosi. Har chaqiruv — npm.log (papka, uid, parametrlar).
@@ -191,7 +202,7 @@ function buildOrigin() {
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(src, dst); fs.chmodSync(dst, fs.statSync(src).mode & 0o777);
   }
-  for (const f of ['deploy.sh', 'migration/deploy/full-deploy.sh', 'migration/deploy/backup.sh']) {
+  for (const f of ['deploy.sh', 'migration/deploy/full-deploy.sh', 'migration/deploy/backup.sh', 'migration/deploy/lib.sh', 'migration/deploy/rollback.sh']) {
     fs.writeFileSync(path.join(ORIGIN, f), sandboxText(fs.readFileSync(path.join(ROOT, f), 'utf8'), S));
   }
   fs.rmSync(path.join(ORIGIN, 'payments/eskiz-shablon.cjs'), { force: true });   // full-deploy 4/4 Eskiz tekshiruvi tarmoqqa chiqardi
@@ -217,7 +228,7 @@ function sandbox({ enabled = false, crontab = null, oldModules = null } = {}) {
   }
   for (const d of ['auth', 'payments', 'ai-assistant']) {
     const f = path.join(OPT, d, 'config.json');
-    fs.writeFileSync(f, JSON.stringify({ backend: 'supabase', supabaseUrl: 'http://127.0.0.1:9', serviceRoleKey: 'sinov' }), { mode: 0o600 });
+    fs.writeFileSync(f, JSON.stringify({ backend: 'supabase', supabaseUrl: 'http://127.0.0.1:9', serviceRoleKey: 'sinov', anonKey: 'sinov', auth: { hmacSecret: HMAC } }), { mode: 0o600 });
     fs.chownSync(f, NOBODY, NOGROUP);
   }
   const SD = path.join(OPT, 'supabase/docker');
@@ -377,6 +388,149 @@ test('RESTORE.md §8 tartibi (R10-1): o\'chiq unit\'lar → deploy.sh → enable
   assert.match(r.out, /iqror-auth: active/);
 });
 
+// ================================================================ Yangilash tartibi: aniq versiya, qulf, sinov, qaytarish
+//   Har sinov uchun ORIGIN'ga qo'shimcha commit qo'shiladi va oxirida branch joyiga qaytariladi (withOrigin).
+const og = (...a) => { const r = spawnSync('git', ['-c', 'user.email=sinov@local', '-c', 'user.name=sinov', ...a], { cwd: ORIGIN, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+async function withOrigin(fn) { buildOrigin(); const base = og('rev-parse', 'HEAD'); try { return await fn(base); } finally { og('reset', '-q', '--hard', base); } }
+const commit = (edits, msg) => { for (const [f, fn] of Object.entries(edits)) { const p = path.join(ORIGIN, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, fn(fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '')); } og('add', '-A'); og('commit', '-q', '-m', msg); return og('rev-parse', 'HEAD'); };
+const LIVE_CMD = `cd "$HOME/iqror-repo" && git fetch -q origin ${BRANCH} && git checkout FETCH_HEAD -- deploy.sh migration && bash migration/deploy/full-deploy.sh`;   // serverda qo'lda bajariladigan buyruq
+const sync = sb => { const r = sb.cmd(`git fetch -q origin ${BRANCH} && git checkout -q FETCH_HEAD -- deploy.sh migration`); assert.equal(r.status, 0, r.stderr); };
+const live = (sb, f) => fs.readFileSync(path.join(sb.S, 'var/www/iqror', f), 'utf8');
+const srv = (sb, f) => fs.readFileSync(path.join(sb.OPT, f), 'utf8');
+const shell = (sb, cmd) => new Promise(resolve => { const p = spawn('bash', ['-c', cmd], { cwd: sb.S, env: sb.env, stdio: ['ignore', 'pipe', 'pipe'] }); let out = ''; p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; }); p.on('close', code => resolve({ code, out })); });
+const EOPT = { skip: E2E_SKIP, timeout: 600000 };
+
+test('full-deploy: eski checkout ustida odatdagi buyruq ishlaydi; deploy paytida push qilingan commit JOYLANMAYDI; saytga sinov fayllari chiqmaydi', EOPT, () => withOrigin(async base => {
+  // serverdagi eski holat: lib.sh va rollback.sh hali yo'q, server kodi eski
+  const sb = sandbox({ enabled: true, crontab: '' });
+  const old = spawnSync('git', ['-c', 'user.email=s@l', '-c', 'user.name=s', 'rm', '-q', 'migration/deploy/lib.sh', 'migration/deploy/rollback.sh', 'migration/deploy/sinov-ishga.cjs', 'migration/chain-lock.sql'], { cwd: sb.REPO, encoding: 'utf8' });
+  assert.equal(old.status, 0, old.stderr);
+  fs.writeFileSync(path.join(sb.REPO, 'deploy.sh'), '#!/bin/bash\necho eski deploy.sh\n'); fs.writeFileSync(path.join(sb.REPO, 'payments/index.cjs'), '// eski kod\n');
+  // qo'lda qo'yilgan va avval chiqib qolgan fayllar
+  const A = path.join(sb.S, 'var/www/iqror/assets/js'); fs.mkdirSync(A, { recursive: true });
+  const T1 = fs.readdirSync(path.join(ROOT, 'assets/js')).find(f => /\.test\.mjs$/.test(f));
+  fs.writeFileSync(path.join(A, T1), 'eski sinov fayli'); fs.writeFileSync(path.join(A, 'qolda.js'), "qo'lda qo'yilgan");
+  // zaxira bosqichida (pg_dump) origin'ga boshqa commit tushadi
+  const d = path.join(sb.S, 'bin/docker'), hook = path.join(TMP, 'push.sh');
+  fs.writeFileSync(hook, `cd '${ORIGIN}' && printf '\\n// KEYINGI-COMMIT\\n' >> payments/index.cjs && git -c user.email=b@l -c user.name=b commit -qam 'keyin push qilingan'\n`);
+  fs.writeFileSync(d, fs.readFileSync(d, 'utf8').replace('case "$tool" in', `[ "$tool" != pg_dump ] || [ -f ${sb.ST}/pushed ] || { touch ${sb.ST}/pushed; bash ${hook}; }\n        case "$tool" in`));
+  const r = await shell(sb, LIVE_CMD);
+  assert.ok(r.code === 0 || r.code === 2, r.code + r.out.slice(-3000));
+  assert.notEqual(og('rev-parse', 'HEAD'), base, 'sinov: push bo\'lishi kerak edi');
+  assert.match(r.out, new RegExp('yangi versiya: ' + base)); assert.match(r.out, new RegExp('versiya: ' + base));
+  assert.ok(!srv(sb, 'payments/index.cjs').includes('KEYINGI-COMMIT'), 'keyin push qilingan kod joylanmasligi kerak');
+  assert.equal(srv(sb, 'payments/index.cjs'), spawnSync('git', ['show', base + ':payments/index.cjs'], { cwd: ORIGIN, encoding: 'utf8' }).stdout);
+  assert.ok(!/ !! .*yangilanmagan/.test(r.out), r.out.match(/.*yangilanmagan.*/g)?.slice(0, 5).join('\n'));
+  // sayt tarkibi: sinov fayli va vaqtinchalik nom yo'q; olingani uy papkasida; qo'lda qo'yilgani joyida
+  const all = sh(`cd '${path.join(sb.S, 'var/www/iqror')}' && find . -type f`).stdout;
+  assert.ok(!/\.test\.|iqror-yangi/.test(all), all.match(/.*(\.test\.|iqror-yangi).*/g)?.join(' '));
+  assert.ok(fs.existsSync(path.join(A, 'qolda.js')));
+  const eski = fs.readdirSync(path.join(sb.S, 'home')).find(f => f.startsWith('iqror-web-eski-'));
+  assert.equal(fs.readFileSync(path.join(sb.S, 'home', eski, 'assets/js', T1), 'utf8'), 'eski sinov fayli');
+  // server kodi arxivida sheets/ ham bor
+  const bk = path.join(sb.OPT, 'backups'), arx = fs.readdirSync(bk).find(f => f.startsWith('srv_'));
+  assert.match(sh(`tar -tzf '${path.join(bk, arx)}' | cut -d/ -f1 | sort -u | tr '\\n' ' '`).stdout, /sheets/);
+  assert.match(r.out, /rollback\.sh \d{8}_\d{6}/);
+  assert.equal(sb.read('guard.log'), '');
+}));
+
+test('aniq commit: so\'ralgan versiya joylanadi (branch\'dagi yangirog\'i emas); noma\'lum, qisqa yoki boshqa branch commit\'i — BOSHLANMAYDI', EOPT, () => withOrigin(async base => {
+  const sb = sandbox({ enabled: true });
+  const next = commit({ 'admin.html': t => t + '\n<!-- KEYINGI -->\n' }, 'keyingi');
+  og('checkout', '-q', '-b', 'boshqa', base); const alien = commit({ 'admin.html': t => t + '\n<!-- BOSHQA -->\n' }, 'boshqa branch'); og('checkout', '-q', BRANCH);
+  sync(sb); sb.cmd('git fetch -q origin boshqa:boshqa; git fetch -q origin ' + BRANCH);
+  for (const [sha, rx] of [['f'.repeat(40), /Commit topilmadi/], [next.slice(0, 10), /to'liq \(40 belgi\)/], [alien, /tarixida yo'q/]]) {
+    for (const s of ['migration/deploy/full-deploy.sh', 'deploy.sh']) { const r = await sb.run(s, [sha]); assert.equal(r.code, 1, s + r.out.slice(-800)); assert.match(r.out, rx); }
+  }
+  assert.equal(sb.read('docker.log'), ''); assert.ok(!fs.existsSync(path.join(sb.S, 'var/www/iqror/admin.html')));
+  const r = await sb.run('migration/deploy/full-deploy.sh', [base]);
+  assert.ok(r.code === 0 || r.code === 2, r.out.slice(-3000));
+  assert.match(r.out, /yangiroq 1 ta commit bor — ular JOYLANMAYDI/);
+  assert.ok(!live(sb, 'admin.html').includes('<!-- KEYINGI -->'));
+  og('branch', '-q', '-D', 'boshqa');
+}));
+
+test('yangi server kodi: sintaksis xato yoki ishga tushmaslik — bazaga tegishdan OLDIN to\'xtaydi', EOPT, () => withOrigin(async base => {
+  const sb = sandbox({ enabled: true });
+  let r = await sb.run('deploy.sh'); assert.equal(r.code, 0, r.out.slice(-3000));
+  for (const u of UNITS) assert.match(r.out, new RegExp(u + ': yangi kod sinov portida ishga tushdi'));
+  for (const [edit, rx] of [[{ 'auth/net.cjs': t => t + '\nconst (;\n' }, /sintaksis xato — deploy BOSHLANMADI[\s\S]*net\.cjs/], [{ 'server/sb-admin.js': t => t + "\nthrow new Error('ishga tushmaydi');\n" }, /yangi versiya ishga tushmaydi — deploy BOSHLANMADI[\s\S]*ishga tushmaydi/]]) {
+    og('reset', '-q', '--hard', base); commit({ ...edit, 'admin.html': t => t + '\n<!-- YANGI -->\n' }, 'xatoli reliz');
+    fs.writeFileSync(path.join(sb.ST, 'docker.log'), ''); fs.writeFileSync(path.join(sb.ST, 'systemctl.log'), '');
+    r = await sb.run('deploy.sh');
+    assert.equal(r.code, 1); assert.match(r.out, rx);
+    assert.equal(sb.read('docker.log'), '', 'bazaga tegilmasligi kerak'); assert.equal(sb.read('systemctl.log'), '');
+    assert.ok(!live(sb, 'admin.html').includes('<!-- YANGI -->')); for (const u of UNITS) assert.equal(sb.read(u + '.active').trim(), 'active');
+  }
+}));
+
+test('restart\'dan keyin xizmat yiqilsa: server kodi va node paketlari O\'ZI qaytadi, kalitlar tegilmaydi, bitta qaytarish buyrug\'i chiqadi; rollback.sh saytni ham qaytaradi', EOPT, () => withOrigin(async () => {
+  const sb = sandbox({ enabled: true });
+  let r = await sb.run('deploy.sh'); assert.equal(r.code, 0, r.out.slice(-3000));
+  const old = srv(sb, 'server/sb-admin.js'), oldPage = live(sb, 'admin.html');
+  // sinovdan o'tadi, lekin haqiqiy ishga tushishda yiqiladi; shu relizda auth paketlari ham almashadi
+  commit({ 'server/sb-admin.js': t => t + "\nif (!process.execArgv.join(' ').includes('sinov-ishga')) throw new Error('faqat jonlida yiqiladi');\n", 'admin.html': t => t + '\n<!-- YANGI -->\n', 'sheets/yangi.cjs': () => '// yangi\n',
+    'auth/package-lock.json': t => t + '\n' }, 'jonlida yiqiladigan reliz');
+  fs.writeFileSync(path.join(sb.OPT, 'auth/node_modules/ESKI-PAKET'), '');
+  const cfg = path.join(sb.OPT, 'payments/config.json'); fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace('"serviceRoleKey":"sinov"', '"serviceRoleKey":"yangi-kalit"'));
+  sync(sb); r = await sb.run('migration/deploy/full-deploy.sh');
+  assert.equal(r.code, 1, r.out.slice(-3000));
+  assert.match(r.out, /sog'lom emas[\s\S]*OLDINGI versiyaga o'zi qaytarilmoqda[\s\S]*Xizmatlar OLDINGI kod bilan ishlayapti/);
+  const m = r.out.match(/rollback\.sh (\d{8}_\d{6})/); assert.ok(m, 'qaytarish buyrug\'i xatoda ham chiqishi kerak');
+  assert.equal(srv(sb, 'server/sb-admin.js'), old); for (const u of UNITS) assert.equal(sb.read(u + '.active').trim(), 'active', u);
+  assert.ok(fs.existsSync(path.join(sb.OPT, 'auth/node_modules/ESKI-PAKET')), 'oldingi node paketlari qaytishi kerak');
+  assert.match(fs.readFileSync(cfg, 'utf8'), /yangi-kalit/, 'kalitlar arxivdagisiga almashmasligi kerak');
+  assert.ok(live(sb, 'admin.html').includes('<!-- YANGI -->'), 'sayt avtomatik qaytarilmaydi (baza yangi)');
+  r = await sb.run('migration/deploy/rollback.sh', ['--royxat']); assert.ok(r.out.includes(m[1]), r.out);
+  r = await sb.run('migration/deploy/rollback.sh', [m[1]]);
+  assert.equal(r.code, 0, r.out); assert.equal(live(sb, 'admin.html'), oldPage); assert.match(fs.readFileSync(cfg, 'utf8'), /yangi-kalit/);
+  assert.equal((await sb.run('migration/deploy/rollback.sh', ['20200101_000000'])).code, 1); assert.equal((await sb.run('migration/deploy/rollback.sh', [])).code, 2);
+}));
+
+test('bitta qulf: ikkinchi deploy yoki qaytarish darhol rad etiladi, birinchisi oxirigacha boradi; sayt band bo\'lsa zanjir o\'zi qayta uriniladi', EOPT, () => withOrigin(async () => {
+  const sb = sandbox({ enabled: true }); sync(sb); sb.env.IQROR_RETRY_SEC = '0';
+  fs.writeFileSync(path.join(sb.ST, 'sql-fail'), '2');
+  const p1 = sb.run('deploy.sh'); await new Promise(r => setTimeout(r, 1500));
+  const [b, c, d] = await Promise.all([sb.run('deploy.sh'), sb.run('migration/deploy/full-deploy.sh'), sb.run('migration/deploy/rollback.sh', ['20260101_000000'])]);
+  for (const x of [b, c, d]) { assert.equal(x.code, 1); assert.match(x.out, /Boshqa deploy .*BOSHLANMADI/); }
+  const a = await p1; assert.equal(a.code, 0, a.out.slice(-3000));
+  assert.equal(count(a.out, 'sayt hozir band (deadlock detected)'), 2, a.out);
+  assert.match(a.out, /migratsiya fayli qo'llandi/);
+  for (const sub of NPM_SUBS) assert.equal(sb.ver(sub), lockVer(sub));
+  // uch marta ham band — baza o'zgarmaydi, sayt va xizmatlarga tegilmaydi
+  fs.writeFileSync(path.join(sb.ST, 'sql-fail'), '9'); fs.writeFileSync(path.join(sb.ST, 'systemctl.log'), '');
+  const e = await sb.run('deploy.sh'); assert.equal(e.code, 1); assert.match(e.out, /baza O'ZGARMADI[\s\S]*3 marta urinildi/); assert.equal(sb.read('systemctl.log'), '');
+}));
+
+test('root crontab o\'qilmasa — hech narsa yozilmaydi; o\'qilsa — yozishdan oldin nusxasi saqlanadi', EOPT, () => withOrigin(async () => {
+  const cron = '15 3 * * 0 /usr/bin/true # boshqa ish\n';
+  const sb = sandbox({ enabled: true, crontab: cron }); sync(sb);
+  fs.writeFileSync(path.join(sb.ST, 'crontab-broken'), '');
+  let r = await sb.run('migration/deploy/full-deploy.sh');
+  assert.equal(r.code, 2, r.out.slice(-2000)); assert.match(r.out, /root crontab o'qilmadi — unga TEGILMADI/);
+  assert.equal(sb.read('crontab.root'), cron, 'crontab o\'zgarmasligi kerak');
+  fs.rmSync(path.join(sb.ST, 'crontab-broken'));
+  r = await sb.run('migration/deploy/full-deploy.sh');
+  const now = sb.read('crontab.root'); assert.ok(now.startsWith(cron) && /iqror-backup\.sh/.test(now) && /iqror-auth-gc/.test(now), now);
+  const bk = path.join(sb.OPT, 'backups'), saved = fs.readdirSync(bk).filter(f => /^crontab_\d{8}_\d{6}_\d+\.txt$/.test(f)).sort();
+  assert.ok(saved.length >= 1); assert.equal(fs.statSync(path.join(bk, saved[0])).mode & 0o777, 0o600);
+  assert.equal(fs.readFileSync(path.join(bk, saved[0]), 'utf8'), cron);
+}));
+
+test('sinov-ishga.cjs: haqiqiy portni band qilmaydi, tashqariga ulanmaydi, jarayon ochmaydi, faylga yozmaydi; /health bo\'lmasa — xato', () => {
+  const D = path.join(TMP, 'sinov'); fs.mkdirSync(D, { recursive: true });
+  const app = (n, body) => { fs.writeFileSync(path.join(D, n), body); return spawnSync(process.execPath, ['-r', path.join(ROOT, 'migration/deploy/sinov-ishga.cjs'), path.join(D, n)], { encoding: 'utf8', env: { ...process.env, IQROR_SINOV_MS: '3000' }, timeout: 20000 }); };
+  const srvJs = pre => `const http=require('http'),net=require('net'),fs=require('fs'),cp=require('child_process');const R=[];${pre}
+http.createServer((q,s)=>{s.writeHead(q.url==='/health'?200:404);s.end('ok')}).listen(8790,'127.0.0.1',function(){console.log('PORT',this.address().port)});`;
+  let r = app('ok.cjs', srvJs(`net.connect(9,'127.0.0.1').on('error',e=>console.log('NET',e.message));fetch('http://127.0.0.1:9/').catch(()=>console.log('FETCH rad'));try{cp.execSync('true')}catch(e){console.log('CP',e.message)}try{fs.writeFileSync('${D}/yozildi','x')}catch(e){console.log('FS',e.message)}`));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /CP sinov: yangi jarayon taqiqlangan/); assert.match(r.stdout, /FS sinov: faylga yozish taqiqlangan/); assert.match(r.stdout, /NET sinov: tashqi ulanish taqiqlangan/);
+  assert.ok(!/PORT 8790/.test(r.stdout)); assert.ok(!fs.existsSync(path.join(D, 'yozildi')));
+  assert.notEqual(app('404.cjs', "require('http').createServer((q,s)=>{s.writeHead(500);s.end()}).listen(8790)").status, 0);
+  assert.notEqual(app('yiqildi.cjs', "throw new Error('x')").status, 0);
+  assert.notEqual(app('portsiz.cjs', 'setInterval(()=>{},1000)').status, 0, 'port ochilmasa — xato');
+});
+
 // ================================================================ R10-3 / R10-6: backup.sh
 function bkEnv() {
   const root = path.join(TMP, 'bk' + (++seq));
@@ -509,6 +663,38 @@ test('backup.sh (R10-6): sirlar arxivida Supabase docker compose fayllari (overr
   assert.match(r2.out, /sirlar: topilmadi .*docker-compose\.yml/);
 });
 
+test('backup.sh: kirish hisoblari olinmasa — baza saqlanadi (kod 0), lekin oxirida ❌ «ZAXIRA CHALA» (yashil ko\'rinib qolmaydi)', { skip: BK_SKIP, timeout: 120000 }, () => {
+  const W = bkEnv(); fs.writeFileSync(path.join(W.V, 'a.txt'), 'x');
+  let r = W.run(); assert.equal(r.code, 0, r.out); assert.doesNotMatch(r.out, /ZAXIRA CHALA/);
+  fs.writeFileSync(path.join(W.ST, 'auth-fail'), '');
+  r = W.run({}, { dayOffset: 1 });
+  assert.equal(r.code, 0, r.out); assert.match(r.out, /backup OK .*\(auth YO‘Q\)[\s\S]*❌ .*ZAXIRA CHALA — olinmadi: kirish hisoblari \(auth\)/);
+  assert.ok(lastLines(r.out, 3).some(l => l.startsWith('❌')), r.out);
+});
+
+test('install-alert-cron.sh: bitta qator, takrorlanmaydi, boshqa qatorlar saqlanadi; crontab o\'qilmasa — yozilmaydi; --remove', { skip: E2E_SKIP, timeout: 120000 }, () => {
+  const sb = sandbox({ enabled: true });
+  fs.writeFileSync(path.join(sb.OPT, 'auth/backup-alert.cjs'), '');
+  const f = path.join(sb.S, 'install-alert.sh'); fs.writeFileSync(f, sandboxText(fs.readFileSync(path.join(ROOT, 'migration/deploy/install-alert-cron.sh'), 'utf8'), sb.S));
+  // soxta chown — «iqror» foydalanuvchisi sinov mashinasida yo'q
+  fs.writeFileSync(path.join(sb.S, 'bin/chown'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const other = '*/15 * * * * boshqa # ish\n'; fs.writeFileSync(path.join(sb.ST, 'crontab.iqror'), other);
+  fs.writeFileSync(path.join(sb.ST, 'crontab-broken'), ''); assert.equal(sb.cmd(`bash '${f}'`).status, 1); assert.equal(sb.read('crontab.iqror'), other);
+  fs.rmSync(path.join(sb.ST, 'crontab-broken'));
+  for (let i = 0; i < 2; i++) { const r = sb.cmd(`bash '${f}'`); assert.equal(r.status, 0, r.stdout + r.stderr); }
+  const c = sb.read('crontab.iqror'); assert.ok(c.startsWith(other)); assert.equal(count(c, '# iqror-backup-alert'), 1, c); assert.match(c, /20 \* \* \* \* cd .*\/auth && .*node backup-alert\.cjs/);
+  assert.equal(sb.cmd(`bash '${f}' --remove`).status, 0); assert.equal(sb.read('crontab.iqror'), other);
+});
+
+test('predeploy-checks.sql: chiqishda ism yo\'q (log va terminalda qoladi) — faqat ID va sonlar', () => {
+  const t = fs.readFileSync(path.join(ROOT, 'migration/deploy/predeploy-checks.sql'), 'utf8');
+  assert.doesNotMatch(t, /coalesce\((t\.)?name\b|s\.name\b|select [^;]*\bid, name\b/);
+});
+
+test('RESTORE.md §2: repo jonli branch bilan olinadi (asosiy branch eski)', () => {
+  assert.match(fs.readFileSync(path.join(ROOT, 'migration/deploy/RESTORE.md'), 'utf8'), new RegExp('git clone -b ' + BRANCH.replace('/', '\\/') + ' '));
+});
+
 // ================================================================ R10-2: lockfile'lar
 test('lockfile\'lar (R10-2): server/ auth/ payments/ ai-assistant/ — package-lock.json (v3) package.json bilan mos, aniq versiyalar (supabase-js = sb/_core.js), o\'rnatish skriptisiz, registry.npmjs.org; gitignore ularni chiqarib tashlamaydi', () => {
   const core = fs.readFileSync(path.join(ROOT, 'sb/_core.js'), 'utf8').match(/@supabase\/supabase-js@([0-9.]+)/)[1];
@@ -576,8 +762,8 @@ test('fin-ko4sign.sql (R10-5): pkcs7 cheklovi PostgreSQL kanonik ko\'rinishida (
   assert.match(t, /alter table public\.fin_ko4_signs drop constraint if exists fin_ko4_signs_pkcs7_check;\nalter table public\.fin_ko4_signs add constraint fin_ko4_signs_pkcs7_check\n  check \(pkcs7 is null or \(length\(pkcs7\) >= 100 and length\(pkcs7\) <= 65536 and pkcs7 ~ /);
 });
 
-test('bash -n: deploy.sh, full-deploy.sh, backup.sh', () => {
-  for (const f of ['deploy.sh', 'migration/deploy/full-deploy.sh', 'migration/deploy/backup.sh']) {
+test('bash -n: deploy.sh, full-deploy.sh, backup.sh, lib.sh, rollback.sh', () => {
+  for (const f of ['deploy.sh', 'migration/deploy/full-deploy.sh', 'migration/deploy/backup.sh', 'migration/deploy/lib.sh', 'migration/deploy/rollback.sh', 'migration/deploy/install-alert-cron.sh', 'migration/chain.sh']) {
     const r = spawnSync('bash', ['-n', path.join(ROOT, f)], { encoding: 'utf8' });
     assert.equal(r.status, 0, f + ': ' + r.stderr);
   }

@@ -33,6 +33,7 @@ chain_files(){
 }
 TAIL=$(chain_files | tail -3 | paste -sd' ' -)
 [ "$TAIL" = "rls-timing.sql rls-plpgsql.sql rls-initplan.sql" ] || { echo "chain.sh: run-all.sql'dagi OXIRGI uch fayl «rls-timing.sql rls-plpgsql.sql rls-initplan.sql» bo'lishi shart (hozir: ${TAIL:-topilmadi}) — yangi migratsiyani rls-timing.sql dan OLDIN qo'shing" >&2; exit 1; }
+[ "$(chain_files | head -1)" = chain-lock.sql ] || { echo "chain.sh: run-all.sql'dagi BIRINCHI fayl chain-lock.sql bo'lishi shart" >&2; exit 1; }
 echo "\\set ON_ERROR_STOP on"
 # Zanjir belgisi: har bir fayl boshidagi qo'riqchi (\if :{?iqror_chain}) faylni ALOHIDA ishga tushirishni rad etadi.
 echo "\\set iqror_chain 1"
@@ -41,17 +42,16 @@ echo "\\set iqror_chain 1"
 echo "begin;"
 # Migratsiya paytidagi ma'lumot tuzatishlari o'zgarishlar tarixiga (change_log) yozilmasin — faqat shu tranzaksiyada.
 echo "set local iqror.migrating = '1';"
-# Avtomatik tozalovchi (autovacuum) bilan o'zaro qulflanish bo'lmasin: zanjir jadval huquqlari va indekslarini o'zgartirayotganda
-#   autovacuum o'sha jadvalda ishlab, shu tranzaksiyani kutib qolsa, PostgreSQL ulardan birini «deadlock detected» bilan bekor
-#   qiladi — zanjir bekor bo'lishi mumkin edi (lokal sinovda kuzatilgan; baza o'zgarmaydi, lekin o'rnatish qaytadan kerak bo'ladi).
-#   Shu sabab boshida mavjud public / app jadvallari SHARE UPDATE EXCLUSIVE rejimida qulflanadi: ilovaning o'qish va yozishi
-#   to'xtamaydi, autovacuum esa tranzaksiya tugaguncha bu jadvallarga kirmaydi (ishlab turgani bo'lsa — PostgreSQL uni
-#   deadlock_timeout dan keyin o'zi to'xtatadi, chunki zanjir hali hech narsani o'zgartirmagan).
-#   Faqat zanjir egasi qulflay oladigan jadvallar (UPDATE / DELETE / TRUNCATE huquqi) — boshqa egalikdagi jadval o'rnatishni to'xtatmaydi.
-echo "do \$iqror_lock\$ declare r record; begin for r in select c.oid::regclass as t from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'app') and c.relkind in ('r', 'p') and (has_table_privilege(c.oid, 'UPDATE') or has_table_privilege(c.oid, 'DELETE') or has_table_privilege(c.oid, 'TRUNCATE')) order by c.oid loop execute format('lock table %s in share update exclusive mode', r.t); end loop; end \$iqror_lock\$;"
+# Birinchi fayl — chain-lock.sql: hamma jadval bir martada qulflanadi (autovacuum va ochiq sahifalar bilan o'zaro qulflanish bo'lmasin).
 for f in $(chain_files); do
   [ -f "$HERE/$f" ] || { echo "chain.sh: '$f' topilmadi (run-all.sql'da bor, papkada yo'q)" >&2; exit 1; }
   echo "\\echo '-> $f'"
   cat "$HERE/$f"; echo
 done
+# Sayt qancha kutgani (qulf olingandan commit'gacha) — deploy chiqishida ko'rinadi.
+echo "do \$iqror_lock\$ begin if nullif(current_setting('iqror.lock_at', true), '') is not null then raise notice 'qulf: sahifalar % ms kutdi', round(extract(epoch from clock_timestamp() - current_setting('iqror.lock_at')::timestamptz) * 1000); end if; end \$iqror_lock\$;"
 echo "commit;"
+echo "\\echo 'ZANJIR-YAKUNLANDI'"   # deploy.sh: commit bo'ldi — bundan keyingi qadam xatosi bazani bekor qilmaydi
+# Faqat o'qiydigan sekin ogohlantirishlar — commit'dan KEYIN (jadvallar qulfsiz: sayt ularni kutmaydi).
+echo "set lock_timeout = 0; set jit = off;"
+sed -n '/^-- >>> COMMITDAN KEYIN/,/^-- <<< COMMITDAN KEYIN/p' "$HERE/run-all.sql"

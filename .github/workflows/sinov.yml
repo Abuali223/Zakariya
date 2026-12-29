@@ -1,0 +1,81 @@
+# Avtomatik sinovlar: har push va pull request'da. FAQAT sinaydi — joylamaydi, serverga ulanmaydi, kalit (secret) ishlatmaydi,
+#   npm paketi ham o'rnatmaydi. Lokal kompyuterda ham xuddi shu buyruqlar:
+#     bash tests/run-node.sh ; bash tests/run-node.sh joylash ; bash migration/run-tests.sh
+name: Sinovlar
+
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sinov-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  node:
+    name: Sahifa va server kodi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4.1.0
+        with:
+          node-version: 24
+      - name: Sinovlar
+        run: SINOV_LOG="$RUNNER_TEMP/log" bash tests/run-node.sh
+
+  baza:
+    name: Baza zanjiri va SQL sinovlari
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        qism: [toplam, poyga, yuklama]
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4.1.0
+        with:
+          node-version: 24
+      - name: Vaqtinchalik PostgreSQL 16 (faqat soket, tarmoqqa ochilmaydi)
+        run: |
+          B=/usr/lib/postgresql/16/bin; D="$RUNNER_TEMP/pg"; S=$(mktemp -d /tmp/pg.XXXXXX)
+          "$B/initdb" -D "$D" -U postgres -A trust -E UTF8 --locale=C.UTF-8 >/dev/null
+          "$B/pg_ctl" -D "$D" -w -l "$RUNNER_TEMP/pg.log" -o "-k $S -c listen_addresses='' -c timezone=UTC -c fsync=off -c max_connections=100 -c max_locks_per_transaction=256" start
+          echo "PGHOST=$S" >> "$GITHUB_ENV"; echo "PGPORT=5432" >> "$GITHUB_ENV"; echo "PGUSER=postgres" >> "$GITHUB_ENV"
+      - name: Sinovlar
+        run: SINOV_LOG="$RUNNER_TEMP/log" bash migration/run-tests.sh ${{ matrix.qism }}
+
+  joylash:
+    name: Joylash, zaxira va tiklash skriptlari
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4.1.0
+        with:
+          node-version: 24
+      - name: Ubuntu paketlari (bo'lmasa nginx va shifrlangan zaxira sinovlari o'tkazib yuborilardi)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends age rclone nginx python3-yaml curl
+          sudo systemctl stop nginx apache2 2>/dev/null || true
+      - name: Sinovlar (soxta server papkalarida; root faqat fayl egaligi uchun)
+        run: |
+          sudo git config --system --add safe.directory '*'
+          sudo env "PATH=$PATH" SINOV_LOG="$RUNNER_TEMP/log" SINOV_SEK=1500 bash tests/run-node.sh joylash

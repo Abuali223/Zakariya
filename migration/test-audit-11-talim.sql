@@ -57,7 +57,8 @@ update public.users set "homeroomClasses" = '["uz-7-B"]' where id = 'U_H7';     
 insert into public.students (id, "studentId", name, grade, "classLetter", lang, "payStatus", "stopFrom", "exitAt") values
   ('IQ-0501','IQ-0501','Sinov Besh A',5,'A','uz','','',null),
   ('IQ-0502','IQ-0502','Sinov Kochadi',5,'A','uz','','',null),
-  ('IQ-0503','IQ-0503','Sinov Chiqqan',5,'A','uz','chiqdi',to_char(app.tashkent_now(), 'YYYY-MM') || '-01',to_char(app.tashkent_now(), 'YYYY-MM') || '-01'),
+  -- shu o'quv yilida chiqqan (sentyabrda ham: o'quv yili boshi — 2-sentyabr)
+  ('IQ-0503','IQ-0503','Sinov Chiqqan',5,'A','uz','chiqdi',greatest(date_trunc('month', app.tashkent_now())::date, make_date(app.acad_year_start(app.tashkent_now()::date), 9, 2))::text,greatest(date_trunc('month', app.tashkent_now())::date, make_date(app.acad_year_start(app.tashkent_now()::date), 9, 2))::text),
   ('fbL1','','Sinov Eski Kalit',5,'A','uz','','',null),
   ('IQ-0701','IQ-0701','Sinov Yetti B',7,'B','uz','','',null),
   ('IQ-0702','IQ-0702','Sinov Yetti B Ikki',7,'B','uz','','',null),

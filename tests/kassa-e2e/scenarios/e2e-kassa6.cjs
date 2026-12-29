@@ -125,13 +125,18 @@ const allErrs = [];
 
   // ---------------- 5) F1.11: kassa ishga tushgach HR maosh bera olmaydi (tugma yo'q); telefon
   {
-    const hr = q(`select id from public.users where role = 'hr' and coalesce(status, 'active') = 'active' limit 1`);
-    if (hr) {
-      const h = await login(hr);
-      const can = await h.pg.evaluate(() => typeof canPaySalary === 'function' ? canPaySalary() : 'yo‘q').catch(() => 'xato');
-      ok('HR menejer: kassa ishga tushgach maosh berish huquqi yo‘q (server ham rad etadi)', can === 'yo‘q' || can === false || can === 'xato', can);
-      await h.ctx.close();
-    } else ok('HR menejer: sinov urug‘ida HR yo‘q — server tekshiruvi SQL sinovida (S4b)', true);
+    // sahifa skripti modul: ichki funksiyani tashqaridan chaqirib bo'lmaydi — shuning uchun KO'RINADIGAN tugmalar va bazaning o'zi tekshiriladi
+    const HR = 'u_hr_k6', mon = pme.slice(0, 7);
+    q(`insert into public.users (id, email, name, role, status, verified, "extraRoles") values ('${HR}', 'hr.k6@example.org', 'Sinov Kadrlar', 'hr', 'active', true, '[]') on conflict (id) do nothing`);
+    const h = await login(HR);
+    await h.tab('staffatt'); await h.pg.waitForSelector('#sa-mode', { timeout: 15000 }); await h.pg.selectOption('#sa-mode', 'month'); await h.pg.fill('#sa-month', mon); await h.pg.dispatchEvent('#sa-month', 'change');
+    await h.pg.waitForFunction(m => (document.querySelector('#pr-card') || {}).textContent?.includes('Oylik vedomost — ' + m), mon, { timeout: 20000 }); await h.pg.waitForTimeout(500);
+    const pay = await h.pg.$$eval('#pr-pay, [data-paysal]', a => a.length);
+    ok('HR menejer: oylik hisobot ochiladi, lekin «Oylik» / «Oylik tarqatish» tugmalari yo‘q', pay === 0, pay);
+    let hrErr = 'O‘TDI';
+    try { asUser(HR, `select public.kassa_salary_pay(jsonb_build_object('id', 'sp_k6_hr', 'method', 'cash', 'teacherId', 'IQT-001', 'payeeRef', 'teachers:' || coalesce((select id from public.teachers where "teacherId" = 'IQT-001'), 'x'), 'month', '${mon}', 'gross', 1000, 'advance', 0, 'net', 1000, 'paid', 1000, 'date', '${today}'))::text`); } catch (e) { hrErr = String(e.stderr || e.message); }
+    ok('HR menejer: server ham maosh berishni rad etadi, iz qolmaydi', /kassa:cash_role/.test(hrErr) && q(`select count(*) from public.salary_payments where id = 'sp_k6_hr'`) === '0', hrErr);
+    await h.ctx.close();
     const p = await login(ids.R_DIR, { width: 390, height: 844 }); await p.kassaReady(); await p.period();
     const mw = await p.pg.evaluate(() => { const m = document.querySelector('#modal'); return m.scrollWidth - m.clientWidth; });
     ok('telefon: «Davr» oynasi gorizontal siljimaydi', mw <= 1, mw);

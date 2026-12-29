@@ -318,6 +318,9 @@ begin
 end $$;
 create or replace function app.tashkent_now() returns timestamp language sql stable as $$ select coalesce(nullif(current_setting('zz.now', true), '')::timestamp, now() at time zone 'Asia/Tashkent') $$;
 create temp table snap as select (select count(*) from public.homework) h, (select count(*) from public.homework_marks) hm, (select count(*) from public.students) s, (select count(*) from public.users) u, (select count(*) from public.child_claims) c, (select count(*) from public.chat_settings) st, (select count(*) from public.chat_off) o;
+-- yuqoridagi xabarlar haqiqiy soatda yozilgan: sinov yilida (1-iyul 2027) qaysi kuni yurgizilsa ham 30-iyundan OLDINGI bo'lsin
+update public.chat_messages set "createdAt" = least("createdAt", '2027-06-01 10:00+05');
+update public.chat_reads set "readAt" = least("readAt", '2027-06-01 10:00+05');
 select set_config('zz.now', '2027-06-30 23:59:59', true) \g /dev/null
 select zz.chk('H01 chegara: 30-iyun 23:59 da — hali o''tgan yilniki; 1-iyul 00:00 da — shu yilniki',
   zz.q($q$select to_char(app.chat_cutoff() at time zone 'Asia/Tashkent', 'YYYY-MM-DD HH24:MI')$q$) || '|' || set_config('zz.now', '2027-07-01 00:00:00', true) || '|' || zz.q($q$select to_char(app.chat_cutoff() at time zone 'Asia/Tashkent', 'YYYY-MM-DD HH24:MI')$q$), '^2026-07-01 00:00\|.*\|2027-07-01 00:00$');
@@ -348,9 +351,13 @@ select zz.chk('H08 yuborilmay qolgan fayl 24 soatdan, yashirilgan xabar fayli 30
   zz.q($q$with a as (insert into public.chat_files ("messageId",path,name,mime,size,"classKey",subject,"uploadedBy","createdAt") values (zz.id('y1'),'p1','a','image/png',1,'c','s','u',now()),(zz.id('y2'),'p2','a','image/png',1,'c','s','u',now()),(null,'p3','a','image/png',1,'c','s','u',now()-interval '25 hours'),(null,'p4','a','image/png',1,'c','s','u',now()-interval '2 hours') returning 1) select count(*)::text from a$q$) || '|' ||
   zz.q($q$select string_agg(path, ',' order by path) from app.chat_due_files() where path like 'p_'$q$), '^2\|4\|p1,p3$');
 
+-- ===== I. Tezlik: jsonb / jadval funksiyali RPC'larda JIT o'chiq (aks holda har chaqiruvga 0,3–0,7 s protsessor) =====
+select zz.chk('I01 chat RPC''lari JIT''siz', zz.q($q$select string_agg(p.proname, ',' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace
+  and p.proname in ('chat_rooms','chat_threads','chat_list','chat_send','chat_admin','chat_reports_list') and 'jit=off' = any(p.proconfig)$q$), '^chat_admin,chat_list,chat_reports_list,chat_rooms,chat_send,chat_threads$');
+
 select 'XATO  ' || name || E'\n      olindi: ' || got || E'\n      kutildi: ' || pat from zz.res where not ok order by n;
 select 'test-chat: ' || count(*) filter (where ok) || ' / ' || count(*) from zz.res;
-\set kutilgan 87
+\set kutilgan 88
 do $$ begin if exists (select 1 from zz.res where not ok) then raise exception 'test-chat: XATO bor'; end if; end $$;
 select count(*) = :kutilgan as soni from zz.res \gset
 \if :soni

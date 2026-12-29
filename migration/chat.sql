@@ -349,7 +349,7 @@ drop function if exists public.chat_send(uuid, text, text, text, text, text, tex
 create or replace function public.chat_send(p_id uuid, p_class text, p_subject text, p_student text, p_body text,
                                             p_kind text default 'msg', p_due text default null, p_files uuid[] default null, p_as text default null,
                                             p_family boolean default false) returns jsonb
-language plpgsql volatile security definer set search_path = public, app, pg_temp as $$
+language plpgsql volatile security definer set search_path = public, app, pg_temp set jit = off as $$
 declare c public.chat_settings := app.chat_cfg(); v_sid text := nullif(p_student, ''); v_acc text; v_body text := btrim(coalesce(p_body, ''), E' \n\r\t');
         v_kind text := coalesce(nullif(p_kind, ''), 'msg'); v_due text := nullif(p_due, ''); v_name text; v_n int; v_max int; f public.chat_files; o record;
         v_files uuid[] := array(select distinct x from unnest(coalesce(p_files, '{}'::uuid[])) x where x is not null); m public.chat_messages;
@@ -410,7 +410,7 @@ end $$;
 drop function if exists public.chat_list(text, text, text, bigint, int);   -- 2026-12-25 gacha: p_family siz
 create or replace function public.chat_list(p_class text, p_subject text, p_student text default null, p_before bigint default null, p_limit int default 50,
                                             p_family boolean default false) returns jsonb
-language plpgsql volatile security definer set search_path = public, app, pg_temp as $$
+language plpgsql volatile security definer set search_path = public, app, pg_temp set jit = off as $$
 declare v_sid text := nullif(p_student, ''); v_acc text := app.chat_acc(p_class, p_subject, v_sid, p_family); v jsonb; v_lim int := least(greatest(coalesce(p_limit, 50), 1), 100);
         v_can boolean := false;
 begin
@@ -446,11 +446,13 @@ language sql stable security definer set search_path = public, app, pg_temp as $
      and m.seq > coalesce((select r.seq from public.chat_reads r where r.uid = app.uid() and r."classKey" = p_ck and r.subject = p_subj and r."studentId" = coalesce(p_sid, '')), 0)
 $$;
 
+-- «set jit = off» (chat_rooms, chat_threads, chat_list, chat_send, chat_admin, chat_reports_list): jsonb_array_elements_text va jadval qaytaruvchi
+--   funksiyalar sabab reja bahosi juda katta chiqadi va JIT har chaqiruvga 0,3–0,7 s qo'shardi; so'rovning o'zi 2–90 ms (sales-role.sql bilan bir xil yechim).
 -- Foydalanuvchining xonalari + umumiy holat (chegaralar, keyingi tozalash kuni, ogohlantirish).
 -- p_family — kabinet: xodim roli qanday bo'lsa ham faqat o'z farzandlarining xonalari; 'kids' — farzandlar va sinfi (xona chiqmasa, sababini aytish uchun).
 drop function if exists public.chat_rooms();   -- 2026-12-25 gacha: p_family siz
 create or replace function public.chat_rooms(p_family boolean default false) returns jsonb
-language plpgsql stable security definer set search_path = public, app, pg_temp as $$
+language plpgsql stable security definer set search_path = public, app, pg_temp set jit = off as $$
 declare c public.chat_settings := app.chat_cfg(); v jsonb := '[]'::jsonb; v_end date; v_today date := app.tashkent_now()::date; v_role text; v_fam boolean := coalesce(p_family, false); v_adm boolean := app.is_admin() and not coalesce(p_family, false);
 begin
   if app.uid() is null then raise exception 'Kirish kerak' using errcode = '42501'; end if;
@@ -495,7 +497,7 @@ end $$;
 
 -- O'qituvchi / Direktor: xonadagi o'quvchilar va oxirgi yozishma.
 create or replace function public.chat_threads(p_class text, p_subject text) returns jsonb
-language plpgsql stable security definer set search_path = public, app, pg_temp as $$
+language plpgsql stable security definer set search_path = public, app, pg_temp set jit = off as $$
 declare v_acc text := app.chat_acc(p_class, p_subject, null);
 begin
   if v_acc is null or v_acc not in ('admin', 'teacher') then raise exception 'Bu chat sizga biriktirilmagan' using errcode = '42501'; end if;
@@ -537,7 +539,7 @@ begin
     on conflict ("messageId", "byUid") do nothing;
 end $$;
 create or replace function public.chat_reports_list() returns jsonb
-language plpgsql stable security definer set search_path = public, app, pg_temp as $$
+language plpgsql stable security definer set search_path = public, app, pg_temp set jit = off as $$
 begin
   if not app.is_admin() then raise exception 'Faqat Direktor' using errcode = '42501'; end if;
   return (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'messageId', m.id, 'at', r."createdAt", 'by', r."byName", 'reason', r.reason, 'classKey', m."classKey",
@@ -554,7 +556,7 @@ end $$;
 
 -- ---------- 5) Direktor sozlamalari ----------
 create or replace function public.chat_admin() returns jsonb
-language plpgsql stable security definer set search_path = public, app, pg_temp as $$
+language plpgsql stable security definer set search_path = public, app, pg_temp set jit = off as $$
 begin
   if not app.is_admin() then raise exception 'Faqat Direktor' using errcode = '42501'; end if;
   return jsonb_build_object('settings', to_jsonb(app.chat_cfg()),

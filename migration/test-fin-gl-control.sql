@@ -52,6 +52,9 @@ create table if not exists zz.res (n serial, name text, got text, pat text, ok b
 truncate zz.res;
 create or replace function zz.chk(p_name text, p_got text, p_pat text) returns void language plpgsql as $$
 begin insert into zz.res (name, got, pat, ok) values (p_name, p_got, p_pat, coalesce(p_got ~ p_pat, false)); end $$;
+-- yozuv kiritilgan vaqt («kech kiritilgan» tekshiruvi) — sinov soatida (standart now() haqiqiy sana: 2027 yilda sinov soatidan o'tib ketardi)
+create or replace function zz.created() returns trigger language plpgsql as $$ begin new."createdAt" := app.fin_now(); return new; end $$;
+create trigger zz_created before insert on public.gl_entries for each row execute function zz.created();
 create or replace function zz.clock(p_t timestamptz) returns void language sql as $$
   insert into app.fin_clock (id, t) values (1, p_t) on conflict (id) do update set t = excluded.t $$;
 -- yozuv qisqachasi: tur kun | qator;qator … (qator: hisob D/K summa statiya {tahlil})

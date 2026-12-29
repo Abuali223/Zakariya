@@ -8,11 +8,12 @@
  *   QILADIMI — Eskiz'ga kirib shablonlar ro'yxati so'raladi, SMS yuborilmaydi; auth.health.eskizCheck: false — faqat kalit
  *   borligi; balans — faqat auth.health.eskizBalance: true bo'lsa), pay / ai (127.0.0.1 dagi /health), payments (oxirgi muvaffaqiyatli
  *   onlayn to'lov — payments jadvalidan), backup (oxirgi «backup OK» — zaxira log faylidan), offsite (serverdan tashqaridagi shifrlangan
- *   nusxa — migration/deploy/offsite.sh yozadigan status.json; sozlanmagan bo'lsa — kulrang).
+ *   nusxa — migration/deploy/offsite.sh yozadigan status.json; sozlanmagan bo'lsa — kulrang), disk (bo'sh joy), cert (https sertifikati muddati).
  * Javob: { ok, at, checks:[{ key, name, ok:true|false|null, info, at?, ms }] } — ok:null = tekshirilmadi/sozlanmagan.
  *   Javobda SIR YO'Q: kalit, token, parol, ulanish manzili, email, telefon chiqmaydi — faqat holat, vaqt va qisqa sabab.
  * Sozlama (auth/config.json → auth.health, hammasi ixtiyoriy): backupLog (standart /var/log/iqror-backup.log; false — o'chiq),
- *   offsiteStatus (standart /var/lib/iqror-offsite/status.json; false — o'chiq), backupMaxAgeHours (26 — ikkala nusxa uchun), payPort (8790; 0 — o'chiq), aiPort (8791; 0 — o'chiq), eskizCheck (true), eskizBalance (false).
+ *   offsiteStatus (standart /var/lib/iqror-offsite/status.json; false — o'chiq), backupMaxAgeHours (26 — ikkala nusxa uchun), payPort (8790; 0 — o'chiq), aiPort (8791; 0 — o'chiq), eskizCheck (true), eskizBalance (false),
+ *   diskPath (standart /; false — o'chiq), diskMinPct (15), certHosts (standart — corsOrigin va supabaseUrl nomlari; false — o'chiq), certMinDays (14).
  */
 const fs = require('fs');
 
@@ -70,6 +71,19 @@ function eskizCreds(s) {
   if (!email && tok) return !PLACEHOLDER.test(tok);
   return !!email && /@/.test(email) && !PLACEHOLDER.test(email) && !!pass && !PLACEHOLDER.test(pass);
 }
+// Diskdagi bo'sh joy: { free, size } baytda (root'ga ajratilgan zaxira hisoblanmaydi).
+async function diskFree(p) { const s = await fs.promises.statfs(p); return { free: Number(s.bavail) * Number(s.bsize), size: Number(s.blocks) * Number(s.bsize) }; }
+// Sayt sertifikati tugash vaqti (ms): shu serverdagi nginx'dan SNI bilan (internetga chiqilmaydi). Ulanib bo'lmasa — istisno.
+function certEnd(host, ms) {
+  return new Promise((resolve, reject) => {
+    const s = require('tls').connect({ host: '127.0.0.1', port: 443, servername: host, rejectUnauthorized: false }, () => {
+      const c = s.getPeerCertificate(); s.destroy(); const t = Date.parse((c && c.valid_to) || '');
+      Number.isFinite(t) ? resolve(t) : reject(Object.assign(new Error('cert'), { code: 'NOCERT' }));
+    });
+    s.setTimeout(ms, () => s.destroy(Object.assign(new Error('timeout'), { code: 'TIMEOUT' })));
+    s.on('error', reject);
+  });
+}
 const isActive = u => { const s = String((u && u.status) || ''); return s === '' || s === 'active'; };
 
 function makeDeepHealth(deps) {
@@ -80,12 +94,20 @@ function makeDeepHealth(deps) {
   const get = deps.httpGet || httpGet;
   const tail = deps.readTail || readTail;
   const clock = deps.now || Date.now;
+  const disk = deps.diskFree || diskFree, cert = deps.certEnd || certEnd;
   const supaUrl = String(deps.supabaseUrl || '').replace(/\/+$/, '');
   const port = (v, def) => (v === 0 || v === false) ? 0 : (Number(v) > 0 ? Number(v) : def);
   const PAY = port(H.payPort, 8790), AI = port(H.aiPort, 8791);
   const LOG = H.backupLog === false ? '' : String(H.backupLog || '/var/log/iqror-backup.log');
   const OFFS = H.offsiteStatus === false ? '' : String(H.offsiteStatus || '/var/lib/iqror-offsite/status.json');
   const MAXH = Number(H.backupMaxAgeHours) > 0 ? Number(H.backupMaxAgeHours) : 26;
+
+  const DISK_MIN = Number(H.diskMinPct) > 0 ? Number(H.diskMinPct) : 15, CERT_DAYS = Number(H.certMinDays) > 0 ? Number(H.certMinDays) : 14;
+  // Sertifikati tekshiriladigan nomlar: sozlamada (certHosts) yoki sayt manzili (corsOrigin) va https'li API manzilidan.
+  const hostOf = u => { try { const x = new URL(String(u).trim()); return x.protocol === 'https:' ? x.hostname : ''; } catch (_) { return ''; } };
+  const A = deps.cfg || {};
+  const HOSTS = H.certHosts === false ? [] : [...new Set(Array.isArray(H.certHosts) ? H.certHosts.map(String)
+    : [...(Array.isArray(A.corsOrigin) ? A.corsOrigin : String(A.corsOrigin || '').split(',')), supaUrl].map(hostOf))].filter(Boolean).slice(0, 4);
 
   async function checkDb() {
     const { error } = await sb.from('config').select('id').limit(1);
@@ -144,12 +166,16 @@ function makeDeepHealth(deps) {
     lines.forEach((ln, i) => { if (/backup OK/.test(ln)) addNight(i === okIdx ? at : tOf(ln)); });
     const nights7 = Math.min(7, nights.size);
     if (okIdx < 0) return { ok: false, nights7, info: errIdx >= 0 ? 'zaxira xato bilan tugagan (muvaffaqiyatlisi yo‘q)' : 'logda muvaffaqiyatli zaxira yo‘q' };
-    if (errIdx > okIdx) return { ok: false, at, nights7, info: 'oxirgi urinish xato bilan tugagan' };
+    // Chala zaxira — qizil: kirish hisoblari yoki kalitlar bo'lmasa, avariya kuni undan tiklab bo'lmaydi.
+    const okLn = lines[okIdx], nf = /(\d+) tasi yo.q/.exec(okLn);
+    const miss = [/auth YO/.test(okLn) ? 'auth' : '', /storage YO/.test(okLn) ? 'storage' : '', /metama.lumoti YO/.test(okLn) ? 'storage metama’lumoti' : '', /sirlar YO/.test(okLn) ? 'sirlar' : ''].filter(Boolean);
+    const partial = miss.length ? `chala: ${miss.join(', ')} YO‘Q` : nf ? `chala: ${nf[1]} ta sozlama fayli topilmagan (nomi — zaxira jurnalida)` : '';
+    if (errIdx > okIdx) return { ok: false, at, nights7, info: partial || 'oxirgi urinish xato bilan tugagan' };
     if (!at) return { ok: false, nights7, info: 'vaqtini aniqlab bo‘lmadi' };
     const ageH = (clock() - Date.parse(at)) / 3600e3;
-    const miss = [/auth YO/.test(lines[okIdx]) ? 'auth' : '', /storage YO/.test(lines[okIdx]) ? 'storage' : '', /metama.lumoti YO/.test(lines[okIdx]) ? 'storage metama’lumoti' : '', /sirlar YO/.test(lines[okIdx]) ? 'sirlar' : ''].filter(Boolean);
     if (ageH > MAXH) return { ok: false, at, nights7, info: `${Math.floor(ageH)} soatdan beri yangi zaxira yo‘q` };
-    return { ok: true, at, nights7, info: 'muvaffaqiyatli' + (miss.length ? ` (${miss.join(', ')} YO‘Q)` : '') };
+    if (partial) return { ok: false, at, nights7, info: partial };
+    return { ok: true, at, nights7, info: 'muvaffaqiyatli' };
   }
   // Tashqi nusxa: oxirgi YETIB BORGAN to'plamdagi ma'lumot qachonniki (dataAt) — «ishga tushdi» emas. Ogohlantirish (masalan jadval keskin
   //   kamaygan) ham qizil: Direktor ko'rishi kerak.
@@ -168,6 +194,21 @@ function makeDeepHealth(deps) {
     return { ok: true, at, info: 'yetib borgan, tekshirilgan' };
   }
 
+  async function checkDisk() {
+    if (H.diskPath === false) return { ok: null, info: 'tekshirilmaydi' };
+    const { free, size } = await disk(String(H.diskPath || '/'));
+    const pct = size > 0 ? Math.floor(free * 100 / size) : 0, info = `bo‘sh joy ${pct}% (${(free / 1073741824).toFixed(1)} GB)`;
+    return pct < DISK_MIN ? { ok: false, info: info + ' — kam: eski zaxiralarni ko‘chiring' } : { ok: true, info };
+  }
+  async function checkCert() {
+    if (!HOSTS.length) return { ok: null, info: 'sozlanmagan' };
+    const R = await Promise.all(HOSTS.map(async h => { try { return [h, await cert(h, T)]; } catch (_) { return [h, null]; } }));
+    const known = R.filter(r => r[1] != null).sort((a, b) => a[1] - b[1]);
+    if (!known.length) return { ok: null, info: 'tekshirib bo‘lmadi' };
+    const [h, end] = known[0], days = Math.floor((end - clock()) / 86400e3);
+    return days < CERT_DAYS ? { ok: false, info: days < 0 ? `${h}: muddati TUGAGAN` : `${h}: ${days} kundan keyin tugaydi` } : { ok: true, info: `kamida ${days} kun bor` };
+  }
+
   const LIST = [
     ['db', 'Baza (PostgreSQL)', checkDb],
     ['gotrue', 'Kirish tizimi (GoTrue)', checkGotrue],
@@ -177,6 +218,8 @@ function makeDeepHealth(deps) {
     ['payments', 'Oxirgi onlayn to‘lov', checkPayments],
     ['backup', 'Oxirgi zaxira', checkBackup],
     ['offsite', 'Tashqi nusxa (serverdan tashqarida)', checkOffsite],
+    ['disk', 'Serverda bo‘sh joy', checkDisk],
+    ['cert', 'Sayt sertifikati (https)', checkCert],
   ];
   async function run(key, name, fn) {
     const t0 = clock();

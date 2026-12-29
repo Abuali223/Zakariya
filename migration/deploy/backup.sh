@@ -347,6 +347,13 @@ case "$STKIND" in
   *) STNOTE=" (storage YO‘Q$([ -n "$STERR" ] && echo ' — xato, pastda'))";;
 esac
 echo "[$(date)] backup OK -> $OUT ($(du -h "$OUT" | cut -f1))$([ "$AUSAVED" = 1 ] && echo ' + auth' || echo ' (auth YO‘Q)')${STNOTE}$([ "$SMSAVED" = 1 ] && echo ' + storage metama’lumoti' || echo ' (storage metama’lumoti YO‘Q)')$([ "$SESAVED" = 1 ] && echo " + sirlar (${#SEC_REL[@]} fayl${SENOTE}$([ "${#SEC_MISS[@]}" -eq 0 ] || echo ", ${#SEC_MISS[@]} tasi yo‘q"))" || echo ' (sirlar YO‘Q)')${RCNOTE}; eski >$KEEP_DAYS kun (storage: oxirgi $STORAGE_KEEP_FULLS to‘liq nusxa) o'chirildi; bo'sh joy $(( $(free_kb) / 1024 )) MB"
+# Kirish hisoblari, storage yozuvlari yoki sirlar olinmagan bo'lsa — zaxira chala: tiklashda parollar yoki kalitlar bo'lmaydi. Baza saqlangan
+#   (chiqish kodi 0), lekin oxirida ❌ — «Tizim holati», ogohlantirish va full-deploy ko'radi.
+CHALA=""
+[ "$AUSAVED" = 1 ] || CHALA="$CHALA, kirish hisoblari (auth)"
+[ "$SMSAVED" = 1 ] || CHALA="$CHALA, storage metama'lumoti"
+[ "$SESAVED" = 1 ] || CHALA="$CHALA, sirlar (kalit va sozlamalar)"
+[ -z "$CHALA" ] || echo "❌ [$(date)] ZAXIRA CHALA — olinmadi: ${CHALA#, }. Baza saqlandi; sababi yuqoridagi ⚠️ qatorlarda"
 # Storage olinmagan bo'lsa — OXIRGI qatorlardan biri ❌ (admin «Tizim holati» va full-deploy log oxirini o'qiydi).
 [ -z "$STERR" ] || echo "❌ [$(date)] storage (rasm/video) zaxirasi OLINMADI: $STERR — baza, auth va sirlar saqlandi. Disk: df -h $BACKUP_DIR"
 [ -z "$STALERT" ] || echo "❌ [$(date)] $STALERT. Disk: df -h $BACKUP_DIR"

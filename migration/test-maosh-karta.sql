@@ -11,7 +11,7 @@
 \set ON_ERROR_STOP on
 \pset format unaligned
 \pset tuples_only on
-\set kutilgan 37
+\set kutilgan 38
 begin;
 do $g$ begin
   if exists (select 1 from public.students) or exists (select 1 from public.cash_docs) then
@@ -119,6 +119,12 @@ select zz.chk('T02 karta qismi olib tashlansa ham hisoblash yozuvi aynan o''sha'
 update public.payroll_lines l set "cardDue" = least(l.payable, coalesce((select s."cardPay" from public.staff s where s."staffId" = l."personId"), (select t."cardPay" from public.teachers t where t."teacherId" = l."personId"), 0)) where l."runId" = '2026-12';
 select zz.as('U_DIR', $q$select public.fin_gl_payroll_tax_set('{"from":"2027-01","pit":12,"inps":0.1,"social":12}'::jsonb)::text$q$) as t3 \gset
 select zz.chk('T03 soliqlar yoqilsa JShDS butun hisoblangan maoshdan (10 mln × 12 % = 1,2 mln), faqat karta qismidan emas', trim_scale(app.payroll_pit('2027-01','staff','s1',10000000,0,0))::text, '^1200000$');
+-- butun so'mga yaxlitlash: 354 000,24 — pastga, 354 000,84 — yuqoriga; roppa-rosa yarim (12,5 % dan 12 500,5) — yuqoriga
+select zz.as('U_DIR', $q$select public.fin_gl_payroll_tax_set('{"from":"2027-01","pit":12.5,"inps":0.1,"social":12}'::jsonb)::text$q$) as t3 \gset
+select trim_scale(app.payroll_pit('2027-01','staff','s1',100004,0,0)) as t3h \gset
+select zz.as('U_DIR', $q$select public.fin_gl_payroll_tax_set('{"from":"2027-01","pit":12,"inps":0.1,"social":12}'::jsonb)::text$q$) as t3 \gset
+select concat_ws(' ', trim_scale(app.payroll_pit('2027-01','staff','s1',2950002,0,0)), trim_scale(app.payroll_pit('2027-01','staff','s1',2950007,0,0))) as t3r \gset
+select zz.chk('T03b JShDS yaxlitlash: pastga, yuqoriga, yarim so''m — yuqoriga', :'t3r' || ' ' || :'t3h', '^354000 354001 12501$');
 
 -- ===== P) to'lov: karta + naqd =====
 select left(zz.as('U_DIR', $q$select public.fin_org_set('{"kassaGoLive":"2027-01-04","t1":1000000,"l1":200000,"orgCashMax":1000000000}')::text$q$), 0)
