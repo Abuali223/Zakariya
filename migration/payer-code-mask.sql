@@ -248,6 +248,9 @@ begin
   -- Kod ko'radigan xodim — Direktor tasdig'igacha 'pending' (yuqoridagi izoh). Javob bog'lanishning HAQIQIY holatidan: avvalgi so'rov
   --   hali kutilayotgan bo'lsa — yana «kutmoqda» (ikkinchi qator yaratilmaydi), Direktor tasdiqlagan bo'lsa — ok.
   v_review := app.is_zavuch() or app.is_reception();
+  -- Bir bola bo'yicha so'rov va tasdiqlar navbat bilan (child_claim_decide ham): parallel ikki so'rov bir-birini ko'rmay, ikkalasi ham darhol
+  --   faol bo'lib qolmasin. Tartib: avval bola qulfi, keyin hisob qulfi (pastda).
+  perform pg_advisory_xact_lock(hashtext('iqror_claim_kid:' || v_doc));
   -- R7-1: shu bolaga (aynan shu qator — claim_row) boshqa bloklanmagan hisobning FAOL bog'lanishi bormi (o'zining eski kalitli
   --   bog'lanishi hisoblanmaydi). Direktor — tekshirilmaydi.
   v_linked := not v_review and not app.is_admin() and exists (

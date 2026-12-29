@@ -56,6 +56,10 @@ begin
     raise exception 'Farzand bog''lanishini faqat Direktor tasdiqlaydi (telefoni mos kelmagan ota-onani — o''z sinfi rahbari)' using errcode = '42501';
   end if;
   if coalesce(p_id, '') = '' or p_approve is null then return jsonb_build_object('ok', false, 'reason', 'bad_request'); end if;
+  -- Bir bola bo'yicha qarorlar navbat bilan (claim_child ham shu qulfni oladi): aks holda bir vaqtdagi ikki tasdiq bir-birini ko'rmay,
+  --   ikkalasi ham faol bo'lardi va ikkinchisi Direktorga o'tmasdi. Qulfdan keyin holat qaytadan o'qiladi.
+  select app.claim_row(cc."studentId", cc.code) into v_doc from public.child_claims cc where cc.id = p_id;
+  if v_doc is not null then perform pg_advisory_xact_lock(hashtext('iqror_claim_kid:' || v_doc)); end if;
   select cc.status, cc.review, cc.uid, app.claim_row(cc."studentId", cc.code) into v_st, v_rv, v_uid, v_doc from public.child_claims cc where cc.id = p_id for update;
   if not found then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
   if v_st is distinct from 'pending' or (v_rv is null and not v_dir) then return jsonb_build_object('ok', false, 'reason', 'not_pending'); end if;
