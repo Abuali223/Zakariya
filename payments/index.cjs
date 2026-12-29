@@ -66,11 +66,14 @@ const getInvoice = async id => { const s = await db.collection('invoices').doc(S
  * ALMASHTIRILGAN (eski) kod ham — faqat TO'LOV uchun — qabul qilinadi (student_code_prev, migration/payer-code-mask.sql):
  * ota-ona Click/Uzum'da saqlab qo'ygan eski kod bilan to'lasa ham pul avtomatik biriktirilsin. Farzand ulash
  * (claim_child) esa faqat JORIY kod bilan. */
+// Kod jadvallarini o'qib bo'lmasa kod qoidalari ishlamaydi (to'lov biriktirilmaganlarga tushadi) — sababi jurnalda ko'rinsin: faqat baza
+//   xato kodi va jadval nomi (to'lovchi matni, kod, ism yozilmaydi).
+const codeReadErr = (table, e) => console.error('⚠️ to‘lov: ' + table + ' o‘qilmadi (' + String((e && e.code) || 'xato') + ') — kod bo‘yicha biriktirish ishlamadi');
 // Eski kodning egasi (o'quvchi doc id) — kod bitta o'quvchiniki bo'lsa, aks holda / o'qib bo'lmasa null.
 async function prevCodeOwner(code){
   try{ const snap = await db.collection('student_code_prev').where('code','==',code).get();
        const docs = snap.docs || []; return docs.length === 1 ? (String((docs[0].data()||{}).studentDocId||'') || null) : null; }
-  catch(e){ return null; }
+  catch(e){ codeReadErr('student_code_prev', e); return null; }
 }
 async function studentIdByCode(code){
   code = String(code||'').trim().toUpperCase(); if(!code) return null;
@@ -242,8 +245,8 @@ async function kodMasker(...vals){
     // allSettled: bitta jadval o'qilmasa ham ikkinchisida topilgan kod yashiriladi; topilmagan kalitlarga — shakl qoidasi.
     const [a, b] = await Promise.allSettled([db.collection('student_codes').where('code', 'in', ks).get(),
                                              db.collection('student_code_prev').where('code', 'in', ks).get()]);
-    if(a.status === 'fulfilled') (a.value.docs || []).forEach(d => add((d.data() || {}).code, d.id)); else failed = true;
-    if(b.status === 'fulfilled') (b.value.docs || []).forEach(d => add((d.data() || {}).code, (d.data() || {}).studentDocId)); else failed = true;
+    if(a.status === 'fulfilled') (a.value.docs || []).forEach(d => add((d.data() || {}).code, d.id)); else { failed = true; codeReadErr('student_codes', a.reason); }
+    if(b.status === 'fulfilled') (b.value.docs || []).forEach(d => add((d.data() || {}).code, (d.data() || {}).studentDocId)); else { failed = true; codeReadErr('student_code_prev', b.reason); }
   }
   const unknown = failed ? (k => !own.has(k)) : null;
   const mask = v => kodWalk(v, s => kodMaskText(s, own, unknown));
@@ -297,13 +300,6 @@ const translit = s => {
 };
 const normTxt = s => translit(s).replace(/\s+/g,' ').trim();
 const normClass = s => translit(s).replace(/\s+/g,'');
-// Ism "mos"mi? Kamida bitta ma'noli so'z (>=3 harf) ustma-ust tushsin. Bir xil telefonli
-// BOSHQA bolaning to'lovi shu o'quvchiga noto'g'ri tushmasin (masalan "Qobuljonov" vs "Oyzekov").
-const nameOverlap = (a, b) => {
-  const ta = new Set(normTxt(a).split(' ').filter(w => w.length >= 3));
-  return normTxt(b).split(' ').filter(w => w.length >= 3).some(w => ta.has(w));
-};
-
 // Ism mosligi — sb/name-match.js («Biriktirish» oynasidagi «Ehtimol shu o'quvchi» takliflari bilan BIR XIL ball: kiril / lotin,
 //   x↔h, o↔u, qo'sh harf, «-xon», otasining ismi va «o'g'li / qizi»). Avval faqat bitta so'z (≥3 harf) to'liq mos kelishi
 //   tekshirilardi: «Mahammadsinova Hadicha» ↔ «Muhammadsinova Xadicha» rad etilar, familiyasi bir xil BOSHQA farzand esa «mos»
@@ -313,7 +309,41 @@ const nameOverlap = (a, b) => {
 //   NAME_BETTER — yozilgan ism telefoni mos BO'LMAGAN boshqa o'quvchiga (masalan kartasida telefon yo'q aka-uka) shuncha
 //   ko'proq mos bo'lsa — telefon egasiga biriktirilmaydi, qo'lda tanlanadi.
 const NM = require('../sb/name-match.js');
-const NAME_OK = 0.75, NAME_GAP = 0.15, NAME_BETTER = 0.05;
+//   NAME_WEAK   — kuchsiz moslikda (weakName) «boshqa o'quvchi» shu balldan boshlab ko'riladi (60% — takliflar oynasidagi chegara).
+const NAME_OK = 0.75, NAME_GAP = 0.15, NAME_BETTER = 0.05, NAME_WEAK = 0.6;
+// KUCHSIZ moslik (ball NAME_OK dan past): telefon egasining FAMILIYASI yoki ISMI yozilgan — ota-onaning o'z ismi («Sinovov Rustam» ↔
+//   Sinovov Jasur) yoki faqat bolaning ismi. Qarindoshlik so'zi («qizi», «o'g'li»), izoh so'zlari va yolg'iz otasining ismi moslik EMAS:
+//   ular ko'p bolada bir xil, matnda esa boshqa bolaning ismi turgan bo'lishi mumkin. Shubha bo'lsa — '' (qo'lda biriktiriladi):
+//   - yozilgan otasining ismi («X qizi / o'g'li») o'quvchinikidan boshqa — boshqa bola;
+//   - familiya mos, lekin otasining ismi bilan to'liq ism yozilgan va ism boshqa («… Botir qizi», «… Botirovna») — boshqa bola;
+//   - faqat ism mos, yonida esa o'quvchi yozuvida yo'q so'z (boshqa familiya) bor — adash.
+//   Qaytadi: 'surname' | 'given' | ''. shares(…) — matn va yozuvda umumiy so'z (otasining ismi ham; qarindoshlik so'zlarisiz) bormi.
+const PATR_WORD = /(^|\s)(qizi|kizi|o'?g'?li|u'?g'?li|o'?g'?il)(?=\s|$)/g, PATR_RU = /(vich|vna|ichna)(?=\s|$)/;
+const FATHER = /([a-z']+)\s+(?:qizi|kizi|o'?g'?li|u'?g'?li|o'?g'?il)(?=\s|$)/g;
+const SURNAME_FORM = /(ov|ova|ev|eva)$/;
+const noPatr = s => NM.toLatin(s).replace(PATR_WORD, ' ');           // «qizi» / «o'g'li» so'zisiz (undan oldingi ism qoladi)
+const nameWords = s => NM.normalizeName(noPatr(s)).split(' ').filter(w => w.length >= 3);
+// bir so'zning ikki yozilishi: normalizeName (x↔h, qo'sh harf) ustiga o ↔ o' va apostrof farqisiz
+const wordKey = w => String(w).replace(/'/g, '').replace(/u/g, 'o'), sameWord = (a, b) => wordKey(a) === wordKey(b);
+const shares = (name, rec) => { const rw = nameWords(rec); return nameWords(name).some(w => rw.some(o => sameWord(w, o))); };
+function weakName(name, rec){
+  const base = NM.normalizeName(rec).split(' ').filter(Boolean);
+  if(base.length > 2 && PATR_RU.test(base[base.length - 1])) base.pop();
+  const two = base.slice(0, 2);                                    // familiya va ism (otasining ismisiz; tartibi har xil bo'lishi mumkin)
+  if(!two.length) return '';
+  const si = two.length > 1 && !SURNAME_FORM.test(two[0]) && SURNAME_FORM.test(two[1]) ? 1 : 0, sur = two[si], given = two[1 - si] || '';
+  const recWords = nameWords(rec), inRec = w => recWords.some(o => sameWord(w, o)), lat = NM.toLatin(name);
+  const typed = NM.nameTokens(name, rec).filter(w => w.length >= 3);   // izoh so'zlari va «X qizi / o'g'li» dagi X siz
+  const fathers = [...lat.matchAll(FATHER)].map(m => NM.normalizeName(m[1])).filter(w => w.length >= 3);
+  if(recWords.length > 2 && fathers.some(w => !inRec(w))) return '';
+  const strange = typed.filter(w => !inRec(w));                    // o'quvchi yozuvida yo'q so'zlar
+  const surForm = SURNAME_FORM.test(sur) && sur.length >= 4, words = surForm ? nameWords(name) : typed;
+  if(sur.length >= 3 && words.some(w => sameWord(w, sur))) return strange.length && (fathers.length || PATR_RU.test(lat)) ? '' : 'surname';
+  // Otasi qizi uchun o'z ismini yozgan («Sinovov Rustam» ↔ Sinovova Lola Rustam qizi): familiya erkakcha shaklda VA otasining ismi mos
+  if(surForm && /a$/.test(sur)){ const m = sur.slice(0, -1);
+    if(typed.some(w => sameWord(w, m)) && typed.some(inRec) && strange.every(w => sameWord(w, m))) return 'surname'; }
+  return given.length >= 3 && typed.some(w => sameWord(w, given)) && !strange.length ? 'given' : '';
+}
 // Yozilgan sinfdagi raqam (0–11) — «6b», «6-sinf B», «6 б» -> 6; raqam yo'q yoki noto'g'ri («xxx») -> null.
 const typedGrade = k => { const m = translit(k).match(/\d{1,2}/); const g = m ? Number(m[0]) : NaN; return (g >= 0 && g <= 11) ? g : null; };
 // Shu telefondan avval biriktirilgan Click to'lovlari egalari (kanonik studentId): matched, holati applied / paid — xodim qo'lda
@@ -365,6 +395,9 @@ async function findStudentByPhone(phone, name, klass){
   const top = NM.rankByName(name, named, { minName: NAME_OK, limit: named.length || 1 });
   const simOf = s => NM.nameSimilarity(name, s.name);
   const betterOther = (s, v) => top.some(x => !ids.has(String(x.item.id)) && x.nameScore > v + NAME_BETTER);
+  // Kuchsiz moslikda ehtiyotkorroq: takliflar oynasida (60% dan) ko'rinadigan boshqa o'quvchi ham hisobga olinadi.
+  const betterOtherWeak = (s, v) => NM.rankByName(name, named, { minName: NAME_WEAK, limit: named.length || 1 })
+    .some(x => !ids.has(String(x.item.id)) && x.nameScore > v + NAME_BETTER);
   // Yozilgan sinf raqami telefon egasinikiga zid (masalan «6b» — o'quvchi 9-sinfda): familiya bo'yicha (kuchsiz) moslikda — boshqa farzand.
   const gradeClash = s => { const sg = (s.grade == null || s.grade === '') ? NaN : Number(s.grade); return g != null && Number.isFinite(sg) && sg !== g; };
   const ok = (s, how) => ({ status:'ok', studentId: s.id, how, src: src(s) });
@@ -372,8 +405,8 @@ async function findStudentByPhone(phone, name, klass){
     const c = cand[0], v = simOf(c);
     if(betterOther(c, v)) return { status:'ambiguous', why:'other', n:1 };
     if(v >= NAME_OK) return ok(c, 'name');
-    // Kuchsiz moslik (avvalgi qoida): bitta so'z (familiya, ota-onaning o'z ismi) — sinf raqami zid bo'lmasa.
-    if(nameOverlap(c.name, name) && !gradeClash(c)) return ok(c, 'overlap');
+    // Kuchsiz moslik: familiya / ism (weakName) — sinf raqami zid bo'lmasa va ism boshqa o'quvchiga ko'proq mos bo'lmasa.
+    if(weakName(name, c.name) && !gradeClash(c)) return betterOtherWeak(c, v) ? { status:'ambiguous', why:'other', n:1 } : ok(c, 'overlap');
     return { status:'ambiguous', why:'name', n:1 };
   }
   // Aka-uka (bir telefon) — ism / sinf bilan ajratamiz.
@@ -382,10 +415,14 @@ async function findStudentByPhone(phone, name, klass){
   let hit = null, how = '';
   const sc = cand.map(s => ({ s, v: simOf(s) })).sort((a, b) => b.v - a.v);                               // (2) ism mosligi
   if(sc[0].v >= NAME_OK && sc[0].v - sc[1].v >= NAME_GAP){ hit = sc[0].s; how = 'name'; }
-  if(!hit){ const ov = cand.filter(s => nameOverlap(s.name, name) && !gradeClash(s)); if(ov.length === 1){ hit = ov[0]; how = 'overlap'; } }   // (3) ism-so'z
-  if(!hit && kl){ const byCls = cand.filter(s => normClass(String(s.grade||'') + (s.classLetter || s.track || '')) === kl); if(byCls.length === 1){ hit = byCls[0]; how = 'class'; } }   // (4) sinf
+  if(!hit){ const ov = cand.filter(s => weakName(name, s.name) && !gradeClash(s)), one = ov.length === 1 ? ov[0] : null;
+    // familiya bo'yicha — boshqa aka-ukada ham umumiy so'z (masalan otasining ismi) bo'lmasa; aynan ismi yozilgan bola — o'zi ajraladi
+    if(one && (weakName(name, one.name) === 'given' || !cand.some(s => s !== one && !gradeClash(s) && shares(name, s.name)))){ hit = one; how = 'overlap'; } }   // (3) familiya / ism
+  // (4) sinf — faqat matnda ism yozilmagan («oylik uchun») yoki shu bolaning familiyasi / ismi bo'lsa: boshqa bolaning ismi yozilgan
+  //   to'lov sinfi bir xil bo'lgani uchun aka-ukaning biriga tushmasin.
+  if(!hit && kl){ const byCls = cand.filter(s => normClass(String(s.grade||'') + (s.classLetter || s.track || '')) === kl && (!NM.wroteName(name, s.name) || weakName(name, s.name))); if(byCls.length === 1){ hit = byCls[0]; how = 'class'; } }
   if(hit){
-    if(betterOther(hit, simOf(hit))) return { status:'ambiguous', why:'other', n:cand.length };
+    if((how === 'name' ? betterOther : betterOtherWeak)(hit, simOf(hit))) return { status:'ambiguous', why:'other', n:cand.length };
     return ok(hit, how);
   }
   return { status:'ambiguous', why:'siblings', n:cand.length };
@@ -773,7 +810,10 @@ async function clickCancelRow(p, pay, st){
   if(g){
     const som = Number(pay.amount)||Number(p.amount)||0;
     let note = '';
-    if(((pay.raw && pay.raw.mode) || 'precise') === 'precise' && g === ct && pay.invoiceId && db.rpc){
+    // toBalance (faktura avval to'langan edi — pul balansga o'tgan) — yangi o'qiladi: belgi bu so'rov qatorni o'qigandan keyin yozilgan bo'lishi mumkin
+    const fresh = await db.collection('payments').doc('click_' + ct).get(), fr = (fresh.exists && (fresh.data()||{}).raw) || {};
+    if(fr.toBalance) pay = Object.assign({}, pay, { raw: fr });
+    if(!fr.toBalance && ((pay.raw && pay.raw.mode) || 'precise') === 'precise' && g === ct && pay.invoiceId && db.rpc){
       let rv = null;
       try{ const a = { p_invoice:String(pay.invoiceId), p_amount:som, p_provider:'click', p_ref:'click_'+ct };
         rv = await db.rpc('reverse_payment', a); if(rv && rv.error === 'retry') rv = await db.rpc('reverse_payment', a); }
@@ -829,11 +869,24 @@ async function clickCompleteOnce(p, ctx){
     const done = await appliedGuard([ct, ct+'_cr']);
     if(done){
       ctx.applied = true;
-      if(!(await clickSetIf(ct, st, Object.assign({ status: (inv && !done.endsWith('_cr')) ? 'paid' : 'applied', merchant_confirm_id:confirmId },
+      if(!(await clickSetIf(ct, st, Object.assign({ status: (inv && !done.endsWith('_cr') && !(pay.raw && pay.raw.toBalance)) ? 'paid' : 'applied', merchant_confirm_id:confirmId },
         (inv && inv.studentId) ? { studentId:String(inv.studentId) } : {})))) return CLICK_RETRY;
       return okRes(confirmId);
     }
-    if(inv && inv.status === 'paid') return clickErr(p, -4, 'Allaqachon to\'langan', true);
+    // Faktura prepare'dan keyin BOSHQA to'lov bilan yopilgan (ota-ona ikkalasi to'lagan, ikki marta bosilgan, kassada to'langan): Click
+    //   complete'ni pul yechilgandan keyin yuboradi va bunga xato javob kutmaydi (-4 — faqat shu tranzaksiyaning o'zi avval tasdiqlangan
+    //   bo'lsa). Avval bu yerda -4 qaytib, pul hech qayerda ko'rinmasdi (qator 'prepared' da qolardi). Endi pul o'quvchi balansiga —
+    //   boshqa qarzi bo'lsa o'shanga, bo'lmasa avansga; to'langan fakturaning kanali va sanasi o'zgarmaydi. Kalit — aniq faktura yo'li
+    //   bilan BIR XIL (click_trans_id): parallel yoki takror complete pulni ikki marta qo'llamaydi.
+    if(inv && inv.status === 'paid'){
+      const amt = Number(p.amount)||Number(pay.amount)||0, sid = String(inv.studentId||'');
+      const raw = withRaw(pay, { toBalance:true, note:'faktura avval to‘langan -> o‘quvchi balansi' });
+      // Belgi pul qo'llanishidan OLDIN yoziladi: shu orada bekor kelsa, birinchi to'lov yopgan faktura emas — «qo'lda qaytarish» navbati.
+      if(sid){ if(!(await clickSetIf(ct, st, { raw }))) return CLICK_RETRY;
+        ctx.applied = true; await applyPaymentToStudent(sid, amt, p.click_trans_id); }
+      if(!(await clickSetIf(ct, st, Object.assign({ status: sid ? 'applied' : 'unmatched', amount:amt, merchant_confirm_id:confirmId, raw }, sid ? { studentId:sid } : {})))) return CLICK_RETRY;
+      return okRes(confirmId);
+    }
     if(!inv){
       // Invoice prepare bilan complete orasида o'chirilgan -> pulni YO'QOTMAYMIZ.
       const amount = Number(pay.amount)||Number(p.amount)||0;

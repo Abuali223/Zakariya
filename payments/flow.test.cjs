@@ -313,6 +313,48 @@ function sign(p, isComplete) {
        && !(state.student_credit['S24'] && Number(state.student_credit['S24'].credit) > 0),
        'R8-2d ikki parallel muvaffaqiyatli complete -> ikkalasi 0, pul bir marta, «paid»'); }
 
+  // 15) Bitta fakturaga ikki Click to'lovi prepare'dan o'tgan (yoki shu orada kassada to'langan): ikkinchisining puli ham yechilgan —
+  //     complete rad etilmaydi (-4 emas), pul o'quvchi balansiga tushadi va ko'rinadi. To'langan fakturaning o'zi o'zgarmaydi.
+  { seed('S25', 'S25__2026-12', 500000);
+    const p1 = await handlePrepare(prep('CT25A', 'S25__2026-12', 500000)), p2 = await handlePrepare(prep('CT25B', 'S25__2026-12', 500000));
+    const c1 = await handleComplete(comp('CT25A', 'S25__2026-12', 500000, p1.merchant_prepare_id));
+    const inv0 = JSON.stringify(state.invoices['S25__2026-12']);
+    const c2 = await handleComplete(comp('CT25B', 'S25__2026-12', 500000, p2.merchant_prepare_id));
+    const row = state.payments['click_CT25B'], cr = () => Number((state.student_credit['S25'] || {}).credit) || 0;
+    ok(c1.error === 0 && c2.error === 0, `15a ikkinchi to'lov complete -> 0, -4 EMAS ★ (${c1.error} / ${c2.error})`);
+    ok(row.status === 'applied' && row.studentId === 'S25' && Number(row.amount) === 500000 && !!row.raw.note, `15a qator «applied», izohi bor (${row.status})`);
+    ok(cr() === 500000 && JSON.stringify(state.invoices['S25__2026-12']) === inv0, `15a pul avansda (${cr()}), to'langan faktura o'zgarmadi`);
+    const c3 = await handleComplete(comp('CT25B', 'S25__2026-12', 500000, p2.merchant_prepare_id));
+    ok(c3.error === 0 && cr() === 500000, '15b takror complete -> 0, avans ikki marta qo\'shilmadi');
+    row.status = 'prepared'; const c4 = await handleComplete(comp('CT25B', 'S25__2026-12', 500000, p2.merchant_prepare_id));
+    ok(c4.error === 0 && cr() === 500000 && row.status === 'applied', `15c holat yozuvi yo'qolgach qayta urinish -> pul bir marta, «applied» (${row.status}, ${cr()})`); }
+  { // boshqa oyning qarzi bor — avval o'sha yopiladi
+    seed('S26', 'S26__2026-11', 300000); seed('S26', 'S26__2026-12', 500000);
+    const pr = await handlePrepare(prep('CT26', 'S26__2026-12', 500000));
+    Object.assign(state.invoices['S26__2026-12'], { status: 'paid', paidAmount: 500000, provider: 'cash', paidAt: '2026-12-20T09:00:00+05:00' });   // kassada
+    const c = await handleComplete(comp('CT26', 'S26__2026-12', 500000, pr.merchant_prepare_id)), i = state.invoices['S26__2026-12'];
+    ok(c.error === 0 && state.invoices['S26__2026-11'].status === 'paid' && Number(state.student_credit['S26'].credit) === 200000, '15d kassada to\'langan: pul boshqa oy qarziga, qolgani avansga');
+    ok(i.provider === 'cash' && i.paidAt === '2026-12-20T09:00:00+05:00', '15d kassa to\'lovining kanali va sanasi saqlandi'); 
+    const late = await handlePrepare(prep('CT26B', 'S26__2026-12', 500000));
+    ok(late.error === -4 && !state.payments['click_CT26B'], '15e prepare to\'langan fakturaga -> -4 (pul hali yechilmagan, avvalgidek)'); }
+  { // bekor poygasi: pul balansga o'tgan, holat yozilmasidan bekor keldi — birinchi to'lov yopgan faktura ochilib ketmaydi, qo'lda navbat
+    seed('S27', 'S27__2026-12', 500000);
+    const p1 = await handlePrepare(prep('CT27A', 'S27__2026-12', 500000)), p2 = await handlePrepare(prep('CT27B', 'S27__2026-12', 500000));
+    await handleComplete(comp('CT27A', 'S27__2026-12', 500000, p1.merchant_prepare_id));
+    let rc = null; state.__afterApply = async () => { rc = await handleComplete(comp('CT27B', 'S27__2026-12', 500000, p2.merchant_prepare_id, -5017)); };
+    const rs = await handleComplete(comp('CT27B', 'S27__2026-12', 500000, p2.merchant_prepare_id));
+    const row = state.payments['click_CT27B'];
+    ok(rc.error === -9 && rs.error === -9 && row.status === 'canceled' && row.raw.needsManualReverse === true && state.invoices['S27__2026-12'].status === 'paid',
+       `15f bekor poygasi -> «qo'lda qaytarish», birinchi to'lovning fakturasi to'langan qoldi (${row.status}, ${state.invoices['S27__2026-12'].status})`); }
+
+  // 16) complete himoyasi: noto'g'ri imzo (-1) va begona merchant_prepare_id (-6) — pul qo'llanmaydi.
+  { seed('S28', 'S28__2026-12', 500000);
+    const pr = await handlePrepare(prep('CT28', 'S28__2026-12', 500000));
+    const bad = comp('CT28', 'S28__2026-12', 500000, pr.merchant_prepare_id); bad.sign_string = '0'.repeat(32);
+    ok((await handleComplete(bad)).error === -1, '16 complete noto\'g\'ri imzo -> -1');
+    ok((await handleComplete(comp('CT28', 'S28__2026-12', 500000, '12345'))).error === -6, '16 complete begona prepare_id -> -6');
+    ok(state.invoices['S28__2026-12'].status === 'pending' && state.payments['click_CT28'].status === 'prepared' && !state.applied_payments['CT28'], '16 pul qo\'llanmadi, qator o\'zgarmadi'); }
+
   fs.unlinkSync(CFGFILE);
   console.log('\n' + (fails ? ('❌ ' + fails + ' FAILED') : '✅ ALL PASS — to\'lov oqimi Supabase backend ustida ishlaydi'));
   process.exit(fails ? 1 : 0);

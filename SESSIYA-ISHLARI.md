@@ -5356,6 +5356,23 @@ Egasi (2026-12-27): «o'quvchi bo'limida ham bo'lsin».
 - **Baza va server o'zgarmadi** (migratsiya yo'q); `SERVER_VER` avvalgidek.
 - **Sinov:** `qr-chek.test.mjs` 12, `stu-report.test.mjs` +1 (haqiqiy funksiyalar, to'qima ma'lumot). Haqiqiy brauzerda, printerda va jonli saytda sinalmagan.
 
+## 160) Click to'lovlarini biriktirish: kod, kuchsiz ism mosligi, ikkinchi to'lov — 2026-12-29 (saytga hali CHIQARILMAGAN)
+
+Egasi (2026-12-29): «Ha, Click'ni tuzat».
+
+- **Kod bilan to'lov (`server/sb-admin.js`):** o'qish har jadvalda `id` bo'yicha tartiblanardi, `student_code_prev` ning kaliti esa `code`. Endi kalit ustuni
+  jadvalga qarab olinadi (`KEY_COL`) — «ID + kod», faqat kod va almashtirilgan kod yana ishlaydi. Kod jadvali o'qilmasa — jurnalda ogohlantirish (matnsiz).
+- **Kuchsiz moslik (`weakName`):** §106 da ataylab qoldirilgan «bitta so'z» qoidasi saqlandi, lekin so'z — faqat familiya yoki ism. «qizi / o'g'li», izoh so'zi,
+  yolg'iz otasining ismi hisobga olinmaydi; matnda boshqa bola yozilgan bo'lsa — «Biriktirilmagan to'lovlar». Otaning o'z ismi («familiya + otasining ismi»),
+  onaning ismi, faqat familiya, faqat ism — avvalgidek biriktiriladi. Aka-ukada sinf bo'yicha tanlash — faqat matnda boshqa ism bo'lmasa.
+- **Ikkinchi to'lov (`payments/index.cjs`):** faktura prepare'dan keyin boshqa to'lov bilan yopilgan bo'lsa, complete'dagi pul o'quvchi balansiga (avval boshqa
+  qarzi, qolgani avans) o'tadi va ko'rinadi. To'langan fakturaning kanali va sanasi o'zgarmaydi. Prepare'dagi `-4` avvalgidek.
+- **Eski to'lovlar o'zgarmaydi:** biriktirish faqat yangi to'lov kelganda ishlaydi; ro'yxatni ochish ham, o'rnatish ham eski qatorlarni qayta ko'rmaydi.
+- **Baza o'zgarmadi** (migratsiya yo'q). Sahifalar o'zgarmadi.
+- **Sinov:** `attr`, `flow` (complete imzosi va prepare id ham), `sb-admin` kengaydi; soxta baza yo'q ustun bo'yicha o'qishni rad etadi. Lokal PostgreSQL 16 da
+  (to'liq zanjir) parallel to'lovlar ham tekshirildi. Haqiqiy Click so'rovi va jonli server bilan sinalmagan.
+- **Ochiq qoldi:** uzoq vaqt `prepared` da turgan qatorlar ro'yxati, bekor so'rovidagi baza xatosi, yakunlangan to'lovning kech bekori.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

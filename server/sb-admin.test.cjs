@@ -79,6 +79,12 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + '  (got 
   eq(REC.ops.slice(0, 2), [['select', 'id,studentId,payerPhone'], ['eq', 'matched', true]], 'select(...) -> select("id,a,b") + where');
   ok(sel.size === 1 && sel.docs[0].data().payerPhone === '001112233', 'select natijasi');
 
+  // Kaliti «id» bo'lmagan jadval (student_code_prev — «code»): tartib, ustunlar va hujjat id'si shu ustun bo'yicha («id» bazada yo'q)
+  CANNED = [{ code: 'K1', studentDocId: 'S1' }];
+  const pk = await db.collection('student_code_prev').where('code', 'in', ['K1']).get();
+  eq(REC.ops, [['select', '*'], ['in', 'code', ['K1']], ['order', 'code', true], ['range', 0, 999]], "student_code_prev -> order('code'), 'id' emas");
+  ok(pk.docs[0].id === 'K1' && pk.docs[0].data().studentDocId === 'S1', 'student_code_prev hujjat id = code');
+
   // doc().set(data) -> upsert(onConflict=id)
   await db.collection('payments').doc('P1').set({ status: 'prepared', amount: 500000 });
   const up = REC.ops.find(x => x[0] === 'upsert');

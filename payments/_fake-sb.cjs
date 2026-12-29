@@ -25,6 +25,11 @@ const SCHEMA = (() => { try { return require('./_schema-columns.json'); } catch 
 function badCol(table, obj) { const cols = SCHEMA && SCHEMA[table]; if (!Array.isArray(cols)) return null;
   for (const k of Object.keys(obj || {})) if (!cols.includes(k)) return { code: 'PGRST204', message: `Could not find the '${k}' column of '${table}' in the schema cache` };
   return null; }
+// O'QISH ham qat'iy (2026-12-29): select / filtr / order'da jadvalda YO'Q ustun — haqiqiy PostgreSQL kabi 42703, so'rov bajarilmaydi. Avval
+//   order() e'tiborsiz qoldirilardi: server jadvalda yo'q ustun bo'yicha tartiblasa ham sinovlar o'tardi.
+function badRead(table, fields) { const cols = SCHEMA && SCHEMA[table]; if (!Array.isArray(cols)) return null;
+  for (const f of fields) if (f !== '*' && !cols.includes(f)) return { code: '42703', message: `column ${table}.${f} does not exist` };
+  return null; }
 
 // (audit 2026-12-17, R3-3 / R1b-1) TIMESTAMPTZ ustunlar o'qishda PostgreSQL / PostgREST kabi qaytadi: qiymat INSTANT sifatida saqlanadi va
 //   sessiya vaqt zonasida (Supabase — UTC) «2026-12-14T03:01:00+00:00» ko'rinishida beriladi (yozilgan «…08:01:00+05:00» emas; offsetsiz
@@ -151,23 +156,24 @@ function makeFake(state, nowFn) {
 
   return {
     from(table) {
-      const filters = []; let rng = null;
+      const filters = []; let rng = null, ord = null, sel = ['*'];
+      const bad = () => badRead(table, [...sel, ...filters.map(f => f[0]), ...(ord ? [ord] : [])]);
       const api = {
-        select() { return api; },
-        order() { return api; },
+        select(c) { sel = String(c == null ? '*' : c).split(',').map(x => x.trim()).filter(Boolean); return api; },
+        order(f) { ord = f; return api; },
         range(a, z) { rng = [a, z]; return api; },
         eq(f, v) { filters.push([f, v]); return api; },
         in(f, vals) { filters.push([f, Array.from(vals || []), 'in']); return api; },
         gte(f, v) { filters.push([f, v, 'gte']); return api; },
         // O'qish — NUSXA (PostgREST har javobda yangi JSON beradi): avval jonli obyekt qaytardi va bir so'rov o'qigan qatorni boshqa so'rovning
         //   yozuvi «orqasidan» o'zgartirardi (poyga sinovlari — audit 2026-12-15, M3 — real bo'lmagan natija berardi).
-        maybeSingle() { const rows = Object.values(state[table] || {}).filter(r => match(r, filters)); return Promise.resolve({ data: rows[0] ? pgRow(table, rows[0]) : null, error: null }); },
+        maybeSingle() { const be = bad(); if (be) return Promise.resolve({ data: null, error: be }); const rows = Object.values(state[table] || {}).filter(r => match(r, filters)); return Promise.resolve({ data: rows[0] ? pgRow(table, rows[0]) : null, error: null }); },
         upsert(obj) { const bc = badCol(table, obj); if (bc) return Promise.resolve({ error: bc }); tbl(table)[obj.id] = Object.assign({}, state[table][obj.id], obj); return Promise.resolve({ error: null }); },
         insert(obj) { const bc = badCol(table, obj); if (bc) return Promise.resolve({ error: bc }); if (tbl(table)[obj.id]) return Promise.resolve({ error: { message: 'dup' } }); state[table][obj.id] = obj; return Promise.resolve({ error: null }); },
         // update(obj).eq(..)[.eq(..)|.in(..)][.select()] — filtrlar zanjiri (shartli yangilash / compare-and-set: audit 2026-12-15, M3);
         //   await qilinganda bajariladi, data — yangilangan qatorlar ({id}).
         update(obj) { const bc = badCol(table, obj); const fl = [];
-          const run = () => { if (bc) return { data: null, error: bc }; const hit = [];
+          const run = () => { const be = bc || badRead(table, fl.map(f => f[0])); if (be) return { data: null, error: be }; const hit = [];
             for (const id in state[table] || {}) if (match(state[table][id], fl)) { Object.assign(state[table][id], obj); hit.push({ id }); }
             return { data: hit, error: null }; };
           const b = { eq(f, v) { fl.push([f, v]); return b; }, in(f, vals) { fl.push([f, Array.from(vals || []), 'in']); return b; },
@@ -177,7 +183,8 @@ function makeFake(state, nowFn) {
         // PostgREST max-rows (Supabase standarti 1000): range'siz so'rov ham 1000 qatordan ko'p qaytarmaydi (JIM kesiladi).
         //   state.__failTables — shu jadvallarni o'qish xato qaytaradi (bazaga ulanish uzilishi sinovi).
         then(res) { if ((state.__failTables || []).includes(table)) return Promise.resolve({ data: null, error: { message: 'fake: read failed ' + table } }).then(res);
-          let rows = Object.values(state[table] || {}).filter(r => match(r, filters)).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+          { const be = bad(); if (be) return Promise.resolve({ data: null, error: be }).then(res); }
+          const by = ord || 'id'; let rows = Object.values(state[table] || {}).filter(r => match(r, filters)).sort((a, b) => String(a[by]).localeCompare(String(b[by])));
           rows = rng ? rows.slice(rng[0], Math.min(rng[1] + 1, rng[0] + MAX_ROWS)) : rows.slice(0, MAX_ROWS);
           return Promise.resolve({ data: rows.map(r => pgRow(table, r)), error: null }).then(res); },
       };

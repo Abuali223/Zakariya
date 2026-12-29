@@ -58,10 +58,12 @@ o'quvchini quyidagi tartibda qidiradi (`attributeStudent`, `findStudentByPhone`)
    xodim to'lovni bir marta qo'lda biriktirsa, shu telefondan keyingi to'lov (ism mos bo'lsa) o'zi biriktiriladi, kartaga telefon
    yozilmagan bo'lsa ham. Ism `sb/name-match.js` bilan solishtiriladi (admin oynasidagi «Ehtimol shu o'quvchi» bilan bir xil ball:
    kiril / lotin, x↔h, o↔u, qo'sh harf, «-xon»):
-   - yozilgan ism telefon egasiga **≥ 75%** mos — biriktiriladi; kuchsiz moslik (bitta so'z — familiya yoki ota-onaning o'z ismi) —
-     avvalgidek, faqat yozilgan sinf raqami telefon egasining sinfiga zid bo'lmasa;
-   - bir telefonli aka-uka: to'liq ism → eng mosi (≥ 75% va ikkinchisidan **≥ 15%** yuqori) → yagona familiya mosligi → sinf;
+   - yozilgan ism telefon egasiga **≥ 75%** mos — biriktiriladi; kuchsiz moslik — o'quvchining **familiyasi** (ota-onaning o'z ismi) yoki
+     faqat **ismi** yozilgan bo'lsa, yozilgan sinf raqami zid bo'lmasa. «qizi», «o'g'li», izoh so'zlari va yolg'iz otasining ismi moslik emas;
+     boshqa otasining ismi, boshqa familiya yoki to'liq boshqa ism yozilgan bo'lsa — qo'lda (`weakName`);
+   - bir telefonli aka-uka: to'liq ism → eng mosi (≥ 75% va ikkinchisidan **≥ 15%** yuqori) → yagona familiya / ism mosligi → sinf (matnda boshqa bolaning ismi yozilmagan bo'lsa);
    - yozilgan ism telefoni mos BO'LMAGAN boshqa o'quvchiga (masalan kartasida telefon yo'q aka-uka) **> 5%** ko'proq mos — biriktirilmaydi;
+     kuchsiz moslikda 60% dan boshlab ko'riladi;
    - ism yozilmagan — biriktirilmaydi (bir xil / xato terilgan telefon boshqa oilaniki bo'lishi mumkin).
 3. **Kod egasi / faktura ID** (kiril yoki guruhlab yozilgan kod, «IQ-0050__2026-08»).
 
@@ -76,6 +78,13 @@ yechim — telefonni o'quvchi kartasiga yozish. Sinov: `node payments/attr.test.
 
 > Server jadvallarni o'qishda sahifalaydi (`server/sb-admin.js`: id tartibida 1000 tadan) — PostgREST `max-rows` (1000) chegarasi
 > katta maktabda 1000-dan keyingi o'quvchilarni jim kesib, ularning to'lovlari telefon bo'yicha topilmay qolardi.
+
+> Kaliti `id` bo'lmagan jadval (`student_code_prev` — `code`) `KEY_COL` ro'yxatida: tartib va hujjat id'si shu ustun bo'yicha. Sinov mijozi
+> (`_fake-sb.cjs`) jadvalda yo'q ustun bo'yicha o'qishni haqiqiy baza kabi rad etadi.
+
+**Faktura prepare'dan keyin boshqa to'lov bilan yopilgan bo'lsa** (ikki kishi to'lagan, ikki marta bosilgan, kassada to'langan): complete
+rad etilmaydi — pul o'quvchining boshqa qarziga, qolgani avansiga o'tadi, qator `applied` (`raw.toBalance`, `raw.note`). `-4` faqat prepare'da
+(pul hali yechilmagan) qaytadi.
 
 ### 4.2 To'lov kuni (yakunlangan vaqt) va provayder qaytarishi — baza yozadi (F3.1, reliz 28)
 Server bu yerda hech narsa yubormaydi: to'lov qatori **tushumga aylangan payt** (Click complete — `applied` / `unmatched`, Uzum confirm —

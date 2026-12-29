@@ -281,6 +281,50 @@ async function prep(name, phone, klass, amount) {
   ok(unm(r, 'phone', 0), `P10d tarix o'qilmadi, kartada telefon yo'q -> why=phone (${via(r)})`);
   state.__failTables = [];
 
+  // P11: KUCHSIZ moslik — «qizi / o'g'li», izoh so'zi yoki yolg'iz otasining ismi moslik EMAS: boshqa bolaning ismi yozilgan to'lov telefon
+  //   egasiga tushmaydi (qo'lda biriktiriladi). Oilaning o'z yozuvlari (familiya, bolaning ismi, otaning to'liq ismi) — avvalgidek.
+  addStu('IQ-7130', 'Sinovqulova Lola Jahongir qizi', 5, 'A', '+998001110030');
+  addStu('IQ-7131', "Sinovjonov Sardorbek Rustam o'g'li", 6, 'A', '+998001110031');
+  addStu('IQ-7132', 'Sinovsalimova Nozima Baxtiyor qizi', 5, 'A');                     // kartasida telefon yo'q
+  for (const [t, ph, lbl] of [
+    ['Sinovtoshova Aziza Botir qizi', '001110030', 'umumiy so\'z faqat «qizi»'], ['Nozima Baxtiyor qizi', '001110030', 'familiyasiz, egasi boshqa'],
+    ['Синовтошова Азиза Ботир қизи', '001110030', 'kiril «қизи»'], ["Sinovhamidov Olim o'g'li", '001110031', '«o\'g\'li»'], ['Tolov Olim ogli uchun', '001110031', '«ogli», izoh so\'zi'],
+    ['Rustam', '001110031', 'yolg\'iz otasining ismi'], ['Sinovaliyev Rustam', '001110031', 'otasining ismi, boshqa familiya'],
+    ['Sinovtoshov Sardorbek', '001110031', 'adash: ismi bir xil, familiyasi boshqa'], ["Sardorbek Akmal o'g'li", '001110031', 'ismi bir xil, otasi boshqa'],
+    ['Sinovqulova Aziza Botir qizi', '001110030', 'familiyasi bir xil, to\'liq ism boshqa'], ['Sinovqulova Aziza Botirovna', '001110030', 'familiyasi bir xil, ruscha otasining ismi']]) {
+    r = await prep(t, ph, ''); ok(unm(r, 'name', 1), `P11 «${t}» — ${lbl} -> biriktirilmagan (${via(r)})`); }
+  for (const [t, ph, id, lbl] of [
+    ['Sinovqulova', '001110030', 'IQ-7130', 'faqat familiya'], ['Lola', '001110030', 'IQ-7130', 'faqat ism'], ['Lola qizim uchun oylik', '001110030', 'IQ-7130', 'ism va izoh'],
+    ['Lola Jahongir qizi', '001110030', 'IQ-7130', 'ism va otasining ismi'], ['Sinovqulova qizi', '001110030', 'IQ-7130', 'familiya va «qizi»'],
+    ['Sinovqulov Jahongir', '001110030', 'IQ-7130', 'otasining to\'liq ismi (familiya erkakcha)'], ['Синовқулов Жаҳонгир', '001110030', 'IQ-7130', 'otasining ismi, kiril'],
+    ['Sinovqulova Dildora', '001110030', 'IQ-7130', 'onasining ismi'], ['Sinovjonov Rustam', '001110031', 'IQ-7131', 'otasining to\'liq ismi']]) {
+    r = await prep(t, ph, ''); ok(r.matched === true && r.studentId === id && r.raw.how === 'overlap', `P11b «${t}» — ${lbl} -> ${id} (${via(r)})`); }
+  // P11c: kuchsiz moslikda takliflar oynasida (60% dan) ko'rinadigan boshqa o'quvchi telefon egasidan ko'proq mos -> 'other'
+  addStu('IQ-7133', 'Sinovjonov Abdulloh', 2, 'A');
+  r = await prep('Sinovjonov Abdulla', '001110031', '');
+  ok(unm(r, 'other', 1), `P11c ism boshqa o'quvchiga ko'proq o'xshash (60–75%) -> biriktirilmagan (${via(r)})`);
+  delete state.students['IQ-7133'];
+  // P12: aka-uka — boshqa bolaning to'liq ismi yozilgan, sinfi esa biriniki bilan bir xil -> sinf bo'yicha ham biriktirilmaydi
+  addStu('IQ-7134', "Sinovboyev Temur Diyor o'g'li", 4, 'A', '+998001110034'); addStu('IQ-7135', "Sinovboyev Elyor Diyor o'g'li", 7, 'B', '001110034');
+  r = await prep("Sinovtoshov Olim Botir o'g'li", '001110034', '4a');
+  ok(unm(r, 'siblings', 2), `P12 aka-uka telefoni, boshqa bola, sinf mos -> biriktirilmagan (${via(r)})`);
+  r = await prep('oylik uchun', '001110034', '4a');
+  ok(r.matched === true && r.studentId === 'IQ-7134' && r.raw.how === 'class', `P12b ism yozilmagan, sinf bittasiga mos -> IQ-7134 (${via(r)})`);
+  r = await prep("Elyor Diyor o'g'li", '001110034', '');
+  ok(r.matched === true && r.studentId === 'IQ-7135', `P12c aka-uka, ism va otasining ismi -> IQ-7135 (${via(r)})`);
+  addStu('IQ-7136', "Sinovtemirov Sanjar Ulug'bek o'g'li", 3, 'A', '+998001110036'); addStu('IQ-7137', "Sinovtemirova Zilola Ulug'bek qizi", 6, 'A', '001110036');
+  r = await prep("Sinovtemirov Ulug'bek", '001110036', '');
+  ok(unm(r, 'siblings', 2), `P12d otasining ismi — ikkala farzandga mos -> biriktirilmagan (${via(r)})`);
+
+  r = await prep('Sinovqulov', '001110030', '');
+  ok(unm(r, 'name', 1), `P12e erkakcha familiyaning o'zi (qiz kartasi), otasining ismi yo'q -> biriktirilmagan (${via(r)})`);
+  addStu('IQ-7138', "Sinovsobirov Ibrohim Zokir o'g'li", 3, 'A', '+998001110038'); addStu('IQ-7139', 'Sinovhakimova Feruza Zokir qizi', 6, 'A', '001110038');
+  r = await prep('Sinovsobirov Zokir', '001110038', '');
+  ok(unm(r, 'siblings', 2), `P12f familiya biriga, otasining ismi ikkalasiga mos -> biriktirilmagan (${via(r)})`);
+  addStu('IQ-7140', 'Sinovboyev Abdulloh', 9, 'A');
+  r = await prep('Sinovboyev Abdulla', '001110034', '4a');
+  ok(unm(r, 'other', 2), `P12g aka-uka, familiya va sinf mos, lekin ism boshqa o'quvchiga yaqinroq (60–75%) -> biriktirilmagan (${via(r)})`);
+
   // P8: katta maktab (> 1000 o'quvchi): PostgREST max-rows (1000) — oxirgi sahifadagi o'quvchi ham topiladi (sahifalab o'qish)
   for (let i = 0; i < 1200; i++) { const id = 'FX-' + String(i).padStart(4, '0');
     state.students[id] = { id, studentId: id, name: 'Sinovfiller Bola' + i, grade: 1, classLetter: 'A' };

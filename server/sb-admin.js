@@ -38,28 +38,35 @@ function applyCons(q, cons) {
   return q;
 }
 
+// Kalit ustuni «id» BO'LMAGAN jadvallar (hujjat id'si — shu ustun). Bunday jadvalda «id» bo'yicha tartiblash / filtr bazada xato beradi
+//   (42703) — so'rov butunlay bajarilmaydi. Yangi shunday jadval o'qilsa — shu ro'yxatga qo'shiladi (sinov: payments/_fake-sb.cjs yo'q
+//   ustunni haqiqiy baza kabi rad etadi).
+const KEY_COL = { student_code_prev: 'code' };
+const keyCol = table => KEY_COL[table] || 'id';
+
 function makeDocRef(sb, table, id) {
+  const key = keyCol(table);
   const ref = {
     id,
     async get() {
-      const { data, error } = await sb.from(table).select('*').eq('id', id).maybeSingle();
+      const { data, error } = await sb.from(table).select('*').eq(key, id).maybeSingle();
       if (error && error.code !== 'PGRST116') throw error;
       return { id, exists: !!data, ref, data: () => (data || undefined) };
     },
     async set(data, _opts) {   // set va set+merge — ikkalasi ham upsert (id konflikti)
-      const { error } = await sb.from(table).upsert({ id, ...prep(data) }, { onConflict: 'id' });
+      const { error } = await sb.from(table).upsert({ [key]: id, ...prep(data) }, { onConflict: key });
       if (error) throw error;
     },
     async create(data) {   // ATOMIK insert — id allaqachon bo'lsa XATO beradi (idempotentlik guard uchun)
-      const { error } = await sb.from(table).insert({ id, ...prep(data) });
+      const { error } = await sb.from(table).insert({ [key]: id, ...prep(data) });
       if (error) throw error;
     },
     async update(data) {
-      const { error } = await sb.from(table).update(prep(data)).eq('id', id);
+      const { error } = await sb.from(table).update(prep(data)).eq(key, id);
       if (error) throw error;
     },
     async delete() {
-      const { error } = await sb.from(table).delete().eq('id', id);
+      const { error } = await sb.from(table).delete().eq(key, id);
       if (error) throw error;
     },
   };
@@ -68,26 +75,27 @@ function makeDocRef(sb, table, id) {
 
 // PostgREST max-rows (Supabase standarti — 1000): undan katta jadval bitta so'rovda JIM kesiladi (masalan to'lov serveri
 //   student_private / students ning hammasini o'qib telefon bo'yicha o'quvchi qidiradi — 1000 dan keyingilari topilmay qolardi).
-//   Shu sabab get() id bo'yicha barqaror tartib bilan sahifalab o'qiydi (sahifa < PAGE — oxirgisi; brauzerdagi sb/ shim bilan bir xil).
+//   Shu sabab get() kalit (keyCol — odatda id) bo'yicha barqaror tartib bilan sahifalab o'qiydi (sahifa < PAGE — oxirgisi; brauzerdagi sb/ shim bilan bir xil).
 const PAGE = 1000;
 function makeQuery(sb, table, cons, fields) {
   return {
     where(field, op, value) { return makeQuery(sb, table, cons.concat([{ field, op, value }]), fields); },
     select(...fs) { return makeQuery(sb, table, cons, fs.flat().filter(Boolean).map(String)); },
     async get() {
-      const cols = (fields && fields.length) ? ['id', ...fields.filter(f => f !== 'id')].join(',') : '*';
+      const key = keyCol(table);
+      const cols = (fields && fields.length) ? [key, ...fields.filter(f => f !== key)].join(',') : '*';
       let rows = [];
       for (let from = 0; ; from += PAGE) {
         let q = sb.from(table).select(cols);
         q = applyCons(q, cons);
-        q = q.order('id', { ascending: true }).range(from, from + PAGE - 1);
+        q = q.order(key, { ascending: true }).range(from, from + PAGE - 1);
         const { data, error } = await q;
         if (error) throw error;
         const page = data || [];
         rows = rows.concat(page);
         if (page.length < PAGE) break;
       }
-      const docs = rows.map(r => ({ id: r.id, exists: true, ref: makeDocRef(sb, table, r.id), data: () => r }));
+      const docs = rows.map(r => ({ id: r[key], exists: true, ref: makeDocRef(sb, table, r[key]), data: () => r }));
       return { docs, size: docs.length, empty: docs.length === 0, forEach: fn => docs.forEach(fn) };
     },
   };
