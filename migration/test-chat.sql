@@ -318,6 +318,9 @@ begin
 end $$;
 create or replace function app.tashkent_now() returns timestamp language sql stable as $$ select coalesce(nullif(current_setting('zz.now', true), '')::timestamp, now() at time zone 'Asia/Tashkent') $$;
 create temp table snap as select (select count(*) from public.homework) h, (select count(*) from public.homework_marks) hm, (select count(*) from public.students) s, (select count(*) from public.users) u, (select count(*) from public.child_claims) c, (select count(*) from public.chat_settings) st, (select count(*) from public.chat_off) o;
+-- yuqoridagi xabarlar haqiqiy soatda yozilgan: sinov yilida (1-iyul 2027) qaysi kuni yurgizilsa ham 30-iyundan OLDINGI bo'lsin
+update public.chat_messages set "createdAt" = least("createdAt", '2027-06-01 10:00+05');
+update public.chat_reads set "readAt" = least("readAt", '2027-06-01 10:00+05');
 select set_config('zz.now', '2027-06-30 23:59:59', true) \g /dev/null
 select zz.chk('H01 chegara: 30-iyun 23:59 da — hali o''tgan yilniki; 1-iyul 00:00 da — shu yilniki',
   zz.q($q$select to_char(app.chat_cutoff() at time zone 'Asia/Tashkent', 'YYYY-MM-DD HH24:MI')$q$) || '|' || set_config('zz.now', '2027-07-01 00:00:00', true) || '|' || zz.q($q$select to_char(app.chat_cutoff() at time zone 'Asia/Tashkent', 'YYYY-MM-DD HH24:MI')$q$), '^2026-07-01 00:00\|.*\|2027-07-01 00:00$');

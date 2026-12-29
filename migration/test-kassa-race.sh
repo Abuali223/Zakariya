@@ -543,8 +543,8 @@ rb13(){ echo "public.kassa_receipt('{\"op\":\"in_bank\",\"amount\":100,\"partyTy
 sleep 0.5
 call_raw R_DIR "coalesce(public.fin_org_set('{\"kassaGoLive\":null}') ->> 'kassaGoLive', 'bo''sh')" > "$TMP/13a.B"
 wait
-chk "13a birinchi hujjat kunni ochmoqda (A) — shu payt sanani bo'shatish (B) kassa:busy: kassa ishlaydi, kun ochiq, sana joyida" \
-    "$(grep -c '^A|posted$' "$TMP/13a.A")/$(grep -c 'kassa:busy' "$TMP/13a.B")/$(q -c "select coalesce(\"pausedAt\"::text, 'ishlaydi') from public.cash_desks where id = 'main'")/$(q -c "select status from public.cash_days where desk = 'main' and day = '$DAY4'")/$(q -c "select \"kassaGoLive\" from public.fin_org where id = 'main'")" \
+chk "13a birinchi hujjat kunni ochmoqda (A) — shu payt sanani bo'shatish (B) kassa:busy (bosh kitob yoqilgan, 2027 dan — navbat kutib kassa:rollback_open_day): kassa ishlaydi, kun ochiq, sana joyida" \
+    "$(grep -c '^A|posted$' "$TMP/13a.A")/$(grep -cE 'kassa:(busy|rollback_open_day)' "$TMP/13a.B")/$(q -c "select coalesce(\"pausedAt\"::text, 'ishlaydi') from public.cash_desks where id = 'main'")/$(q -c "select status from public.cash_days where desk = 'main' and day = '$DAY4'")/$(q -c "select \"kassaGoLive\" from public.fin_org where id = 'main'")" \
     "1/1/ishlaydi/open/$DAY4"
 X4=$(BAL)
 S13B="$(call_as R_KAS "public.kassa_day_close('{\"day\":\"$DAY4\",\"counted\":$X4}'::jsonb) ->> 'ok'")/$(call_as R_DIR "coalesce(public.fin_org_set('{\"kassaGoLive\":null}') ->> 'kassaGoLive', 'bo''sh')")/$(call_as R_DIR "public.kassa_opening_set('{\"amount\":$X4,\"startDay\":\"$DAY5\"}') ->> 'ok'")"
