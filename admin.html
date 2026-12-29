@@ -11,9 +11,12 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 458.82 522.7'%3E%3Crect x='0' y='0' width='458.82' height='115.76' fill='%231F9982'/%3E%3Cpolygon points='118.69,411.72 0,288.91 0,175.52 458.82,175.52 458.82,289.07 341.08,410.90 230.28,296.26' fill='%23F6C05E'/%3E%3Cpolygon points='159.91,451.95 230.65,381.21 301.40,451.95 230.65,522.70' fill='%231F9982'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="dns-prefetch" href="https://identitytoolkit.googleapis.com">
+<!-- Modullar zanjiri (sahifa → shim → _core → kutubxona) birdan so'raladi; manzillar pastdagi importlar bilan AYNAN bir xil bo'lsin (sinov: assets/js/panel-kirish.test.mjs) -->
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js?v=3">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js?v=5">
+<link rel="modulepreload" href="/sb/_core.js">
+<link rel="modulepreload" href="/vendor/supabase-js/supabase-js-2.119.2.min.js">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/vendor/katex/katex.min.css">
 <script defer src="/vendor/katex/katex.min.js"></script>
@@ -296,6 +299,7 @@
   /* Modal */
   .modal-bg{position:fixed;inset:0;background:rgba(9,58,52,.5);display:none;place-items:center;z-index:50;padding:18px;overflow:auto}
   .modal-bg.show{display:grid}
+  .modal:focus{outline:none}
   .modal{background:#fff;border-radius:18px;box-shadow:var(--shadow);width:100%;max-width:560px;max-height:92dvh;overflow:auto}
   .modal.wide{max-width:min(1180px,96vw)}   /* B5: keng hisobotlar — 560 px da 1–2 oy ustuni ko'rinardi */
   .modal-h{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--border);position:sticky;top:0;background:#fff}
@@ -823,18 +827,23 @@
   <div id="boot" style="min-height:100dvh;display:grid;place-items:center;font-family:var(--sans)">
     <div style="display:flex;flex-direction:column;align-items:center;gap:16px;color:var(--muted)">
       <svg viewBox="0 0 458.82 522.7" fill="none" aria-hidden="true" style="width:42px;height:48px"><rect x="0" y="0" width="458.82" height="115.76" fill="#1F9982"/><polygon points="118.69,411.72 0,288.91 0,175.52 458.82,175.52 458.82,289.07 341.08,410.90 230.28,296.26" fill="#F6C05E"/><polygon points="159.91,451.95 230.65,381.21 301.40,451.95 230.65,522.70" fill="#1F9982"/></svg>
-      <div class="boot-spin"></div>
-      <div style="font-size:14px">Yuklanmoqda…</div>
+      <div class="boot-spin" id="boot-spin"></div>
+      <div style="font-size:14px;text-align:center;max-width:320px;padding:0 16px" id="boot-msg">Yuklanmoqda…</div>
+      <div id="boot-act" style="display:none;gap:10px"><button class="btn gold" type="button" id="boot-retry">↻ Qayta urinish</button><button class="btn" type="button" id="boot-out">Chiqish</button></div>
     </div>
   </div>
   <script>
-    // Zaxira: agar Firebase moduli yuklanmasa (oflayn), 9s dan so'ng login ko'rsatamiz
+    // Zaxira: 9 s da panel ochilmasa. #boot data-st — modul belgilaydi: '' — kod hali kelmagan (kirish oynasi ham ishlamaydi: tugmalari o'chiq,
+    //   shuning uchun u ko'rsatilmaydi — internet sekinligi aytiladi), 'user' — seans bor, hisob o'qilmoqda (kirish oynasi kerak emas),
+    //   'ready' — kod tayyor, lekin seans aniqlanmadi: kirish oynasi ko'rsatiladi.
     setTimeout(function(){ var b=document.getElementById('boot'), a=document.getElementById('app');
-      if(b && b.style.display!=='none' && (!a || a.style.display!=='grid')){ b.style.display='none'; var l=document.getElementById('login'); if(l) l.style.display='grid'; } }, 9000);
+      if(!b || b.style.display==='none' || (a && a.style.display==='grid')) return;
+      if(b.getAttribute('data-st')==='ready'){ b.style.display='none'; var l=document.getElementById('login'); if(l) l.style.display='grid'; return; }
+      var m=document.getElementById('boot-msg'); if(m && !b.getAttribute('data-fail')) m.textContent='Internet sekin — panel yuklanmoqda. Ochilmasa, internetni tekshirib, sahifani yangilang.'; }, 9000);
   </script>
   <!-- ===== LOGIN ===== -->
   <div class="login-wrap" id="login" style="display:none">
-    <form class="login-card stack" id="login-form">
+    <form class="login-card stack" id="login-form" onsubmit="return false">
       <a class="brand" href="./" style="margin-bottom:6px">
         <svg class="mk" viewBox="0 0 458.82 522.7" fill="none" aria-hidden="true"><rect x="0" y="0" width="458.82" height="115.76" fill="#1F9982"/><polygon points="118.69,411.72 0,288.91 0,175.52 458.82,175.52 458.82,289.07 341.08,410.90 230.28,296.26" fill="#F6C05E"/><polygon points="159.91,451.95 230.65,381.21 301.40,451.95 230.65,522.70" fill="#1F9982"/></svg>
         <span><b>IQROR</b><small>BOSHQARUV PANELI</small></span>
@@ -848,9 +857,9 @@
         <input id="pass" type="password" autocomplete="current-password" required placeholder="••••••••">
       </div>
       <div class="err" id="login-err" style="display:none"></div>
-      <button class="btn gold" type="submit" id="login-btn" style="justify-content:center">Kirish</button>
+      <button class="btn gold" type="submit" id="login-btn" style="justify-content:center" disabled>Yuklanmoqda…</button>
       <div class="small muted" style="text-align:center;margin:2px 0">— yoki —</div>
-      <button class="btn" type="button" id="google-btn" style="justify-content:center">
+      <button class="btn" type="button" id="google-btn" style="justify-content:center" disabled>
         <svg width="17" height="17" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.9 2.4 30.3 0 24 0 14.6 0 6.4 5.4 2.5 13.3l7.9 6.1C12.3 13.2 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-2.8-.4-4.1H24v7.8h12.4c-.3 2.1-1.6 5.2-4.6 7.3l7.1 5.5c4.2-3.9 6.6-9.6 6.6-16.5z"/><path fill="#FBBC05" d="M10.4 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C.9 16.5 0 20.1 0 24s.9 7.5 2.5 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.3 0 11.6-2.1 15.5-5.7l-7.1-5.5c-2 1.4-4.6 2.3-8.4 2.3-6.3 0-11.7-3.7-13.6-9.1l-7.9 6.1C6.4 42.6 14.6 48 24 48z"/></svg>
         Google bilan kirish
       </button>
@@ -878,13 +887,13 @@
     <main class="content" id="view"></main>
   </div>
 
-  <div class="modal-bg" id="modal-bg"><div class="modal" id="modal"></div></div>
-  <div id="toasts"></div>
+  <div class="modal-bg" id="modal-bg"><div class="modal" id="modal" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+  <div id="toasts" role="status" aria-live="polite"></div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
-import { getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, onAuthStateChanged, signOut, updatePassword, updateProfile, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js?v=2";   // ?v — yangi shim keshdan emas (onAuthStateChanged faqat foydalanuvchi almashganda, signOut — shu qurilma)
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection as fsCollection, getDocs, getDoc, query, where, orderBy, limit, doc, setDoc, updateDoc, addDoc, createDoc, deleteDoc, deleteField, serverTimestamp, writeBatch, onSnapshot, rpc } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js?v=4";   // ?v — yangi shim (createDoc) keshdan emas
+import { getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, onAuthStateChanged, signOut, updatePassword, updateProfile, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js?v=3";   // ?v — yangi shim keshdan emas (onAuthStateChanged faqat foydalanuvchi almashganda, signOut — shu qurilma)
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection as fsCollection, getDocs, getDoc, query, where, orderBy, limit, doc, setDoc, updateDoc, addDoc, createDoc, deleteDoc, deleteField, serverTimestamp, writeBatch, getCountFromServer, onTableChange, rpc } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js?v=5";   // ?v — yangi shim (onTableChange) keshdan emas
 
 // /sb shim firebaseConfig'ni e'tiborsiz qoldiradi (Supabase — sb-config.js). Dummy qiymatlar:
 const firebaseConfig = { apiKey:"x", authDomain:"x", projectId:"x", storageBucket:"x", messagingSenderId:"x", appId:"x", measurementId:"x" };
@@ -916,6 +925,22 @@ catch(e){ db = getFirestore(app); }
 //   Kengaytma fayl TURIDAN olinadi (nomdagisi emas) — baza ham shu shaklni talab qiladi (audit-4.sql iqror_admin_insert, bucket turlari).
 const IMG_TYPES = { 'image/jpeg':'jpg', 'image/jpg':'jpg', 'image/png':'png', 'image/webp':'webp', 'image/gif':'gif' };
 let _storage=null;
+// Katta rasm yuklashdan oldin kichraytiriladi (telefon surati 3–5 MB — saytni sekinlashtiradi): uzun tomoni o'qituvchilarda 800, boshqalarda 1600 px.
+//   GIF (harakatli bo'lishi mumkin) va kichik rasm o'zgarmaydi; PNG / WEBP turi (shaffof fon) saqlanadi. Kichraytirib bo'lmasa yoki natija kattaroq
+//   chiqsa — asl fayl yuklanadi.
+async function shrinkImage(file, type, max){
+  if(type==='image/gif') return file;
+  let u='';
+  try{
+    u=URL.createObjectURL(file);
+    const im=await new Promise((res,rej)=>{ const x=new Image(); x.onload=()=>res(x); x.onerror=()=>rej(new Error('rasm')); x.src=u; });
+    const W=im.naturalWidth||0, H=im.naturalHeight||0, k=max/Math.max(W,H); if(!W || !H || k>=1) return file;
+    const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(W*k)); c.height=Math.max(1,Math.round(H*k));
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    const b=await new Promise(r=>c.toBlob(r,type,.85));
+    return (b && b.type===type && b.size<file.size) ? b : file;
+  }catch(e){ return file; } finally{ if(u) URL.revokeObjectURL(u); }
+}
 async function uploadImage(folder, file){
   const type = String((file && file.type) || '').toLowerCase(), ext = IMG_TYPES[type];
   if(!ext) throw new Error('Faqat JPG, PNG, WEBP yoki GIF rasm yuklanadi');
@@ -924,7 +949,8 @@ async function uploadImage(folder, file){
   const clean = ((file.name||'rasm').replace(/\.[^.]*$/,'').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,80)) || 'rasm';
   const path = `images/${folder}/${Date.now()}_${clean}.${ext}`;
   const r = ref(_storage, path);
-  await uploadBytes(r, file, { contentType: type==='image/jpg' ? 'image/jpeg' : type });
+  const mime = type==='image/jpg' ? 'image/jpeg' : type;
+  await uploadBytes(r, await shrinkImage(file, mime, folder==='teachers' ? 800 : 1600), { contentType: mime });
   return await getDownloadURL(r);
 }
 // Video hajmi chegarasi (A8-04): fayl api.iqror.uz/storage ga BITTA so'rov bilan ketadi, nginx esa kattaroq so'rovni 413 bilan
@@ -961,6 +987,20 @@ const toast=(m,err=false)=>{const t=document.createElement('div');t.className='t
 // Server rad etgan amal xabari (g9, g8 qoldig'i): himoyalarimiz (kassa:*, fin:* — hint bilan) o'zbekcha sababni beradi — «Xatolik: 42501»
 //   o'rniga shu matn chiqadi; hint bo'lmagan xatoda — avvalgidek (kod, bo'lmasa xabar).
 const errMsg=e=>(e&&e.hint&&e.message)||(e&&(e.code||e.message))||String(e||'');
+// READ-FAIL:BEGIN — sinovi: assets/js/oqish-xatosi.test.mjs
+// Bazadan o'qib bo'lmadi (2026-12-29): bo'sh yoki standart qiymatli shakl o'rniga shu xabar chiqadi — «Saqlash» yo'q. Avval bunday shakl
+//   saqlansa, bazadagi haqiqiy ma'lumot (jadval, stavka, eslatma, savollar) bo'sh / standart qiymat bilan almashib, «saqlandi ✓» chiqardi.
+function readFailHtml(what, e){ return `<div class="empty read-fail"><b>${esc(what)} o‘qilmadi</b> (${esc(errMsg(e))}).<br>Bazadagi ma’lumot yo‘qolmasligi uchun saqlash yopiq. Internetni tekshirib, qayta urining.<br><button type="button" class="btn sm" data-retry="1" style="margin-top:10px">↻ Qayta urinish</button></div>`; }
+function wireRetry(box, fn){ const b=box&&box.querySelector('[data-retry]'); if(b) b.onclick=()=>{ b.disabled=true; fn(); }; }
+// Ko'p yozuvni kaliti bo'yicha o'qish: har o'quvchiga alohida so'rov o'rniga 50 tadan bittasi. Qaytaradi: { id: qator }. Xato — TASHLANADI
+//   (chaqiruvchi readFailHtml ko'rsatadi: o'qilmagan bola «yozuvi yo'q» bo'lib chiqmasin).
+async function docsByIds(name, ids){
+  const u=[...new Set((ids||[]).map(String))], parts=[], out={};
+  for(let i=0;i<u.length;i+=50) parts.push(u.slice(i,i+50));
+  (await Promise.all(parts.map(p=>getDocs(query(collection(db,name), where('id','in',p)))))).forEach(sn=>sn.docs.forEach(d=>{ out[d.id]=d.data()||{}; }));
+  return out;
+}
+// READ-FAIL:END
 // Pul maydonlari summasi (ui-6; fin-kassa.js amtRead / amtShow bilan bir qoida) — «💵 To'lov», «Buxgalteriya» xarajat va xodim avansi,
 //   «Maosh berish» (berilayotgan summa, davomat ushlanmasi): bo'sh joy — mingliklar; summa — butun so'm (oxiridagi «,00» / «.00» — mumkin;
 //   nolsiz tiyin — rad: deyarli doim yozuv xatosi); boshqa belgi yoki ajratkich («2.900.000», «2,900,000») — rad, aniq xabar bilan:
@@ -1589,12 +1629,23 @@ async function renderApprovals(){
   const qs=approvalQueuesForMe(), _g=VIEW_GEN;
   $('#view').innerHTML=`<div class="page-head"><h2>Tasdiqlash</h2></div>
     <p class="small muted" style="margin:-8px 0 14px">Sizning tasdig‘ingizni kutayotgan so‘rovlar. Har qaror kim va qachon qilgani bilan «O‘zgarishlar tarixi»ga yoziladi.</p>
-    ${qs.length?qs.map((q,i)=>`<div class="card" style="margin-bottom:14px;padding:14px 18px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><b>${esc(q.title)}</b><span class="chip it" id="apq-n-${i}">…</span></div><div id="apq-${i}"><div class="loading">Yuklanmoqda…</div></div></div>`).join(''):'<div class="card"><div class="empty">Tasdiq kutayotgan so‘rov yo‘q.</div></div>'}`;
+    <div id="apq-list">${qs.length?qs.map(apqCard).join(''):'<div class="card" id="apq-empty"><div class="empty">Tasdiq kutayotgan so‘rov yo‘q.</div></div>'}</div>`;
   // Navbatlar PARALLEL yuklanadi (har biri o'z kartasini to'ldiradi) — ketma-ket kutish productionda ~7 s edi.
-  await Promise.all(qs.map(async(q,i)=>{
-    try{ const n=await q.count(); if(_g!==VIEW_GEN) return; const el=document.getElementById('apq-n-'+i); if(el) el.textContent=String(n||0); }catch(e){}
-    try{ const el=document.getElementById('apq-'+i); if(el && _g===VIEW_GEN) await q.render(el); }
-    catch(e){ const el=document.getElementById('apq-'+i); if(el && _g===VIEW_GEN) el.innerHTML=`<div class="empty">Xatolik: ${esc(e&&(e.code||e.message)||'')}</div>`; } }));
+  await Promise.all(qs.map((q,i)=>apqFill(q,i,_g)));
+}
+function apqCard(q,i){ return `<div class="card" data-apq="${esc(q.key)}" style="margin-bottom:14px;padding:14px 18px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><b>${esc(q.title)}</b><span class="chip it" id="apq-n-${i}">…</span></div><div id="apq-${i}"><div class="loading">Yuklanmoqda…</div></div></div>`; }
+async function apqFill(q,i,_g){
+  try{ const n=await q.count(); if(_g!==VIEW_GEN) return; const el=document.getElementById('apq-n-'+i); if(el) el.textContent=String(n||0); }catch(e){}
+  try{ const el=document.getElementById('apq-'+i); if(el && _g===VIEW_GEN) await q.render(el); }
+  catch(e){ const el=document.getElementById('apq-'+i); if(el && _g===VIEW_GEN) el.innerHTML=`<div class="empty">Xatolik: ${esc(e&&(e.code||e.message)||'')}</div>`; }
+}
+// Navbat bo'lim OCHIQ turganda paydo bo'ldi (kassa_state kech javob berdi): kartasi oxiriga qo'shiladi — boshqa navbatlarda yozilayotgan izoh o'chmaydi.
+function apqAppend(q){
+  const box=(currentTab==='approvals')?document.getElementById('apq-list'):null;
+  if(!box || !approvalQueuesForMe().includes(q) || box.querySelector(`[data-apq="${q.key}"]`)) return;
+  const no=document.getElementById('apq-empty'); if(no) no.remove();
+  const i=approvalQueuesForMe().indexOf(q);
+  box.insertAdjacentHTML('beforeend', apqCard(q,i)); apqFill(q,i,VIEW_GEN);
 }
 // ==== «KASSA» (moliya ish rejasi, 1a-bosqich) =========================================================================
 // Bo'lim va unga bog'liq o'zgarishlar FAQAT serverda kassa funksiyalari bo'lganda paydo bo'ladi (kassa_state javob bersa):
@@ -1708,9 +1759,10 @@ function finMonthLocked(month){ const l=KASSA.state&&KASSA.state.lockedThrough;
   return !!(l && /^\d{4}-\d{2}-\d{2}$/.test(String(l)) && /^\d{4}-\d{2}$/.test(String(month||'')) && (String(month)+'-01')<=String(l)); }
 function kassaQueue(){
   if(APPROVAL_QUEUES.some(q=>q.key==='kassa')) return;
-  APPROVAL_QUEUES.push({ key:'kassa', title:'Kassa: chiqim va kirim so‘rovlari', roles:['director','finance_mgr','accountant'],
+  const q={ key:'kassa', title:'Kassa: chiqim va kirim so‘rovlari', roles:['director','finance_mgr','accountant'],
     count:async()=>{ const m=await finMod('fin-kassa'); return m.approvalCount(finCtx()); },
-    render:async el=>{ const m=await finMod('fin-kassa'); await m.approvalRender(finCtx(), el); } });
+    render:async el=>{ const m=await finMod('fin-kassa'); await m.approvalRender(finCtx(), el); } };
+  APPROVAL_QUEUES.push(q); apqAppend(q);
 }
 // Kirishda: saqlangan holat (darhol, tarmoqsiz) — keyin kassaProbe() uni serverdan yangilaydi.
 function kassaInit(uid){
@@ -1977,7 +2029,9 @@ $('#login-form').addEventListener('submit', async e=>{
     else if(c==='acct-status')m=err.message||'Kirib bo‘lmadi. Administratorga murojaat qiling.';
     // Email bilan kirish: GoTrue taqig'i («🚫 Bloklash») — xom inglizcha «User is banned» o'rniga.
     else if(c.includes('banned')||/user is banned/i.test(String(err.message||'')))m='Hisobingiz bloklangan. Administratorga murojaat qiling.';
-    else if(c.includes('too-many'))m=err.message||'Juda ko‘p urinish. Birozdan so‘ng qayta urining.';
+    else if(c==='too-many')m=err.message||'Juda ko‘p urinish. Birozdan so‘ng qayta urining.';   // auth-server — aniq vaqti bilan
+    else if(c.includes('too-many'))m='Juda ko‘p urinish. Birozdan so‘ng qayta urining.';
+    else if(c.includes('email-not-confirmed'))m='Email hali tasdiqlanmagan — pochtangizga kelgan havolani bosing yoki administratorga murojaat qiling.';
     else if(c.includes('invalid-email'))m='Email formati noto‘g‘ri.';
     else if(c.includes('network'))m='Tarmoq xatosi. Internetni tekshiring.';
     $('#login-err').textContent=m; $('#login-err').style.display='block';
@@ -1998,11 +2052,30 @@ $('#google-btn').addEventListener('click', async ()=>{
   try{ await googleSignIn(); }
   catch(err){ $('#login-err').textContent='Google kirishda xatolik: '+(err.code||err.message); $('#login-err').style.display='block'; }
 });
+// Kod yuklandi — kirish oynasi endi ishlaydi (undan oldin tugma bosilsa brauzer shaklni o'zi yuborib, sahifa boshidan yuklanardi).
+$('#login-btn').disabled=false; $('#login-btn').textContent='Kirish'; $('#google-btn').disabled=false;
+$('#boot').setAttribute('data-st','ready');
+$('#boot-retry').addEventListener('click', ()=>location.reload());
+$('#boot-out').addEventListener('click', ()=>{ swCachesClear().then(()=>signOut(auth)); });
 
 // Panel qaysi foydalanuvchi uchun qurilgan (yoki qurilmoqda). Himoya qatlami: shim (sb/firebase-auth.js) tinglovchini faqat
 //   foydalanuvchi almashganda chaqiradi, lekin keshdagi eski shim yoki boshqa sabab bilan SHU foydalanuvchi uchun qayta chaqiruv
 //   kelsa ham panel boshidan qurilmaydi: avval har qaytishda xodim birinchi bo'limga tushardi va saqlanmagan kiritish o'chardi.
 let bootUid=null;
+// O'z hisobini (rol) o'qish: tarmoq uzilsa 3 martagacha urinadi. O'qilmasa — XATO tashlanadi: «rol yo'q» deb seans o'chirilmaydi
+//   (2026-12-29: avval bitta so'rov uzilsa xodim tizimdan chiqarilib, «huquqi yo'q» deb yozilardi).
+async function readOwnUser(uid){
+  for(let i=0;;i++){
+    try{ return await getDoc(doc(db,'users',uid)); }
+    catch(e){ if(i>=2 || bootUid!==uid) throw e; await new Promise(r=>setTimeout(r, i?2500:800)); }
+  }
+}
+function bootState(st, fail){
+  const b=$('#boot'); if(!b) return; b.setAttribute('data-st', st);
+  if(!fail) return;
+  b.setAttribute('data-fail','1'); $('#boot-msg').textContent=fail; $('#boot-spin').style.display='none'; $('#boot-act').style.display='flex';
+  $('#login').style.display='none'; b.style.display='grid';
+}
 onAuthStateChanged(auth, async user=>{
   // Audit 2026-12-17 (R9-1): anonim seans — o'quv platformasining (oquv-platforma.html) o'z hisobi, panel uchun «kirilmagan» holat:
   //   kirish oynasi ko'rsatiladi, seans CHIQARILMAYDI (avval «panelga kirish huquqi yo'q» deb uni chiqarib, platforma sinxronini uzardi).
@@ -2012,13 +2085,21 @@ onAuthStateChanged(auth, async user=>{
   if(!user){ bootUid=null; try{ VIEW_GEN++; }catch(e){} try{ chatStop(); if(CHAT_TIMER){ clearInterval(CHAT_TIMER); CHAT_TIMER=null; } CHAT_KEEP={}; }catch(e){} try{ SALES_OPEN.clear(); SALES_OPEN_UID=''; }catch(e){} try{ const v=$('#view'); if(v) v.innerHTML=''; }catch(e){} show('login'); return; }
   if(bootUid===user.uid) return;
   bootUid=user.uid;
+  bootState('user');
+  // Bir-biriga bog'liq bo'lmagan uch o'qish birdan boshlanadi (avval navbat bilan kutilardi). Muharrir va «Baholar» — ikkilamchi: o'qilmasa — yo'q.
+  const nsP = getDoc(doc(db,'notify_settings','general')).then(d=>d.exists(), ()=>false);
+  const acP = getDoc(doc(db,'config','academic')).then(d=>!!(d.exists() && (d.data()||{}).gradesEnabled===true), ()=>false);
   const tok = await user.getIdTokenResult().catch(()=>null);
   // Rol MANBAI — users.role (yagona haqiqat). Eski (legacy) superuser claim'i bo'lsa,
   // endi u DIREKTORga ishora qiladi (superuser 'admin'dan 'director'ga ko'chdi).
   let role = '', uStatus = '';
   let assignedClasses = [], assignedSubjects = [], homeroomClasses = [], extraRoles = [];
   let uName = '';   // sarlavhada e-mail o'rniga ism-familiya (Direktor tekshiruvi C); e-mail — sichqoncha ustida (title)
-  try{ const ud = await getDoc(doc(db,'users',user.uid)); if(ud.exists()){ const d=ud.data(); uName=String(d.name||((d.firstName||'')+' '+(d.lastName||'')).trim()||'').trim(); if(d.role) role=d.role; uStatus=String(d.status||''); if(Array.isArray(d.assignedClasses)) assignedClasses=d.assignedClasses; if(Array.isArray(d.assignedSubjects)) assignedSubjects=d.assignedSubjects; if(Array.isArray(d.homeroomClasses)) homeroomClasses=d.homeroomClasses; if(Array.isArray(d.extraRoles)) extraRoles=d.extraRoles; } }catch(e){}
+  let ud; try{ ud = await readOwnUser(user.uid); }
+  catch(e){ if(bootUid!==user.uid) return; bootUid=null; loginAttempted=false;
+    bootState('user', 'Hisobingiz o‘qilmadi — internetni tekshirib, qayta urining. Siz tizimdan chiqarilmadingiz, parolni qayta kiritish shart emas.'); return; }
+  if(bootUid!==user.uid) return;   // kutish paytida chiqildi yoki boshqa hisob kirdi
+  { if(ud.exists()){ const d=ud.data(); uName=String(d.name||((d.firstName||'')+' '+(d.lastName||'')).trim()||'').trim(); if(d.role) role=d.role; uStatus=String(d.status||''); if(Array.isArray(d.assignedClasses)) assignedClasses=d.assignedClasses; if(Array.isArray(d.assignedSubjects)) assignedSubjects=d.assignedSubjects; if(Array.isArray(d.homeroomClasses)) homeroomClasses=d.homeroomClasses; if(Array.isArray(d.extraRoles)) extraRoles=d.extraRoles; } }
   if(!role && tok && tok.claims && tok.claims.admin) role='director';
   // Telefon bilan ro'yxatdan o'tgan o'qituvchi admin TASDIG'ini kutadi (status='pending');
   //   bloklangan hisob — kirmaydi. (Mavjud email adminlarда status bo'sh -> ta'sir qilmaydi.)
@@ -2061,13 +2142,12 @@ onAuthStateChanged(auth, async user=>{
   //   email — audit uchun (yozuvlarda «kim» qildi: createdBy/by maydonlari SESSION.email||role oladi).
   // Xabarnoma muharriri (Direktor tayinlagan, notify_settings 'general'.editors): RLS faqat muharrirga qatorni ko'rsatadi.
   //   SESSION'dan OLDIN aniqlanadi — seans bir martada to'liq o'rnatilsin (tablar shu qiymat bilan quriladi).
-  let notifyEditor=false;
-  if(role!=='director'){ try{ const ns=await getDoc(doc(db,'notify_settings','general')); notifyEditor=ns.exists(); }catch(e){ notifyEditor=false; } }
+  const notifyEditor = role!=='director' && await nsP;
   // Faol lavozim — shu brauzerda tanlangani (sarlavhadagi «Rol: … ▾»): bo'limlar va tugmalar shu lavozim bo'yicha; bazada
   //   huquq — barcha faol lavozimlar birlashmasi (app.role_set). Tanlangani olib tashlangan bo'lsa — asosiy (birinchi) lavozim.
   // «Baholar» (choraklik baho jurnali) — ixtiyoriy modul: config/academic.gradesEnabled (Direktor «Sozlamalar»da yoqadi; standart o'chiq).
-  let gradesOn=false;
-  try{ const ac=await getDoc(doc(db,'config','academic')); gradesOn=!!(ac.exists() && (ac.data()||{}).gradesEnabled===true); }catch(e){ gradesOn=false; }
+  const gradesOn = await acP;
+  if(bootUid!==user.uid) return;
   let active = panelRoles[0];
   try{ const sv=localStorage.getItem('iqror_active_role:'+user.uid); if(sv && panelRoles.includes(sv)) active=sv; }catch(e){}
   SESSION = { role:active, primaryRole:role, roles:panelRoles, isAdmin: (role==='director'), email:(user.email||user.displayName||''), assignedClasses, assignedSubjects, homeroomClasses, notifyEditor, gradesOn };
@@ -2109,7 +2189,7 @@ document.addEventListener('keydown', e=>{
 async function openProfile(){
   if(document.getElementById('prof-modal')) return;
   const u=auth.currentUser; if(!u){ toast('Avval tizimga kiring',true); return; }
-  let ud={}; try{ const d=await getDoc(doc(db,'users',u.uid)); if(d.exists()) ud=d.data()||{}; }catch(e){}
+  let ud={}; try{ const d=await getDoc(doc(db,'users',u.uid)); if(d.exists()) ud=d.data()||{}; }catch(e){ toast('Profil o‘qilmadi — internetni tekshirib, qayta oching',true); return; }
   const curPhone=String(ud.phone||'').replace(/\D/g,'');
   // «Sotuvchi» — ism-familiyani o'zi o'zgartirmaydi (baza ham rad etadi: sales-role.sql users_sales_identity_guard).
   const nameLocked=String(ud.role||'')==='sales';
@@ -2523,12 +2603,17 @@ function watchBadges(){
   chatWatch();
   badgeUnsub.forEach(u=>{ try{u();}catch(e){} }); badgeUnsub=[];
   if(!SESSION.isAdmin){ if($('#btn-bell')) $('#btn-bell').style.display='none'; return; }
-  // Qabul arizalari (enrollments) — faqat ko'rilmagan (yangi kelgan) lar hisobda
-  badgeUnsub.push(onSnapshot(collection(db,'enrollments'), snap=>{ const seen=enrollSeenAt(); const n=snap.docs.filter(d=>{ const x=d.data()||{}; const t=Date.parse(x.created||x.ts||'')||0; return t>seen; }).length; BADGES.enrollments=n; setTabBadge('enrollments', n); updateBell(); }, ()=>{}));
-  // O'qituvchi arizalari (applications) — hali baholanmaganlari
-  badgeUnsub.push(onSnapshot(collection(db,'applications'), snap=>{ const n=snap.docs.filter(d=>((d.data()||{}).status||'submitted')!=='graded').length; BADGES.applications=n; setTabBadge('applications', n); updateBell(); }, ()=>{}));
+  // Faqat SONI so'raladi (avval har o'zgarishda uch jadval to'liq — arizalar imtihon javoblari bilan — qayta yuklanardi).
+  const cnt=q=>getCountFromServer(q).then(x=>x.data().count);
+  // Qabul arizalari (enrollments) — faqat ko'rilmagan (yangi kelgan) lar hisobda; «ko'rilgan» vaqti har safar qayta o'qiladi
+  badgeUnsub.push(onTableChange(collection(db,'enrollments'), ()=>cnt(query(collection(db,'enrollments'), where('created','>',new Date(enrollSeenAt()).toISOString()))),
+    n=>{ BADGES.enrollments=n; setTabBadge('enrollments', n); updateBell(); }));
+  // O'qituvchi arizalari (applications) — hali baholanmaganlari (holati bo'sh qator ham — shuning uchun ayirma)
+  badgeUnsub.push(onTableChange(collection(db,'applications'), async()=>{ const [all,gr]=await Promise.all([cnt(collection(db,'applications')), cnt(query(collection(db,'applications'), where('status','==','graded')))]); return Math.max(0, all-gr); },
+    n=>{ BADGES.applications=n; setTabBadge('applications', n); updateBell(); }));
   // Ishga qabul (HR) anketalari — hali ko'rilmagan (status='new'); qo'ng'iroqcha umumiy soniga qo'shilmaydi (u qabul/tanlovga olib boradi)
-  badgeUnsub.push(onSnapshot(collection(db,'hr_applications'), snap=>{ const n=snap.docs.filter(d=>((d.data()||{}).status||'new')==='new').length; BADGES.hrrecruit=n; setTabBadge('hrrecruit', n); }, ()=>{}));
+  badgeUnsub.push(onTableChange(collection(db,'hr_applications'), ()=>cnt(query(collection(db,'hr_applications'), where('status','==','new'))),
+    n=>{ BADGES.hrrecruit=n; setTabBadge('hrrecruit', n); }));
 }
 
 /* ---- Firestore helpers ----
@@ -3904,7 +3989,8 @@ function exportStudentsPDF(rows){
 /* ---- Davomat jurnali ---- */
 function classKeyOf(r){ return `${r.lang||'uz'}-${Number(r.grade)||0}-${r.classLetter||r.track||'-'}`; }
 function classLabelOf(r){ return `${gradeName(Number(r.grade)||0)} «${r.classLetter||r.track||'—'}» · ${(r.lang||'uz')==='ru'?'Rus':'O‘zbek'}`; }
-function todayStr(){ const d=new Date(),p=x=>String(x).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; }
+// Bugun va joriy oy — Toshkent kuni bo'yicha (to'lov kunlari bilan bir xil); kompyuterning soat mintaqasi noto'g'ri bo'lsa ham.
+function todayStr(){ return tkDay(new Date()); }
 // STU-ARCH:BEGIN — sof yordamchilar (sinovi: assets/js/stu-arch.test.mjs — blok shu fayldan o'qiladi)
 // 'YYYY-MM-DD' + n kun (kalendar; vaqt zonasidan mustaqil).
 function addDaysStr(ds, n){ const m=String(ds||'').match(/^(\d{4})-(\d{2})-(\d{2})/); if(!m) return ''; const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]+n)); return d.toISOString().slice(0,10); }
@@ -4215,9 +4301,9 @@ async function renderAttendance(){
     //   ko'rsatiladi (masalan avvalgi qaytish activeFrom'ni siljitgan bo'lsa ham — mavjud ma'lumot yashirinmasin).
     const existing={}, hasMark={};
     try{
-      const snaps=await Promise.all(cls.list.map(s=>getDoc(doc(db,'attendance',`${s.studentId||s._id}__${ym}`)).catch(()=>null)));
-      snaps.forEach((sn,i)=>{ if(sn&&sn.exists()){ const days=sn.data().days||{}; const k=cls.list[i].studentId||cls.list[i]._id; existing[k]=days[dd]||''; if(days[dd]) hasMark[k]=true; } });
-    }catch(e){}
+      const got=await docsByIds('attendance', cls.list.map(s=>`${s.studentId||s._id}__${ym}`));
+      cls.list.forEach(s=>{ const k=s.studentId||s._id, r=got[`${k}__${ym}`]; if(r){ const days=r.days||{}; existing[k]=days[dd]||''; if(days[dd]) hasMark[k]=true; } });
+    }catch(e){ if(myGen===attGen && $('#att-body')){ $('#att-body').innerHTML=`<div class="card">${readFailHtml('Davomat', e)}</div>`; wireRetry($('#att-body'), load); } return; }
     const activeList=cls.list.filter(s=>enrolledOn(s) || hasMark[s.studentId||s._id]), hiddenN=cls.list.length-activeList.length;
     // KAMERA (yuz terminali): shu kun o'quvchining BIRINCHI kirishi — class_arrivals RPC (staff_checkins'dan
     //   o'quvchi «Kamera ID»si bo'yicha; student-arrivals.sql). QO'LDA qo'yilgan belgi DOIM ustun.
@@ -4272,6 +4358,9 @@ async function renderAttendance(){
     $('#att-all').addEventListener('click',()=>{ Object.keys(state).forEach(sid=>{ state[sid]='present'; touched.add(sid); }); $('#att-list').querySelectorAll('.att-row').forEach(row=>row.querySelectorAll('.att-b').forEach(b=>b.classList.toggle('on',b.dataset.s==='present'))); });
     $('#att-save').addEventListener('click',async()=>{
       const btn=$('#att-save'); btn.disabled=true; btn.textContent='Saqlanmoqda…';
+      // Saqlash davomida boshqa sinf yoki sana tanlangan bo'lishi mumkin: natija belgisi FAQAT shu ekranga yoziladi (avval yangi ochilgan
+      //   sinfda «✓ Davomat saqlangan» chiqib, uning davomati belgilanmay qolardi); xabarda sinf va sana aytiladi.
+      const live=()=>myGen===attGen, whose=()=>live()?'':`${cls.label}, ${date}: `;
       try{
         const entries=Object.entries(state);
         // Shim jsonb'ni chuqur birlashtirmaydi (days ustunini butunlay almashtiradi) — avval shu oydagi
@@ -4306,13 +4395,13 @@ async function renderAttendance(){
         if(okSids.length) cache.students=null;
         // B3: «saqlanmagan / qisman» belgisi saqlangandan keyin yangilanadi (boshqa xodim shu orada qo'ygan belgilar ham saqlangan hisoblanadi)
         okSids.concat(kept).forEach(sid=>{ hasMark[sid]=true; });
-        { const el=$('#att-saved-st'); if(el){ const n=activeList.filter(x=>hasMark[x.studentId||x._id]).length;
+        { const el=live()?$('#att-saved-st'):null; if(el){ const n=activeList.filter(x=>hasMark[x.studentId||x._id]).length;
           if(n>=activeList.length){ el.dataset.st='all'; el.setAttribute('style','margin:0 20px 8px;color:#1F7A4D;font-weight:600'); el.innerHTML=`✓ Davomat saqlangan (${n} o‘quvchi).`; }
           else if(n>0){ el.dataset.st='partial'; el.setAttribute('style','margin:0 20px 8px;padding:8px 12px;border-radius:10px;background:#FFFBF2;color:#B45309;font-weight:600'); el.innerHTML=`Davomat qisman saqlangan: <b>${n}</b> / ${activeList.length} o‘quvchi — qolganlari standart «Keldi». «Saqlash»ni bosing.`; } } }
         if(failed.length){ const nm=sid=>{ const st=cls.list.find(x=>String(x.studentId||x._id)===String(sid)); return st?(st.name||sid):sid; };
-          toast(`Saqlandi: ${okSids.length} ta. SAQLANMADI ${failed.length} ta: ${failed.slice(0,4).map(f=>nm(f.sid)).join(', ')}${failed.length>4?'…':''} (${failed[0].err}). Qayta «Saqlash» bosing; takrorlansa — administratorga.`, true); }
-        else toast('Davomat saqlandi ✓'+(kept.length?` · ${kept.length} o‘quvchining belgisini shu orada boshqa xodim o‘zgartirgan — uniki saqlandi (sahifani yangilang)`:''));
-      }catch(e){ toast('Xatolik: '+errMsg(e),true); }
+          toast(`${whose()}Saqlandi: ${okSids.length} ta. SAQLANMADI ${failed.length} ta: ${failed.slice(0,4).map(f=>nm(f.sid)).join(', ')}${failed.length>4?'…':''} (${failed[0].err}). Qayta «Saqlash» bosing; takrorlansa — administratorga.`, true); }
+        else toast(whose()+'Davomat saqlandi ✓'+(kept.length?` · ${kept.length} o‘quvchining belgisini shu orada boshqa xodim o‘zgartirgan — uniki saqlandi (sahifani yangilang)`:''));
+      }catch(e){ toast(whose()+'Xatolik: '+errMsg(e),true); }
       btn.disabled=false; btn.textContent='Saqlash';
     });
   };
@@ -4472,9 +4561,9 @@ async function renderGrades(){
     $('#gr-body').innerHTML=`<div class="card"><div class="loading">Yuklanmoqda…</div></div>`;
     const existing={};
     try{
-      const snaps=await Promise.all(cls.list.map(s=>getDoc(doc(db,'grades',`${s.studentId||s._id}__${year}`)).catch(()=>null)));
-      snaps.forEach((sn,i)=>{ if(sn&&sn.exists()){ const subs=sn.data().subjects||{}; const sid=cls.list[i].studentId||cls.list[i]._id; existing[sid]=(subs[subject]&&subs[subject][q]!=null)?subs[subject][q]:''; } });
-    }catch(e){}
+      const got=await docsByIds('grades', cls.list.map(s=>`${s.studentId||s._id}__${year}`));
+      cls.list.forEach(s=>{ const sid=s.studentId||s._id, r=got[`${sid}__${year}`]; if(r){ const subs=r.subjects||{}; existing[sid]=(subs[subject]&&subs[subject][q]!=null)?subs[subject][q]:''; } });
+    }catch(e){ if(myGen===grGen && $('#gr-body')){ $('#gr-body').innerHTML=`<div class="card">${readFailHtml('Baholar', e)}</div>`; wireRetry($('#gr-body'), load); } return; }
     if(myGen!==grGen || !$('#gr-body')) return;
     // Arxivdagi o'quvchi — shu o'quv yilida chiqqan bo'lsa yoki shu yilga baho hujjati bo'lsa (o'tgan yillar bitiruvchilari — yo'q).
     const yStart=acadYearStartOf(year);   // o'quv yili boshi — 2-sentyabr (ACAD-YEAR)
@@ -4592,9 +4681,9 @@ async function renderMonitoring(){
     $('#mon-body').innerHTML=`<div class="card"><div class="loading">Yuklanmoqda…</div></div>`;
     const existing={};
     try{
-      const snaps=await Promise.all(cls.list.map(s=>getDoc(doc(db,'monitoring',`${s.studentId||s._id}__${period}__${slug}`)).catch(()=>null)));
-      snaps.forEach((sn,i)=>{ const sid=cls.list[i].studentId||cls.list[i]._id; if(sn&&sn.exists()){ const d=sn.data(); existing[sid]={score:d.score,status:d.status||'pending',by:d.enteredBy||''}; } });
-    }catch(e){}
+      const idFor=s=>`${s.studentId||s._id}__${period}__${slug}`, got=await docsByIds('monitoring', cls.list.map(idFor));
+      cls.list.forEach(s=>{ const d=got[idFor(s)]; if(d) existing[s.studentId||s._id]={score:d.score,status:d.status||'pending',by:d.enteredBy||''}; });
+    }catch(e){ if(g===monGen && vg===VIEW_GEN && $('#mon-body')){ $('#mon-body').innerHTML=`<div class="card">${readFailHtml('Monitoring ballari', e)}</div>`; wireRetry($('#mon-body'), load); } return; }
     if(g!==monGen || vg!==VIEW_GEN || !$('#mon-body')) return;
     // Arxivdagi o'quvchi — shu oyda (yoki keyin) chiqqan bo'lsa yoki shu oyga balli bo'lsa.
     const ordered=cls.list.filter(s=>stuInPeriod(s, period+'-01', !!existing[s.studentId||s._id])).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
@@ -5210,6 +5299,7 @@ async function renderProfile(){
   const fillClasses = ()=>{ const prev=$('#pf-class').value; const vk=visibleKeys(); $('#pf-class').innerHTML=`<option value="">— tanlang —</option>`+vk.map(k=>`<option value="${esc(k)}">${esc(classes[k].label)}</option>`).join(''); if(prev && vk.includes(prev)) $('#pf-class').value=prev; };
   fillClasses();
   const clear = ()=>{ $('#pf-body').innerHTML=`<div class="cls-empty" style="margin:0">${curType()==='summary'?'Sinf va oyni tanlang.':'Sinf va chorakni tanlang.'}</div>`; };
+  let pfGen=0;
   const load=async()=>{
     const ck=$('#pf-class').value, quarter=$('#pf-quarter').value, type=curType(), month=(($('#pf-month')&&$('#pf-month').value)||'');
     const subject = type==='subject' ? (($('#pf-subject')&&$('#pf-subject').value.trim())||'') : '';
@@ -5220,10 +5310,12 @@ async function renderProfile(){
     const docId = (sid)=> type==='subject' ? `${sid}__${term}__${slug}` : (type==='summary' ? `${sid}__${month}` : `${sid}__${term}`);
     $('#pf-body').innerHTML=`<div class="card"><div class="loading">Yuklanmoqda…</div></div>`;
     const existing={};
+    const my=++pfGen;   // tanlov tez almashtirilsa eski javob yangi ekranni bosmasin
     try{
-      const snaps=await Promise.all(cls.list.map(s=>getDoc(doc(db,coll,docId(s.studentId||s._id))).catch(()=>null)));
-      snaps.forEach((sn,i)=>{ const sid=cls.list[i].studentId||cls.list[i]._id; if(sn&&sn.exists()){ const d=sn.data(); existing[sid]={text:String(d.text||''), when:d.updatedAt, by:d.byName||''}; } });
-    }catch(e){}
+      const got=await docsByIds(coll, cls.list.map(s=>docId(s.studentId||s._id)));
+      cls.list.forEach(s=>{ const sid=s.studentId||s._id, d=got[docId(sid)]; if(d) existing[sid]={text:String(d.text||''), when:d.updatedAt, by:d.byName||''}; });
+    }catch(e){ if(my===pfGen && $('#pf-body')){ $('#pf-body').innerHTML=`<div class="card">${readFailHtml('Yozuvlar', e)}</div>`; wireRetry($('#pf-body'), load); } return; }
+    if(my!==pfGen || !$('#pf-body')) return;
     // Arxivdagi o'quvchi — shu o'quv yilida (oylik xulosa — shu oyda) chiqqan bo'lsa (ko'chirish ma'lumotnomasi uchun yakuniy xarakteristika) yoki yozuvi bo'lsa.
     const from = type==='summary' ? month+'-01' : acadYearStartOf(year);   // o'quv yili boshi — 2-sentyabr (ACAD-YEAR)
     const ordered=cls.list.filter(s=>stuInPeriod(s, from, !!existing[s.studentId||s._id])).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
@@ -5349,7 +5441,9 @@ async function renderTimetable(){
     const cls=classes[ck];
     $('#tt-body').innerHTML=`<div class="card"><div class="loading">Yuklanmoqda…</div></div>`;
     let days={};
-    try{ const sn=await getDoc(doc(db,'timetable',ck)); if(sn.exists()) days=sn.data().days||{}; }catch(e){}
+    try{ const sn=await getDoc(doc(db,'timetable',ck)); if(sn.exists()) days=sn.data().days||{}; }
+    catch(e){ if($('#tt-class') && $('#tt-class').value===ck){ $('#tt-body').innerHTML=`<div class="card">${readFailHtml('Dars jadvali', e)}</div>`; wireRetry($('#tt-body'), load); } return; }
+    if(!$('#tt-class') || $('#tt-class').value!==ck) return;   // shu orada boshqa sinf tanlangan / boshqa bo'limga o'tilgan
     const dayBlock=(dk,dl)=>`<div class="tt-day" data-day="${dk}"><div class="tt-day-h">${esc(dl)}</div><div class="tt-rows">${(days[dk]||[]).map(ttRow).join('')}</div><button type="button" class="btn sm tt-add">+ Dars</button></div>`;
     $('#tt-body').innerHTML=`<div class="card"><div class="cls-card-head"><h3>${esc(cls.label)}</h3><span class="cls-count">Haftalik jadval</span></div>
       <div class="tt-grid">${WEEKDAYS.map(d=>dayBlock(d[0],d[1])).join('')}</div>
@@ -5606,7 +5700,8 @@ async function renderExams(){
     const cls=classes[ck], myGen=++exGen;
     $('#ex-body').innerHTML=`<div class="card"><div class="loading">Yuklanmoqda…</div></div>`;
     let items=[];
-    try{ const snap=await getDocs(query(collection(db,'exams'), where('classKey','==',ck))); items=snap.docs.map(d=>({_id:d.id,...d.data()})); }catch(e){}
+    try{ const snap=await getDocs(query(collection(db,'exams'), where('classKey','==',ck))); items=snap.docs.map(d=>({_id:d.id,...d.data()})); }
+    catch(e){ if(myGen===exGen && $('#ex-body')){ $('#ex-body').innerHTML=`<div class="card">${readFailHtml('Imtihonlar', e)}</div>`; wireRetry($('#ex-body'), load); } return; }
     if(myGen!==exGen || $('#ex-class').value!==ck || !$('#ex-body')) return;   // poyga himoyasi: tez almashtirilganda eski javob yangi ekranni bosmasin
     items.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
     const list=items.length? items.map(x=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border)">
@@ -5752,7 +5847,7 @@ async function renderBus(){
   const draw=()=>{
     if(!ALL.length){ $('#bus-body').innerHTML=`<div class="card"><div class="empty">Hozircha yo‘nalish yo‘q. Yuqorida nom kiritib «+ Yo‘nalish qo‘shish» bosing.</div></div>`; return; }
     const cards=ALL.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(r=>{
-      const link=`${origin}/haydovchi.html?y=${encodeURIComponent(r._id)}&kalit=${encodeURIComponent(r.driver_key||'')}`;
+      const link=`${origin}/haydovchi.html?y=${encodeURIComponent(r._id)}#kalit=${encodeURIComponent(r.driver_key||'')}`;
       return `<div class="card" style="margin-bottom:12px">
         <div class="cls-card-head"><h3>${esc(r.name||r._id)} ${r.active===false?'<span class="chip" style="background:#eee;color:#999">o‘chirilgan</span>':'<span class="chip" style="background:#e6f4ef;color:#137a5f">faol</span>'}</h3></div>
         <label class="small" style="font-weight:700;display:block;margin:6px 0 4px">Haydovchi havolasi (maxfiy — faqat haydovchiga bering):</label>
@@ -6100,7 +6195,8 @@ async function openPayNote(key, name){
     <div class="modal-b" id="pn-body"><div class="loading">Yuklanmoqda…</div></div>
     <div class="modal-f"><button type="button" class="btn ghost" id="m-cancel">Yopish</button><button type="button" class="btn gold" id="pn-save">💾 Saqlash</button></div>`;
   openModal(); $('#m-x').onclick=closeModal; $('#m-cancel').onclick=closeModal;
-  let d={}; try{ const g=await getDoc(doc(db,'pay_notes',key)); if(g.exists()) d=g.data()||{}; }catch(e){}
+  let d={}; try{ const g=await getDoc(doc(db,'pay_notes',key)); if(g.exists()) d=g.data()||{}; }
+  catch(e){ const b=$('#pn-body'); if(b){ b.innerHTML=readFailHtml('Eslatma', e); wireRetry(b, ()=>openPayNote(key, name)); const s=$('#pn-save'); if(s) s.remove(); } return; }
   const _w=d.updatedAt?fmtWhen(d.updatedAt):'', _by=d.by||'';
   const body=$('#pn-body'); if(!body) return;
   body.innerHTML=`<div class="small muted" style="margin-bottom:8px"><b>${esc(name||key)}</b> · ${esc(key)}</div>
@@ -6288,7 +6384,7 @@ async function openStudentReport(sid, row, opts){
   try{
     if(!s){ const d=await getDoc(doc(db,'students',sid)); s = d.exists()?{_id:d.id,...d.data()}:null; }
     if(!s){ $('#modal .modal-b').innerHTML='<div class="empty">O‘quvchi topilmadi.</div>'; return; }
-    const curMonth = (()=>{ const n=new Date(); return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0'); })();
+    const curMonth = todayStr().slice(0,7);
     // MUHIM (kalit mutanosibligi): sid = hujjat _id. student_private _id bilan kalitlangan (to'g'ri),
     // lekin attendance/monitoring/invoices/homework_marks/summaries/characteristics/subject_notes studentId bilan
     // kalitlangan. Import qilingan o'quvchida (_id≠studentId) bularni sid=_id bilan qidirsak BO'SH chiqadi
@@ -8020,7 +8116,15 @@ function openUserEditor(u, CLS, roleOpts, opts){
     const b=ov.querySelector('#u-save'); b.disabled=true; b.textContent='Saqlanmoqda…';
     // Tasdiqlansa (verified) -> status 'active' (pending holatdan chiqadi). Aks holda eski status saqlanadi.
     const newStatus = ver ? 'active' : (String(u.status||'')||'active');
-    const patch={role,verified:ver,status:newStatus,assignedClasses,assignedSubjects,updatedAt:serverTimestamp()};
+    // Faqat shu oynada O'ZGARTIRILGAN maydonlar yoziladi (2026-12-29): avval ismni tuzatish ham rol, tasdiq va sinflarni eski nusxadan qayta
+    //   yozib, shu orada boshqa Direktor qilgan o'zgarishni (masalan, olib qo'yilgan rolni) jim qaytarib qo'yardi.
+    const setOf=a=>(Array.isArray(a)?a:[]).map(String).sort().join('|');
+    const patch={updatedAt:serverTimestamp()};
+    if(role!==String(u.role||'')) patch.role=role;
+    if(ver!==(u.verified===true)) patch.verified=ver;
+    if(newStatus!==String(u.status||'')) patch.status=newStatus;
+    if(setOf(assignedClasses)!==setOf(u.assignedClasses)) patch.assignedClasses=assignedClasses;
+    if(setOf(assignedSubjects)!==setOf(u.assignedSubjects)) patch.assignedSubjects=assignedSubjects;
     if(nameChanged){ patch.firstName=fn; patch.lastName=ln; patch.name=(fn+' '+ln).trim(); }
     if(changedLink){
       if(nId){ const rec=lc.byRef[nType+':'+nId]; patch.staffRefType=nType; patch.staffRefId=nId; patch.staffCode=(rec&&rec.code)||''; patch.linkedAt=serverTimestamp(); patch.linkedVia='admin'; }
@@ -8029,13 +8133,19 @@ function openUserEditor(u, CLS, roleOpts, opts){
     try{
       // Ro'yxat ochilgandan beri hisob BLOKLANGAN bo'lishi mumkin (boshqa direktor yoki boshqa oyna): bazadan qayta o'qiymiz —
       //   eskirgan oyna rol/holatni qaytarib qo'ymasin (baza ham rad etadi — user-block.sql himoya trigger'i).
-      let fresh=null; try{ fresh=await getDoc(doc(db,'users',u._id)); }catch(e){ fresh=null; }
-      if(fresh && fresh.exists() && String((fresh.data()||{}).status||'')==='blocked'){
+      //   O'qib bo'lmasa — saqlanmaydi (o'zgarganini bilib bo'lmaydi).
+      let fresh; try{ fresh=await getDoc(doc(db,'users',u._id)); }
+      catch(e){ toast('Hisobning hozirgi holati o‘qilmadi — saqlanmadi. Internetni tekshirib, qayta urining.',true); b.disabled=false; b.textContent='Saqlash'; return; }
+      if(!fresh.exists()){ toast('Bu hisob shu orada o‘chirilgan — saqlanmadi. Ro‘yxat yangilandi.',true); cache.users=null; close(); renderUsers(); return; }
+      if(String((fresh.data()||{}).status||'')==='blocked'){
         toast('Bu hisob shu orada bloklangan — o‘zgarish saqlanmadi. Ro‘yxat yangilandi.',true); cache.users=null; close(); renderUsers(); return; }
+      //   Rol, tasdiq, sinf / fan yoki bog'lanish oyna ochilgandan beri boshqa joyda o'zgargan bo'lsa ham — saqlanmaydi, yangi holat ko'rsatiladi.
+      { const f=fresh.data()||{}, key=x=>JSON.stringify([String(x.role||''), String(x.status||''), x.verified===true, setOf(x.assignedClasses), setOf(x.assignedSubjects), setOf(x.extraRoles), String(x.staffRefType||''), String(x.staffRefId||'')]);
+        if(key(f)!==key(u)){ alert('Bu hisobni shu orada boshqa xodim o‘zgartirgan (rol, tasdiq, sinf yoki bog‘lanish).\n\nO‘zgarishingiz SAQLANMADI — ro‘yxat yangilanadi, oynani qayta oching.'); cache.users=null; close(); renderUsers(); return; } }
       // Sinf rahbarligi (homeroomClasses) ham har saqlashda ANIQ yoziladi (audit 2026-12-17, R7-2): ilgari ham xodim bo'lgan (kutilmayotgan)
       //   hisobda — bazadagi joriy qiymat («Sinflar» bo'limida biriktirilgan; eskirgan ro'yxat nusxasi emas); ota-ona / o'quvchi / rolsiz /
       //   kutilayotgan hisob xodimga ko'tarilganda — BO'SH (o'zi yozib qo'ygan begona sinf rahbarligi xodimga o'tmasin).
-      { const cur=(fresh && fresh.exists()) ? (fresh.data()||{}) : u;
+      { const cur=fresh.data()||{};
         const wasStaff=!['parent','student','staff',''].includes(String(cur.role||'')) && String(cur.status||'')!=='pending';
         patch.homeroomClasses = (wasStaff && Array.isArray(cur.homeroomClasses)) ? cur.homeroomClasses : []; }
       // Tanlangan davomat/maosh yozuvi bazada HALI BORMI (ro'yxat ochilgandan beri o'chirilgan bo'lishi mumkin)? Aks holda
@@ -8048,7 +8158,7 @@ function openUserEditor(u, CLS, roleOpts, opts){
       //   bo'shatish -> yangi yozuvga userUid (userUid unikal indeksi uchun shu tartib muhim).
       //   Teskari havolalar — sof UPDATE: eski yozuv o'chirilgan bo'lsa hech narsa yaratilmaydi (avval setDoc uni
       //   {id, userUid:''} «arvoh» qator qilib qayta yaratardi — u ro'yxat, maosh va ochiq saytda nomsiz chiqardi).
-      await setDoc(doc(db,'users',u._id), patch, {merge:true});
+      await updateDoc(doc(db,'users',u._id), patch, {mustExist:true});
       if(changedLink && oId){ try{ await updateDoc(doc(db, oType==='teacher'?'teachers':'staff', oId), {userUid:''}); }catch(e){} }
       if(changedLink && nId){
         try{ await updateDoc(doc(db, nType==='teacher'?'teachers':'staff', nId), {userUid:String(u._id)}, {mustExist:true}); }
@@ -8204,10 +8314,10 @@ async function renderSettings(){
   }
 
   // ---- AI yordamchi sozlamalari (server manzili + Claude kaliti) ----
-  let ai={}; try{ const s=await getDoc(doc(db,'config','ai')); ai = s.exists()?s.data():{}; }catch(e){}
+  let ai={}, aiErr=null; try{ const s=await getDoc(doc(db,'config','ai')); ai = s.exists()?s.data():{}; }catch(e){ aiErr=e; }
   AI_URL = null;   // keshni yangilaymiz
   const aiCard=document.createElement('div'); aiCard.className='card'; aiCard.style.cssText='margin-top:16px;padding:22px';
-  aiCard.innerHTML = `
+  aiCard.innerHTML = aiErr ? `<div class="cls-card-head" style="margin-bottom:6px"><h3>🤖 AI yordamchi</h3></div>${readFailHtml('AI sozlamalari', aiErr)}` : `
     <div class="cls-card-head" style="margin-bottom:6px"><h3>🤖 AI yordamchi</h3>
       <span class="chip ${(ai.keySet&&ai.enabled!==false)?'it':''}" style="${(ai.keySet&&ai.enabled!==false)?'background:var(--it-bg);color:var(--teal)':'background:var(--med-bg);color:var(--med-fg)'}">${!ai.keySet?'Sozlanmagan — kalit kiritilmagan':(ai.enabled===false?'Kalit bor · o‘chirilgan':'Yoqilgan ✓ (kalit o‘rnatilgan)')}</span></div>
     <p class="small muted" style="margin:0 0 14px">Sayt chatboti va «AI xulosa» shu server orqali ishlaydi. <b>Kalit maxfiy saqlanadi — brauzerga qaytmaydi</b> (faqat server o‘qiydi). Server (<code>ai-assistant</code>) ishlab turishi shart.</p>
@@ -8221,7 +8331,8 @@ async function renderSettings(){
       <div><button class="btn gold" type="submit" id="ai-save2">AI sozlamalarini saqlash</button></div>
     </form>`;
   $('#view').appendChild(aiCard);
-  $('#ai-form2').addEventListener('submit', async e=>{
+  if(aiErr) wireRetry(aiCard, renderSettings);
+  else $('#ai-form2').addEventListener('submit', async e=>{
     e.preventDefault();
     const b=$('#ai-save2'); b.disabled=true; b.textContent='Saqlanmoqda…';
     const url=$('#ai-url').value.trim(), key=$('#ai-key').value.trim(), enabled=$('#ai-enabled').value==='1';
@@ -8554,12 +8665,13 @@ async function smsLogCard(el, _g){
     <div id="sl-body"><div class="loading">Yuklanmoqda…</div></div>`;
   let students=[]; try{ students=await loadCol('students'); }catch(e){}
   const nameOf={}; students.forEach(s=>{ const n=s.name||s.fullName||''; if(s.studentId) nameOf[s.studentId]=n; nameOf[s._id||s.id]=nameOf[s._id||s.id]||n; });
+  const SL_MAX=5000;   // bir oyda shundan ko'p bo'lsa — eng yangi shunchasi sanaladi va bu ekranda aytiladi
   const load=async()=>{
     const mon=$('#sl-month').value||cm, ty=$('#sl-type').value, st=$('#sl-st').value, body=$('#sl-body');
     const [y,m]=mon.split('-').map(Number); const start=`${mon}-01T00:00:00+05:00`, nx=m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,'0')}`, end=`${nx}-01T00:00:00+05:00`;
     body.innerHTML='<div class="loading">Yuklanmoqda…</div>';
     let rows=[];
-    try{ const snap=await getDocs(query(collection(db,'sms_log'), where('createdAt','>=',start), where('createdAt','<',end), orderBy('createdAt','desc'), limit(3000)));
+    try{ const snap=await getDocs(query(collection(db,'sms_log'), where('createdAt','>=',start), where('createdAt','<',end), orderBy('createdAt','desc'), limit(SL_MAX)));
       rows=snap.docs.map(d=>Object.assign({ id:d.id }, d.data())); }
     catch(e){ body.innerHTML=`<div class="empty">Xatolik: ${esc(e.code||e.message)}</div>`; return; }
     if(_g!==VIEW_GEN) return;
@@ -8569,10 +8681,10 @@ async function smsLogCard(el, _g){
     const errTxt=e=>{ const t=String(e||'').replace(/^rejected: /,''); if(!t) return ''; if(/moderat|модерац|шаблон/i.test(t)) return 'Eskiz: matn tasdiqlangan shablonga mos emas'; if(/bad_phone:intl/.test(t)) return 'Chet el raqami (SMS faqat +998)'; if(/bad_phone/.test(t)) return 'Telefon noto‘g‘ri'; if(/balance|баланс|limit/i.test(t)) return 'Eskiz: balans/limit'; return t.slice(0,80); };
     const MAX=300;
     body.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
-        <span class="chip">Jami: <b>${rows.length}</b></span>${Object.entries(SMS_ST_UZ).map(([k,v])=>bySt[k]?`<span class="chip" style="background:${v[1]};color:${v[2]}">${esc(v[0])}: <b>${bySt[k]}</b></span>`:'').join('')}
+        <span class="chip">Jami: <b>${rows.length}${rows.length>=SL_MAX?'+':''}</b></span>${Object.entries(SMS_ST_UZ).map(([k,v])=>bySt[k]?`<span class="chip" style="background:${v[1]};color:${v[2]}">${esc(v[0])}: <b>${bySt[k]}</b></span>`:'').join('')}
         ${Object.entries(SMS_TYPE_UZ).map(([k,v])=>byTy[k]?`<span class="chip">${esc(v)}: ${byTy[k]}</span>`:'').join('')}
         ${rows.some(r=>r.channel==='telegram')?`<span class="chip" style="background:#E0F2FE;color:#0369A1">✈️ Telegram: <b>${rows.filter(r=>r.channel==='telegram').length}</b></span>`:''}</div>
-      <div class="small muted" style="margin-bottom:8px">Tinch soatda (tunda) to‘xtatilgan xabarlar jurnalga yozilmaydi — ular keyingi ish vaqtida yuboriladi. «Noaniq» — Eskiz javobi kelmagan (SMS ketgan bo‘lishi mumkin; qayta yuborilmaydi).</div>
+      ${rows.length>=SL_MAX?`<div class="small" style="margin-bottom:8px;color:#B45309">Bu oyda ${SL_MAX} tadan ko‘p xabar bor — sonlar eng yangi ${SL_MAX} tasi bo‘yicha.</div>`:''}<div class="small muted" style="margin-bottom:8px">Tinch soatda (tunda) to‘xtatilgan xabarlar jurnalga yozilmaydi — ular keyingi ish vaqtida yuboriladi. «Noaniq» — Eskiz javobi kelmagan (SMS ketgan bo‘lishi mumkin; qayta yuborilmaydi).</div>
       ${shown.length?`<div class="tablewrap"><table><thead><tr><th>Vaqt</th><th>Tur</th><th>O‘quvchi</th><th>Oy</th><th>Raqam</th><th>Holat</th><th>Izoh</th></tr></thead><tbody>${shown.slice(0,MAX).map(r=>{ const s=SMS_ST_UZ[r.status]||[r.status||'?','#EEE','#333'];
           return `<tr><td data-label="Vaqt" class="small">${esc(admDT(r.createdAt))}</td><td data-label="Tur">${esc(SMS_TYPE_UZ[r.type]||r.type||'')}${r.type==='remind'?'<div class="small muted">qo‘lda</div>':''}<div class="small" style="color:${r.channel==='telegram'?'#0369A1':'var(--muted)'}">${r.channel==='telegram'?'✈️ Telegram':'📱 SMS'}</div></td>
             <td data-label="O‘quvchi">${esc(nameOf[r.studentId]||r.studentId||'—')}</td><td data-label="Oy" class="small">${esc(r.month||'')}</td>
@@ -11165,7 +11277,9 @@ const CHLOG_TBL={ student_private:'O‘quvchi: chegirma/toifa', students:'O‘qu
   class_seats:'Sinf o‘rinlari (qabul)', enrollments:'Qabul arizasi', class_announcements:'Sinf e’loni', canteen_menu:'Oshxona menyusi', issued_documents:'Berilgan ma’lumotnoma',
   notify_settings:'Xabarnoma sozlamalari', telegram_links:'Telegram ulanishi', cash_desks:'Kassa', cash_days:'Kassa kuni', cash_docs:'Kassa hujjati', cash_doc_fixes:'Kassa hujjatini tuzatish',
   fin_org:'Tashkilot rekvizitlari', fin_signatories:'Imzo qo‘yuvchilar', fin_counterparties:'Kontragent', fin_articles:'Statiya (xarajat moddasi)', fin_op_rules:'Provodka qoidasi', fin_exp_docs:'Naqdsiz xarajat hujjati' };
-const CHLOG_FLD={ paid:'Haqli (ta’til)', specialCategory:'Toifa', contractAmount:'Kontrakt summasi', siblingDiscount:'Aka-uka chegirmasi', referrerId:'Tavsiya qilgan', teacherId:'O‘qituvchi ID',
+// Bitta nomli maydon ayrim jadvalda boshqa ma'noda: ta'tildagi «paid» — haqli / haqsiz belgisi, maoshdagisi — to'landi.
+const CHLOG_FLD_T={ staff_leaves:{ paid:'Haqli (ta’til)' } };
+const CHLOG_FLD={ specialCategory:'Toifa', contractAmount:'Kontrakt summasi', siblingDiscount:'Aka-uka chegirmasi', referrerId:'Tavsiya qilgan', teacherId:'O‘qituvchi ID',
   payStatus:'Holat', activeFrom:'Faollashtirish sanasi', stopFrom:'To‘xtatish sanasi', pauses:'To‘xtatilgan davrlar', grade:'Sinf', classLetter:'Sinf harfi', track:'Yo‘nalish',
   lang:'Til', studentId:'O‘quvchi ID', month:'Oy', amount:'Summa', paidAmount:'To‘langan', status:'Holat', baseAmount:'Asosiy narx', discount:'Chegirma (so‘m)',
   pctApplied:'Chegirma ulushi', isGrant:'Grant', sickAmount:'Kasal kun ayirmasi', sickDaysApplied:'Kasal kunlar', billedFrom:'Hisob boshi', billedTo:'Hisob oxiri',
@@ -11185,8 +11299,8 @@ const CHLOG_FLD={ paid:'Haqli (ta’til)', specialCategory:'Toifa', contractAmou
   financeOk:'Moliya menejeri qarori', financeNote:'Moliya menejeri izohi', firstPaymentId:'Birinchi to‘lov', revokeWarn:'To‘lov qaytarilgan (ogohlantirish)',
   approvalRefs:'Chegirma tasdiqlari', referralUsedIds:'Qo‘llangan tavsiyalar', discountInfo:'Chegirma izohi', discountApprovalFrom:'Chegirma ikki tasdiq bilan (o‘tish oyi)',
   invoiceCreators:'Hisob-faktura yaratuvchi', referralAmount:'Tavsiya bonusi summasi', payrollApprovalFrom:'Maosh Direktor tasdiqlagan vedomost bilan (o‘tish oyi)',
-  preparedBy:'Tayyorlagan', prepNote:'Tayyorlovchi izohi', approvedBy:'Tasdiqlagan', returnNote:'Qaytarish sababi', reopenReason:'Qayta ochish sababi', totals:'Jami',
-  version:'Versiya', runId:'Oy', personId:'Xodim ID', payable:'To‘lanadigan', cardDue:'Shundan kartaga', needsDirector:'Direktor tasdig‘i kerak', directorOkBy:'Direktor tasdiqlagan', directorNote:'Direktor izohi',
+  preparedBy:'Tayyorlagan', prepNote:'Tayyorlovchi izohi', approvedBy:'Tasdiqlagan', returnNote:'Qaytarish sababi', totals:'Jami',
+  version:'Versiya', runId:'Oy', personId:'Xodim ID', payable:'To‘lanadigan', cardDue:'Shundan kartaga', needsDirector:'Direktor tasdig‘i kerak', directorOkBy:'Direktor tasdiqlagan',
   capacity:'O‘rinlar soni', updatedAt:'Yangilangan vaqt', updatedBy:'Kim yangilagan', createdAt:'Yaratilgan vaqt', createdBy:'Kim yaratgan' };
 const CHLOG_OP={ INSERT:'qo‘shildi', UPDATE:'o‘zgardi', DELETE:'o‘chirildi' };
 function chlogVal(v){
@@ -11241,7 +11355,7 @@ async function renderChangeLog(){
     return chlogVal(v); };
   const chg=r=>{ const c=r.changes||{};
     if(r.tbl==='attendance'){ const add=(c.sick_added||[]), rem=(c.sick_removed||[]); return [add.length?`«Bemor» qo‘shildi: ${esc(add.join(', '))}-kunlar`:'', rem.length?`«Bemor» olib tashlandi: ${esc(rem.join(', '))}-kunlar`:''].filter(Boolean).join('<br>')+(c.month?` <span class="small muted">(${esc(c.month)})</span>`:''); }
-    return Object.keys(c).map(k=>{ const v=c[k]; const lbl=esc(CHLOG_FLD[k]||k);
+    return Object.keys(c).map(k=>{ const v=c[k]; const lbl=esc((CHLOG_FLD_T[r.tbl]||{})[k]||CHLOG_FLD[k]||k);
       if(!Array.isArray(v)||v.length!==2) return `${lbl}: ${esc(fv(k,v))}`;
       if(r.op==='INSERT') return `${lbl}: ${esc(fv(k,v[1]))}`;
       if(r.op==='DELETE') return `${lbl}: <s>${esc(fv(k,v[0]))}</s>`;
@@ -11889,7 +12003,8 @@ async function openExamQuestions(spec, onSaved){
     <div class="modal-f"></div>`;
   openModal(); $('#m-x').onclick=closeModal;
   let questions=[];
-  try{ const s=await getDoc(doc(db,'exam_questions',id)); if(s.exists()&&Array.isArray(s.data().questions)) questions=s.data().questions.map(q=>({text:String(q.text||'')})); }catch(e){}
+  try{ const s=await getDoc(doc(db,'exam_questions',id)); if(s.exists()&&Array.isArray(s.data().questions)) questions=s.data().questions.map(q=>({text:String(q.text||'')})); }
+  catch(e){ const b=$('#modal .modal-b'); if(b){ b.innerHTML=readFailHtml('Imtihon savollari', e); wireRetry(b, ()=>openExamQuestions(spec, onSaved)); } return; }
   const render=()=>{
     const rows = questions.map((q,i)=>`<div class="eq-row" style="display:flex;gap:8px;align-items:flex-start;margin-bottom:14px">
         <span class="q-num" style="flex:0 0 auto;background:var(--it-bg);color:var(--teal);width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;margin-top:6px">${i+1}</span>
@@ -11929,7 +12044,7 @@ async function openExamQuestions(spec, onSaved){
 }
 
 /* ---- Oylik to'lovlar (hisob-fakturalar) ---- */
-function curMonth(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; }
+function curMonth(){ return tkDay(new Date()).slice(0,7); }
 // fmtSom — UI-MSG blokida (tiyinli summa ham to'g'ri ko'rinadi; sinovi bor)
 // «Qarzdorlar» → «Eslatma»: ota-onaga SMS (auth-server /authapi/sms-remind, Eskiz). Qarz, telefon va matn SERVERDA
 //   aniqlanadi (mijoz summasiga ishonilmaydi); avval ko'rib chiqish — admin aniq nima ketishini ko'rib tasdiqlaydi.
@@ -12341,7 +12456,7 @@ async function openSalaryPayout(opts){
   //   yangi yozuv. Shunday qilib retry dedup bo'ladi, ataylab ikkinchi qisman to'lov esa saqlanadi.
   const payNonce=Date.now().toString(36)+Math.random().toString(36).slice(2,7);
   const presel=opts.preselectPayId?String(opts.preselectPayId):'';
-  const today=(()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
+  const today=todayStr();
   const fld='padding:11px 14px;border:1px solid var(--border);border-radius:10px;font:inherit';
   // Kassa ishga tushgach (KASSA.live) maosh funksiya orqali yoziladi: naqd — faqat kassir (favqulodda Direktor), kassa chiqim
   //   orderi (KO-2) bilan bitta tranzaksiyada; karta / bank orqali — kassir yoki Direktor (kassa orderisiz; egasi 2026-12-24);
@@ -12939,7 +13054,7 @@ async function renderAccounting(){
   };
 
   function openExpenseForm(exp){
-    const today=(()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
+    const today=todayStr();
     const e=exp||{};
     if(e.cashDocId){ toast('Bu xarajat kassa chiqim orderidan ko‘chgan — «Kassa» bo‘limidan boshqariladi',true); return; }
     // Kassa ishga tushgach (KASSA.live): bu oynada faqat NAQDSIZ xarajat (usuli bilan); naqd xarajat — «Kassa» → «+ Chiqim so‘rovi».
@@ -13116,7 +13231,7 @@ async function renderAccounting(){
     // Barqaror yozuv id'si (shu oyna uchun): javob yo'qolib qayta bosilsa O'SHA yozuv yangilanadi — ikkinchi avans yaratilmaydi.
     const advNonce=Date.now().toString(36)+Math.random().toString(36).slice(2,7);
     const M=$('#ac-month').value||curMonth();
-    const today=(()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
+    const today=todayStr();
     const dflt = (String(today).slice(0,7)===M) ? today : M+'-15';
     const fld='padding:11px 14px;border:1px solid var(--border);border-radius:10px;font:inherit';
     $('#modal').innerHTML=`<div class="modal-h"><h3>Xodim avansi — ${esc(mLabel(M))}</h3><button class="x" id="m-x">×</button></div>
@@ -13455,14 +13570,17 @@ async function renderMarketing(){
       catch(err){ toast('Saqlanmadi: '+(err&&err.code==='not-found'?'ariza topilmadi (o‘chirilgan) yoki ruxsat yo‘q':errMsg(err)),true); if(await reload()) draw($('#mk-month').value||curMonth()); }   // yozilmadi — tanlov bazadagi holatga qaytsin
     }));
     // LTV taxminlarini tahrirlash (config/ltv ga saqlanadi)
-    const saveLtv=async()=>{ try{ await setDoc(doc(db,'config','ltv'),{ tenureYears:LTVC.tenureYears, monthsPerYear:LTVC.monthsPerYear, updatedAt:serverTimestamp() },{merge:true}); }catch(e){} };
+    // Saqlangan qiymat o'qilmagan bo'lsa — yozilmaydi (standart qiymat bazadagisini almashtirmasin), o'zgarish faqat shu ekranda.
+    const saveLtv=async()=>{ if(!ltvOk){ toast('Saqlangan LTV sozlamasi o‘qilmagan — o‘zgarish faqat shu ekranda. Sahifani yangilang.',true); return; }
+      try{ await setDoc(doc(db,'config','ltv'),{ tenureYears:LTVC.tenureYears, monthsPerYear:LTVC.monthsPerYear, updatedAt:serverTimestamp() },{merge:true}); }catch(e){ toast('Saqlanmadi: '+errMsg(e),true); } };
     const tEl=$('#ltv-tenure'), mEl=$('#ltv-mpy');
     if(tEl) tEl.addEventListener('change',async()=>{ LTVC.tenureYears=Math.max(0.5,Math.min(12,Number(tEl.value)||4)); await saveLtv(); draw($('#mk-month').value||curMonth()); });
     if(mEl) mEl.addEventListener('change',async()=>{ LTVC.monthsPerYear=Math.max(1,Math.min(12,Number(mEl.value)||10)); await saveLtv(); draw($('#mk-month').value||curMonth()); });
   };
 
   if(!(await reload())) return;
-  try{ const c=await getDoc(doc(db,'config','ltv')); if(c.exists()){ const d=c.data()||{}; LTVC.tenureYears=Number(d.tenureYears)||4; LTVC.monthsPerYear=Number(d.monthsPerYear)||10; } }catch(e){}
+  let ltvOk=false;
+  try{ const c=await getDoc(doc(db,'config','ltv')); ltvOk=true; if(c.exists()){ const d=c.data()||{}; LTVC.tenureYears=Number(d.tenureYears)||4; LTVC.monthsPerYear=Number(d.monthsPerYear)||10; } }catch(e){}
   draw($('#mk-month').value||curMonth());
   $('#mk-month').addEventListener('change',()=>draw($('#mk-month').value||curMonth()));
 }
@@ -13978,16 +14096,17 @@ async function renderPriceTable(){
   // inputlar bilan «Saqlash» narxlarни 0 ga yozib yuborardi. Xato -> ogohlantirib to'xtaymiz.
   const existing={}; try{ const pt=await getDocs(collection(db,'price_table')); pt.docs.forEach(d=>{ existing[d.id]=d.data()||{}; }); }
   catch(e){ $('#pt-body').innerHTML=`<div class="card"><div class="empty">Mavjud narxlarni o‘qib bo‘lmadi: ${esc(e.code||e.message)}. Saqlash bloklandi (narxlar yo‘qolmasligi uchun). Internetni tekshirib qayta oching.</div></div>`; return; }
-  let sickRate=40000, allowBreak=60, lessonRate=40000, sickFrom='', bonusFrom='', monDay='', discFrom='', refAmt=300000, payFrom='';
-  try{ const c=await getDoc(doc(db,'config','finance')); if(c.exists()){ const d=c.data()||{};
+  let sickRate=40000, allowBreak=60, lessonRate=40000, sickFrom='', bonusFrom='', monDay='', discFrom='', refAmt=300000, payFrom='', finRaw={};
+  try{ const c=await getDoc(doc(db,'config','finance')); if(c.exists()){ const d=c.data()||{}; finRaw=d;
     if(Number(d.sickRate)>0) sickRate=Number(d.sickRate);
     sickFrom=String(d.sickApprovalFrom||'').trim(); bonusFrom=String(d.bonusApprovalFrom||'').trim();
     discFrom=String(d.discountApprovalFrom||'').trim(); if(d.referralAmount!=null && d.referralAmount!=='' && isFinite(Number(d.referralAmount))) refAmt=Number(d.referralAmount);
     payFrom=String(d.payrollApprovalFrom||'').trim();
     if(Number(d.lessonRate)>0) lessonRate=Number(d.lessonRate);
     if(d.allowedBreakMin!=null && d.allowedBreakMin!=='' && isFinite(Number(d.allowedBreakMin)) && Number(d.allowedBreakMin)>=0) allowBreak=Number(d.allowedBreakMin);
-  } }catch(e){}
-  try{ const cm=await getDoc(doc(db,'config','monitoring')); if(cm.exists()){ const v=Number((cm.data()||{}).entryDeadlineDay); if(v>0) monDay=String(v); } }catch(e){}
+    }
+    const cm=await getDoc(doc(db,'config','monitoring')); if(cm.exists()){ const v=Number((cm.data()||{}).entryDeadlineDay); if(v>0) monDay=String(v); }
+  }catch(e){ if($('#pt-body')){ $('#pt-body').innerHTML=`<div class="card">${readFailHtml('Stavka va tasdiq sozlamalari', e)}</div>`; wireRetry($('#pt-body'), renderPriceTable); } return; }
   const grp=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
   const keys={};
   students.forEach(s=>{ const k=priceKeyOf(s); if(!keys[k]) keys[k]={grade:Number(s.grade)||0, track:trackOf(s), lang:s.lang||'uz', count:0}; keys[k].count++; });
@@ -14060,21 +14179,23 @@ async function renderPriceTable(){
   const save=$('#pt-save'); if(save) save.addEventListener('click',async()=>{
     save.disabled=true; save.textContent='Saqlanmoqda…';
     try{
+      // Faqat O'ZGARGAN qiymatlar yoziladi: boshqa oynada (boshqa Direktor) shu orada o'zgartirilgan narx yoki stavka eski nusxa bilan
+      //   qaytarib qo'yilmasin. Solishtirish — bazadan o'qilgan (keyin shu yerda saqlangan) qiymat bilan; bazada yo'q qator yoziladi.
       const inputs=[...$('#pt-body').querySelectorAll('.pt-amt')];
       let n=0;
-      for(let i=0;i<inputs.length;i+=400){
-        const batch=writeBatch(db);
-        inputs.slice(i,i+400).forEach((el,idx)=>{ const amt=Number(el.value.replace(/\D/g,''))||0;
-          batch.set(doc(db,'price_table',el.dataset.key), {grade:Number(el.dataset.grade)||0, track:el.dataset.track||'', lang:el.dataset.lang||'uz', amount:amt, order:i+idx, updatedAt:serverTimestamp()}); n++; });
-        await batch.commit();
-      }
+      for(let i=0;i<inputs.length;i++){ const el=inputs[i], k=el.dataset.key, amt=Number(el.value.replace(/\D/g,''))||0, was=existing[k];
+        if(was && (Number(was.amount)||0)===amt) continue;
+        const row={grade:Number(el.dataset.grade)||0, track:el.dataset.track||'', lang:el.dataset.lang||'uz', amount:amt, order:i};
+        await setDoc(doc(db,'price_table',k), Object.assign({}, row, {updatedAt:serverTimestamp()})); existing[k]=Object.assign({}, was, row); n++; }
       const sr=Number(($('#pt-sick').value||'').replace(/\D/g,''))||40000;
       const lr=Number(($('#pt-lesson').value||'').replace(/\D/g,''))||40000;   // o'rinbosarlik 1 dars haqi
       // Tushlik/tanaffus: bo'sh -> 60 daq (kunlik sof ish soati shundan hisoblanadi).
       const abRaw=($('#pt-brkmin').value||'').replace(/\D/g,''), ab=abRaw===''?60:Number(abRaw);
       // Maosh ENDI soatbay hisoblanadi — alohida kech/erta/tanaffus jarima summalari ishlatilmaydi (0 ga tenglashtiriladi).
-      await setDoc(doc(db,'config','finance'), {sickRate:sr, lessonRate:lr, allowedBreakMin:ab, latePenalty:0, earlyPenalty:0, breakPenaltyPerHour:0, updatedAt:serverTimestamp()}, {merge:true});
-      $('#pt-msg').textContent=`✓ ${n} ta narx, kasal kun (${fmtSom(sr)}), o‘rinbosarlik 1 dars (${fmtSom(lr)}) va tushlik/tanaffus (${ab} daq/kun) saqlandi. Davomat ushlanmasi soatbay hisoblanadi.`;
+      const next={sickRate:sr, lessonRate:lr, allowedBreakMin:ab, latePenalty:0, earlyPenalty:0, breakPenaltyPerHour:0}, patch={};
+      Object.keys(next).forEach(k=>{ const w=finRaw[k]; if(w==null || w==='' || Number(w)!==next[k]) patch[k]=next[k]; });
+      if(Object.keys(patch).length){ await setDoc(doc(db,'config','finance'), Object.assign({}, patch, {updatedAt:serverTimestamp()}), {merge:true}); finRaw=Object.assign({}, finRaw, patch); }
+      $('#pt-msg').textContent=`✓ ${n?`${n} ta narx o‘zgardi`:'narxlar o‘zgarmagan'}, kasal kun (${fmtSom(sr)}), o‘rinbosarlik 1 dars (${fmtSom(lr)}) va tushlik/tanaffus (${ab} daq/kun) saqlandi. Davomat ushlanmasi soatbay hisoblanadi.`;
       toast('Saqlandi ✓');
     }catch(e){ toast('Xatolik: '+errMsg(e),true); }
     save.disabled=false; save.textContent='Saqlash';
@@ -14710,11 +14831,12 @@ async function pmLoadCtx(month, students, amount, held){
     if(sid && _id && sid!==_id && privMap[_id] && !privMap[sid]) privMap[sid]=privMap[_id]; });
   const privRawOf=sid=>privMap[sid]||{};
   const priceMap={}; { const pt=await getDocs(collection(db,'price_table')); pt.docs.forEach(d=>{ priceMap[d.id]=Number((d.data()||{}).amount)||0; }); }
-  // Ikkilamchi — xato bo'lsa xavfsiz default (kasal=0, referral yo'q).
+  // Stavkalar va tasdiq oylari ham KRITIK (2026-12-29): o'qilmasa standart stavka va «tasdiqsiz» eski qoida bilan hisoblanib qolardi.
   let sickRate=40000, sickFrom='', bonusFrom='', discFrom='', refUnit=300000; try{ const c=await getDoc(doc(db,'config','finance')); if(c.exists()){ const cd=c.data()||{};
     if(Number(cd.sickRate)>0) sickRate=Number(cd.sickRate); sickFrom=String(cd.sickApprovalFrom||'').trim(); bonusFrom=String(cd.bonusApprovalFrom||'').trim();
     discFrom=String(cd.discountApprovalFrom||'').trim();
-    if(cd.referralAmount!=null && cd.referralAmount!=='' && isFinite(Number(cd.referralAmount)) && Number(cd.referralAmount)>=0) refUnit=Number(cd.referralAmount); } }catch(e){}
+    if(cd.referralAmount!=null && cd.referralAmount!=='' && isFinite(Number(cd.referralAmount)) && Number(cd.referralAmount)>=0) refUnit=Number(cd.referralAmount); } }
+  catch(e){ throw new Error('Stavka va tasdiq sozlamalari o‘qilmadi ('+errMsg(e)+') — faktura noto‘g‘ri summa bilan yaratilmasligi uchun to‘xtatildi. Qayta urining.'); }
   // CHEGIRMA TASDIG'I (D1, discount-approval.sql): toifa / kontrakt summasi / aka-uka belgisi — shu oyda amal qiladigan TASDIQLANGAN
   //   so'rovdan (eng so'nggisi; muddati tugagan yoki hali boshlanmagani — qo'llanmaydi). O'tish oyidan (config/finance.
   //   discountApprovalFrom) — KRITIK (o'qilmasa XATO) va faqat so'rov; oldingi oylar — so'rovi yo'q o'quvchi uchun student_private.
@@ -15685,11 +15807,20 @@ async function renderPayments(){
       }
       // R8-4: har faktura — sof INSERT; shu orada boshqa oyna yaratgan bo'lsa (23505) — tegilmaydi (to'lovi saqlanadi), uning referral
       //   qatorlari ham yozilmaydi (o'sha oyna yozadi). Referral ledgeri faktura yaratilgandan KEYIN darhol (avvalgidek shu faktura bilan).
-      for(const x of todo){
-        if(!(await pmCreateInvoice(x.id, x.inv))){ raced++; continue; }
-        created++; if(x.disc) discounted++;
-        for(const nid of x.refs){ await setDoc(doc(db,'referral_ledger',String(nid)), {referrerId:x.sid, amount:refUnit, month, appliedAt:serverTimestamp()}); referrals++; }
-      }
+      //   8 tadan parallel, tugmada «120 / 400». Id — o'quvchi + oy: ikki marta bosilsa yoki uzilib qayta bosilsa ham ikkinchi faktura chiqmaydi.
+      //   Birinchi xatoda yangisi boshlanmaydi, boshlanganlari tugashi kutiladi va nechtasi yaratilgani aytiladi.
+      let next=0, doneN=0, failed=null;
+      const worker=async()=>{ while(next<todo.length && !failed){ const x=todo[next++];
+        try{
+          if(!(await pmCreateInvoice(x.id, x.inv))){ raced++; continue; }
+          created++; if(x.disc) discounted++;
+          for(const nid of x.refs){ await setDoc(doc(db,'referral_ledger',String(nid)), {referrerId:x.sid, amount:refUnit, month, appliedAt:serverTimestamp()}); referrals++; }
+        }catch(e){ failed=failed||e; }
+        finally{ doneN++; btn.textContent=`Yaratilmoqda… ${doneN} / ${todo.length}`; } } };
+      await Promise.all(Array.from({length:Math.min(8,todo.length)}, worker));
+      if(failed){ $('#pm-genmsg').innerHTML=`<div style="color:#B42318"><b>⚠️ Oxirigacha yetmadi: ${created} ta hisob-faktura yaratildi (${todo.length} tadan)</b> — ${esc(errMsg(failed))}. Sababini bartaraf qilib, tugmani qayta bosing: yaratilganlari takrorlanmaydi, qolganlari yaratiladi.</div>`;
+        if(created) load(); throw failed; }
+      btn.textContent='Yaratilmoqda…';
       // Yetishmayotgan ledger qatorlarini tiklaymiz (REPAIR — mavjud invoice'lar uchun).
       for(let i=0;i<repairLedger.length;i+=400){ const b=writeBatch(db); repairLedger.slice(i,i+400).forEach(x=>{ b.set(doc(db,'referral_ledger',x.id), {referrerId:x.referrerId, amount:refUnit, month, appliedAt:serverTimestamp()}); referrals++; }); await b.commit(); }
       // HOLATI bo'yicha shu oy faktura talab qilmaydigan (sinov/chiqgan/muzlatilgan/keyinroq faollashtirilgan),
@@ -16229,7 +16360,7 @@ async function openRecordPayment(students, reload, pre){
   if(navigator.onLine && kassaRole()){ try{ await kassaProbe(); }catch(e){} }
   const kLive=KASSA.live, cashOk=kassaCashOk();
   const METHODS=[['cash','Naqd'],['bank','Bank o‘tkazmasi'],['terminal','Terminal'],['uzum','Uzum (qo‘lda)']].filter(m=>m[0]!=='cash' || cashOk);
-  const today=(()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
+  const today=todayStr();
   const fld='padding:10px 12px;border:1px solid var(--border);border-radius:10px;font:inherit;width:100%';
   const preSid = pre.sid ? String(pre.sid) : '';
   const preName = preSid ? (pre.name || ((list.find(x=>String(x.studentId||x._id)===preSid)||{}).name) || preSid) : '';
@@ -16710,8 +16841,26 @@ async function receiptHtml(r){
 // MODAL_HOLD — oyna hozir yopilmasin (true qaytarsa — fon bosilishi va Esc e'tiborsiz; masalan to'lov yozilayotganda). Oyna o'zi qo'yadi (openModal'dan
 //   keyin), yangi oyna ochilganda va yopilganda tozalanadi.
 let MODAL_HOLD=null;
-function openModal(o){ MODAL_HOLD=null; const m=$('#modal'); if(m && m.dataset) delete m.dataset.rp; if(m) m.classList.toggle('wide', o==='wide'); $('#modal-bg').classList.add('show'); }
-function closeModal(){ MODAL_HOLD=null; $('#modal-bg').classList.remove('show'); $('#modal').innerHTML=''; $('#modal').classList.remove('wide'); }
+function openModal(o){ MODAL_HOLD=null; const m=$('#modal'); if(m && m.dataset) delete m.dataset.rp; if(m) m.classList.toggle('wide', o==='wide');
+  if(!$('#modal-bg').classList.contains('show')) MODAL_BACK=document.activeElement;
+  $('#modal-bg').classList.add('show'); setTimeout(modalFocus,0); }
+function closeModal(){ MODAL_HOLD=null; const was=$('#modal-bg').classList.contains('show'), bk=MODAL_BACK, m=$('#modal'), a=document.activeElement; MODAL_BACK=null;
+  const inside=!a || a===document.body || m.contains(a);
+  $('#modal-bg').classList.remove('show'); m.innerHTML=''; m.classList.remove('wide');
+  if(was && inside && bk && bk!==document.body && bk.isConnected && bk.focus) try{ bk.focus({preventScroll:true}); }catch(e){} }
+// Klaviatura va ekran o'quvchi: oyna ochilganda fokus unga o'tadi (oyna o'zi maydonga qo'ygan bo'lsa — tegilmaydi), Tab orqa sahifaga chiqmaydi,
+//   yopilganda fokus oynani ochgan tugmaga qaytadi. Oyna nomi — sarlavhasidan.
+let MODAL_BACK=null;
+function modalFocus(){ const m=$('#modal'); if(!m || !$('#modal-bg').classList.contains('show')) return;
+  const h=m.querySelector('h2,h3,.modal-h'); if(h) m.setAttribute('aria-label', String(h.textContent||'').replace(/[×✕]/g,'').trim().slice(0,120)); else m.removeAttribute('aria-label');
+  const a=document.activeElement; if(!a || a===document.body || a===MODAL_BACK) try{ m.focus({preventScroll:true}); }catch(e){} }
+function modalTab(e){ const m=$('#modal'); if(e.key!=='Tab' || !m || !$('#modal-bg').classList.contains('show')) return;
+  const a=document.activeElement; if(a && a!==document.body && a!==MODAL_BACK && !m.contains(a)) return;   // boshqa oyna (masalan ustidan ochilgan) — o'zi boshqaradi
+  const L=[...m.querySelectorAll('a[href],button,input,select,textarea,[tabindex]')].filter(x=>!x.disabled && x.type!=='hidden' && x.tabIndex>=0 && x.getClientRects().length);
+  if(!L.length){ e.preventDefault(); m.focus(); return; }
+  const i=L.indexOf(a), last=L.length-1;
+  if(!m.contains(a) || (e.shiftKey ? (i===0 || a===m) : i===last)){ e.preventDefault(); L[e.shiftKey ? last : 0].focus(); } }
+addEventListener('keydown', modalTab);
 $('#modal-bg').addEventListener('click', e=>{ if(e.target===$('#modal-bg') && !(MODAL_HOLD && MODAL_HOLD())) closeModal(); });
 addEventListener('keydown', e=>{ if(e.key==='Escape' && !(MODAL_HOLD && MODAL_HOLD())) closeModal(); });
 </script>

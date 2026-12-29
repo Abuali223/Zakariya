@@ -56,7 +56,9 @@
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const qp=new URLSearchParams(location.search);
   let ROUTE=(qp.get('y')||qp.get('route')||'').trim();
-  let KEY=(qp.get('kalit')||qp.get('key')||'').trim();
+  // Kalit havolaning # qismida keladi — u serverga yuborilmaydi va so'rovlar jurnaliga tushmaydi. Ilgari tarqatilgan ?kalit= havolalar ham ishlaydi.
+  const hp=new URLSearchParams(location.hash.slice(1));
+  let KEY=(hp.get('kalit')||qp.get('kalit')||qp.get('key')||'').trim();
   // Havola bir marta to'liq ochilgach kalit SHU QURILMA xotirasiga saqlanadi — keyin bosh
   // ekrandagi belgi parametrsiz (yoki parametr yo'qolgan holда) ochilса ham ishlayveradi.
   try{ if(!ROUTE) ROUTE=localStorage.getItem('iqror_bus_route_id')||''; }catch(e){}
@@ -68,8 +70,8 @@
     try{
       if(!KEY || localStorage.getItem('iqror_bus_route_key')!==KEY) return;
       const u=new URL(location.href);
-      if(!u.searchParams.has('kalit') && !u.searchParams.has('key')) return;
-      u.searchParams.delete('kalit'); u.searchParams.delete('key');
+      if(!u.searchParams.has('kalit') && !u.searchParams.has('key') && !hp.has('kalit')) return;
+      u.searchParams.delete('kalit'); u.searchParams.delete('key'); u.hash='';
       history.replaceState(null,'',u);
     }catch(e){}
   }
@@ -78,6 +80,10 @@
   let routeName='';
   let watchId=null, sendTimer=null, wakeLock=null, tracking=false;
   let last=null, lastSentAt=0, sentCount=0, startedAt=0;
+  // Sahifa ochiq turganda yangi havola bosilsa, brauzer faqat # qismini almashtiradi — yangi kalit uchun sahifa qayta ochiladi (yo'lda bo'lmasa).
+  window.addEventListener('hashchange',()=>{ if(!tracking && new URLSearchParams(location.hash.slice(1)).get('kalit')) location.reload(); });
+  const LATE_MS=30000;   // shuncha vaqt hech narsa yuborilmasa — haydovchi ogohlantiriladi
+  let lastErr='';
   let direction='to_school';
   let driverName = localStorage.getItem('iqror_bus_driver')||'';
 
@@ -127,22 +133,26 @@
   function drawStatus(extra){
     const st=document.getElementById('st'); if(!st) return; st.style.display='block';
     if(!tracking){ st.style.display='none'; return; }
+    if(extra!=null) lastErr=extra;
+    const lateMs=Date.now()-(lastSentAt||startedAt), late=lateMs>LATE_MS;
     const acc=last&&last.acc!=null?` ±${Math.round(last.acc)}m`:'';
     const coords=last?`${last.lat.toFixed(5)}, ${last.lng.toFixed(5)}${acc}`:'—';
     const mins=startedAt?Math.floor((Date.now()-startedAt)/60000):0;
     st.innerHTML=`
-      <div class="live"><span class="dot"></span> Joylashuv ulashilmoqda…</div>
+      ${late?`<div class="err" role="alert">⚠️ Joylashuv ${Math.floor(lateMs/1000)} soniyadan beri yuborilmayapti — ota-onalar avtobusni ko‘rmayapti. Internet va joylashuv yoqilganini tekshiring.</div>`
+        :`<div class="live"><span class="dot"></span> Joylashuv ulashilmoqda…</div>`}
       <div class="row" style="margin-top:8px"><span>Yo‘nalish</span><b>${direction==='to_school'?'🏫 Maktabga':'🏠 Maktabdan'}</b></div>
       <div class="row"><span>Koordinata</span><b>${esc(coords)}</b></div>
       <div class="row"><span>Oxirgi yuborildi</span><b>${lastSentAt?fmtTime(lastSentAt):'—'}</b></div>
       <div class="row"><span>Yuborildi / davomiylik</span><b>${sentCount} ta · ${mins} daq</b></div>
-      ${extra?`<div class="row"><span></span><span class="err">${esc(extra)}</span></div>`:''}`;
+      ${lastErr?`<div class="row"><span></span><span class="err">${esc(lastErr)}</span></div>`:''}`;
   }
 
   async function acquireWake(){
-    try{ if('wakeLock' in navigator){ wakeLock=await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release',()=>{}); } }catch(e){}
+    try{ if('wakeLock' in navigator){ const w=await navigator.wakeLock.request('screen'); wakeLock=w; w.addEventListener('release',()=>{ if(wakeLock===w) wakeLock=null; }); } }catch(e){}
   }
-  document.addEventListener('visibilitychange',()=>{ if(tracking && document.visibilityState==='visible' && !wakeLock) acquireWake(); });
+  // Sahifa yashirilganda (qo'ng'iroq, boshqa ilova) brauzer ekranni yoniq tutishni o'zi bekor qiladi — qaytganda yana so'raladi va joylashuv darhol yuboriladi.
+  document.addEventListener('visibilitychange',()=>{ if(!tracking || document.visibilityState!=='visible') return; if(!wakeLock || wakeLock.released) acquireWake(); drawStatus(); if(last) sendNow(); });
 
   async function sendNow(){
     if(!last||!db) return;
@@ -157,7 +167,7 @@
 
   function startTracking(){
     if(!('geolocation' in navigator)){ alert('Bu qurilmada joylashuv mavjud emas'); return; }
-    tracking=true; startedAt=Date.now(); sentCount=0; last=null; lastSentAt=0;
+    tracking=true; startedAt=Date.now(); sentCount=0; last=null; lastSentAt=0; lastErr='';
     renderTracking();
     acquireWake();
     watchId=navigator.geolocation.watchPosition(pos=>{
@@ -171,7 +181,7 @@
       else if(err&&err.code===3) m='Signal kuchsiz — kutilmoqda';
       drawStatus(m);
     }, { enableHighAccuracy:true, maximumAge:4000, timeout:20000 });
-    sendTimer=setInterval(()=>{ if(last) sendNow(); }, 7000);   // har 7 soniyada
+    sendTimer=setInterval(()=>{ drawStatus(); if(last) sendNow(); }, 7000);   // har 7 soniyada
   }
 
   async function stopTracking(){

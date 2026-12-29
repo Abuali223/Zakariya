@@ -63,7 +63,7 @@ test('PIN: «Eski PIN» maydoni faqat PIN o‘rnatilgan bo‘lsa chiqadi', () =>
 
 // ---- AI kaliti ----
 async function ai(key, fail) {
-  const src = cut("  $('#ai-form2').addEventListener('submit'", "b.textContent='AI sozlamalarini saqlash'; }\n  });");
+  const src = cut("$('#ai-form2').addEventListener('submit'", "b.textContent='AI sozlamalarini saqlash'; }\n  });");
   let h; const log = [], said = []; const v = { '#ai-url': { value: 'https://ai.example.org' }, '#ai-key': { value: key }, '#ai-enabled': { value: '1' }, '#ai-save2': {} };
   const $ = q => q === '#ai-form2' ? { addEventListener: (_e, f) => { h = f; } } : v[q];
   new Function('$', 'rpc', 'setDoc', 'doc', 'db', 'serverTimestamp', 'toast', 'renderSettings', 'errMsg', src)(

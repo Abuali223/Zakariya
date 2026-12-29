@@ -162,13 +162,13 @@ test('signOut: standart — faqat shu qurilma (scope local); global — faqat an
 
 // ---- admin.html: panel kirish ishlovchisi (onAuthStateChanged) — HAQIQIY kod fayldan, HAQIQIY shim bilan; baza va DOM soxta ----
 const ADM = readFileSync(new URL('../../admin.html', import.meta.url), 'utf8');
-const BOOT_SRC = (() => { const a = ADM.indexOf('let bootUid=null;\nonAuthStateChanged(auth, async user=>{'); const b = a >= 0 ? ADM.indexOf('\n});\nfunction show(which)', a) : -1;
+const BOOT_SRC = (() => { const a = ADM.indexOf('let bootUid=null;\n'); const b = a >= 0 ? ADM.indexOf('\n});\nfunction show(which)', a) : -1;
   return a >= 0 && b > a ? ADM.slice(a, b + 4) : ''; })();
 function adminBoot(A, auth, usersRow) {
   const ui = { err: { textContent: '', style: {} }, shown: [], userReads: 0 };
   const ctx = vm.createContext({
     onAuthStateChanged: A.onAuthStateChanged, signOut: A.signOut, auth, db: {}, doc: (_d, c, id) => ({ c, id }),
-    getDoc: async () => { ui.userReads++; return { exists: () => true, data: () => ({ ...usersRow }) }; },
+    getDoc: async r => { if (r.c === 'users') ui.userReads++; return { exists: () => true, data: () => ({ ...usersRow }) }; },
     $: sel => (sel === '#login-err' ? ui.err : null), show: w => ui.shown.push(w), loginAttempted: false,
     ROLE_LABEL: {}, EXTRA_ROLES_OK: [], localStorage: { getItem: () => null },
   });

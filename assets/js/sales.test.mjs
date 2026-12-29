@@ -34,7 +34,7 @@ function constBlock(name) {
 const block = (b, e) => { const i = ADM.indexOf(b), j = ADM.indexOf(e, i); return i >= 0 && j > i ? ADM.slice(i, j + e.length) : ''; };
 const PHONE = block('/* PHONE-CANON:BEGIN', '/* PHONE-CANON:END */');
 const SALES_UI = block('// SALES-UI:BEGIN', '// SALES-UI:END');
-const BOOT_SRC = (() => { const a = ADM.indexOf('let bootUid=null;\nonAuthStateChanged(auth, async user=>{'); const b = a >= 0 ? ADM.indexOf('\n});\nfunction show(which)', a) : -1;
+const BOOT_SRC = (() => { const a = ADM.indexOf('let bootUid=null;\n'); const b = a >= 0 ? ADM.indexOf('\n});\nfunction show(which)', a) : -1;
   return a >= 0 && b > a ? ADM.slice(a, b + 4) : ''; })();
 const ROLE_SRC = [topConst('ROLE_LABEL'), constBlock('ROLE_TABS'), topConst('EXTRA_ROLES_OK'), fn('uHas'), fn('allowedTabs')].join('\n');
 
@@ -397,8 +397,8 @@ function editorEnv(u) {
   const ctx = vm.createContext({
     auth: { currentUser: { uid: 'U_DIR' } }, alert: m => alerts.push(String(m)), toast: () => {}, cache: {}, renderUsers: () => {},
     document: { createElement: () => ov, body: { appendChild() {} }, addEventListener() {}, removeEventListener() {} },
-    db: {}, doc: (...a) => a, getDoc: async () => ({ exists: () => true, data: () => ({ status: 'active' }) }),
-    setDoc: async (_r, p) => { writes.push({ ...p }); }, updateDoc: async () => {}, serverTimestamp: () => 'TS',
+    db: {}, doc: (...a) => a, getDoc: async () => ({ exists: () => true, data: () => ({ ...u }) }),
+    setDoc: async () => {}, updateDoc: async (_r, p) => { writes.push({ ...p }); }, serverTimestamp: () => 'TS',
   });
   vm.runInContext([topConst('esc'), topConst('EXTRA_ROLES_OK'), topConst('SUBJECTS'), PHONE, fn('pmCanonStored'), fn('classKeyLabel'),
     block('// HR lavozimi', '// Rol + sinf/fan biriktirish oynasi'), fn('openUserEditor'), ';this.__ed = openUserEditor;'].join('\n'), ctx);

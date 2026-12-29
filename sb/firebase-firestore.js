@@ -8,7 +8,7 @@
 // Qoplaydi: getFirestore, initializeFirestore, persistentLocalCache,
 // persistentMultipleTabManager, collection, doc, query, where, orderBy, limit,
 // getDoc, getDocs, setDoc, addDoc, createDoc, updateDoc, deleteDoc, deleteField,
-// serverTimestamp, writeBatch, onSnapshot.
+// serverTimestamp, writeBatch, onSnapshot, getCountFromServer; qo'shimcha: createDoc, rpc, onTableChange.
 // =====================================================================
 import { supabase } from "./_core.js";
 
@@ -101,25 +101,38 @@ export async function getDoc(ref) {
   return { id: ref._id, exists: () => !!data, data: () => wrapRow(data) };
 }
 export async function getDocs(refOrQuery) {
-  const cons = refOrQuery._kind === "query" ? (refOrQuery._cons || []) : [];
-  const hasLimit = cons.some(c => c._c === "limit");
-  const PAGE = 1000;
-  let all = [], from = 0;
-  // PostgREST standart max-rows (odatda 1000) ni chetlab, hamma qatorni sahifalab olamiz.
-  // Aniq .limit(n) berilgan so'rovlarda — bitta o'qish (limitni hurmat qilamiz).
-  while (true) {
-    let q = applyCons(supabase().from(refOrQuery._t).select("*"), cons);
-    // Barqaror tartib (id oxirgi kalit) — sahifalashда dublikat/yo'qolishning oldini oladi (1000+ qator).
-    if (!hasLimit) q = q.order("id", { ascending: true }).range(from, from + PAGE - 1);
+  const all0 = refOrQuery._kind === "query" ? (refOrQuery._cons || []) : [];
+  const lim = all0.filter(c => c._c === "limit").reduce((m, c) => Math.min(m, Number(c.n) || 0), Infinity);
+  const cons = all0.filter(c => c._c !== "limit"), ordered = cons.some(c => c._c === "order");
+  const PAGE = 1000;   // PostgREST bitta javobda ko'pi bilan shuncha qator beradi (max-rows)
+  const all = [], seen = new Set(), base = () => applyCons(supabase().from(refOrQuery._t).select("*"), cons);
+  if (lim <= PAGE) {   // aniq limit(n), bitta javobga sig'adi
+    const { data, error } = await base().limit(lim);
+    if (error) throw error;
+    all.push(...(data || []));
+  } else for (let from = 0; ; from += PAGE) {
+    // Hamma qator (yoki limit(n), n > 1000 — avval bitta javobdagi 1000 tasi kelib, qolgani JIM tushib qolardi) sahifalab olinadi.
+    //   Tartib so'ralmagan bo'lsa — KALIT bo'yicha davom etiladi (id > oxirgisi): sahifalar orasida boshqa odam qator qo'shsa yoki o'chirsa
+    //   ham takror ham, tushib qolgan qator ham bo'lmaydi. Tartib so'ralgan bo'lsa — OFFSET (id oxirgi kalit), takrori olib tashlanadi.
+    const n = Math.min(PAGE, lim - from);
+    let q = base().order("id", { ascending: true });
+    q = ordered ? q.range(from, from + n - 1) : (all.length ? q.gt("id", all[all.length - 1].id) : q).limit(n);
     const { data, error } = await q;
     if (error) throw error;
     const rows = data || [];
-    all = all.concat(rows);
-    if (hasLimit || rows.length < PAGE) break;
-    from += PAGE;
+    for (const r of rows) if (!seen.has(r.id)) { seen.add(r.id); all.push(r); }
+    if (rows.length < n || from + n >= lim) break;
   }
   const docs = all.map(r => ({ id: r.id, exists: () => true, data: () => wrapRow(r) }));
   return { docs, size: docs.length, empty: docs.length === 0, forEach: fn => docs.forEach(fn) };
+}
+
+// Faqat SONI (Firestore'dagi nom): qatorlar yuklanmaydi — PostgREST «Prefer: count=exact», HEAD so'rovi.
+export async function getCountFromServer(refOrQuery) {
+  const cons = (refOrQuery._kind === "query" ? (refOrQuery._cons || []) : []).filter(c => c._c === "where");
+  const { count, error } = await applyCons(supabase().from(refOrQuery._t).select("id", { count: "exact", head: true }), cons);
+  if (error) throw error;
+  return { data: () => ({ count: Number(count) || 0 }) };
 }
 
 // ---- writes ----
@@ -218,15 +231,24 @@ export async function rpc(fn, params) {
 }
 
 // ---- onSnapshot (boshlang'ich o'qish + realtime) ----
-export function onSnapshot(refOrQuery, cb) {
-  let alive = true;
-  const emit = async () => { try { const s = await getDocs(refOrQuery); if (alive) cb(s); } catch (e) {} };
+//   Ketma-ket hodisalar YIG'ILADI: 1,2 soniyada ko'pi bilan bitta qayta o'qish (avval har hodisada butun jadval qayta yuklanardi). Kech kelgan
+//   eski javob yangisining ustiga yozilmaydi (gen). O'qish xatosi onErr ga beriladi; keyingi hodisada yana uriniladi.
+const WATCH_MS = 1200;
+function watchTable(table, read, cb, onErr) {
+  let alive = true, gen = 0, timer = null, ch = null;
+  const emit = async () => {
+    timer = null; const g = ++gen;
+    try { const s = await read(); if (alive && g === gen) cb(s); }
+    catch (e) { if (alive && g === gen && typeof onErr === "function") onErr(e); }
+  };
   emit();
-  let ch = null;
   try {
-    ch = supabase().channel("c_" + refOrQuery._t + "_" + Math.random().toString(36).slice(2))
-      .on("postgres_changes", { event: "*", schema: "public", table: refOrQuery._t }, emit)
+    ch = supabase().channel("c_" + table + "_" + Math.random().toString(36).slice(2))
+      .on("postgres_changes", { event: "*", schema: "public", table }, () => { if (alive && !timer) timer = setTimeout(emit, WATCH_MS); })
       .subscribe();
   } catch (e) {}
-  return () => { alive = false; try { ch && supabase().removeChannel(ch); } catch (e) {} };
+  return () => { alive = false; clearTimeout(timer); try { ch && supabase().removeChannel(ch); } catch (e) {} };
 }
+export function onSnapshot(refOrQuery, cb, onErr) { return watchTable(refOrQuery._t, () => getDocs(refOrQuery), cb, onErr); }
+// Jonli SON: read() — jadval o'zgarganda qayta chaqiriladigan funksiya (masalan, getCountFromServer bilan); cb(natija).
+export function onTableChange(collRef, read, cb, onErr) { return watchTable(collRef._t, read, cb, onErr); }
