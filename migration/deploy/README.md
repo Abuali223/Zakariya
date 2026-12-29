@@ -24,6 +24,8 @@ VPS'da nusxalab ishga tushirasiz.
 | `iqror-sheets.service` | Google Sheets'ga avtomatik yozish (ixtiyoriy; o'rnatish — `sheets/README.md`) | `/etc/systemd/system/` |
 | `backup.sh` | Zaxira: maktab ma'lumotlari (`public` + `app`, Supabase konteyneridagi pg_dump — parol kerak emas) + kirish hisoblari (`auth`) + Storage fayllari (haftada bir to'liq nusxa + har kuni o'zgarganlar) va metama'lumoti + **sirlar** (`.env`, docker compose fayllari, `config.json`'lar, nginx, unit'lar); avval eski zaxiralar tozalanadi va diskdagi joy tekshiriladi; 60 kun saqlanadi | bir martalik: `bash ~/iqror-repo/migration/deploy/backup.sh` (→ `~/iqror-backups`); har kuni — root cron **root egali nusxani** ishlatadi: `30 22 * * * /usr/local/sbin/iqror-backup.sh >> /var/log/iqror-backup.log 2>&1` (→ `/opt/iqror/backups`; server UTC'da 22:30 = Toshkent 03:30). Nusxani `deploy.sh` har safar yangilaydi, qatorni `full-deploy.sh` o'rnatadi (pastda «Zaxira …») |
 | `server-1215.sh` (+ `server-1215-nginx.py`, `server-1215-compose.py`, `node-upgrade.sh`) | Reliz 58 (audit 2026-12-15) deploy'idan KEYINGI server qadamlari — avtomatik: auth `gotrueUrl`, nginx GoTrue chegarasi, `GOTRUE_RATE_LIMIT_HEADER`, begona telefon qatorlari (faqat tekshiruv), Node 20 → 24 LTS, xizmatlar holati. Har qadamda zaxira, tekshiruv, xato bo'lsa — o'zi qaytaradi | deploy'dan keyin: `bash ~/iqror-repo/migration/deploy/server-1215.sh --check`, so'ng `bash ~/iqror-repo/migration/deploy/server-1215.sh` (pastda) |
+| `lib.sh`, `rollback.sh`, `sinov-ishga.cjs` | Deploy'ning umumiy qismlari; sayt va server kodini deploy'dan oldingi holatga qaytarish; yangi server kodini jonli xizmatga tegmasdan sinab ko'rish | serverda, repo'dan |
+| `install-alert-cron.sh` | Zaxira olinmasa Direktorga Telegram ogohlantirishi (har soatda tekshiradi) — bitta cron qatori | serverda bir marta |
 | `RESTORE.md` | Zaxiradan tiklash (yangi serverda): sirlar, baza, auth, storage, xizmatlar, tekshirish ro'yxati, RTO jurnali, har chorak mashq | — |
 
 ## Tartib (qisqacha)
@@ -45,6 +47,11 @@ Serverda oddiy foydalanuvchi sifatida (**sudo'siz**; parol so'ralsa — o'zingiz
 ```bash
 cd ~/iqror-repo && git fetch origin claude/iqror-med-school-impl-iqdntl && git checkout FETCH_HEAD -- deploy.sh migration && bash migration/deploy/full-deploy.sh
 ```
+**Aniq versiya (tavsiya).** Buyruq oxiriga tekshirilgan commit'ning to'liq (40 belgi) raqamini qo'shing —
+`… && bash migration/deploy/full-deploy.sh <commit>` (yoki `DEPLOY_SHA=<commit>`): aynan shu versiya joylanadi; jonli branch tarixida
+bo'lmagan commit rad etiladi. Raqamsiz — `git fetch` olgan oxirgi commit. Ikkala holda ham versiya boshida bir marta aniqlanadi: zaxira
+olinayotganda branch'ga tushgan yangi commit joylanmaydi. Ikki deploy bir vaqtda ishlamaydi (ikkinchisi darhol rad etiladi).
+
 Avval yangi `deploy.sh` va `migration/` olinadi — shuning uchun juda eski serverda ham (o'z-o'zini yangilay olmaydigan eski
 `deploy.sh`) ishlaydi. `full-deploy.sh` tartibi:
 1. **Oldindan tekshiruv (faqat o'qiydi):** baza konteyneri, xizmatlar (papka / yoqilgan / holat), diskdagi joy, uzoq
@@ -71,13 +78,21 @@ Xato bo'lsa:
 | Xabar | Nima bo'lgan | Nima qilish |
 |---|---|---|
 | `❌ … deploy BOSHLANMADI` | Oldindan tekshiruv to'xtatdi — baza, sayt, server kodi **o'zgarmagan** | Xabardagi «Tuzatish:» buyrug'ini bajaring, so'ng shu buyruqni qayta |
-| `❌ SQL migratsiya xato … Sabab: … 20 soniyadan ko'p band` | Boshqa ulanish jadvalni band qilgan (lock timeout) — baza **o'zgarmagan** | Bir ozdan so'ng qayta ishga tushiring (xabardagi so'rov kim band qilganini ko'rsatadi) |
+| `❌ Boshqa deploy … hozir ishlayapti` | Ikkinchi deploy — **boshlanmagan** | Birinchisi tugashini kuting |
+| `❌ … yangi versiya ishga tushmaydi — deploy BOSHLANMADI` | Yangi server kodi sinov portida ko'tarilmadi — hech narsa **o'zgarmagan** | Xabardagi xatoni dasturchiga yuboring |
+| `⏳ sayt hozir band … qayta uriniladi` | Jadvallar band edi — baza o'zgarmagan, skript o'zi 3 martagacha urinadi | Kuting |
+| `❌ SQL migratsiya xato … Sabab: sayt juda band` | 3 urinishda ham jadvallar qulflanmadi — baza **o'zgarmagan** | Tinchroq paytda qayta ishga tushiring (xabardagi so'rov kim band qilganini ko'rsatadi) |
 | `❌ SQL migratsiya xato` (boshqa sabab) | Tranzaksiya bekor — baza **o'zgarmagan** | Xabardagi fayl/ERROR va «To'liq log» yo'lini yuboring |
-| `❌ Xizmat(lar) ishga tushmadi` | Baza, sayt, kod yangi; xizmat yiqilmoqda | `sudo journalctl -u <xizmat> -n 50 --no-pager` — sababni tuzatib qayta ishga tushiring |
+| `❌ Yangi versiyada xizmat(lar) sog'lom emas` … `↩️ Xizmatlar OLDINGI kod bilan ishlayapti` | Server kodi o'zi qaytarildi (kirish va to'lov ishlayapti); baza va sayt yangi | `sudo journalctl -u <xizmat> -n 50 --no-pager` — sababni tuzatib qayta deploy; saytni ham qaytarish — `rollback.sh <vaqt>` |
 | `⚠️ … 7/7 baza tekshiruvi FARQ topdi` | Deploy bajarilgan; prod'da repo'da yo'q obyekt bor | 🔴 qatorlar (ortiqcha RLS policy) — albatta hal qiling |
 
-Orqaga qaytarish — avval faqat KOD (yangi baza eski sahifalarni ham qabul qiladi): `sudo tar -xzf /opt/iqror/backups/web_<vaqt>.tgz -C /var/www`;
-server kodi — `full-deploy.sh` oxirida chiqqan `sudo tar -xzf …/srv_… -C /opt/iqror` buyrug'i, so'ng `sudo systemctl restart iqror-pay iqror-ai iqror-auth`.
+Deploy paytida sayt: hamma jadval bir martada qulflanadi (`qulf: …` qatorlari — necha urinishda va sahifalar necha ms kutgani); shu
+1–3 soniyada kassir yoki ota-onaning amali xato bermaydi, faqat kutib turadi. Uzoq hisobot ishlab turgan bo'lsa — tugashi kutiladi.
+
+Orqaga qaytarish — avval faqat KOD (yangi baza eski sahifalarni ham qabul qiladi), bitta buyruq (`<vaqt>` — deploy chiqishining oxirida):
+`bash ~/iqror-repo/migration/deploy/rollback.sh <vaqt>` — sayt va server kodi (node paketlari bilan) o'sha deploy'dan oldingi holatga
+qaytadi, xizmatlar qayta ishga tushadi va `/health` tekshiriladi; `config.json` (kalitlar) va baza o'zgarmaydi. Faqat server yoki faqat
+sayt: oxiriga `server` / `sayt`; mavjud arxivlar: `--royxat` (14 kun).
 Bazani zaxiradan tiklash oddiy emas (sxemalarni o'chirib tiklash, storage policy'larini qayta yaratish, deploy'dan keyingi yozuvlar
 yo'qoladi) — faqat maslahatlashib.
 
@@ -237,6 +252,16 @@ hech narsa YOZMAYDI, chiqishida ism, telefon va pul summalari yo'q (ko'chirib yu
 Istalgan payt qo'lda (masalan har oy oxirida, davrni yopishdan oldin):
 ```bash
 sudo docker exec -i supabase-db psql -U postgres -d postgres -X -P pager=off < ~/iqror-repo/migration/kassa-checks.sql
+```
+
+## Kalitlar ruxsati
+Deploy `⚠️ … kalitli sozlama fayli boshqa foydalanuvchilarga ochiq` desa — `config.json` ni faqat xizmat foydalanuvchisi o'qisin (ichida bazaning
+to'liq huquqli kaliti bor). Avval egasi xizmat foydalanuvchisi (`systemctl show -p User --value iqror-auth`, odatda `iqror`) ekanini tekshiring —
+boshqa bo'lsa xizmat faylni o'qiy olmay qoladi:
+```bash
+sudo stat -c '%a %U:%G %n' /opt/iqror/*/config.json*
+sudo chown iqror:iqror /opt/iqror/{auth,payments,ai-assistant}/config.json && sudo chmod 600 /opt/iqror/{auth,payments,ai-assistant}/config.json
+sudo systemctl restart iqror-auth && sleep 3 && curl -s http://127.0.0.1:8792/health     # ok
 ```
 
 ## Zaxira: 60 kun, sirlar, shifrlash, tashqi nusxa (`backup.sh`)

@@ -125,7 +125,8 @@ case "\${1:-}" in
         printf '%s\\t%s\\t%s\\n' "$tool" "$i" "$*" >> "$ST/docker.log"
         [ "$i" = 1 ] && cat > /dev/null
         case "$tool" in
-          pg_dump) printf -- '--\\n-- PostgreSQL database dump (soxta: %s)\\n--\\nSELECT 1;\\n\\n--\\n-- PostgreSQL database dump complete\\n--\\n' "$*";;
+          pg_dump) case "$*" in *"-n auth"*) [ ! -f "$ST/auth-fail" ] || exit 1;; esac
+                   printf -- '--\\n-- PostgreSQL database dump (soxta: %s)\\n--\\nSELECT 1;\\n\\n--\\n-- PostgreSQL database dump complete\\n--\\n' "$*";;
           psql) if [ "$*" = "-U postgres -d postgres -q" ] && [ "$(cat "$ST/sql-fail" 2>/dev/null || echo 0)" -gt 0 ]; then
                   echo $(( $(cat "$ST/sql-fail") - 1 )) > "$ST/sql-fail"; echo "-> rls.sql"; echo "ERROR:  deadlock detected"; exit 3; fi
                 case "$*" in *fin_gl_sync_night*) echo "soxta sverka";; esac;;
@@ -662,6 +663,38 @@ test('backup.sh (R10-6): sirlar arxivida Supabase docker compose fayllari (overr
   assert.match(r2.out, /sirlar: topilmadi .*docker-compose\.yml/);
 });
 
+test('backup.sh: kirish hisoblari olinmasa — baza saqlanadi (kod 0), lekin oxirida ❌ «ZAXIRA CHALA» (yashil ko\'rinib qolmaydi)', { skip: BK_SKIP, timeout: 120000 }, () => {
+  const W = bkEnv(); fs.writeFileSync(path.join(W.V, 'a.txt'), 'x');
+  let r = W.run(); assert.equal(r.code, 0, r.out); assert.doesNotMatch(r.out, /ZAXIRA CHALA/);
+  fs.writeFileSync(path.join(W.ST, 'auth-fail'), '');
+  r = W.run({}, { dayOffset: 1 });
+  assert.equal(r.code, 0, r.out); assert.match(r.out, /backup OK .*\(auth YO‘Q\)[\s\S]*❌ .*ZAXIRA CHALA — olinmadi: kirish hisoblari \(auth\)/);
+  assert.ok(lastLines(r.out, 3).some(l => l.startsWith('❌')), r.out);
+});
+
+test('install-alert-cron.sh: bitta qator, takrorlanmaydi, boshqa qatorlar saqlanadi; crontab o\'qilmasa — yozilmaydi; --remove', { skip: E2E_SKIP, timeout: 120000 }, () => {
+  const sb = sandbox({ enabled: true });
+  fs.writeFileSync(path.join(sb.OPT, 'auth/backup-alert.cjs'), '');
+  const f = path.join(sb.S, 'install-alert.sh'); fs.writeFileSync(f, sandboxText(fs.readFileSync(path.join(ROOT, 'migration/deploy/install-alert-cron.sh'), 'utf8'), sb.S));
+  // soxta chown — «iqror» foydalanuvchisi sinov mashinasida yo'q
+  fs.writeFileSync(path.join(sb.S, 'bin/chown'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const other = '*/15 * * * * boshqa # ish\n'; fs.writeFileSync(path.join(sb.ST, 'crontab.iqror'), other);
+  fs.writeFileSync(path.join(sb.ST, 'crontab-broken'), ''); assert.equal(sb.cmd(`bash '${f}'`).status, 1); assert.equal(sb.read('crontab.iqror'), other);
+  fs.rmSync(path.join(sb.ST, 'crontab-broken'));
+  for (let i = 0; i < 2; i++) { const r = sb.cmd(`bash '${f}'`); assert.equal(r.status, 0, r.stdout + r.stderr); }
+  const c = sb.read('crontab.iqror'); assert.ok(c.startsWith(other)); assert.equal(count(c, '# iqror-backup-alert'), 1, c); assert.match(c, /20 \* \* \* \* cd .*\/auth && .*node backup-alert\.cjs/);
+  assert.equal(sb.cmd(`bash '${f}' --remove`).status, 0); assert.equal(sb.read('crontab.iqror'), other);
+});
+
+test('predeploy-checks.sql: chiqishda ism yo\'q (log va terminalda qoladi) — faqat ID va sonlar', () => {
+  const t = fs.readFileSync(path.join(ROOT, 'migration/deploy/predeploy-checks.sql'), 'utf8');
+  assert.doesNotMatch(t, /coalesce\((t\.)?name\b|s\.name\b|select [^;]*\bid, name\b/);
+});
+
+test('RESTORE.md §2: repo jonli branch bilan olinadi (asosiy branch eski)', () => {
+  assert.match(fs.readFileSync(path.join(ROOT, 'migration/deploy/RESTORE.md'), 'utf8'), new RegExp('git clone -b ' + BRANCH.replace('/', '\\/') + ' '));
+});
+
 // ================================================================ R10-2: lockfile'lar
 test('lockfile\'lar (R10-2): server/ auth/ payments/ ai-assistant/ — package-lock.json (v3) package.json bilan mos, aniq versiyalar (supabase-js = sb/_core.js), o\'rnatish skriptisiz, registry.npmjs.org; gitignore ularni chiqarib tashlamaydi', () => {
   const core = fs.readFileSync(path.join(ROOT, 'sb/_core.js'), 'utf8').match(/@supabase\/supabase-js@([0-9.]+)/)[1];
@@ -730,7 +763,7 @@ test('fin-ko4sign.sql (R10-5): pkcs7 cheklovi PostgreSQL kanonik ko\'rinishida (
 });
 
 test('bash -n: deploy.sh, full-deploy.sh, backup.sh, lib.sh, rollback.sh', () => {
-  for (const f of ['deploy.sh', 'migration/deploy/full-deploy.sh', 'migration/deploy/backup.sh', 'migration/deploy/lib.sh', 'migration/deploy/rollback.sh']) {
+  for (const f of ['deploy.sh', 'migration/deploy/full-deploy.sh', 'migration/deploy/backup.sh', 'migration/deploy/lib.sh', 'migration/deploy/rollback.sh', 'migration/deploy/install-alert-cron.sh', 'migration/chain.sh']) {
     const r = spawnSync('bash', ['-n', path.join(ROOT, f)], { encoding: 'utf8' });
     assert.equal(r.status, 0, f + ': ' + r.stderr);
   }

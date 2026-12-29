@@ -3,6 +3,7 @@
 --   Ishlatish (VPS):
 --     sudo docker exec -i supabase-db psql -U postgres -d postgres -X -P pager=off < ~/iqror-repo/migration/deploy/predeploy-checks.sql
 --   (migration/deploy/full-deploy.sh buni o'zi ishga tushiradi.) Bo'sh jadval = muammo yo'q.
+--   Chiqishda ISM YO'Q (faqat ID va sonlar): u deploy logida va terminalda qoladi. Ismini ID bo'yicha admin paneldan toping.
 --   Eski sxemada (masalan child_claims.status hali yo'q) ayrim band ERROR berishi mumkin — keyingi bandlar baribir ishlaydi.
 -- =====================================================================
 \set QUIET on
@@ -14,8 +15,8 @@ set default_transaction_read_only = on;
 \set pidcf '[\\u00ad\\u061c\\u180e\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff]'
 \set pidws '^[ \\t\\n\\v\\f\\r\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+|[ \\t\\n\\v\\f\\r\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+$'
 \echo '== 1) Import to''qnashuvi: o''quvchining studentId''si BOSHQA o''quvchining id/studentId''siga teng (yoki doc id''si boshqa o''quvchining studentId''si) (deploy bunday o''quvchining doc-id to''lovlarini KO''CHIRMAYDI — qo''lda hal qiling: kalitni noyob qiling yoki ataylab birlashtiring)'
-select s.id, s."studentId", s.name,
-       (select string_agg(t.id || ' (' || coalesce(t.name, '') || ')', ', ') from public.students t
+select s.id, s."studentId",
+       (select string_agg(t.id, ', ') from public.students t
          where t.id <> s.id and (t.id = s."studentId" or t."studentId" = s."studentId" or t."studentId" = s.id)) as toqnashadi,
        (select count(*) from public.payments p where p."studentId" = s.id) as doc_id_tolovlar
   from public.students s
@@ -27,10 +28,10 @@ union all select 'teachers', id, quote_literal("teacherId") from public.teachers
 union all select 'staff', id, quote_literal("staffId") from public.staff where "staffId" <> btrim("staffId") or "staffId" !~ '^[ -~]*$'
 order by 1, 2;
 \echo '== 3) Takroriy o''qituvchi/xodim ID''lari (o''qituvchi+xodim BITTA nomlar fazosida; kanonik — bo''shliqsiz, katta harf — bo''yicha): bu odamlarga maosh/avans berish BLOKLANGAN — kartochkada «Yangi noyob ID berish» bilan bir martalik tuzating (prefiksi jadvalga mos egasi — IQT- o''qituvchi / IQX- xodim — ID''ni saqlaydi; ID''lar pasport kabi o''zgarmaydi)'
-with k as (select 'teachers' coll, id, name, coalesce(nullif("teacherId", ''), id) as raw from public.teachers
-           union all select 'staff', id, name, coalesce(nullif("staffId", ''), id) from public.staff),
+with k as (select 'teachers' coll, id, coalesce(nullif("teacherId", ''), id) as raw from public.teachers
+           union all select 'staff', id, coalesce(nullif("staffId", ''), id) from public.staff),
      g as (select translate(regexp_replace(regexp_replace(raw, :'pidcf', '', 'g'), :'pidws', '', 'g'), 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') as maosh_kaliti, count(*) as egalari,
-                  string_agg(coll || ':' || id || ' «' || coalesce(name, '') || '» raw=' || quote_literal(raw), '; ' order by coll, id) as kimlar
+                  string_agg(coll || ':' || id || ' raw=' || quote_literal(raw), '; ' order by coll, id) as kimlar
              from k group by 1 having count(*) > 1)
 select g.*, (select count(*) from public.salary_payments sp where translate(regexp_replace(regexp_replace(sp."teacherId", :'pidcf', '', 'g'), :'pidws', '', 'g'), 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') = g.maosh_kaliti) as maosh_qatorlari,
             (select count(*) from public.staff_advances sa where translate(regexp_replace(regexp_replace(sa."teacherId", :'pidcf', '', 'g'), :'pidws', '', 'g'), 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') = g.maosh_kaliti) as avans_qatorlari

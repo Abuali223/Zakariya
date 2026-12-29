@@ -69,7 +69,11 @@ Shifrlangan sirlar fayli uchun KALIT kerak: `.gpg` — yopiq gpg kaliti (serverd
    sudo install -d -m 0700 /opt/iqror/backups && sudo install -d -m 0755 /var/www/iqror
    sudo ls -la /opt/iqror        # auth payments … — iqror iqror; backups — root
    ```
-5. Repo: `cd ~ && git clone <repo manzili> iqror-repo`.
+5. Repo — **jonli branch bilan** (`-b` shart: asosiy `main` branch eski, unda `restore.sh` yo'q):
+   ```bash
+   cd ~ && git clone -b claude/iqror-med-school-impl-iqdntl https://github.com/Abuali223/Zakariya.git iqror-repo
+   ls ~/iqror-repo/migration/deploy/restore.sh        # chiqishi shart
+   ```
 
 ## 3. Sirlar va Supabase sozlamalari
 ```bash

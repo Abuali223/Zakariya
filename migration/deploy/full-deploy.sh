@@ -130,6 +130,12 @@ for wd in $(code_dirs repo); do
   done < <(git ls-tree -r --name-only "$REL" -- $SRV_SUBS)
   if [ "$nb" = 0 ]; then echo "    ✓ server kodi $wd da yangi versiyada"; else bad=1; fi
 done
+# Sozlama fayllarida (config.json) bazaning to'liq huquqli kaliti va to'lov kalitlari bor: serverdagi boshqa foydalanuvchi o'qiy olmasin. Faqat
+#   ogohlantirish — ruxsatni deploy o'zgartirmaydi (egasi noto'g'ri bo'lsa xizmat faylni o'qiy olmay qolardi).
+for wd in $(code_dirs repo); do
+  opn=$(sudo find "$wd" -maxdepth 2 -type f \( -name 'config.json*' -o -name 'google-key.json' \) -perm /007 -printf '%m %u %P; ' 2>/dev/null)
+  [ -z "$opn" ] || echo "    ⚠️ $wd: kalitli sozlama fayli boshqa foydalanuvchilarga ochiq ($opn) — 600 bo'lsin, egasi xizmat foydalanuvchisi: migration/deploy/README.md «Kalitlar ruxsati»"
+done
 # Bazada yangi obyektlar (kutilgan: 10 / 1 / 10) + o'qituvchi/xodim ID reyestri (pasport ID: payroll_ids):
 psql_at -c "select '    yangi funksiyalar: ' || count(*) || ' (kutilgan 10)' from pg_proc where proname in ('camera_owners','camera_has_scans','payroll_key_info','rekey_payroll_id','payroll_id_high_water','payroll_id_state','payroll_hw','record_payroll_id','pid_key','guard_private_teacher_link')" \
         -c "select '    config.ratesPrev ustuni: ' || count(*) || ' (kutilgan 1)' from information_schema.columns where table_schema = 'public' and table_name = 'config' and column_name = 'ratesPrev'" \
@@ -223,6 +229,9 @@ if [ -n "$TGCF" ] && sudo grep -qE '"botToken"[[:space:]]*:[[:space:]]*"[0-9]{5,
   if [ -n "$TGCRON" ]; then echo "    ✓ Direktorga kunlik hisobot cron'i (tg-daily) bor"
   else echo "    ℹ️ Kunlik hisobot cron'i yo'q. O'rnatish (xavfsiz — «Xabarnomalar» → «Kunlik hisobot» yoqilmaguncha yubormaydi): bash $REPO/auth/install-tg-cron.sh"; fi
 else echo "    ℹ️ Telegram bot kaliti auth config'da yo'q — admin panel → Sozlamalar → «🤖 Telegram bot»da kalitni kiritib ulash mumkin (kalit bazada, faqat server o'qiydi). Ulangandan keyin kunlik hisobot / kassa xabarlari uchun: bash $REPO/auth/install-tg-cron.sh"; fi
+# Zaxira ogohlantirishi (Direktorga Telegram) — faqat o'qiladi; o'rnatish — egasining qarori (alohida buyruq).
+if { crontab -l 2>/dev/null; sudo sh -c 'cat /var/spool/cron/crontabs/* 2>/dev/null'; } | grep -a 'backup-alert.cjs' | grep -avc '^[[:space:]]*#' >/dev/null; then echo "    ✓ zaxira ogohlantirishi cron'i (backup-alert) bor"
+else echo "    ℹ️ Zaxira olinmasa Direktorga Telegram xabar beradigan cron yo'q. O'rnatish: bash $REPO/migration/deploy/install-alert-cron.sh"; fi
 # KUNLIK ZAXIRA CRON'i (root). Yo'q bo'lsa — deploy o'zi o'rnatadi: BITTA sudo, root crontab'ning boshqa qatorlari saqlanadi
 #   (grep -a — UTF-8 bo'lmagan qatorlar ham), takrorlanmaydi. 22:30 server vaqti (UTC bo'lsa Toshkent 03:30). DB_CONT / BACKUP_DIR
 #   standart bo'lmasa — qatorga yoziladi (tunda ham shu baza/papka). Cron ROOT EGALI nusxani ($BKBIN, 1/4 da yangilangan) ishlatadi —
