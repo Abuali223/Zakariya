@@ -7,6 +7,7 @@
 --   (E) xarajat — KO-2 qatorlari «Buxgalteriya»ga ko'chadi, bekor qilinsa olib tashlanadi;
 --   (O) o'zaro hisob — xodimning ish haqidan farzandining o'quv to'lovi: maosh to'lovi + o'quv to'lovi + naqdsiz dalolatnoma bitta
 --       tranzaksiyada; faqat Direktor; vedomost chegarasi; kassa qoldig'i o'zgarmaydi; shu kunda bekor qilish;
+--   (P) qaytarish PIN'i — o'rnatilgan bo'lsa qaytarishning uchala yo'li bir martalik tasdiq talab qiladi; almashtirish — eski PIN bilan;
 --   (G) himoya — kassa ishga tushgach naqd yozuvni to'g'ridan-to'g'ri kiritib bo'lmaydi; bog'langan qator o'zgarmaydi.
 --   Migratsiya EMAS. FAQAT BO'SH sinov bazasida, «--dev» zanjiridan keyin:
 --     bash migration/chain.sh --dev --no-lock-timeout | psql -d sinov -q && psql -d sinov -X -f migration/test-kassa-links.sql
@@ -971,6 +972,50 @@ select zz.get('RS4a') || ' | ' || zz.get('RS4b') || ' | ' || zz.get('RS4c') || '
 rollback to savepoint rs4;
 select zz.chk('RS4 qatorlar boshqa holatda o''zgarmaydi: hujjat bayrog''isiz, summa, boshqa hisobvaraq, o''tkazilgan hujjat — hammasi rad',
   :'rs4', '^ERR 42501 .*o''zgartirilmaydi.* \| ERR 42501 .*o''zgartirilmaydi.* \| ERR 42501 .*o''zgartirilmaydi.* \| ERR 42501 .*o''zgartirilmaydi');
+
+-- ---------- (P) Qaytarish PIN'i (refund-pin.sql): PIN o'rnatilgan bo'lsa uchala qaytarish yo'li ham bir martalik tasdiq talab qiladi ----------
+--   (yuqoridagi hamma tekshiruv PIN o'rnatilmagan holatda — qaytarishlar avvalgidek ishlaydi)
+create or replace function zz.pin(p_uid text, p_pin text) returns text language sql as $$ select zz.as(p_uid, format('select public.refund_pin_check(%L)::text', p_pin)) $$;
+create or replace function zz.pinset(p_uid text, p_pin text, p_old text, p_login_ago int default null) returns text language plpgsql as $$
+declare r text;   -- p_login_ago: seans necha soniya oldin parol bilan ochilgan (JWT amr); null — amr yo'q
+begin
+  perform set_config('request.jwt.claims', (jsonb_build_object('sub', p_uid, 'role', 'authenticated')
+    || case when p_login_ago is null then '{}'::jsonb else jsonb_build_object('amr', jsonb_build_array(jsonb_build_object('method', 'password', 'timestamp', floor(extract(epoch from now()))::bigint - p_login_ago))) end)::text, true);
+  execute 'set local role authenticated';
+  begin
+    if p_old is null then r := public.refund_pin_set(p_pin)::text; else r := public.refund_pin_set(p_pin, p_old)::text; end if;
+  exception when others then r := 'ERR ' || sqlstate || ' ' || sqlerrm; end;
+  execute 'reset role'; perform set_config('request.jwt.claims', '', true); return r;
+end $$;
+set local session_replication_role = replica;
+insert into public.invoices (id, "studentId", "studentName", month, amount, "paidAmount", status) values ('ip1','T-3','Sinov C','2026-10',1000000,1000000,'paid'), ('ip2','T-3','Sinov C','2026-09',1000000,1000000,'paid');
+insert into public.student_credit (id, "studentId", credit) values ('T-3','T-3',500000) on conflict (id) do update set credit = 500000;
+set local session_replication_role = origin;
+create or replace function zz.p_inv(p_uid text, p_ref text) returns text language sql as $$ select zz.as(p_uid, format('select public.refund_invoice(''invoice'',''ip1'',1000,''pin sinovi'',false,''d@x'',%L)::text', p_ref)) $$;
+create or replace function zz.p_cash(p_ref text) returns text language sql as $$ select zz.rpc('U_DIR', 'kassa_refund_request', jsonb_build_object('target','invoice','id','ip2','amount',1000,'reason','pin sinovi','payee','Sinov Ota Onaevich','clientRef',p_ref)::text) $$;
+create or replace function zz.p_cred(p_ref text) returns text language sql as $$ select zz.rpc('U_DIR', 'fin_refund_credit', jsonb_build_object('sid','T-3','amount',1000,'method','bank','reason','pin sinovi','payee','Sinov Ota Onaevich','clientRef',p_ref)::text) $$;
+select zz.chk('P0 PIN o''rnatilmagan: refund_pin_check — ok (set=false), qaytarish avvalgidek', zz.pin('U_DIR', '') || zz.p_inv('U_DIR', 'rf_pin_0000'), '^\{"ok": true, "set": false\}.*"ok": true');
+select zz.put('P1c', zz.p_cash('rf_pin_c001'));   -- PIN'dan oldin tasdiqlangan naqd so'rov
+select zz.chk('P1 birinchi PIN — eski PIN''siz o''rnatiladi (faqat Direktor)', zz.pinset('U_FM', 'pin-1111', null) || ' ' || zz.pinset('U_DIR', '12', null) || ' ' || zz.pinset('U_DIR', 'pin-1111', null), '^ERR 42501.* \{"ok": false, "reason": "short"\} \{"ok": true\}$');
+select zz.chk('P2 PIN tasdig''isiz uchala qaytarish — rad, hech narsa yozilmaydi',
+  zz.p_inv('U_DIR', 'rf_pin_0001') || ' | ' || zz.p_cash('rf_pin_0002') || ' | ' || zz.p_cred('rf_pin_0003'), '^ERR 42501 \[refund:pin\] Qaytarish PIN.* \| ERR 42501 \[refund:pin\].* \| ERR 42501 \[refund:pin\]');
+select zz.chk('P2b … summalar joyida', (select trim_scale("paidAmount") || '/' || (select trim_scale(credit) from public.student_credit where id = 'T-3') || '/' || (select count(*) from public.cash_docs where "clientRef" = 'ref_rf_pin_0002') from public.invoices where id = 'ip1'), '^999000/500000/0$');
+select zz.chk('P3 noto''g''ri PIN ruxsat bermaydi', zz.pin('U_DIR', 'xato') || zz.p_inv('U_DIR', 'rf_pin_0001'), '"wrong".*ERR 42501 \[refund:pin\]');
+select zz.chk('P4 to''g''ri PIN — bitta qaytarish; ikkinchisi yana PIN so''raydi',
+  zz.pin('U_DIR', 'pin-1111') || zz.p_inv('U_DIR', 'rf_pin_0001') || ' | ' || zz.p_inv('U_DIR', 'rf_pin_0011'), '"set": true.*"ok": true.* \| ERR 42501 \[refund:pin\]');
+select zz.chk('P5 naqd so''rov va avans qaytarish — har biriga PIN',
+  zz.pin('U_DIR', 'pin-1111') || zz.p_cash('rf_pin_0002') || ' | ' || zz.pin('U_DIR', 'pin-1111') || zz.p_cred('rf_pin_0003'), '"status": "approved".* \| .*"ok": true.*"credit": 499000');
+select zz.chk('P6 kassir tasdiqlangan so''rov bo''yicha pulni PIN''siz beradi', zz.pay('U_KAS', zz.id('P1c')), '"status": "posted"');
+select zz.put('P7', zz.pin('U_DIR', 'pin-1111'));
+update app.refund_pin_ok set expires_at = now() - interval '1 second';
+select zz.chk('P7 muddati o''tgan tasdiq — rad', zz.p_inv('U_DIR', 'rf_pin_0012'), '^ERR 42501 \[refund:pin\]');
+select zz.chk('P8 PIN almashtirish: eski PIN''siz — rad (ochiq turgan sahifa chaqiruvi ham), eski seansda — rad, noto''g''ri eski PIN — rad',
+  zz.pinset('U_DIR', 'pin-2222', null) || zz.pinset('U_DIR', 'pin-2222', null, 3600) || zz.pinset('U_DIR', 'pin-2222', 'xato', 5), '^\{"ok": false, "reason": "old_required"\}\{"ok": false, "reason": "old_required"\}.*"wrong"');
+select zz.chk('P8b eski PIN bilan — almashadi, avvalgisi endi noto''g''ri', zz.pinset('U_DIR', 'pin-2222', 'pin-1111') || zz.pin('U_DIR', 'pin-1111') || zz.pin('U_DIR', 'pin-2222'), '^\{"ok": true\}.*"wrong".*"set": true');
+select zz.chk('P9 PIN unutilgan: yaqinda (10 daqiqa ichida) qaytadan kirgan Direktor eski PIN''siz almashtiradi', zz.pinset('U_DIR', 'pin-3333', null, 60) || zz.pin('U_DIR', 'pin-3333'), '^\{"ok": true\}.*"set": true');
+select zz.chk('P10 taxmin qilish: 5 ta xatodan keyin qulf — almashtirish ham qulfda',
+  (select string_agg(zz.pinset('U_DIR', 'pin-4444', 'xato' || g), '' order by g) from generate_series(1, 5) g) || ' | ' || zz.pinset('U_DIR', 'pin-4444', 'pin-3333') || zz.pin('U_DIR', 'pin-3333'), '\| .*"locked".*"locked"');
+select zz.chk('P11 PIN jadvallari va ichki funksiyalar brauzerga yopiq', zz.as('U_DIR', 'select count(*)::text from app.refund_pin_ok') || zz.as('U_DIR', 'select app.refund_pin_gate()::text'), '^ERR 42501.*ERR 42501');
 
 -- ---------- Natija ----------
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else '  (olindi: ' || coalesce(left(got, 500), '<null>') || ' ; kutilgan: ' || pat || ')' end

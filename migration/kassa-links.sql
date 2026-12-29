@@ -610,6 +610,7 @@ declare
 begin
   if not app.is_admin() then raise exception 'Ruxsat yo''q: qaytarishni faqat Direktor tasdiqlaydi' using errcode = '42501'; end if;
   if not app.kassa_live() then raise exception 'Kassa ishga tushirilmagan' using errcode = 'P0001', hint = 'kassa:not_live'; end if;
+  perform app.refund_pin_gate();   -- PIN o'rnatilgan bo'lsa — PIN tasdig'i (refund-pin.sql)
   if p is null or jsonb_typeof(p) <> 'object' then raise exception 'Ma''lumot yuborilmagan' using errcode = '22023', hint = 'kassa:bad_input'; end if;
   v_target := coalesce(p ->> 'target', ''); v_tid := btrim(coalesce(p ->> 'id', ''));
   v_amount := app.kassa_amount(p -> 'amount', 'Qaytarish');
@@ -789,6 +790,7 @@ declare
   v_n int; v_apamt numeric; v_apres jsonb; v_req jsonb; v_id text;
 begin
   if not app.is_admin() then raise exception 'Ruxsat yo''q: qaytarishni faqat Direktor tasdiqlaydi' using errcode = '42501'; end if;
+  perform app.refund_pin_gate();   -- PIN o'rnatilgan bo'lsa — PIN tasdig'i (refund-pin.sql)
   if p is null or jsonb_typeof(p) <> 'object' then raise exception 'Ma''lumot yuborilmagan' using errcode = '22023', hint = 'kassa:bad_input'; end if;
   v_sid := btrim(coalesce(p ->> 'sid', ''));
   v_amount := app.kassa_amount(p -> 'amount', 'Qaytarish');

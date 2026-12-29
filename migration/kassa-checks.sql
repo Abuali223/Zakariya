@@ -1247,7 +1247,7 @@ func|public.fin_rc_day(p_channel text, p_day date)|6f47acde57c4c71a
 func|public.fin_rc_import(p jsonb)|5ca408de0d57d524
 func|public.fin_rc_note(p jsonb)|93a25e3bd251743e
 func|public.fin_rc_state(p_channel text, p_from date, p_to date)|67e5f9a2a92da5a7
-func|public.fin_refund_credit(p jsonb)|799f400bb6578d4c
+func|public.fin_refund_credit(p jsonb)|c26e046639c3d81b
 func|public.fin_regime_save(p jsonb)|f0605d3bf793de7b
 func|public.fin_regime_state(p jsonb)|46a03e89302bd209
 func|public.fin_rp11(p_month date)|72dae1c9cf42b277
@@ -1298,7 +1298,7 @@ func|public.kassa_people()|4f633283d004d704
 func|public.kassa_print_mark(p_kind text, p_id text, p_reissue boolean)|05d6615d056d1319
 func|public.kassa_receipt(p jsonb)|49a307f08d05a02b
 func|public.kassa_refs()|dc942708c9b16a35
-func|public.kassa_refund_request(p jsonb)|25a0023d3ee34bc7
+func|public.kassa_refund_request(p jsonb)|2c2cb0bf30136ad5
 func|public.kassa_salary_pay(p jsonb)|d4cefca0baa65332
 func|public.kassa_shortage_decide(p_doc_id text, p_decision text, p_note text, p_party text)|bcc0d451b2182306
 func|public.kassa_staff_open(p_desk text, p_party text, p_month text)|bdb9a20e3f767c70
