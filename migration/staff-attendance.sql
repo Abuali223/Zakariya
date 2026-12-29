@@ -42,4 +42,50 @@ grant all    on public.staff_checkins to service_role;
 drop policy if exists sc_chk_sel on public.staff_checkins;
 create policy sc_chk_sel on public.staff_checkins for select using (app.is_admin() or app.is_hr() or app.is_finance() or app.is_cashier());
 
+-- ---------- Vaqti shubhali skanlar (kutish ro'yxati) ----------
+--   Terminal hodisasining vaqti server soatidan ancha farq qilsa (bir necha kundan eski yoki kelajakdagi sana — payments/index.cjs), u
+--   davomatga darhol yozilmaydi: shu ro'yxatga tushadi, Direktor ko'rib «qabul» yoki «rad» qiladi. Sabab — bitta skan butun kunni «keldi»
+--   qiladi va maoshga ta'sir qiladi. Terminal uzoq vaqt internetsiz turgan bo'lsa ham skanlar yo'qolmaydi.
+create table if not exists public.staff_checkins_hold (
+  id          text primary key,           -- staff_checkins dagi bilan bir xil kalit
+  "personId"  text not null,
+  name        text,
+  status      text,
+  ts          timestamptz not null,
+  day         text not null,
+  raw         jsonb,
+  reason      text not null default '',   -- 'old' | 'future'
+  "createdAt" timestamptz not null default now(),
+  decision    text check (decision in ('accepted', 'rejected')),
+  "decidedAt" timestamptz,
+  "decidedBy" text
+);
+create index if not exists staff_checkins_hold_open_idx on public.staff_checkins_hold ("createdAt" desc) where decision is null;
+alter table public.staff_checkins_hold enable row level security;
+revoke all on public.staff_checkins_hold from public, anon, authenticated;
+grant select on public.staff_checkins_hold to authenticated;
+grant all on public.staff_checkins_hold to service_role;
+drop policy if exists sc_hold_sel on public.staff_checkins_hold;
+create policy sc_hold_sel on public.staff_checkins_hold for select using (app.is_admin() or app.is_hr());
+
+create or replace function public.checkin_hold_decide(p_ids text[], p_accept boolean) returns jsonb
+language plpgsql security definer set search_path = public, app, pg_temp as $$
+declare v_n int;
+begin
+  if not app.is_admin() then raise exception 'Shubhali skanlarni faqat Direktor ko''rib chiqadi' using errcode = '42501'; end if;
+  if p_accept is null or coalesce(cardinality(p_ids), 0) not between 1 and 1000 then raise exception 'Ro''yxat noto''g''ri' using errcode = '22023'; end if;
+  if p_accept then
+    insert into public.staff_checkins (id, "personId", name, status, ts, day, raw, "createdAt")
+      select h.id, h."personId", h.name, h.status, h.ts, h.day, coalesce(h.raw, '{}'::jsonb) || jsonb_build_object('qabul', app.uid()), h."createdAt"
+        from public.staff_checkins_hold h where h.id = any(p_ids) and h.decision is null
+      on conflict (id) do nothing;
+  end if;
+  update public.staff_checkins_hold set decision = case when p_accept then 'accepted' else 'rejected' end, "decidedAt" = now(), "decidedBy" = app.uid()
+   where id = any(p_ids) and decision is null;
+  get diagnostics v_n = row_count;
+  return jsonb_build_object('ok', true, 'n', v_n);
+end $$;
+revoke all on function public.checkin_hold_decide(text[], boolean) from public, anon;
+grant execute on function public.checkin_hold_decide(text[], boolean) to authenticated;
+
 notify pgrst, 'reload schema';

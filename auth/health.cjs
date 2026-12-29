@@ -7,7 +7,7 @@
  *   auth (shu server), db (supabase-js orqali yengil so'rov), gotrue (/auth/v1/health), eskiz (kalit bormi va AMAL
  *   QILADIMI — Eskiz'ga kirib shablonlar ro'yxati so'raladi, SMS yuborilmaydi; auth.health.eskizCheck: false — faqat kalit
  *   borligi; balans — faqat auth.health.eskizBalance: true bo'lsa), pay / ai (127.0.0.1 dagi /health), payments (oxirgi muvaffaqiyatli
- *   onlayn to'lov — payments jadvalidan), backup (oxirgi «backup OK» — zaxira log faylidan), offsite (serverdan tashqaridagi shifrlangan
+ *   onlayn to'lov — payments jadvalidan), journal (o'zgarishlar tarixiga yozilmay qolganlar), backup (oxirgi «backup OK» — zaxira log faylidan), offsite (serverdan tashqaridagi shifrlangan
  *   nusxa — migration/deploy/offsite.sh yozadigan status.json; sozlanmagan bo'lsa — kulrang), disk (bo'sh joy), cert (https sertifikati muddati).
  * Javob: { ok, at, checks:[{ key, name, ok:true|false|null, info, at?, ms }] } — ok:null = tekshirilmadi/sozlanmagan.
  *   Javobda SIR YO'Q: kalit, token, parol, ulanish manzili, email, telefon chiqmaydi — faqat holat, vaqt va qisqa sabab.
@@ -209,6 +209,23 @@ function makeDeepHealth(deps) {
     return days < CERT_DAYS ? { ok: false, info: days < 0 ? `${h}: muddati TUGAGAN` : `${h}: ${days} kundan keyin tugaydi` } : { ok: true, info: `kamida ${days} kun bor` };
   }
 
+  // O'zgarishlar tarixi: oxirgi 7 kunda jurnalga yozilmay qolgan o'zgarishlar (change_log_fails — change-log.sql). Asosiy amal bunda
+  //   to'xtamaydi, shuning uchun buzilishni faqat shu yerda bilish mumkin.
+  async function checkJournal() {
+    const { data, error, count } = await sb.from('change_log_fails').select('at,tbl', { count: 'exact' }).gte('at', new Date(clock() - 7 * 864e5).toISOString()).order('at', { ascending: false }).limit(1);
+    if (error) return { ok: null, info: 'tekshirib bo‘lmadi' };
+    const last = data && data[0]; if (!last) return { ok: true, info: 'to‘liq yozilmoqda' };
+    return { ok: false, at: iso(last.at), info: `7 kunda ${Number(count) || 1} ta o‘zgarish tarixga yozilmagan (oxirgisi: ${String(last.tbl || '').slice(0, 40)})` };
+  }
+  // Terminal vaqti shubhali skanlar (staff_checkins_hold): davomatga yozilmagan, Direktor ko'rishi kerak (oxirgi 7 kunda kelganlari).
+  async function checkHold() {
+    const { data, error, count } = await sb.from('staff_checkins_hold').select('createdAt,decision', { count: 'exact' }).is('decision', null)
+      .gte('createdAt', new Date(clock() - 7 * 864e5).toISOString()).order('createdAt', { ascending: false }).limit(1);
+    if (error) return { ok: null, info: 'tekshirib bo‘lmadi' };
+    const last = data && data[0]; if (!last) return { ok: true, info: 'yo‘q' };
+    return { ok: false, at: iso(last.createdAt), info: `${Number(count) || 1} ta skan davomatga yozilmagan — terminal soatini va skanlarni tekshiring` };
+  }
+
   const LIST = [
     ['db', 'Baza (PostgreSQL)', checkDb],
     ['gotrue', 'Kirish tizimi (GoTrue)', checkGotrue],
@@ -216,6 +233,8 @@ function makeDeepHealth(deps) {
     ['pay', 'To‘lov serveri', () => checkLocal(PAY)],
     ['ai', 'AI yordamchi', () => checkLocal(AI)],
     ['payments', 'Oxirgi onlayn to‘lov', checkPayments],
+    ['journal', 'O‘zgarishlar tarixi', checkJournal],
+    ['hikhold', 'Face ID: vaqti shubhali skanlar', checkHold],
     ['backup', 'Oxirgi zaxira', checkBackup],
     ['offsite', 'Tashqi nusxa (serverdan tashqarida)', checkOffsite],
     ['disk', 'Serverda bo‘sh joy', checkDisk],

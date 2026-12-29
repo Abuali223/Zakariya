@@ -359,6 +359,27 @@ const REJ = 'rejected: ';
       F.notify_queue.find(x => x.id === 'ann__F1'));
   }
 
+  sec('G. Tinch soat navbat yuborilayotganda boshlansa — qolganlari navbatda qoladi; natijasi noma’lum qolgan xabarlar jurnalda ajratiladi');
+  {
+    TG_SENT.length = 0; SMS_SENT.length = 0; RPC.length = 0; TGRES = {};
+    const real = Date.now, base = Date.parse(TODAY + 'T19:59:00+05:00'); let shift = base - real();
+    Date.now = () => real() + shift;
+    const send0 = FAKE_TG.sendMessage; FAKE_TG.sendMessage = async (...a) => { const r = await send0(...a); shift += 6 * 60e3; return r; };   // birinchi xabardan keyin 20:05
+    try {
+      const G = world({ debt: { enabled: false } });
+      G.notify_settings.forEach(x => { x.hourFrom = 9; x.hourTo = 20; });
+      for (const n of [1, 2, 3]) {
+        stu(G, 'IQ-170' + n, 'Sinov Navbat ' + n, '', [7700 + n]); pay(G, 'click_G' + n, 'IQ-170' + n, 500000, 'applied', 'click');
+        G.notify_queue.push({ id: 'pay__click_G' + n, type: 'payment', ref: 'click_G' + n, status: 'pending', attempts: 0, createdAt: ISO(base - 60e3), payload: { studentId: 'IQ-170' + n, amount: 500000, provider: 'click', at: ISO(base - 60e3) } });
+      }
+      G.sms_log.push({ id: 'eski1', type: 'debt', status: 'sending', phone: '998900000001', message: 'm', createdAt: ISO(base - 3 * 3600e3) }, { id: 'yangi1', type: 'debt', status: 'sending', phone: '998900000002', message: 'm', createdAt: ISO(base - 60e3) });
+      const r = await runWorker(G);
+      ok('20:00 gacha bittasi ketdi, qolgan ikkitasi navbatda (keyingi ish vaqtida)', TG_SENT.length === 1 && G.notify_queue.filter(q => q.status === 'pending').length === 2, G.notify_queue.map(q => q.status));
+      ok('1 soatdan eski «yuborilmoqda» — jurnalda soni bilan, raqamsiz', r.lines.some(l => /holatida qolgan xabarlar: 1 ta \(debt 1\)/.test(l)) && !r.lines.some(l => /998900000001/.test(l)), r.lines.filter(l => /qolgan/.test(l)));
+      ok('… holati o‘zgarmaydi (qayta yuborilmaydi)', row(G, 'eski1').status === 'sending');
+    } finally { Date.now = real; FAKE_TG.sendMessage = send0; }
+  }
+
   ok('hech qanday tarmoq so‘rovi chiqmadi (fetch chaqirilmadi)', FETCHED.length === 0, FETCHED);
   origLog(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

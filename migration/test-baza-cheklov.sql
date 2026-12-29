@@ -150,6 +150,16 @@ select zz.chk('H3 biznes sanalari Toshkent vaqtida (server kuni ishlatilmaydi)',
 select zz.chk('H4 ishga qabul anketasi jonli yangilanadi (nashr bor bazada)', -- nashr egasi boshqa bo'lgan sinov bazasida hech bir jadval qo'shilmaydi: qabul arizasi bilan bir xil bo'lsin
   (select string_agg(tablename, ',' order by tablename) from (select tablename from pg_publication_tables where pubname = 'supabase_realtime' and tablename in ('enrollments', 'hr_applications') union all select '-') x), '^(-,enrollments,hr_applications|-)$');
 
+-- ---------- I) vaqti shubhali skanlar ----------
+insert into public.staff_checkins_hold (id, "personId", name, status, ts, day, raw, reason) values
+  ('h1', '7', 'Sinov', 'in', '2025-01-02 08:00+05', '2025-01-02', '{"a":1}', 'old'), ('h2', '7', 'Sinov', 'in', '2031-01-02 08:00+05', '2031-01-02', '{}', 'future');
+select zz.chk('I1 HR ko''radi, lekin qaror qila olmaydi; boshqalar ko''rmaydi', zz.as('U_HR', 'select count(*) from public.staff_checkins_hold') || zz.as('U_REC', 'select count(*) from public.staff_checkins_hold')
+  || zz.as('U_HR', $q$select public.checkin_hold_decide(array['h1'], true)$q$), '^20ERR 42501');
+select zz.as('U_DIR', $q$select public.checkin_hold_decide(array['h1'], true)$q$) || zz.as('U_DIR', $q$select public.checkin_hold_decide(array['h2'], false)$q$) || zz.as('U_DIR', $q$select public.checkin_hold_decide(array['h2'], true)$q$) as i2 \gset
+select zz.chk('I2 qabul — davomatga o''tadi, rad — o''tmaydi; ikkinchi marta qaror yo''q', :'i2' || (select string_agg(id || day, ',') from public.staff_checkins where "personId" = '7') || (select string_agg(decision, ',' order by id) from public.staff_checkins_hold),
+  '"n": 1.*"n": 1.*"n": 0.*h12025-01-02accepted,rejected$');
+select zz.chk('I3 sahifa bu jadvalga yoza olmaydi', zz.as('U_DIR', $q$insert into public.staff_checkins_hold (id, "personId", ts, day) values ('h3', '7', now(), '2030-01-01')$q$), '^ERR 42501');
+
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else ' — olindi: ' || coalesce(got, '<null>') || ' | kutilgan: ' || pat end from zz.res order by n;
 select 'JAMI: ' || count(*) filter (where ok) || ' PASS, ' || count(*) filter (where not ok) || ' FAIL' from zz.res;
 rollback;

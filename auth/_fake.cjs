@@ -44,8 +44,8 @@ function makeFake(state) {
       let out = rows.filter(matchRow);
       if (order) out = out.slice().sort((a, b) => order.asc ? cmp(a[order.f], b[order.f]) : cmp(b[order.f], a[order.f]));
       if (rng) out = out.slice(rng[0], rng[1] + 1);
+      const count = (selOpts && selOpts.count) ? out.length : null;           // PostgREST kabi: jami soni, limit'dan qat'i nazar
       if (lim != null) out = out.slice(0, lim);
-      const count = (selOpts && selOpts.count) ? out.length : null;           // select(cols, {count:'exact', head:true})
       return { data: (selOpts && selOpts.head) ? null : out.map(r => ({ ...r })), count, error: null };
     }
     function runWrite() {
@@ -82,6 +82,7 @@ function makeFake(state) {
       eq(f, v) { eqs.push([f, v]); return thenable; },
       neq(f, v) { neqs.push([f, v]); return thenable; },
       in(f, arr) { ins.push([f, Array.isArray(arr) ? arr : []]); return thenable; },
+      is(f, v) { ors.push([[f, 'is', v === null ? 'null' : String(v)]]); return thenable; },
       not(f, op, v) { nots.push([f, op, v]); return thenable; },
       // or('userUid.is.null,userUid.eq.') — faqat shu shakllar (c.is.null | c.eq.qiymat).
       or(expr) { ors.push(String(expr).split(',').map(s => { const m = s.match(/^([^.]+)\.(is|eq)\.(.*)$/); return m ? [m[1], m[2], m[3]] : ['__none', 'eq', '\u0000']; })); return thenable; },

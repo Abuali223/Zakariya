@@ -222,7 +222,7 @@ const A = (state, id) => state.authUsers.find(u => u.id === id) || {};
     const { DH } = healthWorld();
     const r = await DH.handle('jwt_dir1');
     const c = k => (r.body.checks || []).find(x => x.key === k) || {};
-    ok('200 + 11 ta tekshiruv', r.httpStatus === 200 && (r.body.checks || []).length === 11, J(r.body));
+    ok('200 + 13 ta tekshiruv', r.httpStatus === 200 && (r.body.checks || []).length === 13, J(r.body));
     ok('auth/db/gotrue — yashil', c('auth').ok === true && c('db').ok === true && c('gotrue').ok === true, J(r.body.checks));
     ok('eskiz — balans (sozlamada yoqilgan, 3 s muddat)', c('eskiz').ok === true && c('eskiz').info === 'balans: 125 000', J(c('eskiz')));
     ok('to‘lov serveri — yashil; AI — qizil «ulanib bo‘lmadi»', c('pay').ok === true && c('ai').ok === false && /ulanib bo‘lmadi \(ECONNREFUSED\)/.test(c('ai').info), J([c('pay'), c('ai')]));
@@ -296,6 +296,14 @@ const A = (state, id) => state.authUsers.find(u => u.id === id) || {};
     ok('sertifikat 13 kun qolgan — qizil; nomi manzildan (https)', q.ok === false && /13 kundan keyin/.test(q.info) && hosts.join() === 'api.example.test', J({ q, hosts }));
     q = await one({ certEnd: async () => NOW - DAY }, 'cert'); ok('sertifikat tugagan — qizil', q.ok === false && /TUGAGAN/.test(q.info), J(q));
     q = await one({ certEnd: async () => { throw new Error('x'); } }, 'cert'); ok('sertifikatni tekshirib bo‘lmasa — kulrang', q.ok === null, J(q));
+    // O'zgarishlar tarixi jurnali: oxirgi 7 kunda yozilmay qolganlar
+    const jw = async rows => { const w = healthWorld(); w.state.change_log_fails = rows; return (await w.DH.handle('jwt_dir1')).body.checks.find(x => x.key === 'journal'); };
+    q = await jw([]); ok('jurnal: hammasi yozilgan — yashil', q.ok === true, J(q));
+    q = await jw([{ at: '2026-10-30T10:00:00.000Z', tbl: 'expenses' }, { at: '2026-10-29T10:00:00.000Z', tbl: 'payments' }, { at: '2026-10-20T10:00:00.000Z', tbl: 'payments' }]);
+    ok('jurnal: 7 kunda 2 ta yozilmagan — qizil, soni va jadvali bilan', q.ok === false && /7 kunda 2 ta/.test(q.info) && /expenses/.test(q.info) && q.at === '2026-10-30T10:00:00.000Z', J(q));
+    const hw7 = async rows => { const w = healthWorld(); w.state.staff_checkins_hold = rows; return (await w.DH.handle('jwt_dir1')).body.checks.find(x => x.key === 'hikhold'); };
+    q = await hw7([{ createdAt: '2026-10-30T10:00:00.000Z', decision: 'rejected' }]); ok('shubhali skan: ko‘rib chiqilgani — yashil', q.ok === true, J(q));
+    q = await hw7([{ createdAt: '2026-10-30T10:00:00.000Z', decision: null }, { createdAt: '2026-10-30T11:00:00.000Z', decision: null }]); ok('… kutayotgani — qizil, soni bilan', q.ok === false && /^2 ta skan/.test(q.info), J(q));
     // Sana ajratilmaydigan vaqt zonasi («MSK»): «backup OK» oxirgi qator bo'lsa — fayl vaqti; undan keyin qator bo'lsa — qizil.
     r = await healthWorld({ log: '[Sat Oct 31 13:30:01 MSK 2026] backup OK -> x\n', mtimeMs: Date.parse('2026-10-31T10:30:01Z') }).DH.handle('jwt_dir1');
     const b3 = r.body.checks.find(x => x.key === 'backup');

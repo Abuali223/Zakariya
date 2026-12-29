@@ -91,15 +91,21 @@ const NON_MONTHLY = [
 function dropNonMonthly(text){
   return String(text==null?'':text).split(/(?<=[.!?\n])/).filter(s => !NON_MONTHLY.some(re => re.test(s))).join('').trim();
 }
+// Yo'nalishlar — saytdagi «Yo'nalishlar» bo'limi matni (index.html: courses_sub, it_*, med_*; bazada bunday jadval yo'q). Sayt matni o'zgarsa —
+//   shu yer ham (ai.test.cjs solishtiradi).
+const DIRECTIONS = [
+  'Umumta\'lim dasturi bilan birga har bir o‘quvchi IT yoki MED yo‘nalishida chuqurlashtirilgan dastur bo‘yicha o‘qiydi.',
+  'IT yo‘nalishi (5–11-sinflar): Dasturlash, robototexnika va chuqurlashtirilgan matematika — haqiqiy amaliy loyihalar bilan. Bitiruvchilar portfolio bilan chiqadi.',
+  'MED yo‘nalishi (7–11-sinflar): Biologiya, kimyo va anatomiya bo‘yicha kuchaytirilgan dastur — tibbiyot universitetlariga maqsadli tayyorgarlik.'
+];
 let _kb = null, _kbAt = 0;
 async function loadKnowledge(force){
   if(!force && _kb && (Date.now() - _kbAt) < 5*60*1000) return _kb;   // 5 daqiqa kesh
-  const [site, plans, faq, adm, courses] = await Promise.all([
+  const [site, plans, faq, adm] = await Promise.all([
     db.collection('settings').doc('site').get().then(d=>d.exists?d.data():{}).catch(()=>({})),
     db.collection('plans').get().then(s=>s.docs.map(d=>d.data())).catch(()=>[]),
     db.collection('faq').get().then(s=>s.docs.map(d=>d.data())).catch(()=>[]),
-    db.collection('admission_steps').get().then(s=>s.docs.map(d=>d.data())).catch(()=>[]),
-    db.collection('directions').get().then(s=>s.docs.map(d=>d.data())).catch(()=>[])
+    db.collection('admission_steps').get().then(s=>s.docs.map(d=>d.data())).catch(()=>[])
   ]);
   const c = site.contact || {};
   const lines = [];
@@ -110,7 +116,7 @@ async function loadKnowledge(force){
   if(c.hours)   lines.push('Ish vaqti: ' + c.hours);
   if(plans.length){ lines.push('\nNARXLAR (tariflar):');
     plans.forEach(p=>{ lines.push(`- ${p.name_uz||p.name_ru||''}: ${p.price||''} (oyiga). ${dropNonMonthly((p.features_uz||'').replace(/\n/g,', '))}`); }); }
-  if(courses.length){ lines.push('\nYO‘NALISHLAR:'); courses.forEach(d=>lines.push(`- ${d.title_uz||d.name_uz||d.title||''}: ${dropNonMonthly(d.desc_uz||d.text_uz||'')}`)); }
+  lines.push('\nYO‘NALISHLAR:', ...DIRECTIONS.map(d=>`- ${d}`));
   if(adm.length){ lines.push('\nQABUL BOSQICHLARI:'); adm.forEach((a,i)=>lines.push(`${a.num||i+1}. ${a.title_uz||''} — ${dropNonMonthly(a.text_uz||'')}`)); }
   // FAQ: savoli yillik/choraklik/oldindan to'lov haqida bo'lsa yoki javobidan faqat shunday jumlalar qolsa — umuman olinadi
   //   (bunday savolga AI tizim matnidagi qoida bo'yicha «faqat oylik» deb javob beradi).
@@ -276,9 +282,11 @@ function clientIp(req){
 // Global /chat cheklovi — bitta mijoz emas, BUTUN endpoint uchun (Anthropic xarajati himoyasi): kunlik (chatDailyCap, 2000) va soatlik
 //   (chatHourlyCap, standart — kunlikning 1/8 qismi: 250). Avval ko'p manzildan kelgan oqim kunlik chegarani bir necha daqiqada tugatib,
 //   chatni kun oxirigacha hamma uchun to'xtatardi; endi eng ko'pi — shu soat oxirigacha, bir soatlik xarajat ham cheklangan.
-let _chatDay = new Date().toISOString().slice(0,10), _chatDayCount = 0, _chatHour = '', _chatHourCount = 0;
+// Kun — Toshkent vaqti bilan: chegaralar soat 05:00 da emas, 00:00 da yangilanadi.
+const tkIso = () => new Date(Date.now() + 5*3600e3).toISOString();
+let _chatDay = tkIso().slice(0,10), _chatDayCount = 0, _chatHour = '', _chatHourCount = 0;
 function chatGlobalOk(){
-  const now = new Date().toISOString(), d = now.slice(0,10), h = now.slice(0,13);
+  const now = tkIso(), d = now.slice(0,10), h = now.slice(0,13);
   if(d !== _chatDay){ _chatDay = d; _chatDayCount = 0; }
   if(h !== _chatHour){ _chatHour = h; _chatHourCount = 0; }
   const day = Number(CFG.chatDailyCap) || 2000, hour = Number(CFG.chatHourlyCap) || Math.max(20, Math.ceil(day / 8));
@@ -299,7 +307,7 @@ function chatAllowed(req){
   arr.push(now); _hits.set(ip, arr);
   if(_hits.size > 20000) for(const [k, v] of _hits) if(!v.some(t => now - t < win)) _hits.delete(k);
   if(arr.length > LIM) return false;
-  const d = new Date().toISOString().slice(0,10);
+  const d = tkIso().slice(0,10);
   const day = _ipDay.get(ip);
   const n = (day && day.d === d) ? day.n + 1 : 1;
   _ipDay.set(ip, { d, n });
@@ -312,7 +320,7 @@ function chatAllowed(req){
 //   chatbotini ham, Direktor importini ham 429 qilib qo'yardi. Endi: IP oynasi (token tekshiruvidan OLDIN — anonim oqim
 //   GoTrue'ga yetmaydi) -> Direktor tokeni -> foydalanuvchi oynasi + alohida kunlik hisoblagich (faqat ruxsatli so'rov sanaladi).
 const _sheetIpHits = new Map(), _sheetUidHits = new Map();
-let _sheetDay = new Date().toISOString().slice(0,10), _sheetDayCount = 0;
+let _sheetDay = tkIso().slice(0,10), _sheetDayCount = 0;
 function sheetWindowOk(map, key, lim){
   const now = Date.now(), arr = (map.get(key)||[]).filter(t => now - t < 60*1000);
   arr.push(now); map.set(key, arr);
@@ -320,7 +328,7 @@ function sheetWindowOk(map, key, lim){
   return arr.length <= lim;
 }
 function sheetDayOk(){
-  const d = new Date().toISOString().slice(0,10);
+  const d = tkIso().slice(0,10);
   if(d !== _sheetDay){ _sheetDay = d; _sheetDayCount = 0; }
   _sheetDayCount++;
   return _sheetDayCount <= (Number(CFG.sheetDailyCap) || 300);

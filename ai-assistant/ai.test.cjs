@@ -21,7 +21,6 @@ const DATA = {
     { id: 'f4', q_uz: 'Aka-uka chegirmasi bormi?', a_uz: 'Ha, ikkinchi farzandga 10%.' },
   ],
   admission_steps: [{ id: 'a1', num: 1, title_uz: 'Ariza', text_uz: 'Saytda ariza qoldiring.' }],
-  directions: [{ id: 'd1', title_uz: 'IT', desc_uz: 'Dasturlash.' }],
   students: [{ id: 'S1', studentId: 'IQ-0001', name: 'Aliyev Valijon', attendance: 50, score: 40 }],
   student_private: [{ id: 'S1', parentPhone: '+998901112233' }],
   users: [{ id: 'U_DIR', role: 'director' }, { id: 'U_TCH', role: 'teacher' }],
@@ -104,8 +103,11 @@ async function withServer(mod, fn) {
     ok('eski FAQ («choraklik to‘lov… Yillik to‘lovda chegirma») va «Yillik to‘lov bormi?» savoli olib tashlandi', !/choraklik to‘lov/.test(sys) && !/Yillik to‘lovda/.test(sys) && !/Yillik to‘lov bormi/.test(sys), sys);
     ok('tarifdagi «10% chegirma» jumlasi olindi, qolgan qismi bor', /Ovqat, to'garak\./.test(sys) && !/10% chegirma/.test(sys), sys);
     ok('boshqa FAQ (qabul, aka-uka chegirmasi) saqlandi', /Qabul qachon\?/.test(sys) && /Qabul iyun oyida/.test(sys) && /Aka-uka chegirmasi bormi/.test(sys), sys);
+    { const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8'), uz = html.slice(html.indexOf('courses_kicker:"Yo‘nalishlar"'));
+      const T = k => (new RegExp(k + ':"([^"]+)"').exec(uz) || [])[1], gr = k => (/(\d+–\d+-sinflar)/.exec(T(k) || '') || [])[1];
+      ok('yo‘nalishlar (IT, MED) saytdagi matn bilan bir xil', [T('courses_sub'), `IT yo‘nalishi (${gr('it_meta')}): ${T('it_desc')}`, `MED yo‘nalishi (${gr('med_meta')}): ${T('med_desc')}`].every(x => x && sys.includes('- ' + x)), sys.slice(0, 900)); }
     ok('o‘quvchi ismi/telefoni/ID kontekstda YO‘Q', !/Aliyev|Valijon|901112233|IQ-0001/.test(JSON.stringify(p)), JSON.stringify(p).slice(0, 400));
-    const allowed = new Set(['settings', 'plans', 'faq', 'admission_steps', 'directions', 'secrets']);
+    const allowed = new Set(['settings', 'plans', 'faq', 'admission_steps', 'secrets']);
     ok('faqat ommaviy jadvallar o‘qildi (students / student_private / users — yo‘q)', READS.length > 0 && READS.every(t => allowed.has(t)), JSON.stringify(READS));
     ok('foydalanuvchi xabari va tarix o‘zgarmay uzatildi', (p.messages || []).length === 2 && p.messages[1].content === 'Yillik to‘lasam chegirma bormi?', JSON.stringify(p.messages));
   });
@@ -183,6 +185,21 @@ async function withServer(mod, fn) {
         const m = SENT[0].messages;
         ok('kirish: 6 + 1 xabar, har biri ≤ 1000 belgi', m.length === 7 && m.every(x => x.content.length <= 1000), m.length);
         ok('history massiv bo‘lmasa ham ishlaydi', (await call('POST', '/chat', { message: 'x', history: 'buzuq' }, { 'x-forwarded-for': '203.0.113.11' })).status === 200);
+      });
+    } finally { global.Date = realDate; }
+  }
+
+  sec('kunlik chegaralar Toshkent yarim tunida (00:00) yangilanadi — UTC kunida emas');
+  {
+    const realDate = Date; let now = realDate.parse('2026-12-29T18:50:00Z');   // Toshkentda 23:50
+    global.Date = class extends realDate { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } };
+    try {
+      M = load({ chatDailyCap: 1000, chatHourlyCap: 1000, chatDailyPerIp: 2 });
+      await withServer(M, async call => {
+        const go = async () => (await call('POST', '/chat', { message: 'x' }, { 'x-forwarded-for': '203.0.113.50' })).status;
+        const a = [await go(), await go(), await go()];
+        now += 11 * 60e3;
+        ok('kun ichida 3-so‘rov 429, 00:01 da yana 200', JSON.stringify([...a, await go()]) === '[200,200,429,200]', JSON.stringify(a));
       });
     } finally { global.Date = realDate; }
   }
