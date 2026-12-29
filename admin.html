@@ -1617,14 +1617,16 @@ function allowedTabs(){
   if(SESSION.role==='accountant' && accFinOk()) ['payments','accounting'].forEach(k=>{ if(!base.includes(k)) base.push(k); });   // F1.21
   if(kassaTabOk() && !base.includes('kassa')){ const i=base.indexOf('payments'); base.splice(i<0?base.length:i+1, 0, 'kassa'); }   // «Kassa» — «To‘lovlar»dan keyin
   if(docsTabOk() && !base.includes('docs')){ const i=base.indexOf('kassa')>=0?base.indexOf('kassa'):base.indexOf('payments'); base.splice(i<0?base.length:i+1, 0, 'docs'); }   // «Hujjatlar» — «Kassa»dan keyin
-  if(approvalQueuesForMe().length && !base.includes('approvals')) base.unshift('approvals');   // tasdiqlovchi — navbat birinchi
+  // tasdiqlovchi — navbat birinchi; navbati faqat ota-ona so'rovlari bo'lgan sinf rahbarida oxirida (kirganda o'z ishi — davomat ochilsin)
+  { const aq=approvalQueuesForMe(); if(aq.length && !base.includes('approvals')) aq.every(q=>q.key==='curlink') ? base.push('approvals') : base.unshift('approvals'); }
   return base;
 }
 // «✅ Tasdiqlash» bo'limi: tasdiq oqimlari (bemor kuni, 100 ball, chegirma, maosh ...) shu ro'yxatga navbat qo'shadi:
 //   APPROVAL_QUEUES.push({ key, title, roles:['director','finance_mgr',...], count:async()=>n, render:async(el)=>{} }).
+//   when:()=>bool — rolga emas, boshqa belgiga bog'liq navbat (sinf rahbari).
 //   Bo'lim faqat roliga mos kamida bitta navbat bo'lgan foydalanuvchiga ko'rinadi.
 const APPROVAL_QUEUES=[];
-function approvalQueuesForMe(){ const r=SESSION.isAdmin?'director':SESSION.role; return APPROVAL_QUEUES.filter(q=>(q.roles||[]).includes(r)); }
+function approvalQueuesForMe(){ const r=SESSION.isAdmin?'director':SESSION.role; return APPROVAL_QUEUES.filter(q=>(q.roles||[]).includes(r) || (q.when && q.when())); }
 async function renderApprovals(){
   const qs=approvalQueuesForMe(), _g=VIEW_GEN;
   $('#view').innerHTML=`<div class="page-head"><h2>Tasdiqlash</h2></div>
@@ -2602,7 +2604,7 @@ function markEnrollSeen(){ try{ localStorage.setItem('iqror-enroll-seen', String
 function watchBadges(){
   chatWatch();
   badgeUnsub.forEach(u=>{ try{u();}catch(e){} }); badgeUnsub=[];
-  if(!SESSION.isAdmin){ if($('#btn-bell')) $('#btn-bell').style.display='none'; return; }
+  if(!SESSION.isAdmin){ if($('#btn-bell')) $('#btn-bell').style.display='none'; if(curLinkOk()) curLinkRows().catch(()=>{}); return; }   // sinf rahbari: kutayotgan ota-ona so'rovlari soni
   // Faqat SONI so'raladi (avval har o'zgarishda uch jadval to'liq — arizalar imtihon javoblari bilan — qayta yuklanardi).
   const cnt=q=>getCountFromServer(q).then(x=>x.data().count);
   // Qabul arizalari (enrollments) — faqat ko'rilmagan (yangi kelgan) lar hisobda; «ko'rilgan» vaqti har safar qayta o'qiladi
@@ -5226,14 +5228,47 @@ async function renderReferralQueue(el){
 //   va telefoni xodimnikiga solishtiriladi; tasdiq — bog'lanish faollashadi, rad — so'rov o'chadi (child_claim_decide; «O‘zgarishlar tarixi»da).
 //   audit 2026-12-17 (R7-1): shu navbatga farzandi BOSHQA hisobga allaqachon bog'langan har qanday hisobning so'rovi ham tushadi (ikkinchi
 //   ota-ona, o'quvchining o'z hisobi, xodimning shaxsiy hisobi) — kartada allaqachon bog'langan hisoblar ham ko'rsatiladi.
+//   Egasi qarori (2026-12-29): hisob telefoni kartadagi raqamga mos kelmasa — sinf rahbari tasdiqlaydi (quyidagi «curlink» navbati). Direktor
+//   ularni ham ko'radi va hal qila oladi; sanoqda — faqat o'zidan boshqa hech kim hal qilmaydiganlari (rahbarsiz sinf ham shu yerda).
+const clCurators=async()=>{ const m={}; try{ const a=await rpc('child_claim_queue'); (Array.isArray(a)?a:[]).forEach(x=>{ m[String(x.id)]=x.curators||[]; }); }catch(e){ if(!rpcMissing(e)) throw e; } return m; };
 APPROVAL_QUEUES.push({ key:'childlink', title:'Farzand bog‘lash (Direktor tasdig‘i)', roles:['director'],
-  count: async()=>{ const s=await getDocs(query(collection(db,'child_claims'), where('status','==','pending'))); return s.size; },
+  count: async()=>{ const [s,cur]=await Promise.all([ getDocs(query(collection(db,'child_claims'), where('status','==','pending'))), clCurators() ]); return s.docs.filter(d=>!cur[String(d.id)]).length; },
   render: renderChildLinkQueue });
+// Sinf rahbari / kurator: o'z sinfidagi bolaga bog'lanmoqchi bo'lgan, telefoni kartaga mos kelmagan hisoblar. Ro'yxat va huquq — bazada
+//   (child_claim_queue, child_claim_decide): faqat ism, telefon, bola va sabab keladi — kartadagi raqam va kod yo'q.
+function curLinkOk(){ const rs=SESSION.roles||[SESSION.role];
+  return !SESSION.isAdmin && (((SESSION.homeroomClasses||[]).length>0 && rs.some(r=>['admin','zavuch','kurator','teacher'].includes(r))) || (rs.includes('kurator') && (SESSION.assignedClasses||[]).length>0)); }
+async function curLinkRows(){ let a=[]; try{ a=await rpc('child_claim_queue'); }catch(e){ if(!rpcMissing(e)) throw e; } a=Array.isArray(a)?a:[]; setTabBadge('approvals', a.length); return a; }
+APPROVAL_QUEUES.push({ key:'curlink', title:'Ota-ona hisobini farzandga bog‘lash (sinf rahbari tasdig‘i)', roles:[], when:curLinkOk, count:async()=>(await curLinkRows()).length, render:renderCurLinkQueue });
+async function renderCurLinkQueue(el){
+  const rows=await curLinkRows();
+  if(!rows.length){ el.innerHTML='<div class="empty">Kutilayotgan so‘rov yo‘q ✓</div>'; return; }
+  const WHY={ no_phone:'Hisobda telefon raqami yo‘q (Google yoki email bilan ochilgan).', no_card:'O‘quvchi kartasida ota-ona telefoni yozilmagan.', other:'Hisob telefoni o‘quvchi kartasidagi raqamga mos kelmadi.' };
+  el.innerHTML='<div class="small muted" style="margin-bottom:8px">Bu odam farzand kodini to‘g‘ri kiritgan, lekin telefoni maktabdagi raqamga mos kelmadi. O‘zingiz bilgan raqam orqali ota-onaga qo‘ng‘iroq qilib, shu hisobni u ochganini aniqlang. Tasdiqlansa — bolaning baho, davomat, to‘lov va sog‘liq ma’lumoti shu hisobda ochiladi.</div>'
+    +rows.map(r=>`<div class="card" style="padding:12px 16px;margin-bottom:10px" data-cur-card="${esc(r.id)}">
+      <div>So‘ragan: <b>${esc(r.name||'ismi yozilmagan')}</b> <span class="small muted">· ${esc(ROLE_LABEL[r.role]||r.role||'—')}</span></div>
+      <div class="small" style="margin-top:4px">Telefoni: ${r.phone?`<b>${esc(pmPrettyPhone('+'+r.phone))}</b>`:'—'}</div>
+      <div class="small" style="margin-top:4px">Farzand: <b>${esc(r.child||'—')}</b> · ${esc(gradeName(Number(r.grade)||0))}${r.letter?` «${esc(r.letter)}»`:''}</div>
+      <div class="small" style="margin-top:4px;color:#B45309">${esc(WHY[r.why]||WHY.other)}</div>
+      <div class="small muted" style="margin-top:4px">So‘ralgan: ${esc(fmtDT(r.at))}</div>
+      <div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm gold" data-curok="${esc(r.id)}">✅ Tasdiqlash</button><button class="btn sm ghost" data-curno="${esc(r.id)}">✖ Rad etish</button></div></div>`).join('');
+  const run=async(b, id, ok)=>{ const r0=rows.find(x=>String(x.id)===id)||{};
+    if(!confirm(ok?`«${r0.name||'Bu odam'}» — ${r0.child||'o‘quvchi'}ning ota-onasi (vasiysi) yoki o‘quvchining o‘zi ekaniga ishonchingiz komilmi?\nTasdiqlansa, u bolaning baho, davomat, to‘lov va sog‘liq ma’lumotini ko‘radi.`:'So‘rov rad etilsinmi? Ota-ona buni kabinetida ko‘radi.')) return;
+    b.disabled=true;
+    try{ const r=await rpc('child_claim_decide',{ p_id:id, p_approve:ok });
+      if(r && r.ok) toast(ok?'Tasdiqlandi ✓ — farzand shu hisob kabinetida ko‘rinadi':'Rad etildi — ota-ona kabinetida ko‘radi');
+      else toast(({not_pending:'Bu so‘rov allaqachon ko‘rib chiqilgan', not_found:'So‘rov topilmadi — ota-ona bekor qilgan bo‘lishi mumkin', director:'Bu bola boshqa hisobga bog‘langan — so‘rov Direktorga o‘tdi'})[r&&r.reason]||'Bo‘lmadi', true);
+      renderApprovals(); }
+    catch(e){ b.disabled=false; toast(String(e.code)==='42501'?'Bu so‘rovni siz tasdiqlay olmaysiz — bola endi sizning sinfingizda emas yoki so‘rov Direktorda':('Xatolik: '+errMsg(e)),true); } };
+  el.querySelectorAll('[data-curok]').forEach(b=>b.addEventListener('click',()=>run(b, b.dataset.curok, true)));
+  el.querySelectorAll('[data-curno]').forEach(b=>b.addEventListener('click',()=>run(b, b.dataset.curno, false)));
+}
 async function renderChildLinkQueue(el){
   const ps=await getDocs(query(collection(db,'child_claims'), where('status','==','pending')));
   const rows=ps.docs.map(d=>({ _id:d.id, ...(d.data()||{}) })).sort((a,b)=>String(a.created||'').localeCompare(String(b.created||'')));
   if(!rows.length){ el.innerHTML='<div class="empty">Kutilayotgan so‘rov yo‘q ✓</div>'; return; }
-  const [students, users]=await Promise.all([ (cache.students&&cache.students.length)?Promise.resolve(cache.students):loadCol('students','order'), loadCol('users',null).catch(()=>[]) ]);
+  const [students, users, cur]=await Promise.all([ (cache.students&&cache.students.length)?Promise.resolve(cache.students):loadCol('students','order'), loadCol('users',null).catch(()=>[]), clCurators().catch(()=>({})) ]);
+  rows.sort((a,b)=>(cur[a._id]?1:0)-(cur[b._id]?1:0));   // Direktorni kutayotganlari — tepada
   cache.students=students;
   const byS={}; students.forEach(s=>{ byS[String(s._id)]=s; if(s.studentId) byS[String(s.studentId)]=s; });
   const byU={}; users.forEach(u=>{ byU[String(u._id)]=u; });
@@ -5251,12 +5286,13 @@ async function renderChildLinkQueue(el){
       ${(()=>{ const o=(linked[s?String(s._id):String(r.studentId)]||[]).filter(x=>x!==String(r.uid)); return o.length?`<div class="small" style="margin-top:4px">Allaqachon bog‘langan: ${o.map(x=>{ const w=byU[x]||{}; return '<b>'+esc(w.name||w.email||w.phone||x)+'</b>'+(w.phone?' ('+esc(pmPrettyPhone(w.phone))+')':''); }).join(', ')}</div>`:''; })()}
       <div class="small" style="margin-top:4px">Farzand: ${s?`<b>${esc(s.name||r.studentId)}</b> · ${esc(classLabelOf(s))} · ${esc(r.studentId)}`:`<b>${esc(r.studentId)}</b>`}</div>
       <div class="small" style="margin-top:4px">Kartadagi ota-ona: ${parents||'—'}${ph.length?' · tel.: '+ph.map(x=>esc(pmPrettyPhone(x))).join(', '):''} ${match?'<span class="chip" style="background:#E7F6EC;color:#1E7B3A">✓ telefon mos</span>':'<span class="chip" style="background:#FDECEC;color:#B42318">telefon mos emas — tekshiring</span>'}</div>
+      ${r.review?`<div class="small" style="margin-top:4px;color:#B45309">${cur[r._id]?`Sinf rahbari tasdiqlaydi: <b>${esc(cur[r._id].join(', '))}</b> — zarur bo‘lsa siz ham hal qilishingiz mumkin`:'Telefon mos emas; bu sinfda hisobi faol rahbar yo‘q — siz tasdiqlaysiz'}</div>`:''}
       <div class="small muted" style="margin-top:4px">So‘ralgan: ${esc(fmtDT(r.created))}</div>
       <div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm gold" data-clok="${esc(r._id)}">✅ Tasdiqlash</button><button class="btn sm ghost" data-clno="${esc(r._id)}">✖ Rad etish</button></div></div>`; };
-  el.innerHTML='<div class="small muted" style="margin-bottom:8px">O‘IBDO‘ va qabulxona xodimi har o‘quvchining kodini ko‘radi — shuning uchun ularning hisobiga, shuningdek boshqa hisobga allaqachon bog‘langan farzandga (ikkinchi ota-ona, o‘quvchining o‘z hisobi) bog‘lanish faqat Direktor tasdig‘i bilan (tasdiqlansa, farzandning baho, davomat va sog‘liq ma’lumoti kabinetda ochiladi). Haqiqiy ota-ona (vasiy) yoki o‘quvchining o‘zi ekanini tekshiring.</div>'+rows.map(card).join('');
+  el.innerHTML='<div class="small muted" style="margin-bottom:8px">O‘IBDO‘ va qabulxona xodimi har o‘quvchining kodini ko‘radi — shuning uchun ularning hisobiga, shuningdek boshqa hisobga allaqachon bog‘langan farzandga (ikkinchi ota-ona, o‘quvchining o‘z hisobi) bog‘lanish faqat Direktor tasdig‘i bilan; telefoni kartaga mos kelmagan ota-onani sinf rahbari tasdiqlaydi, rahbar bo‘lmasa — siz (tasdiqlansa, farzandning baho, davomat va sog‘liq ma’lumoti kabinetda ochiladi). Haqiqiy ota-ona (vasiy) yoki o‘quvchining o‘zi ekanini tekshiring.</div>'+rows.map(card).join('');
   const run=async(b, id, ok)=>{ b.disabled=true;
     try{ const r=await rpc('child_claim_decide',{ p_id:id, p_approve:ok });
-      if(r && r.ok){ toast(ok?'Tasdiqlandi ✓ — farzand shu hisob kabinetida ko‘rinadi':'Rad etildi — so‘rov o‘chirildi'); renderApprovals(); }
+      if(r && r.ok){ toast(ok?'Tasdiqlandi ✓ — farzand shu hisob kabinetida ko‘rinadi':'Rad etildi'); renderApprovals(); }
       else { toast(({not_pending:'Allaqachon ko‘rib chiqilgan', not_found:'Topilmadi (xodim so‘rovni bekor qilgan bo‘lishi mumkin)'})[r&&r.reason]||'Bo‘lmadi',true); b.disabled=false; } }
     catch(e){ toast(String(e.code)==='42501'?String(e.message):('Xatolik: '+errMsg(e)),true); b.disabled=false; } };
   el.querySelectorAll('[data-clok]').forEach(b=>b.addEventListener('click',()=>{ if(!confirm('Bu hisob egasi shu o‘quvchining haqiqiy ota-onasi (vasiysi) yoki o‘quvchining o‘zimi? Tasdiqlansa, u farzandning baho, davomat va sog‘liq ma’lumotini kabinetda ko‘radi.')) return; run(b, b.dataset.clok, true); }));
@@ -13983,6 +14019,34 @@ async function applyPaymentClient(studentId, amount, provider, payId){
   const res = await rpc('apply_payment', { p_sid:String(studentId), p_amount:amount, p_provider:provider, p_pay_id: payId||null });
   return (res && res.dup) ? {dup:true} : res;
 }
+// Avansni aka-ukaga ko'chirish (egasi qarori, 2026-12-29): begona bolaga — hech kim; aka-ukalikni server aniqlaydi (credit_move_kids, sabab bilan);
+//   ko'chiruvchi — Moliya menejeri (o'zi bajargani — tasdiq), Direktor — faqat faol Moliya menejeri bo'lmasa. Izoh majburiy.
+function credMoveRole(){ return !!SESSION.isAdmin || SESSION.role==='finance_mgr'; }
+async function creditMoveBox(box, sid, name, credit, btn){
+  if(!box) return; btn.disabled=true; box.innerHTML='<div class="loading">Aka-ukalar aniqlanmoqda…</div>';
+  let r=null; try{ r=await rpc('credit_move_kids',{ p_sid:sid }); }catch(e){ box.innerHTML=''; btn.disabled=false; toast(rpcMissing(e)?'Server hali yangilanmagan — keyinroq urinib ko‘ring':('Xatolik: '+errMsg(e)),true); return; }
+  btn.disabled=false; const kids=(r&&r.kids)||[], wrap=h=>{ box.innerHTML=`<div class="small" style="border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:8px">${h}</div>`; };
+  if(!r || !r.ok || !kids.length){ wrap(`<b>Ko‘chirib bo‘lmaydi.</b> ${esc((r&&r.hint)||'O‘quvchi topilmadi.')}`); return; }
+  if(!r.can){ wrap(`Aka-ukasi: ${kids.map(k=>`<b>${esc(k.name)}</b>`).join(', ')}. Avansni <b>Moliya menejeri</b> ko‘chiradi — unga ayting.`); return; }
+  const ref='sib_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);   // shu oyna uchun bitta kalit: qayta bosilsa pul ikki marta ko'chmaydi
+  wrap(`<b>${esc(name||sid)}</b> avansidan (${fmtSom(credit)}) aka-ukasiga:
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">
+      <select id="ph-sib-to">${kids.length>1?'<option value="">— kimga —</option>':''}${kids.map(k=>`<option value="${esc(k.sid)}">${esc(k.name)} · ${esc(gradeName(Number(k.grade)||0))} ${esc(k.letter||'')} · ${esc(k.sid)}</option>`).join('')}</select>
+      <input id="ph-sib-amt" inputmode="decimal" placeholder="Summa" value="${esc(pmAmtShow(credit))}" style="width:130px">
+      <input id="ph-sib-note" placeholder="Izoh: nega ko‘chirilmoqda" maxlength="200" style="flex:1;min-width:180px">
+      <button type="button" class="btn sm gold" id="ph-sib-go">Ko‘chirish</button></div>
+    <div class="muted" style="margin-top:6px">Avval uning ochiq qarzi yopiladi, qolgani uning avansiga yoziladi.</div>`);
+  $('#ph-sib-go').onclick=async()=>{ const to=$('#ph-sib-to').value, k=kids.find(x=>String(x.sid)===to), amt=amtTiyinRead($('#ph-sib-amt').value), note=$('#ph-sib-note').value.trim();
+    if(!k){ toast('Kimga ko‘chirilishini tanlang',true); return; }
+    if(!(amt>0) || amt>credit+0.5){ toast(`Summa 0 dan katta va ${fmtSom(credit)} dan oshmasin`,true); return; }
+    if(note.length<3){ toast('Izoh yozing — nega ko‘chirilmoqda',true); return; }
+    if(!confirm(`${fmtSom(amt)}\n${name||sid} → ${k.name} (${k.sid})\n\nAvans ko‘chirilsinmi?`)) return;
+    const b=$('#ph-sib-go'); b.disabled=true;
+    try{ const x=await rpc('reattribute_avans',{ p_from:sid, p_to:to, p_amount:amt, p_note:note, p_ref:ref });
+      if(!x || (x.ok!==true && !x.dup)){ b.disabled=false; toast(x&&x.reason==='insufficient'?`Avans yetmaydi: hozir ${fmtSom(x.have||0)}`:((x&&x.error)||'Ko‘chirilmadi'),true); return; }
+      toast('Avans ko‘chirildi ✓'); openPayHistory(sid, name); }
+    catch(e){ b.disabled=false; toast('Xatolik: '+errMsg(e),true); } };
+}
 // O'quvchining TO'LIQ moliyaviy tarixi: hisob-fakturalar + onlayn to'lovlar (kim/qachon) + avans harakati.
 async function openPayHistory(sid, name){
   sid=String(sid||''); if(!sid){ toast('O‘quvchi ID topilmadi',true); return; }
@@ -14023,20 +14087,22 @@ async function openPayHistory(sid, name){
   const canCancelPay=p=>SESSION.isAdmin && !MONEY_MOVED.has(String(p.status||''))
     && p.status!=='canceled' && p.status!=='refunded' && p.status!=='reversed';
   const payRows=pays.map(p=>{ const st=String(p.status||''); return `<tr><td>${esc(pDay(p))}${pDay(p)!==dstr(p.createdAt)?` <span class="small muted">(kiritildi ${esc(dstr(p.createdAt))})</span>`:''}</td><td>${esc(provLbl[p.provider]||p.provider||'—')}</td><td>${esc(p.payerName||'—')}${p.payerPhone?` · ${esc(p.payerPhone)}`:''}</td><td style="text-align:right">${fmtSom(p.amount)}</td><td style="color:${payStCol[st]||'inherit'};font-weight:600">${esc(paySt[st]||st||'—')}</td>${SESSION.isAdmin?`<td class="td-actions">${canCancelPay(p)?`<button class="btn sm danger" data-cancelpay="${esc(p._id)}" title="Takror/xato (fantom) yozuvni bekor qilish — bu yozuv fakturaga qo‘llanmagan">🚫 Bekor</button>`:(MONEY_MOVED.has(st)?`<span class="small muted" title="Bu to‘lov fakturaga QO‘LLANGAN — «Bekor» uni tuzatmaydi (yozuvni yashiradi, lekin qarz/to‘langan o‘zgarmaydi). Noto‘g‘ri bo‘lsa: fakturalarni qayta hisoblang (qarzni to‘g‘rilab, to‘lovni qayta kiriting).">🔒 qo‘llangan</span>`:'')}</td>`:''}</tr>`; }).join('')||`<tr><td colspan="${SESSION.isAdmin?6:5}" class="muted">Onlayn to‘lov yo‘q (Naqd to‘lov hisob-fakturada ko‘rinadi)</td></tr>`;
-  const ledgRows=ledg.map(l=>{ const d=Number(l.delta)||0; return `<tr><td>${esc(dstr(l.at))}</td><td>${esc(reasonLbl[l.reason]||l.reason||'')}${l.note?` · ${esc(l.note)}`:''}</td><td style="text-align:right;color:${d>=0?'#1F9982':'#B42318'}">${d>=0?'+':''}${fmtSom(d)}</td><td style="text-align:right">${fmtSom(l.balanceAfter||0)}</td></tr>`; }).join('')||'<tr><td colspan="4" class="muted">Avans harakati yozuvi yo‘q (jurnal shu tuzatishdan keyin to‘ldiriladi)</td></tr>';
+  const ledgRows=ledg.map(l=>{ const d=Number(l.delta)||0; return `<tr><td>${esc(dstr(l.at))}</td><td>${esc(reasonLbl[l.reason]||String(l.reason||'').replace(/^reattribute-out/,'Avans ko‘chirildi'))}${l.note?` · ${esc(l.note)}`:''}</td><td style="text-align:right;color:${d>=0?'#1F9982':'#B42318'}">${d>=0?'+':''}${fmtSom(d)}</td><td style="text-align:right">${fmtSom(l.balanceAfter||0)}</td></tr>`; }).join('')||'<tr><td colspan="4" class="muted">Avans harakati yozuvi yo‘q (jurnal shu tuzatishdan keyin to‘ldiriladi)</td></tr>';
   const body=$('#ph-body'); if(!body) return;
   // Diagnostika: onlayn to'lovlar jami vs joriy avans — takror hisoblanish alomati.
   const paysSum=pays.filter(p=>['canceled','reversed','refunded','failed','pending','prepared','created','split'].indexOf(String(p.status||''))<0).reduce((s,p)=>s+(Number(p.amount)||0),0);
   const invPaid=invs.reduce((s,i)=>s+invPaidOf(i),0);
   const warn = (paysSum>0 && credit>paysSum+0.5 && invPaid<0.5) ? `<div class="small" style="margin-bottom:8px;color:#B42318;background:#FDECEC;border-radius:8px;padding:8px 10px">⚠️ Onlayn to‘lovlar jami <b>${fmtSom(paysSum)}</b>, lekin avans <b>${fmtSom(credit)}</b> — hisob-fakturalarga qo‘llanmagan. Avans to‘lovdan katta bo‘lsa, bitta to‘lov takror (qayta urinish) hisoblangan bo‘lishi mumkin. ${SESSION.isAdmin?'To‘g‘ri summani «✏️ Avansni tuzatish» bilan qo‘ying.':'Direktorga xabar bering (tuzatish — Direktorda).'}</div>` : '';
   body.innerHTML=`
-    <div class="small muted" style="margin-bottom:8px"><b>${esc(name||sid)}</b> · ${esc(sid)} · joriy avans: <b style="color:#0891B2">${fmtSom(credit)}</b>${SESSION.isAdmin?` <button class="btn sm ghost2" id="ph-fix" style="margin-left:8px">✏️ Avansni tuzatish</button>`:''}${(SESSION.isAdmin && (KASSA.live || credRefundNc()) && credit>0)?` <button class="btn sm ghost2" id="ph-cref" style="margin-left:6px" title="Masalan, ketgan o‘quvchining oldindan to‘lagan puli — naqd (kassadan chiqim orderi bilan) yoki bank / karta orqali">↩ Avansni qaytarish</button>`:''}</div>
+    <div class="small muted" style="margin-bottom:8px"><b>${esc(name||sid)}</b> · ${esc(sid)} · joriy avans: <b style="color:#0891B2">${fmtSom(credit)}</b>${SESSION.isAdmin?` <button class="btn sm ghost2" id="ph-fix" style="margin-left:8px">✏️ Avansni tuzatish</button>`:''}${(SESSION.isAdmin && (KASSA.live || credRefundNc()) && credit>0)?` <button class="btn sm ghost2" id="ph-cref" style="margin-left:6px" title="Masalan, ketgan o‘quvchining oldindan to‘lagan puli — naqd (kassadan chiqim orderi bilan) yoki bank / karta orqali">↩ Avansni qaytarish</button>`:''}${(credMoveRole() && credit>0)?` <button class="btn sm ghost2" id="ph-sib" style="margin-left:6px" title="Avans faqat aka-uka (opa-singil) o‘rtasida, Moliya menejeri tomonidan ko‘chiriladi">⇄ Aka-ukasiga ko‘chirish</button>`:''}</div>
+    <div id="ph-sib-box"></div>
     ${warn}
     <h4 style="margin:10px 0 4px;font-size:14px">Hisob-fakturalar</h4><div class="tablewrap"><table><thead><tr><th>Oy</th><th>Summa</th><th>To‘langan</th><th>Usul</th><th>Sana</th><th>Holat</th></tr></thead><tbody>${invRows}</tbody></table></div>
     <h4 style="margin:14px 0 4px;font-size:14px">To‘lov yozuvlari (Click/Uzum/Naqd) — kim to‘lagan${SESSION.isAdmin?' <span class="small muted" style="font-weight:400">· takror/xato yozuvni 🚫 bilan bekor qiling</span>':''}</h4><div class="tablewrap"><table><thead><tr><th>Sana</th><th>Usul</th><th>To‘lovchi</th><th>Summa</th><th>Holat</th>${SESSION.isAdmin?'<th></th>':''}</tr></thead><tbody>${payRows}</tbody></table></div>
     <h4 style="margin:14px 0 4px;font-size:14px">Avans harakati (qayerdan / qayerga)</h4><div class="tablewrap"><table><thead><tr><th>Sana</th><th>Sabab</th><th>O‘zgarish</th><th>Balans</th></tr></thead><tbody>${ledgRows}</tbody></table></div>`;
   // O'quvchi avansini naqd qaytarish (faqat kassa ishga tushgach; Direktor so'rovi = tasdiq, pulni kassir beradi)
   { const cr=$('#ph-cref'); if(cr) cr.onclick=()=>openRefund({ type:'credit', sid, name }, null); }
+  { const sb=$('#ph-sib'); if(sb) sb.onclick=()=>creditMoveBox($('#ph-sib-box'), sid, name, credit, sb); }
   const fx=$('#ph-fix'); if(fx) fx.onclick=async()=>{
     const v=prompt('To‘g‘ri avans summasi (so‘m). Masalan bitta 2 900 000 to‘lov bo‘lsa: 2900000', String(credit));
     if(v==null) return; if(String(v).trim()===String(credit)){ toast('O‘zgarish yo‘q'); return; }   // oyna o'zi yozgan qiymat (tiyinli bo'lishi mumkin)
