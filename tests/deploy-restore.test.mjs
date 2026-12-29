@@ -485,6 +485,14 @@ test('restart\'dan keyin xizmat yiqilsa: server kodi va node paketlari O\'ZI qay
   r = await sb.run('migration/deploy/rollback.sh', [m[1]]);
   assert.equal(r.code, 0, r.out); assert.equal(live(sb, 'admin.html'), oldPage); assert.match(fs.readFileSync(cfg, 'utf8'), /yangi-kalit/);
   assert.equal((await sb.run('migration/deploy/rollback.sh', ['20200101_000000'])).code, 1); assert.equal((await sb.run('migration/deploy/rollback.sh', [])).code, 2);
+  assert.doesNotMatch(r.out, /rollback-78/, 'yangi sahifaga qaytishda baza buyrug\'i chiqmaydi');
+  // 78-relizdan oldingi sahifa arxivi: qabulxona uchun bitta tayyor baza buyrug'i chiqadi, skriptning o'zi bazaga tegmaydi
+  const E = path.join(TMP, 'eski-web'); fs.mkdirSync(path.join(E, 'iqror'), { recursive: true }); fs.writeFileSync(path.join(E, 'iqror/admin.html'), '<!-- eski sahifa -->');
+  assert.equal(sh(`tar -czf '${path.join(sb.OPT, 'backups/web_20260101_000000.tgz')}' -C '${E}' iqror`).status, 0);
+  const dl = sb.read('docker.log');
+  r = await sb.run('migration/deploy/rollback.sh', ['20260101_000000', 'sayt']); assert.equal(r.code, 0, r.out);
+  const cmd = r.out.match(/sudo docker exec -i supabase-db psql [^\n]* < (\S+rollback-78-student-private\.sql)/); assert.ok(cmd, r.out);
+  assert.ok(fs.existsSync(cmd[1]), cmd[1]); assert.equal(sb.read('docker.log'), dl, 'bazaga tegilmasligi kerak');
 }));
 
 test('bitta qulf: ikkinchi deploy yoki qaytarish darhol rad etiladi, birinchisi oxirigacha boradi; sayt band bo\'lsa zanjir o\'zi qayta uriniladi', EOPT, () => withOrigin(async () => {
