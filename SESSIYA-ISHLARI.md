@@ -5421,11 +5421,13 @@ Rejaning 3-bosqichi (§161 dagi topshiriq bo'yicha).
 - **O'qilmagan ma'lumot ustiga saqlanmaydi:** narx va dars jadvali, sozlamalar, davomat, baho, monitoring, xarakteristika, kabinet bo'limlari — internet uzilsa «o'qilmadi —
   Qayta urinish» (bo'sh yoki standart shakl emas). Foydalanuvchi va narxda faqat o'zgargan maydon yoziladi.
 - **Bitta amalda saqlash (`bir-amalda.sql`):** davomatning faqat shu kuni (`attendance_mark_day` — ikki xodim bir vaqtda saqlasa belgi yo'qolmaydi), sinf rahbari
-  (`class_supervisor_set`), narxlar (`price_table_save` — hammasi yoki hech biri). Funksiya yo'q bo'lsa sahifa avvalgi yo'l bilan ishlaydi.
+  (`class_supervisor_set` — faqat faol xodim: kurator, o'qituvchi, O'IBDO', admin; ikki tayinlash navbat bilan), narxlar (`price_table_save` — hammasi yoki hech biri). Funksiya yo'q bo'lsa sahifa avvalgi yo'l bilan ishlaydi.
 - **Baza o'zi to'xtatadi (`baza-cheklov.sql`):** manfiy yoki NaN summa, noto'g'ri sana / oy / holat; takror o'quvchi ID'si; bitta oyga ikkinchi amaldagi faktura; yo'q o'quvchiga
-  faktura; pul turgan fakturani o'chirish yoki boshqa o'quvchi / oyga ko'chirish. Eski qatorlar o'zgarmaydi va o'rnatishni to'xtatmaydi.
+  faktura; pul turgan fakturani o'chirish yoki boshqa o'quvchi / oyga ko'chirish. Qiymat faqat yangi qatorda yoki shu ustun
+  o'zgarganda tekshiriladi (trigger): eski buzuq qator o'zgarmaydi, boshqa maydonlari (masalan statiyasi) tahrirlanaveradi, o'rnatish ham, oldingi zanjir ham unda to'xtamaydi.
 - **Yuz terminali:** 7 kundan eski yoki kelajakdagi vaqtli skan davomatga yozilmay `staff_checkins_hold` ga tushadi: «Xodimlar davomati» tepasida ro'yxat — Direktor «Qabul qilish» /
-  «Rad etish» bosadi, HR faqat ko'radi. Ro'yxat bo'sh bo'lsa ko'rinmaydi.
+  «Rad etish» bosadi, HR faqat ko'radi. Ro'yxat bo'sh bo'lsa ko'rinmaydi. Vedomosti tasdiqlangan oyga xodim skani
+  qabul qilinmaydi (ta'til va chiqib-kelish belgilari kabi — Direktor oyni qayta ochadi); «Hammasini qabul qilish»da shunday skan bo'lsa hech biri yozilmaydi va xabarda oy aytiladi.
 - **Tezlik:** Moliya, Buxgalteriya, Arxiv (qarz) va «Moliya tekshiruvi» faktura / to'lovlarni bitta yengil javobda oladi (`fin_rows_lite`): 18 ming faktura va 22 ming to'lovda
   42 so'rov, 20,7 MB → 2 so'rov, 4,5 MB; ekranlar aynan bir xil (`migration/test-moliya-yengil.cjs`). 1000 tadan ko'p qator kalit bo'yicha sahifalanadi; arizalar soni butun
   jadvalni yuklamaydi; yangi indekslar (kassa kunlari, oy fakturalari, to'lov vaqti), ortiqcha uchtasi olindi. Fakturalar 8 tadan parallel yaratiladi.
@@ -5438,14 +5440,16 @@ Rejaning 3-bosqichi (§161 dagi topshiriq bo'yicha).
 - **Avans faqat aka-ukaga (egasi qarori, 2026-12-29; `reattribute-avans.sql`, `oila-qoidalar.sql`):** boshqa bolaga ko'chirish hammaga, Direktorga ham yopiq. Aka-ukalikni server
   aniqlaydi — «Aka-uka 10%» bilan bir xil belgi: ikkala kartada bitta ota-ona telefoni va umumiy familiya / ota-ona F.I.Sh; 8 tadan ko'p bolada turgan raqam va «oiladan chiqarish»
   belgisi — dalil emas. Tanilmagan haqiqiy aka-uka — kartalarga bir xil telefon va F.I.Sh yoziladi. Ko'chiruvchi — Moliya menejeri (o'zi bajargani — tasdiq); Direktor — faqat faol Moliya
-  menejeri bo'lmasa. Izoh majburiy, tarixda kim va nega. Tugma: «To'lov / avans tarixi» → «⇄ Aka-ukasiga ko'chirish». **Adashib biriktirilgan to'lov** — boshqa ish: `reattribute_avans` ga
+  menejeri bo'lmasa. Shu ikki bola kartasidan birining telefoni yoki F.I.Sh ini (bola, ota, ona) 30 kun ichida O'ZI o'zgartirgan Moliya
+  menejeri (qo'shimcha qabulxona lavozimi bilan) ular orasida ko'chira olmaydi — boshqa Moliya menejeri yoki muddat o'tgach; F.I.Sh tarixga shu relizdan yoziladi. Izoh majburiy, tarixda kim va nega. Tugma: «To'lov / avans tarixi» → «⇄ Aka-ukasiga ko'chirish». **Adashib biriktirilgan to'lov** — boshqa ish: `reattribute_avans` ga
   p_ref = shu to'lovning ID'si berilsa (Direktor yoki server; to'lov shu bolaniki, summa undan oshmaydi, bir marta) aka-uka sharti yo'q. «Biriktirish», «Bo'lib biriktirish» va Direktorning
   «Avansni tuzatish»i o'zgarmadi.
 - **Ota-ona hisobini sinf rahbari tasdiqlaydi (egasi qarori, 2026-12-29; `payer-code-mask.sql` claim_child, `audit-11-elon.sql` child_claim_decide):** hisobning SMS bilan tasdiqlangan
   telefoni kartadagi raqamlardan biriga teng — darhol, avvalgidek; mos emas yoki telefonsiz (Google, email) — so'rov sinf rahbarining «Tasdiqlash» bo'limiga (menyuda soni; ism, telefon, bola,
   sabab). Sinfda faol hisobli rahbar bo'lmasa yoki so'rov rahbarning o'z hisobidan bo'lsa — Direktor. Bola boshqa hisobga bog'langan yoki so'ragan xodim kodlarni ko'rsa — avvalgidek Direktor.
   Rad etilsa, ota-ona kabinetida ko'radi; karta to'g'rilangach kodni qayta kiritsa darhol ulanadi. Chegara: hisobda 5 ta kutilayotgan, kuniga 10 ta, bitta bola bo'yicha 30 kunda 3 ta. Mavjud
-  bog'lanishlar o'zgarmadi. Qoldiq: kartadagi telefonni qabulxona o'zgartira oladi (tarixda ko'rinadi).
+  bog'lanishlar o'zgarmadi. Bir bola bo'yicha parallel so'rov va tasdiqlar navbat bilan: ikkinchisi Direktorga o'tadi. **Ma'lum qoldiq xavf (egasi
+  qarori bilan qoldirildi):** kartadagi telefonni qabulxona yozadi — mos kelish shu raqamga tayanadi (kim o'zgartirgani tarixda ko'rinadi).
 - **Tushlik yarim kunda ushlanmaydi (egasi, 2026-12-29) — faqat 2027-yanvar oyidan** (`SA_LUNCH_FROM`, admin.html): sozlamada tushlikning soati yo'q, uzunligi bor
   («Narx jadvali» → 60 daq), shuning uchun u smenaning o'rtasi deb olinadi (08:00–17:00 → 12:00–13:00). Kelmagan oraliq tushlikni qoplasa — shuncha daqiqa ayirilmaydi,
   kuniga bir marta. Kunlik haq 200 000: 12:00 da ketgan — 120 833 → 95 833; 13:00 da kelgan — 120 833 → 95 833; 12:30 da ketgan — 108 333 → 95 833; 10:00 da kelgan —
@@ -5463,13 +5467,18 @@ tuzatilmagan qaytgan to'lovlar; karta orqali maoshda 31 kundan eski yoki kelajak
 ta'til keyingi oyga o'tsa, xabar keyingi oydan kiritishni aytadi; to'langan fakturani o'chirish o'rniga «↩ Qaytarish».
 
 **O'rnatish jurnalida o'qiladigan qatorlar («OGOHLANTIRISH»; o'rnatish to'xtamaydi):**
-- `<jadval>: N ta eski qator «…_chk» cheklovidan o'tmaydi` — eski qatorlar o'zgarmadi, lekin shunday qatorni keyin tahrirlash rad etiladi: ro'yxatini ko'rib tuzatish kerak.
+- `<jadval>: N ta eski qatorning summasi / sanasi / oyi / holati noto'g'ri` — ma'lumot uchun: qatorlar o'zgarmadi va ishlatilaveradi, faqat o'sha qiymatni to'g'rilash kerak. Soni deploydan
+  oldin ham chiqadi (`predeploy-checks.sql`, 14-band). `… «…_chk» cheklovidan o'tmaydi` — boshqa fayl qo'ygan cheklov: bunday qatorni tahrirlash rad etiladi.
 - `N ta o'quvchi ID'si takror` / `N ta o'quvchi-oyda bittadan ko'p amaldagi faktura bor` — noyoblik qo'yilmadi (kalitlar yonida yozilgan). Tuzatilgach keyingi o'rnatishda o'zi quriladi.
 - `hr_applications jonli yangilanishga qo'shilmadi` — ariza belgisi sahifa yangilanganda chiqadi, boshqa ta'siri yo'q.
 - «Kassa tekshiruvi» — reliz 78, ochiq funksiyalar 158. Keyin «Tizim holati»: «O'zgarishlar tarixi» va «Face ID: vaqti shubhali skanlar» qatorlari.
 
-**Orqaga qaytarish (baza bilan):** oldingi zanjir ustidan xatosiz o'tadi (sinaldi), lekin quyidagilar qoladi — qo'lda olinadi:
-- cheklovlar — izohi `baza-cheklov.sql` bo'lganlari (`expenses_*_chk`, `refunds_*_chk`, `invoices_amount_chk`, `invoices_status_chk`; `inv_month_chk` oldingi zanjirda ham bor);
+**Orqaga qaytarish (faqat sayt va server, baza yangi qoladi — `rollback.sh <vaqt>`):** 78 dan oldingi sahifada qabulxona va O'IBDO' o'quvchi telefonlarini ko'rmaydi, kartani saqlay olmaydi —
+`rollback.sh` oxirida chiqadigan buyruq bajariladi: `sudo docker exec -i supabase-db psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 < ~/iqror-repo/migration/deploy/rollback-78-student-private.sql`
+(faqat qoidalar; ma'lumotga tegmaydi; keyingi 78 deployi yangi qoidalarni o'zi tiklaydi — sinaldi: `migration/test-rollback-78.sh`).
+
+**Orqaga qaytarish (baza bilan):** oldingi zanjir (77 va 76) ustidan xatosiz o'tadi — eski buzuq va takror qatorlar bo'lsa ham (sinaldi), lekin quyidagilar qoladi — qo'lda olinadi:
+- qiymat triggerlari `trg_value_check_ins`, `trg_value_check_upd` (expenses, refunds, invoices) va `app.value_check()` — qolsa zarari yo'q: faqat yangi noto'g'ri qiymatni rad etadi;
 - indekslar `students_studentid_uq`, `invoices_student_month_uq`; triggerlar `trg_student_key_clash` (students), `trg_invoice_row_guard` (invoices);
 - `fin_rows_lite(text)` — aks holda eski «Kassa tekshiruvi» funksiyalar sonini 1 ta ortiq deydi.
 - rad etilgan so'rovlar: `update public.child_claims set status = 'revoked' where status = 'rejected'` — aks holda eski claim_child ularni qayta ocholmaydi. `child_claims.review`,
@@ -5478,7 +5487,7 @@ ta'til keyingi oyga o'tsa, xabar keyingi oydan kiritishni aytadi; to'langan fakt
 - Zarari yo'q, qolsa ham bo'ladi: `attendance_mark_day`, `class_supervisor_set`, `price_table_save`, `checkin_hold_decide`, nusxa triggerlari (`trg_archive_deleted`), yangi
   indekslar. `staff_checkins_hold` va `change_log_fails` o'chirilmaydi — avval kutayotgan skanlar ko'rib chiqiladi.
 
-- **Sinov:** SQL 98 to'plam (4403 tekshiruv), node 112 fayl (joylash sinovlari alohida), sahifa ssenariylari 46 o'tish (1074; yangi `op` va `ba`), 113 ko'rinishli tez aylanish; 77 dan
+- **Sinov:** SQL 100 to'plam (4552 tekshiruv), parallel sinovlar (yangi `test-baza-race.sh`), node 115 fayl (joylash sinovlari alohida), sahifa ssenariylari 46 o'tish (1074; yangi `op` va `ba`), 113 ko'rinishli tez aylanish; 77 dan
   yangilash toza bazaga teng. **Sinalmagan:** haqiqiy brauzer va telefon (joylashuv o'lchovlari ham), haqiqiy terminal, Click, SMS, jonli server, haqiqiy hajmdagi baza va jonli
   yangilanish (realtime), ekran o'quvchi dasturlar.
 - **Ochiq:** o'chirilgan xodim kartasi va pul yozuvini tiklash tugmasi yo'q (bog'liq yozuvlar qo'lda tekshiriladi).
