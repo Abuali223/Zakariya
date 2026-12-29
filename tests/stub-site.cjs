@@ -19,7 +19,8 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 
 // Lokal supabase-js to'plami (tests/kassa-e2e/README.md «Talablar»): IQROR_SUPABASE_BUNDLE yoki tests/kassa-e2e/local/supabase-js.bundle.mjs.
 function bundlePath() {
-  const c = [process.env.IQROR_SUPABASE_BUNDLE, path.join(REPO, 'tests', 'kassa-e2e', 'local', 'supabase-js.bundle.mjs')].filter(Boolean);
+  const c = [process.env.IQROR_SUPABASE_BUNDLE, path.join(REPO, 'tests', 'kassa-e2e', 'local', 'supabase-js.bundle.mjs'),
+    path.join(REPO, 'vendor', 'supabase-js', 'supabase-js-2.119.2.min.js')].filter(Boolean);
   return c.find(p => { try { return fs.statSync(p).isFile(); } catch (_) { return false; } }) || null;
 }
 function loadPlaywright() { try { return require('playwright'); } catch (_) { return null; } }

@@ -112,8 +112,22 @@ export function onAuthStateChanged(_auth, cb) {
 //   signOut(auth, { scope: 'global' }) (masalan, bloklangan hisob — admin.html).
 export async function signOut(_auth, opts) {
   const scope = (opts && opts.scope === "global") ? "global" : "local";
-  const { error } = await supabase().auth.signOut({ scope });
-  if (error) throw mapErr(error);
+  const auth = supabase().auth;
+  let error = null;
+  try { error = (await auth.signOut({ scope }) || {}).error; } catch (e) { error = e; }
+  if (!error) return;
+  if (scope === "global") throw mapErr(error);
+  // Shu qurilmadan chiqish tarmoqqa bog'liq emas: server javob bermagan bo'lsa ham (oflayn, 5xx) seans brauzerda QOLMASLIGI shart —
+  //   umumiy kompyuterda keyingi odam oldingi hisobda qolib ketmasin. Kutubxona uni odatda o'zi oldindan o'chiradi; qolgan bo'lsa — majburan.
+  let left = true;
+  try { const { data } = await auth.getSession(); left = !!(data && data.session); } catch (_) {}
+  if (left) {
+    try { if (typeof auth._removeSession === "function") { await auth._removeSession(); left = false; } } catch (_) {}
+    if (left) {
+      try { for (const k of Object.keys(localStorage)) if (/^sb-.*-auth-token(\.|$)/.test(k)) localStorage.removeItem(k); } catch (_) {}
+      _setUser(null);
+    }
+  }
 }
 
 export async function updatePassword(_user, newPassword) {

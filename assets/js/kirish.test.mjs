@@ -7,7 +7,7 @@
 //      'global' chiqishi muvaffaqiyatsiz bo'lsa (tarmoq / 5xx / 429) — zaxira 'local': seans qurilmada qolmaydi (avval qolardi va
 //      shim shu foydalanuvchi hodisalarini yetkazmagani uchun hech narsa qayta urinmasdi).
 //   3) o'quvchi yozgan murojaat 'student' bo'lib yuboriladi (avval doim 'parent').
-//   Tarmoqsiz: esm.sh dagi supabase-js o'rniga bo'sh modul (resolve ilgagi), mijoz — soxta (_setClient). Ma'lumotlar to'qima.
+//   Tarmoqsiz: vendor/supabase-js o'rniga bo'sh modul (resolve ilgagi), mijoz — soxta (_setClient). Ma'lumotlar to'qima.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(spec, ctx, next) {
-  if (spec.startsWith('https://esm.sh/')) return { url: 'data:text/javascript,' + encodeURIComponent('export function createClient(){ return {}; }'), shortCircuit: true };
+  if (spec.includes('/vendor/supabase-js/')) return { url: 'data:text/javascript,' + encodeURIComponent('export function createClient(){ return {}; }'), shortCircuit: true };
   return next(spec, ctx);
 }`));
 const { _setClient } = await import(new URL('../../sb/_core.js', import.meta.url).href);
@@ -140,7 +140,7 @@ test('getSession’ning eskirgan surati hodisadan keyin kelsa — e’tiborsiz (
   assert.equal(count(L.uids(), 'U1'), 0, 'eskirgan U1 tinglovchiga yetkazilmadi: ' + JSON.stringify(L.uids()));
 });
 
-test('signOut: standart — faqat shu qurilma (scope local); global — faqat aniq so‘ralganda; xato — rad', async () => {
+test('signOut: standart — faqat shu qurilma (scope local); global — faqat aniq so‘ralganda; tarmoq xatosida ham shu qurilmadan chiqiladi', async () => {
   const { A, client, auth } = await fresh(S('U1'));
   const L = listen(A, auth);
   await settle();
@@ -151,8 +151,13 @@ test('signOut: standart — faqat shu qurilma (scope local); global — faqat an
   assert.deepEqual(client.calls.signOut[1], { scope: 'global' }, 'global faqat aniq so‘ralganda');
   await A.signOut(auth, { scope: 'others' });
   assert.deepEqual(client.calls.signOut[2], { scope: 'local' }, 'boshqa qiymat — shu qurilma');
+  const g = await fresh(S('U1'), { globalError: 'tarmoq xatosi' });
+  await assert.rejects(g.A.signOut(g.auth, { scope: 'global' }), /tarmoq xatosi/, 'global — xato aytiladi (sahifa zaxira yo‘lga o‘tadi)');
+  // shu qurilmadan chiqish: kutubxona seansni o'chirmasdan xato qaytarsa ham foydalanuvchi «chiqqan» bo'ladi
   const f = await fresh(S('U1'), { signOutError: 'tarmoq xatosi' });
-  await assert.rejects(f.A.signOut(f.auth), /tarmoq xatosi/);
+  const fl = listen(f.A, f.auth); await settle();
+  await f.A.signOut(f.auth); await settle();
+  assert.deepEqual(fl.uids().slice(-2), ['U1', null]); assert.equal(f.auth.currentUser, null);
 });
 
 // ---- admin.html: panel kirish ishlovchisi (onAuthStateChanged) — HAQIQIY kod fayldan, HAQIQIY shim bilan; baza va DOM soxta ----

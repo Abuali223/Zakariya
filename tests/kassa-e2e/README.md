@@ -8,8 +8,8 @@ qurilgan lokal baza + PostgREST; ma’lumotlar — sintetik urug‘. Har reliz o
 ## Xavfsizlik (majburiy)
 
 * **Faqat lokal.** Stend jonli saytga, Supabase bulutiga, Telegram, Eskiz va to‘lov tizimlariga ulanmaydi. Brauzer
-  kontekstida `127.0.0.1` / `localhost` dan boshqa barcha xostlar yopiq (`lib/common.cjs`, `launch()`); yagona istisno —
-  supabase-js moduli: lokal to‘plam bo‘lsa — undan, bo‘lmasa esm.sh dan («Talablar»).
+  kontekstida `127.0.0.1` / `localhost` dan boshqa barcha xostlar yopiq (`lib/common.cjs`, `launch()`);
+  supabase-js moduli ham repo’dagi `vendor/supabase-js/` dan (stendning o‘zi beradi).
 * **`E2E_PGHOST` faqat lokal sinov klasteriga qaraydi.** `stand.sh reset` `E2E_DB` bazasini o‘chirib, qaytadan quradi va
   `anon` / `authenticated` / `service_role` rollarini yaratadi. Baza nomi faqat `fx_*` (boshqa nomni `env.sh` va
   `lib/common.cjs` rad etadi; sinov soati `app.fin_clock` ham faqat shunday nomli bazada ishlaydi).
@@ -31,7 +31,7 @@ qurilgan lokal baza + PostgREST; ma’lumotlar — sintetik urug‘. Har reliz o
 | PostgREST 12.2.x | Statik bajariluvchi fayl → `local/bin/postgrest` (yoki `E2E_POSTGREST_BIN`). Rasmiy relizlardan (GitHub, PostgREST v12.2.3) qo‘lda yuklab olinadi. |
 | Node.js 18+ | `stand.sh`, `server.cjs`, urug‘ generatori, ssenariylar. |
 | Playwright + Chromium | Global o‘rnatilgan bo‘lsa — o‘sha; bo‘lmasa `local/npm` ga (pastda). |
-| supabase-js to‘plami (tavsiya) | `local/supabase-js.bundle.mjs` — brauzer internetsiz ishlaydi; bo‘lmasa modul esm.sh dan olinadi. |
+| supabase-js | Alohida kerak emas: sahifalar repo’dagi `vendor/supabase-js/` nusxasini yuklaydi. `local/supabase-js.bundle.mjs` — faqat eski (esm.sh dan yuklaydigan) sahifani sinash uchun. |
 
 Playwright va to‘plam (bir marta, internet kerak bo‘lgan yagona qadam; stend o‘zi tashqariga chiqmaydi):
 

@@ -306,6 +306,13 @@ fi
 
 echo "==> 4/7 /sb shimlar joylanmoqda (sb-config.js TEGILMAYDI)..."
 # Fayllar ANIQ ruxsat bilan (0644): sudo UMASK 027 bilan yangi faylni 0640 qilib, nginx o'qiy olmasdi (403).
+# Kirish kutubxonasi (supabase-js) — /sb/_core.js uni shu yerdan import qiladi: AVVAL u joylanadi (aks holda sahifa bir necha soniya ochilmasdi).
+#   Fayl nomida versiya bor; eski fayl o'chirilmaydi (ochiq turgan sahifa va orqaga qaytarish uchun).
+SBJS=$(git show FETCH_HEAD:sb/_core.js | sed -n 's#^import .* from "\.\./\(vendor/supabase-js/[A-Za-z0-9._-]*\)";.*#\1#p')
+if [ -n "$SBJS" ]; then
+  sudo install -d -m 0755 "$WEB/vendor" "$WEB/vendor/supabase-js"
+  git show "FETCH_HEAD:$SBJS" > "$TMPD/sbjs" && [ -s "$TMPD/sbjs" ] && sudo install -m 0644 "$TMPD/sbjs" "$WEB/$SBJS" || { echo "❌ $SBJS joylanmadi — /sb yangilanmadi"; exit 1; }
+fi
 sudo test -d "$WEB/sb" || sudo install -d -m 0755 "$WEB/sb"
 for f in _core.js firebase-app.js firebase-auth.js firebase-firestore.js firebase-storage.js firebase-analytics.js auth-api.js name-match.js; do
   git show "FETCH_HEAD:sb/$f" > "$TMPD/sbf" && sudo install -m 0644 "$TMPD/sbf" "$WEB/sb/$f"
@@ -359,7 +366,7 @@ put_page admin/index.html
 #   versiyasi qolib, keyingi tuzatishlar (eski Firebase havolalari, taqdimotdagi eskirgan da'volar) hech qachon chiqmagan.
 put_page taqdimot.html
 put_page prezentatsiya.html
-# Statik fayllar (vendor/ kutubxonalar — KaTeX, SheetJS, QR; assets/, uploads/, manifest, ikonalar) — repo ro'yxati bo'yicha;
+# Statik fayllar (vendor/ kutubxonalar — supabase-js, KaTeX, SheetJS, QR; assets/, uploads/, manifest, ikonalar) — repo ro'yxati bo'yicha;
 #   faqat O'ZGARGANI yoziladi (keraksiz Last-Modified o'zgarishi va kesh tozalanishi bo'lmasin). Avval deploy qilinmasdi.
 while IFS= read -r f; do
   [ -n "$f" ] || continue

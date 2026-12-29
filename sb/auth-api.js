@@ -325,8 +325,10 @@ export async function register(ticket, password, firstName, lastName, role) {
 export async function login(phone, password) {
   const r = await post("/login", { phone: wirePhone(phone), password });
   if (r && r.ok && r.access_token && r.refresh_token) {
-    try { await supabase().auth.setSession({ access_token: r.access_token, refresh_token: r.refresh_token }); }
-    catch (e) { return { ok: false, error: "Seans o‘rnatilmadi. Qayta urinib ko‘ring." }; }
+    // setSession xatoni TASHLAMAYDI, { error } qilib qaytaradi — tekshirilmasa oyna «kirdingiz» deb yopilib, odam kirmagan holda qolardi.
+    let err = null;
+    try { err = (await supabase().auth.setSession({ access_token: r.access_token, refresh_token: r.refresh_token }) || {}).error; } catch (e) { err = e; }
+    if (err) return { ok: false, error: "Seans o‘rnatilmadi. Internetni tekshirib, qayta urinib ko‘ring." };
   }
   return r;
 }
