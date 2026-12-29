@@ -7,13 +7,12 @@ do $iqror_guard$ begin raise exception 'iqror: public-forms.sql ALOHIDA ishga tu
 -- =====================================================================
 -- public-forms.sql — saytdagi OCHIQ formalar (kirmagan odam yuboradi): qabul arizasi va o'qituvchilar tanlovi imtihoni.
 --   Avval sahifa jadvalga to'g'ridan-to'g'ri yozardi: matn uzunligi, telefon va son hech qayerda cheklanmagan edi. Endi:
---     * public.site_enroll(p)  — qabul arizasi (index.html). Jadvalga to'g'ridan-to'g'ri qo'shish faqat xodimlarga qoldi (enr_ins);
+--     * public.site_enroll(p)  — qabul arizasi (index.html);
 --     * public.exam_submit(p)  — imtihon javoblari (imtihon.html);
 --     * chegaralar SAXIY — ochiq eshiklar kunida bitta Wi-Fi'dan yuzlab oila yuborsa ham o'tadi (sonlar pastda, IP hisobga olinmaydi;
 --       IP bo'yicha chegara — nginx, migration/deploy/nginx.conf.example).
---   Oldin ochilgan imtihon sahifasi (javoblar yozib bo'lingan bo'lishi mumkin) yangilanmasdan ham yubora oladi: jadvalga qo'shish xuddi
---     shu tekshiruvdan (app.site_application_guard) o'tadi. Oldin ochilgan bosh sahifa «Yuborishda xatolik. Iltimos, telefon qilib
---     bog'laning» deydi — sahifa yangilansa, yuboriladi.
+--   Oldin ochilgan sahifalar (imtihon javoblari yozib bo'lingan bo'lishi mumkin) va rollback.sh bilan qaytarilgan eski sahifalar ham yubora
+--     oladi: jadvalga to'g'ridan-to'g'ri qo'shish xuddi shu tekshiruvdan (app.site_enrollment_guard, app.site_application_guard) o'tadi.
 --   Mavjud qatorlarga tegilmaydi (cheklov faqat yangi qatorda); xodimlar ekranlari o'zgarmaydi.
 -- Idempotent — QAYTA ishga tushirishga xavfsiz.
 -- =====================================================================
@@ -43,33 +42,46 @@ begin
 end $$;
 revoke all on function app.site_form_limit(text, text, int, int) from public, anon, authenticated;
 
--- 1) Qabul arizasi. p: { name, phone, grade, direction, lang }. Natija: {ok:true} | {ok:false, reason: name|phone|long|phone_limit|busy}
+-- 1) Qabul arizasi. Tekshiruv — jadval trigger'ida: RPC orqali ham, oldin ochilgan yoki orqaga qaytarilgan (rollback.sh — baza yangi, sahifa eski)
+--   bosh sahifadan to'g'ridan-to'g'ri ham bir xil. Xodim («+ Murojaat») va server — cheklovsiz. Ruxsat (enr_ins) — admission-crm.sql dagidek.
+create or replace function app.site_enrollment_guard() returns trigger
+language plpgsql security definer set search_path = public, app, pg_temp as $$
+declare v_lim text;
+begin
+  -- iqror.site_form — sayt formasi (site_enroll): xodim o'z seansida yuborsa ham tekshiruv o'sha
+  if coalesce(current_setting('iqror.site_form', true), '') <> '1'
+     and (app.is_system() or app.is_admin() or app.is_admin_head() or app.is_reception() or app.is_marketing()) then return new; end if;
+  new.name := app.site_text(new.name); new.phone := app.site_text(new.phone);
+  new.grade := app.site_text(new.grade); new.direction := app.site_text(new.direction);
+  if length(new.name) < 2 then raise exception 'name' using errcode = 'P0001', hint = 'Ism-familiyani kiriting'; end if;
+  if length(new.name) > 120 or length(new.grade) > 80 or length(new.direction) > 80 then raise exception 'long' using errcode = 'P0001', hint = 'Matn juda uzun'; end if;
+  if not app.site_phone_ok(new.phone) then raise exception 'phone' using errcode = 'P0001', hint = 'Telefon raqamini to''liq yozing'; end if;
+  v_lim := app.site_form_limit('enrollments', new.phone, 1000, 3000);
+  if v_lim is not null then raise exception '%', v_lim using errcode = 'P0001', hint = 'Juda ko''p yuborildi, birozdan so''ng urinib ko''ring'; end if;
+  -- faqat shakldagi maydonlar olinadi: qolgan (xodim) ustunlari yangi arizaning boshlang'ich holatida
+  new := jsonb_populate_record(null::public.enrollments, jsonb_build_object('id', gen_random_uuid()::text, 'name', new.name, 'phone', new.phone,
+    'grade', new.grade, 'direction', new.direction, 'lang', case when new.lang = 'ru' then 'ru' else 'uz' end,
+    'ts', to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'status', 'yangi', 'source', 'sayt', 'stageAt', now(), 'created', now(), 'updatedAt', now()));
+  return new;
+end $$;
+revoke all on function app.site_enrollment_guard() from public, anon, authenticated;
+drop trigger if exists trg_site_enrollment_guard on public.enrollments;
+create trigger trg_site_enrollment_guard before insert on public.enrollments for each row execute function app.site_enrollment_guard();
+
+-- p: { name, phone, grade, direction, lang }. Natija: {ok:true} | {ok:false, reason: name|phone|long|phone_limit|busy}
 create or replace function public.site_enroll(p jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = public, app, pg_temp as $$
-declare v_name text; v_phone text; v_grade text; v_dir text; v_lim text;
 begin
   if p is null or jsonb_typeof(p) <> 'object' or octet_length(p::text) > 8000 then return jsonb_build_object('ok', false, 'reason', 'long'); end if;
-  v_name := app.site_text(p->>'name'); v_phone := app.site_text(p->>'phone');
-  v_grade := app.site_text(p->>'grade'); v_dir := app.site_text(p->>'direction');
-  if length(v_name) < 2 then return jsonb_build_object('ok', false, 'reason', 'name'); end if;
-  if length(v_name) > 120 or length(v_grade) > 80 or length(v_dir) > 80 then return jsonb_build_object('ok', false, 'reason', 'long'); end if;
-  if not app.site_phone_ok(v_phone) then return jsonb_build_object('ok', false, 'reason', 'phone'); end if;
-  v_lim := app.site_form_limit('enrollments', v_phone, 1000, 3000);
-  if v_lim is not null then return jsonb_build_object('ok', false, 'reason', v_lim); end if;
-  insert into public.enrollments (id, name, phone, grade, direction, lang, ts, status, source, created)
-    values (gen_random_uuid()::text, v_name, v_phone, v_grade, v_dir, case when p->>'lang' = 'ru' then 'ru' else 'uz' end,
-            to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'yangi', 'sayt', now());
+  perform set_config('iqror.site_form', '1', true);
+  insert into public.enrollments (id, name, phone, grade, direction, lang, status, source)
+    values (gen_random_uuid()::text, p->>'name', p->>'phone', p->>'grade', p->>'direction', p->>'lang', 'yangi', 'sayt');
+  perform set_config('iqror.site_form', '', true);
   return jsonb_build_object('ok', true);
+exception when raise_exception then return jsonb_build_object('ok', false, 'reason', sqlerrm);
 end $$;
 revoke all on function public.site_enroll(jsonb) from public;
 grant execute on function public.site_enroll(jsonb) to anon, authenticated;
-
--- To'g'ridan-to'g'ri qo'shish — faqat xodim («+ Murojaat»; admission-crm.sql dagi ro'yxat).
-drop policy if exists enr_ins on public.enrollments;
-create policy enr_ins on public.enrollments for insert to authenticated with check (
-  app.is_admin() or app.is_admin_head() or app.is_reception() or app.is_marketing()
-);
-revoke insert on public.enrollments from anon;
 
 -- 2) Imtihon javoblari. Tekshiruv jadval trigger'ida — RPC orqali ham, oldin ochilgan sahifadan ham bir xil. Server va Direktor / O'IBDO' — cheklovsiz.
 create or replace function app.site_application_guard() returns trigger

@@ -28,8 +28,8 @@ create or replace function zz.chk(n text, got text, pat text) returns text langu
 select zz.chk('A01 anon o''qiydigan jadval / ko''rinishlar — faqat ro''yxatdagilar', (select string_agg(c.relname, ' ' order by c.relname::text collate "C") from pg_class c
    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'p', 'f') and has_table_privilege('anon', c.oid, 'SELECT')),
   '^achievements_school achievements_students admission_steps bus_routes_public classes config events exam_questions exams faq gallery news plans settings teachers_public testimonials$');
-select zz.chk('A02 anon yoza oladigan jadval — faqat applications (tekshiruvli trigger bilan)', (select string_agg(c.relname, ' ') from pg_class c
-   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'p', 'f') and has_table_privilege('anon', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')), '^applications$');
+select zz.chk('A02 anon yoza oladigan jadval — faqat applications va enrollments (tekshiruvli trigger bilan)', (select string_agg(c.relname || case when has_table_privilege('anon', c.oid, 'UPDATE, DELETE, TRUNCATE') then '!' else '' end, ' ' order by c.relname::text collate "C") from pg_class c
+   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'p', 'f') and has_table_privilege('anon', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')), '^applications enrollments$');
 select zz.chk('A03 anon chaqira oladigan public funksiyalar — faqat ro''yxatdagilar', (select string_agg(p.proname, ' ' order by p.proname::text collate "C") from pg_proc p
    where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and has_function_privilege('anon', p.oid, 'EXECUTE')),
   '^exam_submit hr_catalog hr_questions hr_start hr_submit site_enroll stop_bus update_bus_position verify_cert verify_doc verify_patta$');

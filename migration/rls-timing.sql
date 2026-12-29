@@ -263,7 +263,7 @@ grant select on public.my_nurse_visits to authenticated, service_role;
 -- 5) anon — faqat ochiq sayt kontenti (index.html ochiq bo'limlari, imtihon / haydovchi sahifalari). Qolgan har jadval / ko'rinish:
 --   SELECT / UPDATE / DELETE olinadi (RLS ularni baribir bo'sh qaytarardi — endi vaqt bo'yicha ham hech narsa bilib bo'lmaydi).
 --   config — ochiq hujjatlar (to'lov / AI sozlamasi) uchun qoladi. Yozish huquqi anon'da hech qayerda yo'q (2026-12-29): formalar tekshiruvli
---   RPC orqali; yagona istisno — applications INSERT (oldin ochilgan imtihon sahifasi, public-forms.sql tekshiruvi bilan).
+--   RPC orqali; istisno — enrollments va applications INSERT (oldin ochilgan yoki orqaga qaytarilgan sahifalar; public-forms.sql tekshiruvi bilan).
 do $$
 declare r record;
   v_pub constant text[] := array['achievements_school', 'achievements_students', 'admission_steps', 'bus_routes_public', 'classes', 'config',
@@ -275,7 +275,7 @@ begin
               and has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
   loop
     if not (r.relname = any(v_pub)) then execute format('revoke select on public.%I from anon', r.relname); end if;
-    if r.relname <> 'applications' then execute format('revoke insert on public.%I from anon', r.relname); end if;
+    if r.relname not in ('applications', 'enrollments') then execute format('revoke insert on public.%I from anon', r.relname); end if;
     execute format('revoke update, delete, truncate, references, trigger on public.%I from anon', r.relname);
   end loop;
 end $$;
