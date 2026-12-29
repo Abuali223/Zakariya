@@ -1964,8 +1964,8 @@ $('#login-form').addEventListener('submit', async e=>{
   try{
     if(phone){
       const r=await AuthAPI.login(phone, pass);           // seansni o'zi o'rnatadi (setSession)
-      // Hisob holati (bloklangan / tasdiq kutmoqda) — serverning aniq matni; qolgani — umumiy «noto'g'ri».
-      if(!r.ok){ throw { code: r.locked?'too-many':(r.status?'acct-status':'invalid-cred'), message:r.error }; }
+      // Doim kelgan aniq matn: internet yo'q, xizmat band (yangilash payti) yoki seans o'rnatilmagan bo'lsa «parol noto'g'ri» deyilmasin.
+      if(!r.ok){ throw { code: r.locked?'too-many':(r.error?'acct-status':'invalid-cred'), message:r.error }; }
       // muvaffaqiyat -> onAuthStateChanged rolni hal qiladi (STAFF bo'lmasa chiqarib yuboradi)
     } else {
       await signInWithEmailAndPassword(auth, idRaw, pass);

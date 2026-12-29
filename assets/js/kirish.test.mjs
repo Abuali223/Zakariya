@@ -231,6 +231,16 @@ async function sendFeedbackAs(roleAtRender, roleAtSend) {
   return sent.length ? sent[0].authorRole : '(yuborilmadi)';
 }
 
+test('admin.html: telefon bilan kirish xatosi — server / aloqa xabari aynan ko‘rinadi, «parol noto‘g‘ri» faqat parol xatosida', async () => {
+  const a = ADM.indexOf("$('#login-form').addEventListener('submit'"), b = ADM.indexOf('\n});', a); assert.ok(a > 0 && b > a);
+  for (const [r, rx] of [[{ ok: false, error: 'Internet aloqasi yo‘q. Qayta urinib ko‘ring.' }, /^Internet aloqasi yo‘q/], [{ ok: false, error: 'Kirish xizmati vaqtincha band.' }, /vaqtincha band/],
+    [{ ok: false, error: 'Telefon yoki parol noto‘g‘ri.' }, /parol noto‘g‘ri/], [{ ok: false, locked: true, error: 'Juda ko‘p urinish.' }, /Juda ko‘p/], [{ ok: false, status: 'blocked', error: 'Hisobingiz bloklangan.' }, /bloklangan/], [{ ok: false }, /parol noto‘g‘ri/]]) {
+    const el = {}, $ = s => (el[s] ||= { style: {}, value: 'x', addEventListener(_t, f) { this.f = f; } });
+    vm.runInContext('let loginAttempted=false;' + ADM.slice(a, b + 4), vm.createContext({ $, AuthAPI: { normPhone: () => '998900000001', login: async () => r }, AuthAPIready: null, auth: {}, signInWithEmailAndPassword() {} }));
+    await el['#login-form'].f({ preventDefault() {} }); assert.match(el['#login-err'].textContent, rx); assert.equal(el['#login-err'].style.display, 'block'); assert.equal(el['#login-btn'].disabled, false);
+  }
+});
+
 test('index.html: renderKabFeedback bitta va topildi', () => {
   assert.ok(FB_SRC.length > 0, 'renderKabFeedback topilmadi');
   assert.equal((IDX.match(/async function renderKabFeedback\(/g) || []).length, 1);
