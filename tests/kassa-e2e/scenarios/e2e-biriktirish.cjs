@@ -70,12 +70,21 @@ const PH_CARD = '+998 00 010 00 03', PH_HIST = '+998 00 777 00 01', PH_NONE = '+
     await d.payments();
     // textContent (innerText CSS bilan katta harfga o'tgan bo'lishi mumkin)
     const head = await d.pg.$$eval('#pm-body table thead tr', trs => trs.map(t => [...t.querySelectorAll('th')].map(th => th.textContent.trim()).join('|')).find(x => x.includes('To‘lovchi') && x.includes('Sabab')) || '');
-    ok('Direktor: «Biriktirilmagan to‘lovlar» jadvalida «Sabab» ustuni (To‘lovchi · Telefon · Sinf · Summa · Sabab)', head === 'To‘lovchi|Telefon|Sinf|Summa|Sabab|', head);
+    ok('Direktor: «Biriktirilmagan to‘lovlar» jadvalida «Sana» va «Sabab» ustunlari (Sana · To‘lovchi · Telefon · Sinf · Summa · Sabab)', head === 'Sana|To‘lovchi|Telefon|Sinf|Summa|Sabab|', head);
     const c = Object.fromEntries((await d.whyCells()).map(x => [x.id, x]));
     const want = { 'pb-a': 'Ism yozilmagan', 'pb-b': 'Ism mos emas', 'pb-c': 'Telefon kartalarda yo‘q', 'pb-d': 'Telefon 2 ta o‘quvchida', 'pb-e': '—', 'pb-f': 'Faktura topilmadi', 'pb-g': 'Ism boshqa o‘quvchiga mos', 'pb-i': 'Ism mos emas' };
     const bad = Object.keys(want).filter(k => !c[k] || c[k].t !== want[k]);
     ok('Direktor: har qatorda sabab matni (ism yozilmagan, ism mos emas, telefon kartalarda yo‘q, aka-uka, eski qator «—», faktura, boshqa o‘quvchi)', bad.length === 0, { bad, c });
     ok('Direktor: sabab ustida batafsil izoh (title), eski qatorda izoh yo‘q', /hech bir o‘quvchi kartasida/.test((c['pb-c'] || {}).h || '') && /ism yozmagan/.test((c['pb-a'] || {}).h || '') && (c['pb-e'] || {}).h === '', [c['pb-c'], c['pb-e']]);
+    // Tushgan oyi (egasi 2026-12-30): har qatorda sana, tepada oy tugmalari (soni va jami); bosilsa shu oy qoladi, «Hammasi» qaytaradi
+    const oy = async () => d.pg.evaluate(() => { const rows = [...document.querySelectorAll('#pm-body tr[data-um]')], vis = rows.filter(t => getComputedStyle(t).display !== 'none');
+      return { n: rows.length, vis: vis.length, m: [...new Set(vis.map(t => t.dataset.um))], noDate: rows.filter(t => !/^\d{2}\.\d{2}\.\d{4}$/.test(t.cells[0].textContent.trim())).length,
+        chips: [...document.querySelectorAll('#pm-unm-oy [data-unm-m]')].map(x => ({ m: x.dataset.unmM, t: x.textContent.trim(), on: x.getAttribute('aria-pressed') })) }; });
+    const o0 = await oy(), last = o0.chips[o0.chips.length - 1] || {};
+    ok('Direktor: har qatorda tushgan sana, tepada oy tugmalari (soni va jami bilan)', o0.n >= 8 && o0.noDate === 0 && o0.vis === o0.n && o0.chips.length >= 1 && o0.chips.every(x => / · \d+ ta · [\d\s]+so‘m$/.test(x.t)), o0);
+    await d.pg.click(`#pm-unm-oy [data-unm-m="${last.m}"]`); const o1 = await oy();
+    ok('Direktor: oy bosilsa — faqat shu oy qatorlari', o1.vis > 0 && o1.m.length === 1 && o1.m[0] === last.m && o1.chips.find(x => x.m === last.m).on === 'true', o1);
+    if (o0.chips[0].m === '') { await d.pg.click('#pm-unm-oy [data-unm-m=""]'); const o2 = await oy(); ok('Direktor: «Hammasi» — barcha qatorlar', o2.vis === o2.n, o2); }
     const note = await d.pg.$eval('#pm-unm-note', e => e.innerText).catch(() => '');
     ok('Direktor: jadval ustida «Sabab» izohi (eng ko‘p sabab — telefon kartada yo‘q, keyingi to‘lovlar o‘zi biriktiriladi)', /Sabab/.test(note) && /o‘zi biriktiriladi/.test(note), note);
     await d.pg.$eval('#pm-unm-note', e => e.closest('.card').scrollIntoView()).catch(() => {}); await d.pg.waitForTimeout(300);
@@ -91,7 +100,7 @@ const PH_CARD = '+998 00 010 00 03', PH_HIST = '+998 00 777 00 01', PH_NONE = '+
     const why = await m.pg.$eval('#as-why', e => e.innerText).catch(() => '');
     ok('oyna: sabab qatori («Sabab: Ism yozilmagan — …»)', /^Sabab: Ism yozilmagan — /.test(why), why);
     const who = await m.pg.$eval('#modal .modal-b .small.muted', e => e.textContent).catch(() => '');
-    ok('oyna: to‘lovchi qatorida bo‘sh maydon uchun ortiqcha «·» yo‘q (ism yo‘q — «—», telefon, summa)', /^To‘lovchi: — · \+998 00 010 00 03 · summa 410\s?000/.test(who) && !/·\s*·/.test(who), who);
+    ok('oyna: to‘lovchi qatorida bo‘sh maydon uchun ortiqcha «·» yo‘q (ism yo‘q — «—», telefon, summa)', /^To‘lovchi: — · \+998 00 010 00 03 · summa 410\s?000/.test(who) && / · tushgan kuni \d{2}\.\d{2}\.\d{4}$/.test(who) && !/·\s*·/.test(who), who);
     const cardRow = await m.pg.$eval('#as-sug [data-sug="IQ-0003"]', e => ({ ph: e.dataset.ph, t: e.innerText.replace(/\s+/g, ' ') })).catch(() => null);
     ok('oyna: kartasida shu telefon bor o‘quvchi taklif qilinadi («📞 kartadagi telefon mos», ism va sinf bilan)', !!cardRow && cardRow.ph === 'card' && /Sinov O‘quvchi 0003/.test(cardRow.t) && /📞 kartadagi telefon mos/.test(cardRow.t), cardRow);
     ok('oyna: telefon bo‘yicha qidiruv student_phones (ilike, ikkala ustun) va to‘lov tarixi (payments, payerPhone ilike) orqali',

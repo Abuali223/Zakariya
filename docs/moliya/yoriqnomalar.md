@@ -60,6 +60,9 @@ o‘quvchining ID si yoki kodi bo‘lmasa, to‘lov o‘quvchiga avtomatik birik
 matndagi ID, ism yoki telefon bo‘yicha odatdagidek qo‘lda biriktiring («Biriktirish»); aniqlab bo‘lmasa — to‘lovchiga telefon
 qiling yoki Direktorga ayting. Ota-ona kodni so‘rasa — qabulxonaga yuboring (6-bo‘lim).
 
+**Biriktirilmagan to‘lov — tushgan oyi.** Har qatorda pul tushgan sana bor. Jadval tepasidagi oy tugmalarida («Avgust 2026 · 2 ta · … so‘m») shu oyda tushgan
+to‘lovlar soni va jami; tugma bosilsa — faqat shu oy to‘lovlari, «Hammasi» — barchasi. Tepada oy tanlangan bo‘lib, unda hisob-faktura bo‘lmasa, ro‘yxat ko‘rinmaydi.
+
 **Biriktirilmagan to‘lov — «Sabab».** «⚠️ Biriktirilmagan to‘lovlar» jadvalidagi «Sabab» ustuni tizim to‘lovni nega o‘zi biriktira
 olmaganini ko‘rsatadi (sichqonchani ustiga olib borsangiz — batafsil): «Telefon kartalarda yo‘q» (eng ko‘p uchraydi — to‘lovchi
 telefoni hech bir o‘quvchi kartasida yo‘q), «Telefon yozilmagan», «Ism yozilmagan», «Ism mos emas» (telefon kartada bor, ism boshqa —

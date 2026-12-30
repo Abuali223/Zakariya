@@ -5373,7 +5373,7 @@ Egasi (2026-12-29): «Ha, Click'ni tuzat».
   (to'liq zanjir) parallel to'lovlar ham tekshirildi. Haqiqiy Click so'rovi va jonli server bilan sinalmagan.
 - **Ochiq qoldi:** uzoq vaqt `prepared` da turgan qatorlar ro'yxati, bekor so'rovidagi baza xatosi, yakunlangan to'lovning kech bekori.
 
-## 161) Oylik hisobi va yil yakuni (reliz 76) — 2026-12-29 (saytga hali CHIQARILMAGAN)
+## 161) Oylik hisobi va yil yakuni (reliz 76) — 2026-12-29
 
 Egasi (2026-12-29): «Audit natijasiga ko'ra dasturni tuzatish rejasini tuzib shu reja bo'yicha ishla». Shu — 1-bosqich.
 
@@ -5391,6 +5391,20 @@ Egasi (2026-12-29): «Audit natijasiga ko'ra dasturni tuzatish rejasini tuzib sh
 - **Sinov:** SQL 91 to'plam, node 97 fayl; mustaqil hisob bilan 520 tasodifiy holat; tasdiqlangan tartibda eski va yangi kod natijasi bir xil. Haqiqiy brauzerda va
   jonli bazada sinalmagan. `test-kassa-race.sh` 13a — avvalgidek (sinovning o'zi eskirgan).
 - **Ochiq:** boshlang'ich qoldiqni tuzish / tasdiqlash ekrani yo'q (faqat RPC).
+
+## 161a) Biriktirilmagan to'lovlar: tushgan kuni va oyi — 2026-12-30
+
+Egasi (2026-12-30): «Briktirilmay qolgan to'lovlar qaysi oyda tushganini ko'rinadigan qilsak bo'ladimi?»
+
+- **Sana** ustuni — ro'yxatni ko'radigan hamma rolga (avval faqat buxgalterga). Kun — `payDay` (pul tushgan payt, Toshkent vaqti): kassa hisoboti va davr qulfi
+  bilan bir xil. Buxgalterda ham endi shu qoida va KK.OO.YYYY ko'rinishi (avval — yaratilgan kun).
+- **Oy tugmalari** jadval tepasida: «Avgust 2026 · 2 ta · … so'm». Bosilsa — faqat shu oy; «Hammasi» — qaytadi. Biriktirgandan keyin tanlangan oy saqlanadi, oyda
+  to'lov qolmasa — «Hammasi». Qatorlar eskisidan yangisiga.
+- **«Biriktirish» oynasida** — «tushgan kuni».
+- **Faqat sahifa** (`admin.html`): biriktirish, moslash va kassa hisobi, baza, server o'zgarmadi; `SERVER_VER` avvalgidek (76).
+- **Sinov:** `unm-oy.test.mjs`; sahifa kodi lokal PostgreSQL 16 da (RLS bilan) to'rt rolda — brauzersiz. `e2e-biriktirish.cjs` kengaydi, lekin brauzer yo'qligi uchun
+  ishga tushirilmadi. Haqiqiy brauzer, telefon va jonli saytda sinalmagan.
+- **Avvaldan bor cheklov:** tanlangan oyda birorta ham hisob-faktura bo'lmasa, sahifa bu ro'yxatni ko'rsatmaydi (yanvar boshida — oyni dekabrga qaytaring).
 
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
