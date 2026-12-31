@@ -10023,6 +10023,26 @@ function payLineCap(line, pays, month, pr){
   const same=(pays||[]).reduce((s,p)=>String((p&&p.month)||'')===m ? s+(Number(p.paid)||0) : s, 0);
   return payGateCap(line, raw, same, payTotalLeft(pays, m, pr, t));
 }
+// (egasi, 2026-12-31: «oyliklar berilmagan turibdi») Tasdiqlangan oyda kimga qancha berilgan va qancha qolgan. Qolgani — payLineCap (to'lov darvozasi bilan
+//   bir xil: tasdiqlangan vedomost qatoridan, «Oylik (hisob)»dan emas) va har xodimda alohida: birovning ortiqchasi boshqaning qarzini yopmaydi.
+//   PAY_MAYDA dan kam qoldiq — yaxlitlashdan (naqd 500 / 1 000 so'mga yaxlitlab beriladi): qarz deb sanalmaydi, keyingi oy vedomostiga o'zi qo'shiladi.
+//   null — ko'rsatilmaydi: tasdiq tartibi yo'q yoki undan oldingi oy, vedomost tasdiqlanmagan, to'lovlar o'qilmagan (pays / pr null).
+//   st: done — berilgan; small — faqat yaxlitlash qoldig'i; owed — qolgan; wait — Direktor tasdig'i kutilmoqda; zero — beriladigan summa yo'q.
+const PAY_MAYDA=1000;
+function payRunStatus(mon, lines, pays, pr){
+  const m=String(mon||''); if(!pays || !pr || !pr.from || m<String(pr.from) || !(pr.approved||{})[m]) return null;
+  const by={}; pays.forEach(p=>{ const t=String((p&&p.teacherId)||''); if(t) (by[t]=by[t]||[]).push(p); });
+  const rows=(lines||[]).filter(l=>l && l.personId && (l.runId==null || String(l.runId)===m)).map(l=>{ const id=String(l.personId), my=by[id]||[], payable=Math.round(Number(l.payable)||0);
+    const paid=Math.round(my.reduce((s,p)=>String(p.month||'')===m ? s+(Number(p.paid)||0) : s, 0)), left=Math.round(payLineCap(l, my, m, pr)), over=Math.max(0, -carryBalance(my, m+'-99', pr, id));   // '-99' — shu oy ham kiradi
+    const st=left>0 && l.needsDirector && !l.directorOkAt ? 'wait' : (left>=PAY_MAYDA ? 'owed' : (left>0 ? 'small' : (paid>0 || payable>0 ? 'done' : 'zero')));
+    return { id, ref:l.refId ? String(l.personType||'')+':'+String(l.refId) : '', name:l.name||id, payable, paid, left, over, adv:Math.round(Number((pr.adv||{})[m+'|'+id])||0), st }; });
+  if(!rows.length) return null;
+  const sum=(a,k)=>a.reduce((s,x)=>s+x[k],0), owed=rows.filter(x=>x.st==='owed'||x.st==='wait').sort((a,b)=>b.left-a.left||String(a.name).localeCompare(String(b.name))), small=rows.filter(x=>x.st==='small');
+  return { rows, owed, owedSum:sum(owed,'left'), small:small.length, smallSum:sum(small,'left'), paidSum:sum(rows,'paid'), done:!owed.length };
+}
+// Jadval qatoridagi xodimning holati: avval karta (jadval:qator), keyin maosh ID (to'lov darvozasi kabi; takroriy ID — chaqiruvchi '' beradi: boshqa
+//   odamniki ko'rinmasin). null — tasdiqlangan vedomostda qatori yo'q.
+function payStatusOf(S, ref, id){ return S.rows.find(x=>x.ref && x.ref===String(ref)) || (id ? S.rows.find(x=>x.id===String(id)) : null) || null; }
 // (audit 2026-12-17, R3-2) Qayta ochilgan oy: oxirgi tasdiqlangan qatorlar (payroll_approved.lines: {maosh kaliti: qator}) va hozir
 //   hisoblangan qatorlar farqi — sahifa yuborish oldidan va HR navbatida «oxirgi tasdiqlangan → yangi» ko'rsatadi. changed — xodimning o'z
 //   summalari (maosh, ushlanma, o'rinbosarlik) yoki karta kiritmalari (oylik, ish vaqti, Kamera ID …) farq qiladi; added — tasdiqlanganida
@@ -10154,7 +10174,7 @@ async function payrollComputeMonth(mon){
   // O'rinbosarlik (shu oy) — kelmagan o'qituvchi o'rniga dars o'tib berilgan.
   let subs=[]; try{ const s=await getDocs(query(collection(db,'staff_substitutions'), where('month','==',mon))); subs=s.docs.map(d=>d.data()||{}); }catch(e){ readFail.push('o‘rinbosarlik'); }
   // Maosh berish jurnali (hammasi) — oldingi oylardan qolgan QOLDIQ (carry-over) uchun.
-  let salpays=[]; try{ salpays=await loadCol('salary_payments'); }catch(e){ salpays=[]; readFail.push('maosh berish jurnali (qoldiq)'); }
+  let salpays=[], salOk=true; try{ salpays=await loadCol('salary_payments'); }catch(e){ salpays=[]; salOk=false; readFail.push('maosh berish jurnali (qoldiq)'); }
   // audit-11 (A5-01/A5-02): o'tish oyidan boshlab qoldiq tasdiqlangan vedomost qatoridan (carryBalance pr) — o'qilmasa ogohlantirish.
   let prc=null; try{ prc=await payrollCarryLoad(null); }catch(e){ prc=null; readFail.push('vedomost (oldingi qoldiq)'); }
   // Stavkalar ham BAZADAN (maosh berish oynasi bilan bir xil qiymat): o'qilmasa — ogohlantirish (kesh/standart ishlatildi).
@@ -10246,7 +10266,7 @@ async function payrollComputeMonth(mon){
     o.net      = o.baseNet + o.subBonus;         // shu oy to'lanadigan (o'rinbosarlik bilan)
     o.totalDue = o.net + o.priorBalance;         // oldingi qoldiq qo'shilgan jami
   });
-  return { ok:true, mon, staff, teachers, roster, bodyRows, readFail, workSet, camDown, monHol, dupIds, idOwners, leaves, subs, salpays, prc };
+  return { ok:true, mon, staff, teachers, roster, bodyRows, readFail, workSet, camDown, monHol, dupIds, idOwners, leaves, subs, salpays, salOk, prc };
 }
 // ==== OYLIK VEDOMOST (egasi, 2026-12-24): HR oy ma'lumotini buxgalter va kassirga yuboradi → kassir hisoblab, vedomost tayyorlaydi → Moliya
 //   menejeri tasdiqlaydi → Direktor imzo qo'yib, tizimda ham tasdiqlaydi → shundan keyin kassir oylik tarqatadi. Baza: payroll-approval.sql,
@@ -10414,19 +10434,37 @@ async function payrollWarnings(C, B){ try{ const b=B||await payrollBuildAll(C); 
 async function prUserNames(uids){ const out={}, list=[...new Set((uids||[]).filter(Boolean).map(String))]; if(!list.length) return out;
   try{ const r=await rpc('payroll_actor_names',{ p_uids:list }); Object.keys(r||{}).forEach(u=>{ const x=r[u]||{}; out[u]={ name:x.name||'', role:ROLE_LABEL[x.role]||x.role||'' }; }); if(Object.keys(out).length) return out; }catch(e){}
   for(const u of list){ try{ const d=await getDoc(doc(db,'users',u)); if(d.exists()){ const x=d.data()||{}; out[u]={ name:x.name||x.displayName||'', role:ROLE_LABEL[x.role]||x.role||'' }; } }catch(e){} } return out; }
+// Xodim yonidagi belgi (x — payStatusOf natijasi; null — tasdiqlangan vedomostda qatori yo'q).
+function payChip(x){
+  const c=(t,k,ti)=>`<span class="chip" data-payst="${x?x.st:'none'}" style="background:${k[0]};color:${k[1]};border-color:transparent;font-size:11px;white-space:normal" title="${esc(ti)}">${esc(t)}</span>`;
+  const G=['#E8F6EE','#1F7A4D'], O=['#FFF1DB','#B45309'], N=['#F2F4F7','#475467'];
+  if(!x) return c('vedomostda yo‘q', N, 'Tasdiqlangan vedomostda bu xodimning qatori yo‘q — shu oy uchun oylik berilmaydi. Kerak bo‘lsa: Direktor oyni qayta ochadi, kassir vedomostni yangilaydi.');
+  const over=x.over>=PAY_MAYDA ? ` Ortiqcha ${fmtSom(x.over)} keyingi oydan ushlanadi.` : '', ti=`Vedomost bo‘yicha beriladigani ${fmtSom(x.payable)}, berilgani ${fmtSom(x.paid)}${x.adv>0?` (avans ${fmtSom(x.adv)} bundan tashqari)`:''}.${over}`;
+  if(x.st==='wait') return c(`${fmtSom(x.left)} qoldi · Direktor tasdig‘i kutilmoqda`, O, ti);
+  if(x.st==='owed') return c(x.paid>0 ? `${fmtSom(x.left)} qoldi` : `berilmagan: ${fmtSom(x.left)}`, O, ti);
+  if(x.st==='small') return x.paid>0 ? c('✓ berildi', G, `${ti} Yaxlitlash qoldig‘i ${fmtSom(x.left)} keyingi oyga o‘tadi.`) : c(`${fmtSom(x.left)} keyingi oyga o‘tadi`, N, ti);
+  if(x.st==='done') return x.paid>0 ? c('✓ berildi', G, ti) : c('✓ yopilgan', G, `${ti} Bu oy qarzi boshqa oy to‘lovi yoki avans bilan yopilgan.`);
+  return c('beriladigan summa yo‘q', N, ti);
+}
+// Vedomost kartasidagi izoh: kimlarda qoldi va yaxlitlash qoldig'i.
+function payLeftHtml(S){
+  if(!S) return ''; const L=8, o=S.owed;
+  return (S.paidSum>0 && o.length ? `<div class="small" id="pr-left" style="margin-top:4px;color:#B45309">⏳ Oyligi qolganlar: ${o.slice(0,L).map(x=>`${esc(x.name)} — <b>${fmtSom(x.left)}</b>`).join(', ')}${o.length>L?` va yana ${o.length-L} xodim`:''}</div>` : '')
+    +(S.small ? `<div class="small muted" id="pr-small" style="margin-top:4px">${S.small} xodimda yaxlitlashdan ${fmtSom(S.smallSum)} qoldi: bu qarz emas, keyingi oy vedomostiga o‘zi qo‘shiladi.</div>` : ''); }
 // Besh qadam bir qatorda: bajarilgani — yashil (kim, qachon), navbatdagisi — sariq. Qaytarilgan oyda keyingi qadamlar bo'sh.
-function prTrack(run, names){
+//   pay — payRunStatus: oylik hammaga berilgach beshinchi qadam ham yashil; berilmasa (null — noma'lum) avvalgidek.
+function prTrack(run, names, pay){
   const st=run?String(run.status||''):'', on={ submitted:1, fin_ok:1, approved:1 };
   const S=[ ['HR','ma’lumot yuboradi', !!(run&&run.hrAt), run&&run.hrBy, run&&run.hrAt],
     ['Kassir','vedomost tayyorlaydi', !!on[st], run&&run.preparedBy, run&&(run.submittedAt||run.preparedAt)],
     ['Moliya menejeri','tasdiqlaydi', st==='fin_ok'||(st==='approved'&&!!run.finAt), run&&run.finBy, run&&run.finAt],
     ['Direktor','imzo va tasdiq', st==='approved', run&&run.approvedBy, run&&run.approvedAt],
-    ['Kassir','oylik tarqatadi', false, null, null] ];
+    ['Kassir','oylik tarqatadi', !!(st==='approved'&&pay&&pay.done), null, null, st==='approved'&&pay ? (pay.done ? 'hammaga berilgan' : `${pay.owed.length} xodimga ${fmtSom(pay.owedSum)} qoldi`) : ''] ];
   // eski tartibda tasdiqlangan oy (Moliya menejeri qadamisiz) — qadamlar ko'rsatilmaydi
   if(st==='approved' && !run.hrAt) return '';
   const next=S.findIndex(x=>!x[2]);
   return `<ol class="pr-track" style="display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:8px 0 0">${S.map((x,i)=>{ const done=x[2], cur=i===next;
-    return `<li style="flex:1 1 130px;min-width:130px;border-radius:8px;padding:6px 10px;border:1px solid ${done?'#1F9982':(cur?'#F6C05E':'var(--border)')};background:${done?'#E8F6EE':(cur?'#FFF7E6':'transparent')}"><div class="small" style="font-weight:700">${done?'✓ ':(i+1)+'. '}${esc(x[0])}</div><div class="small muted">${esc(x[1])}</div>${done&&x[4]?`<div class="small">${accRO()?'':esc(prWho(x[3],names))+' · '}${esc(fmtDT(x[4]))}</div>`:''}</li>`; }).join('')}</ol>`;
+    return `<li style="flex:1 1 130px;min-width:130px;border-radius:8px;padding:6px 10px;border:1px solid ${done?'#1F9982':(cur?'#F6C05E':'var(--border)')};background:${done?'#E8F6EE':(cur?'#FFF7E6':'transparent')}"><div class="small" style="font-weight:700">${done?'✓ ':(i+1)+'. '}${esc(x[0])}</div><div class="small muted">${esc(x[1])}</div>${done&&x[4]?`<div class="small">${accRO()?'':esc(prWho(x[3],names))+' · '}${esc(fmtDT(x[4]))}</div>`:''}${x[5]?`<div class="small">${esc(x[5])}</div>`:''}</li>`; }).join('')}</ol>`;
 }
 // «Xodimlar davomati» → «Oylik hisobot» (HR, kassir, Moliya menejeri, Direktor) va «Buxgalteriya» (buxgalter — faqat ko'rish va chop etish):
 //   vedomost holati, qadamlari va shu foydalanuvchining navbatidagi amal.
@@ -10436,6 +10474,10 @@ async function renderPayrollCard(box, mon, C, onChange){
   if(I.err){ box.innerHTML=''; return; }
   // Buxgalter boshqa foydalanuvchilar qatorini o'qiy olmaydi (users — faqat o'z qatori) — ism o'rniga faqat sana (ismlar — «Tarix»da).
   const run=I.run, st=run?run.status:'', names=accRO()?{}:await prUserNames(run?[run.hrBy, run.preparedBy, run.finBy, run.approvedBy, run.returnedBy, run.reopenedBy]:[]);
+  // Berilgan / qolgan: oylik hisobot o'qigan to'lovlardan (C); buxgalterda (C yo'q) — shu yerda o'qiladi. O'qilmasa — null: «berilmagan» deyilmaydi.
+  let PAY=null; if(st==='approved' && I.newRule){ let sp=C?(C.salOk?C.salpays:null):null, pc=C?C.prc:null;
+    if(!C){ try{ sp=await loadCol('salary_payments'); pc=await payrollCarryLoad(null); }catch(e){ sp=null; } }
+    PAY=payRunStatus(mon, I.lines, sp, pc); }
   if(!document.body.contains(box)) return;
   const chip=x=>{ const v=PR_ST[x]||PR_ST.draft; return `<span class="chip" style="background:${v[2]};color:${v[1]};border-color:transparent">${esc(v[0])}</span>`; };
   const rule = I.newRule ? `<div class="small muted" style="margin-top:6px">${esc(I.from)} oydan boshlab oylik faqat Direktor tasdiqlagan vedomost bo‘yicha beriladi (tasdiqlangan summadan oshmaydi).</div>`
@@ -10460,14 +10502,14 @@ async function renderPayrollCard(box, mon, C, onChange){
   }
   if((st==='submitted' && SESSION.role==='finance_mgr' && !SESSION.isAdmin) || (st==='fin_ok' && SESSION.isAdmin)) btns.push('<button class="btn sm gold" id="pr-go">✅ Tekshirish va tasdiqlash</button>');
   // Direktor tasdiqlagan oy: oylikni kassir shu yerdan tarqatadi — Kamera ID'si yo'q xodimlarga ham (pastdagi hisobot qatorida ular yo'q)
-  if(st==='approved' && canPaySalary()) btns.push('<button class="btn sm gold" id="pr-pay">💵 Oylik tarqatish</button>');
+  if(st==='approved' && canPaySalary() && !(PAY&&PAY.done)) btns.push('<button class="btn sm gold" id="pr-pay">💵 Oylik tarqatish</button>');
   if(st==='approved' && payHasSplit(I.lines)) btns.push('<button class="btn sm ghost2" id="pr-card-list">💳 Kartaga o‘tkazish</button>');
   if(SESSION.isAdmin && st==='approved') btns.push(`<button class="btn sm ghost" id="pr-reopen">↩ Qayta ochish</button>`);
   if(run && (I.lines||[]).length){ btns.push(`<button class="btn sm ghost2" id="pr-lines">👁 Qatorlar (${I.lines.length})</button>`); btns.push('<button class="btn sm ghost2" id="pr-view">📄 Ko‘rish</button>'); btns.push('<button class="btn sm ghost2" id="pr-print">🖨 Chop etish</button>'); }
   if(run) btns.push('<button class="btn sm ghost2" id="pr-hist">🕓 Tarix</button>');
   box.innerHTML=`<div class="card" style="margin-bottom:12px;padding:12px 16px;border-left:4px solid ${st==='approved'?'#1F9982':(st==='returned'?'#B42318':'#B45309')}">
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><div><b>📄 Oylik vedomost — ${esc(mon)}</b> ${chip(st)}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${btns.join('')}</div></div>
-    ${prTrack(run, names)}${info}${turn?`<div class="small" style="margin-top:4px;color:#B45309">⏳ ${esc(turn)}</div>`:''}${needDir.length?`<div class="small" style="margin-top:4px;color:#B45309">⏳ ${needDir.length} ta qator (HR / Moliya menejerining o‘z maoshi) Direktor tasdig‘ini kutmoqda.</div>`:''}${rule}${early}
+    ${prTrack(run, names, PAY)}${info}${payLeftHtml(PAY)}${turn?`<div class="small" style="margin-top:4px;color:#B45309">⏳ ${esc(turn)}</div>`:''}${needDir.length?`<div class="small" style="margin-top:4px;color:#B45309">⏳ ${needDir.length} ta qator (HR / Moliya menejerining o‘z maoshi) Direktor tasdig‘ini kutmoqda.</div>`:''}${rule}${early}
     <div id="pr-warn"></div><div id="pr-hist-box"></div><div id="pr-lines-box"></div></div>`;
   // Yuborilishi / tayyorlanishi / tasdiqlanishi kerak bo'lgan oy — tekshiruv ro'yxati; tasdiqlangan va tugagan oy — ushlanma farqi (Direktor, HR, Moliya menejeri)
   if(C && canSeeSalary() && mst!=='future'){ const wb=box.querySelector('#pr-warn');
@@ -10478,13 +10520,15 @@ async function renderPayrollCard(box, mon, C, onChange){
   on('pr-hr', b=>payrollHrSend(mon, C, b, again));
   on('pr-submit', ()=>payrollSubmit(mon, C, again));
   on('pr-go', ()=>openTab('approvals'));
-  on('pr-pay', ()=>openSalaryPayout({ month:mon, onDone:onChange||again }));
+  // bir qismi berilgan oyda oyna hali olmagan xodimdan ochiladi (ro'yxat boshidagi — berilgan — xodim qayta taklif qilinmasin)
+  const nextPay=PAY && PAY.paidSum>0 ? (PAY.owed.find(x=>x.st==='owed')||{}).id : '';
+  on('pr-pay', ()=>openSalaryPayout(Object.assign({ month:mon, onDone:onChange||again }, nextPay?{ preselectPayId:nextPay }:{})));
   on('pr-card-list', b=>openPayCardList(mon, b, onChange||again));
   on('pr-reopen', async rb=>{ const why=prompt('Tasdiqlangan oyni qayta ochish sababi (berilgan maoshlar saqlanadi; HR, kassir, Moliya menejeri va Direktor qadamlari qayta o‘tiladi — faqat kassir tuzatgan xodimlar o‘zgaradi, qolganlari oxirgi tasdiqlangan qiymatda qoladi):',''); if(why==null) return;
     if(!why.trim()){ toast('Sabab yozilishi shart',true); return; } rb.disabled=true;
-    try{ const r=await rpc('payroll_reopen',{ p_month:mon, p_reason:why.trim() }); if(r&&r.ok){ toast('Oy qayta ochildi'); again(); } else { toast(r&&r.reason==='not_approved'?'Oy tasdiqlanmagan':'Bo‘lmadi',true); rb.disabled=false; } }
+    try{ const r=await rpc('payroll_reopen',{ p_month:mon, p_reason:why.trim() }); if(r&&r.ok){ toast('Oy qayta ochildi'); (onChange||again)(); } else { toast(r&&r.reason==='not_approved'?'Oy tasdiqlanmagan':'Bo‘lmadi',true); rb.disabled=false; } }
     catch(e){ toast('Xatolik: '+(e.message||e.code),true); rb.disabled=false; } });
-  on('pr-lines', ()=>{ const lbx=box.querySelector('#pr-lines-box'); lbx.innerHTML=lbx.innerHTML ? '' : payrollLinesTable(I.lines, null); });
+  on('pr-lines', ()=>{ const lbx=box.querySelector('#pr-lines-box'); lbx.innerHTML=lbx.innerHTML ? '' : payrollLinesTable(I.lines, null, PAY); });
   on('pr-hist', async b=>{ const hb=box.querySelector('#pr-hist-box'); if(hb.innerHTML){ hb.innerHTML=''; return; } b.disabled=true;
     try{ const f=await rpc('payroll_flow',{ p_month:mon }); hb.innerHTML=prHistHtml((f&&f.steps)||[]); }catch(e){ toast('Tarixni o‘qib bo‘lmadi: '+errMsg(e),true); } b.disabled=false; });
   on('pr-view', b=>payrollPaper(mon, b, true));
@@ -10566,7 +10610,7 @@ async function payrollHrSend(mon, C, b, onDone){
   catch(e){ toast(['42501','22023'].includes(String(e.code))?String(e.message):('Xatolik: '+errMsg(e)),true); }
   if(b) b.disabled=false;
 }
-function payrollLinesTable(lines, fresh){
+function payrollLinesTable(lines, fresh, pay){   // pay — payRunStatus (tasdiqlangan oy): «Berilgani» ustuni
   const fr={}; (fresh||[]).forEach(l=>{ fr[l.personId]=l; });
   const cell=(l,k)=>{ const v=Number(l[k])||0; const f=fresh?fr[l.personId]:null; const fv=f?Number(f[k])||0:null;
     const bad=fresh && (f==null || Math.abs(fv-v)>0.5);
@@ -10578,11 +10622,12 @@ function payrollLinesTable(lines, fresh){
   const hasCard=payHasSplit(lines)||payHasSplit(fresh), sp=l=>{ const x=payLineSplit(l); return Object.assign({}, l, { cardDue:x.card, cashDue:x.cash }); };
   if(hasCard){ lines=(lines||[]).map(sp); Object.keys(fr).forEach(k=>{ fr[k]=sp(fr[k]); }); }
   const pitCell=l=>hasPit?`<td style="text-align:right;font-variant-numeric:tabular-nums">${fmtSom(Number(l.pit)||0)}</td>`:'';
+  const payCell=l=>{ if(!pay) return ''; const x=pay.rows.find(y=>y.id===String(l.personId)); return `<td style="text-align:right;font-variant-numeric:tabular-nums">${fmtSom(x?x.paid:0)}<div class="small">${payChip(x||null)}${x&&x.over>=PAY_MAYDA?`<div class="muted">ortiqcha ${fmtSom(x.over)} keyingi oyga</div>`:''}</div></td>`; };
   // (audit 2026-12-17, R3-2) kept — qayta ochilgan oyda oxirgi tasdiqlangan qiymatda qoldirilgan qator (bugungi ma'lumotdan qayta hisoblanmagan)
-  const rows=(lines||[]).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(l=>`<tr><td>${esc(l.name||l.personId)}<div class="small muted">${esc(l.personId)}${(l.details&&l.details.camera===false)?' · Kamera ID yo‘q (ushlanmasiz)':''}${l.kept?' · oxirgi tasdiqlangan qiymat':''}</div></td>${cell(l,'gross')}${cell(l,'deduction')}${cell(l,'subBonus')}${cell(l,'advance')}${cell(l,'carryIn')}${pitCell(l)}${cell(l,'payable')}${hasCard?cell(l,'cardDue')+cell(l,'cashDue'):''}</tr>`).join('')
-    +(hasCard&&(lines||[]).length?`<tr style="font-weight:700"><td>Jami</td><td colspan="${hasPit?6:5}"></td>${['payable','cardDue','cashDue'].map(k=>`<td style="text-align:right;font-variant-numeric:tabular-nums">${fmtSom(lines.reduce((s,l)=>s+(Number(l[k])||0),0))}</td>`).join('')}</tr>`:'')
+  const rows=(lines||[]).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(l=>`<tr><td>${esc(l.name||l.personId)}<div class="small muted">${esc(l.personId)}${(l.details&&l.details.camera===false)?' · Kamera ID yo‘q (ushlanmasiz)':''}${l.kept?' · oxirgi tasdiqlangan qiymat':''}</div></td>${cell(l,'gross')}${cell(l,'deduction')}${cell(l,'subBonus')}${cell(l,'advance')}${cell(l,'carryIn')}${pitCell(l)}${cell(l,'payable')}${hasCard?cell(l,'cardDue')+cell(l,'cashDue'):''}${payCell(l)}</tr>`).join('')
+    +(hasCard&&(lines||[]).length?`<tr style="font-weight:700"><td>Jami</td><td colspan="${hasPit?6:5}"></td>${['payable','cardDue','cashDue'].map(k=>`<td style="text-align:right;font-variant-numeric:tabular-nums">${fmtSom(lines.reduce((s,l)=>s+(Number(l[k])||0),0))}</td>`).join('')}${pay?`<td style="text-align:right;font-variant-numeric:tabular-nums">${fmtSom(pay.paidSum)}</td>`:''}</tr>`:'')
     +extra.map(f=>`<tr style="color:#B42318"><td>${esc(f.name||f.personId)}<div class="small">vedomostda yo‘q — shu ekranda qayta hisoblandi</div></td><td colspan="${hasPit?6:5}"></td><td style="text-align:right">${fmtSom(f.payable)}</td>${hasCard?'<td colspan="2"></td>':''}</tr>`).join('');
-  return `<div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Xodim</th><th>Maosh</th><th>Ushlanma</th><th>O‘rinbosarlik</th><th>Avans</th><th>Oldingi qoldiq</th>${hasPit?'<th title="Ish haqidan ushlab qolinadigan daromad solig‘i (soliqlar avtomatik oy)">JShDS</th>':''}<th>To‘lanadigan</th>${hasCard?'<th title="Bank orqali xodim kartasiga o‘tkaziladigan qism">Kartaga</th><th title="Kassadan naqd beriladigan qism">Naqd</th>':''}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Xodim</th><th>Maosh</th><th>Ushlanma</th><th>O‘rinbosarlik</th><th>Avans</th><th>Oldingi qoldiq</th>${hasPit?'<th title="Ish haqidan ushlab qolinadigan daromad solig‘i (soliqlar avtomatik oy)">JShDS</th>':''}<th>To‘lanadigan</th>${hasCard?'<th title="Bank orqali xodim kartasiga o‘tkaziladigan qism">Kartaga</th><th title="Kassadan naqd beriladigan qism">Naqd</th>':''}${pay?'<th>Berilgani</th>':''}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 async function payrollSubmit(mon, C, onDone){
   if(C && (C.dupIds||[]).length){ toast('Takroriy maosh ID bor — avval xodim kartochkasida tuzating (vedomostda bir odamning maoshi ikkinchisiga tushmasin)',true); return; }
@@ -11048,8 +11093,11 @@ async function renderStaffAttendance(){
     const { roster, bodyRows, readFail, workSet, camDown, monHol, dupIds, idOwners, leaves } = C;
     const dupCard=dupIds.length?`<div class="card" style="margin-bottom:12px;border-left:4px solid #B42318;background:#FFF5F5;padding:12px 16px"><b style="color:#B42318">⛔ Takroriy ID — maosh/avans aralashadi:</b> ${dupIds.map(k=>`<b>${esc(k)}</b> (${idOwners[k].map(n=>esc(n)).join(', ')})`).join('; ')}.<div class="small muted" style="margin-top:4px">Shu ID'li xodimlarga maosh berish BLOKLANGAN. Bir martalik tuzatish: ✏️ bilan kartani oching → «Yangi noyob ID berish». O‘qituvchi + xodim juftligida tugma prefiksi jadvaliga mos KELMAYDIGAN kartada (IQT- ID’li xodim yoki IQX- ID’li o‘qituvchi); prefiksi mos karta ID’ni saqlaydi. Keyin ID pasport kabi o‘zgarmaydi. Eski maosh/avans yozuvlari eski ID'da qoladi — kerak bo‘lsa Buxgalteriyada tekshiring.</div></div>`:'';
     const camDownCard=camDown.size?`<div class="card" style="margin-bottom:12px;border-left:4px solid #B45309;background:#FFFBEB;padding:12px 16px"><b>📷 Kamera ishlamagan kunlar:</b> ${[...camDown].sort().map(d=>esc(d.slice(8))+'.'+esc(d.slice(5,7))).join(', ')}.<div class="small muted" style="margin-top:4px">Bu kunlarda ishlashi kerak bo‘lganlarning 30% dan kami kamerada ko‘ringan (kamera yoki internet uzilgan bo‘lishi mumkin). Shuning uchun skani yo‘q xodimga yo‘qlama yozilmadi va maoshidan ushlanmadi. Kimdir haqiqatan kelmagan bo‘lsa, ruxsat yoki «O‘z hisobidan» belgisi bilan kiriting.</div></div>`:'';
-    const bodyHtml = bodyRows.map((o,i)=>`<tr data-sai="${i}">
-        <td data-label="Xodim">${esc(o.r.name||o.r.cam)}${personRules(o.r).flexible?` <span class="chip" style="background:#EAF4FF;color:#0369A1;font-size:11px" title="Erkin ish soati — kech/erta/yo‘qlama kesilmaydi">⏱ Erkin</span>`:''}<div class="small muted">${esc(o.r.pos)} · ID ${esc(o.r.cam)}</div></td>
+    // Tasdiqlangan oy: har xodim yonida «berildi» yoki qolgan summa; olib bo'lgan (yoki vedomostda yo'q) xodimda «💵 Oylik» tugmasi chiqmaydi.
+    const PAY=canSeeSalary() ? payRunStatus(mon, Object.values((C.prc&&C.prc.lines)||{}).filter(l=>String(l.runId||'')===mon), C.salOk?C.salpays:null, C.prc) : null;
+    const payX=(ref,id)=>PAY?payStatusOf(PAY, ref, dupIds.includes(pidKey(id))?'':id):null, payBtn=x=>!PAY || !!(x && (x.st==='owed'||x.st==='wait'));
+    const bodyHtml = bodyRows.map((o,i)=>{ const px=payX(o.r.refType+':'+o.r.refId, o.r.payId); return `<tr data-sai="${i}">
+        <td data-label="Xodim">${esc(o.r.name||o.r.cam)}${personRules(o.r).flexible?` <span class="chip" style="background:#EAF4FF;color:#0369A1;font-size:11px" title="Erkin ish soati — kech/erta/yo‘qlama kesilmaydi">⏱ Erkin</span>`:''}<div class="small muted">${esc(o.r.pos)} · ID ${esc(o.r.cam)}</div>${PAY?`<div style="margin-top:3px">${payChip(px)}</div>`:''}</td>
         <td data-label="Ishlagan kun" style="font-variant-numeric:tabular-nums">${o.present||'<span class="muted">0</span>'}</td>
         <td data-label="Ish vaqti">${o.workMin?fmtDur(o.workMin):'<span class="muted">—</span>'}</td>
         <td data-label="Tanaffus">${o.brkMin?fmtDur(o.brkMin):'<span class="muted">—</span>'}</td>
@@ -11061,7 +11109,7 @@ async function renderStaffAttendance(){
         <td data-label="Erta ketish" style="font-variant-numeric:tabular-nums">${o.dm.early?`<span style="color:#B45309">${o.dm.early}</span>`:'<span class="muted">—</span>'}</td>
         <td data-label="Ushlanma" style="font-variant-numeric:tabular-nums" title="Ishladi ${Math.floor((o.dm.workedMin||0)/60)}s ${Math.round((o.dm.workedMin||0)%60)}d / ${Math.floor((o.dm.monthlyMin||0)/60)}s norma · soatiga ${fmtSom(o.dm.hourRate||0)} — Yo‘qlama ${o.dm.absent} kun (${fmtSom(o.dm.absenceAmt||0)})${o.dm.unpaidLeave?` + haqsiz ta’til ${o.dm.unpaidLeave} kun (${fmtSom(o.dm.unpaidLeaveAmt||0)})`:''}${((o.dm.lateMin||0)+(o.dm.earlyMin||0)+(o.dm.breakMin||0))?` + qisman ${fmtSom(o.dm.partialAmt||0)} (${[(o.dm.lateMin?`kech ${o.dm.lateMin}d`:''),(o.dm.earlyMin?`erta ${o.dm.earlyMin}d`:''),(o.dm.breakMin?`o‘z hisobidan ${o.dm.breakMin}d`:''),(o.dm.lunchMin?`tushlik ${o.dm.lunchMin}d ushlanmadi`:'')].filter(Boolean).join(' · ')})`:''}">${o.dm.total?`<b style="color:#B42318">${fmtSom(o.dm.total)}</b>`:'<span class="muted">—</span>'}</td>
         <td data-label="O‘rinbosarlik" style="font-variant-numeric:tabular-nums" title="${o.subBonus?`O‘rnini bosib dars o‘tdi (${o.subDays} dars): ${esc(o.subFor.map(f=>`${f.name||'—'} ${f.day||''} ${f.lbl||''} (+${fmtSom(f.rate)})`).join(', '))}`:(o.coveredBy?`O‘rniga dars o‘tildi: ${esc(o.coveredBy.map(c=>`${c.name||'—'} ${c.day||''}`).join(', '))}`:'')}">${o.subBonus?`<b style="color:#1F7A4D">+${fmtSom(o.subBonus)}</b><div class="small muted">${o.subDays} dars</div>`:(o.coveredBy?`<span class="small muted">${esc((o.coveredBy.map(c=>c.name).filter(Boolean)[0])||'o‘rinbosar')} o‘tdi</span>`:'<span class="muted">—</span>')}</td>
-        <td data-label="Oylik (hisob)" style="font-variant-numeric:tabular-nums" title="Hisoblangan oylik = nominal ${fmtSom(o.gross)} − ushlanma ${fmtSom(o.dm.total||0)}${o.subBonus?` + o‘rinbosarlik ${fmtSom(o.subBonus)}`:''}${o.priorBalance?` ${o.priorBalance>0?'+':'−'} oldingi qoldiq ${fmtSom(Math.abs(o.priorBalance))}`:''} (avans alohida)">${(o.gross||o.subBonus||o.priorBalance)?`<b style="color:#1F9982">${fmtSom(o.totalDue)}</b>${(o.subBonus||o.priorBalance)?`<div class="small muted">oylik ${fmtSom(o.baseNet)}${o.subBonus?` + o‘rin. ${fmtSom(o.subBonus)}`:''}${o.priorBalance?` ${o.priorBalance>0?'+':'−'} qoldiq ${fmtSom(Math.abs(o.priorBalance))}`:''}</div>`:''}`:'<span class="muted">—</span>'}${canPaySalary()&&(o.gross>0||o.totalDue>0)?` <button class="btn sm gold" data-paysal="${esc(o.r.payId)}" data-payref="${esc(o.r.refType)}:${esc(o.r.refId)}" title="Oylik berish + chek (shu xodimga)">💵 Oylik</button>`:''}${canEdit?` <button class="btn sm" data-editperson="${esc(o.r.refType)}:${esc(o.r.refId)}" title="Xodimni tahrirlash">✏️</button>`:''}</td></tr>`).join('');
+        <td data-label="Oylik (hisob)" style="font-variant-numeric:tabular-nums" title="Hisoblangan oylik = nominal ${fmtSom(o.gross)} − ushlanma ${fmtSom(o.dm.total||0)}${o.subBonus?` + o‘rinbosarlik ${fmtSom(o.subBonus)}`:''}${o.priorBalance?` ${o.priorBalance>0?'+':'−'} oldingi qoldiq ${fmtSom(Math.abs(o.priorBalance))}`:''} (avans alohida)">${(o.gross||o.subBonus||o.priorBalance)?`<b style="color:#1F9982">${fmtSom(o.totalDue)}</b>${(o.subBonus||o.priorBalance)?`<div class="small muted">oylik ${fmtSom(o.baseNet)}${o.subBonus?` + o‘rin. ${fmtSom(o.subBonus)}`:''}${o.priorBalance?` ${o.priorBalance>0?'+':'−'} qoldiq ${fmtSom(Math.abs(o.priorBalance))}`:''}</div>`:''}`:'<span class="muted">—</span>'}${px&&(px.paid>0||px.adv>0)?`<div class="small muted">${[px.paid>0?'berilgan '+fmtSom(px.paid):'', px.adv>0?'avans '+fmtSom(px.adv):''].filter(Boolean).join(' · ')}</div>`:''}${canPaySalary()&&(o.gross>0||o.totalDue>0)&&payBtn(px)?` <button class="btn sm gold" data-paysal="${esc(o.r.payId)}" data-payref="${esc(o.r.refType)}:${esc(o.r.refId)}" title="Oylik berish + chek (shu xodimga)">💵 Oylik</button>`:''}${canEdit?` <button class="btn sm" data-editperson="${esc(o.r.refType)}:${esc(o.r.refId)}" title="Xodimni tahrirlash">✏️</button>`:''}</td></tr>`; }).join('');
     // Oydagi ruhsat/kasallik ro'yxati (ko'rish + o'chirish)
     const lvSorted=leaves.slice().sort((a,b)=>String(a.startDay||'').localeCompare(String(b.startDay||'')));
     const lvRows=lvSorted.map(l=>`<tr>
@@ -11083,7 +11131,7 @@ async function renderStaffAttendance(){
       <div class="cls-card-head"><h3>Oydagi ruxsat / kasalliklar</h3><span class="cls-count">${lvSorted.length} ta</span></div>
       ${lvSorted.length?`<div class="tablewrap"><table><thead><tr><th>Xodim</th><th>Tur</th><th>Dan</th><th>Gacha</th><th>Sabab</th>${canEdit?'<th></th>':''}</tr></thead><tbody>${lvRows}</tbody></table></div>`:`<div class="empty" style="padding:16px">Bu oyda ruxsat/kasallik kiritilmagan.${canEdit?' «+ Ruxsat / Kasallik» tugmasi bilan qo‘shing.':''}</div>`}
     </div>`;
-    saFilterWire($('#sa-body'), bodyRows, saNoCam(C.staff, C.teachers), x=>(canPaySalary()?`<button class="btn sm gold" data-paysal="${esc(x.id)}" data-payref="${esc(x.refType)}:${esc(x.refId)}" title="Oylik berish + chek (shu xodimga)">💵 Oylik</button>`:'')+(canEdit?`<button class="btn sm" data-editperson="${esc(x.refType)}:${esc(x.refId)}" title="Xodimni tahrirlash">✏️</button>`:''));
+    saFilterWire($('#sa-body'), bodyRows, saNoCam(C.staff, C.teachers), x=>(PAY?payChip(payX(x.refType+':'+x.refId, x.id)):'')+(canPaySalary()&&payBtn(payX(x.refType+':'+x.refId, x.id))?`<button class="btn sm gold" data-paysal="${esc(x.id)}" data-payref="${esc(x.refType)}:${esc(x.refId)}" title="Oylik berish + chek (shu xodimga)">💵 Oylik</button>`:'')+(canEdit?`<button class="btn sm" data-editperson="${esc(x.refType)}:${esc(x.refId)}" title="Xodimni tahrirlash">✏️</button>`:''));
     if(canEdit) $('#sa-body').querySelectorAll('[data-lvdel]').forEach(b=>b.onclick=async()=>{ if(!confirm('Ushbu yozuv o‘chirilsinmi?')) return; try{ await deleteDoc(doc(db,'staff_leaves',b.dataset.lvdel)); toast('O‘chirildi ✓'); loadMonth(); }catch(e){ toast('Xatolik: '+errMsg(e),true); } });
     // Vedomost (HR → kassir → Moliya menejeri → Direktor) — shu hisobdan; PDF'da «Tayyorladi / Tasdiqladi».
     renderPayrollCard(document.getElementById('pr-card'), mon, C, loadMonth);

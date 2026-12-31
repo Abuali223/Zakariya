@@ -5435,6 +5435,21 @@ Egasi (2026-12-31): xodimni «Familiya Ism» bilan qidirganda bazada chiqmadi �
 - **Sinov:** `oylik-qidiruv.test.mjs`; butun sahifa jsdom'da (soxta baza) eski sahifa bilan solishtirildi — jadval, PDF, oyna raqamlari va yuborilgan so'rovlar bir xil.
   Haqiqiy brauzer, telefon va jonli saytda sinalmagan.
 
+## 161d) Oylik berilgani ko'rinadi: beshinchi qadam va xodim yonidagi belgi — 2026-12-31 (egasi roziligi bilan 2027-01-02 da chiqarildi, reliz raqami 79)
+
+Egasi (2026-12-31): «oyliklar berilmagan turibdi qachon yopiladi bu qarzdorliklar». Sababi: `prTrack` da beshinchi qadam («oylik tarqatadi») doim sariq edi, jadvaldagi
+«Oylik (hisob)» esa davomat hisobi — tasdiqlangan vedomostdan farq qilishi mumkin va berilganini ko'rsatmasdi.
+
+- **Hisob:** `payRunStatus` (PAY-CARRY bloki). Qolgani — `payLineCap`, ya'ni to'lov darvozasi (`app.salary_payment_gate`) bilan bir xil, tasdiqlangan qatordan, har xodimda alohida:
+  birovning ortiqchasi (avansi oylikdan ko'p) boshqaning qarzini yopmaydi. 1 000 so'mdan kam qoldiq (`PAY_MAYDA`) — yaxlitlash: qarz deb sanalmaydi, kartada alohida yoziladi,
+  keyingi oy vedomostiga `carryIn` bo'lib o'zi o'tadi.
+- **Ko'rinishi:** beshinchi qadam — hammaga berilsa yashil, bo'lmasa «N xodimga X qoldi»; kartada kimlarda qolgani; jadvalda ism yonida «✓ berildi» / «X qoldi» / «vedomostda yo'q»;
+  «Qatorlar»da «Berilgani» ustuni (Kamera ID'siz xodimlar ham). Olib bo'lganda «💵 Oylik» va (hammasi berilgach) «💵 Oylik tarqatish» chiqmaydi; bir qismi berilgan oyda oyna
+  hali olmagan xodimdan ochiladi. Oy qayta ochilsa — belgilar olib tashlanadi.
+- **Ko'rsatilmaydi (avvalgidek):** vedomost tasdiqlanmagan, o'tish oyidan oldingi oy, to'lovlar yoki avanslar o'qilmagan — «berilmagan» deyilmaydi.
+- **O'zgarmagan:** baza va server (reliz 79 qoladi), to'lov cheklovlari, PDF, saqlanadigan yozuvlar. Buxgalterdagi vedomost kartasida ham ko'rinadi (tugmasiz).
+- **Sinov:** `assets/js/oylik-berildi.test.mjs`. **Shu commitda yana:** `migration/test-student-docs.sql` A6 — kutilgan rad javoblari ushlanadi (umumiy skript ularni xato deb sanardi).
+
 ## 162) To'lovlar, xavfsizlik, yangilash tartibi (reliz 78) — 2026-12-29
 
 Rejaning 2-bosqichi (§161 dagi topshiriq bo'yicha).

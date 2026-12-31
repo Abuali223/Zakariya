@@ -67,17 +67,17 @@ select zz.chk('A4 … qiymatlarning o''zi javobda yo''q', zz.as('U_REC', $q$sele
 select zz.chk('A5 ota-ona kabineti — avvalgidek (o''z farzandi, to''liq)', zz.as('U_PA', 'select concat_ws(''|'', id, pinfl, metrika, health, "parentPhone") from public.student_private'), '^b1\|10000000000001\|ZZ-MET 1\|ZZSOG 1\|\+998000000001$');
 select set_config('request.jwt.claims', '{"role":"anon"}', true) \gset x_
 set local role anon;
-\set ON_ERROR_STOP off
-savepoint a6; select count(*) from public.student_private_open \g /dev/null
-\set e1 :SQLSTATE
-rollback to a6; select count(*) from public.student_docs \g /dev/null
-\set e2 :SQLSTATE
-rollback to a6; select public.student_private_put('b1', '{}') \g /dev/null
-\set e3 :SQLSTATE
-rollback to a6;
-\set ON_ERROR_STOP on
+-- rad javoblari blok ichida ushlanadi: psql chiqishida «ERROR» qatori qolmaydi (run-tests.sh uni xato deb sanardi)
+do $a6$
+declare v text := ''; q text;
+begin
+  foreach q in array array['select count(*) from public.student_private_open', 'select count(*) from public.student_docs', $q$select public.student_private_put('b1', '{}')$q$] loop
+    begin execute q; v := v || ' OK'; exception when others then v := v || ' ' || sqlstate; end;
+  end loop;
+  perform set_config('zz.a6', btrim(v), true);
+end $a6$;
 reset role; select set_config('request.jwt.claims', '', true) \gset x_
-select zz.chk('A6 kirmagan foydalanuvchi — uchalasi ham rad', :'e1' || ' ' || :'e2' || ' ' || :'e3', '^42501 42501 42501$');
+select zz.chk('A6 kirmagan foydalanuvchi — uchalasi ham rad', current_setting('zz.a6', true), '^42501 42501 42501$');
 
 -- ---------- B) boshqa yo'l yo'q ----------
 select zz.chk('B1 student_private''ning HAR ustuni ongli ajratilgan: ochiq ko''rinishda yo''qlari — aynan shu uchtasi',
