@@ -64,7 +64,7 @@ bir(){   # nom, buyruq…  — bitta skript, chiqishi logda
 
 poyga(){
   local s
-  for s in kassa-race fin-race audit-12-c2-race audit-12-c4-race; do yangi fx_sinov_poyga "$TPL" && bir "$s" bash "migration/test-$s.sh" fx_sinov_poyga; done
+  for s in kassa-race fin-race qulf-biriktirish-race audit-12-c2-race audit-12-c4-race; do yangi fx_sinov_poyga "$TPL" && bir "$s" bash "migration/test-$s.sh" fx_sinov_poyga; done
   yangi fx_sinov_poyga "$TPL"; for s in fin-parity dash-totals; do bir "$s" node "migration/test-$s.cjs" fx_sinov_poyga; done
   bir chain-nosuper env NSC_DB=fx_sinov_nsc bash migration/test-chain-nosuper.sh; }
 
