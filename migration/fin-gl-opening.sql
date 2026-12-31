@@ -477,6 +477,36 @@ begin
         'Yanvarda qaytarilgan dekabr to''lovining taqsimoti yo''q — suratdagi ta''sirini buxgalter qo''lda ayiradi («To''lovlar» ro''yxati)');
     end if;
   end loop;
+  -- (a5) reliz 77: boshlanishdan OLDIN kelgan biriktirilmagan to'lov davr yopilgandan keyin biriktirilgan ("lateMatchDay", fin-period.sql) va
+  --     shundan keyin QAYTA surat olingan: suratda u endi qarzni yopgan, 31-dekabrda esa hali aniqlanmagan (6390) edi. Biriktirish — bugungi
+  --     amal (sverka: payment / match, Dt 6390), shuning uchun qoldiq biriktirishdan oldingi holatga qaytariladi. Biriktirishdan oldin olingan
+  --     suratga ta'siri yo'q. Keyin provayder qaytargani — pul qismi (a1) da; bu yerda ham teskari (jami — suratgacha hech narsa bo'lmagandek).
+  for a in select al.*, p.id as pid, i.month as imonth
+             from public.payments p
+             join public.payment_allocations al on al."docId" is null and split_part(al."paymentId", ':s:', 1) = p.id
+             left join public.invoices i on i.id = al."invoiceId"
+            where p."lateMatchDay" >= p_start and al."createdAt" <= v_at
+              and app.pay_rday(p."createdAt", p."receivedAt", p.raw) < p_start
+              and not exists (select 1 from jsonb_array_elements(coalesce(s.payload -> 'unmatched', '[]'::jsonb)) e where e ->> 'id' = p.id)
+            order by p.id, al.id loop
+    v := coalesce(a."fromCash", 0) + case when coalesce(a.account, '4010') <> '6310' then coalesce(a."fromCredit", 0) else 0 end;
+    if a."invoiceId" is not null and a.imonth is not null and a.imonth <= v_m then
+      perform app.fin_gl_open_add('4010', v, null, jsonb_build_object('S', a."studentId", 'INV', a."invoiceId", 'M', a.imonth), 'adjust',
+        'pay:' || a.pid, 'Davr yopilgach biriktirilgan to''lov — biriktirishdan oldingi qarz');
+    elsif a."invoiceId" is null and coalesce(a.account, '4010') <> '6310' then   -- taqsimoti aniq emas: biriktirilgan holicha qoladi
+      perform app.fin_gl_open_prob('warn', 'late_match_manual', 'pay:' || a.pid, v,
+        'Davr yopilgach biriktirilgan to''lov taqsimotida faktura yo''q — suratdagi ta''sirini buxgalter qo''lda ayiradi («To''lovlar» ro''yxati)');
+      continue;
+    else
+      perform app.fin_gl_open_add('6310', v, null, jsonb_build_object('S', a."studentId"), 'adjust', 'pay:' || a.pid,
+        'Davr yopilgach biriktirilgan to''lov — biriktirishdan oldingi avans');
+    end if;
+    if coalesce(a.account, '4010') <> '6310' and coalesce(a."fromCredit", 0) <> 0 then
+      perform app.fin_gl_open_add('6310', -a."fromCredit", null, jsonb_build_object('S', a."studentId"), 'adjust', 'pay:' || a.pid,
+        'Davr yopilgach biriktirishda sarflangan avans qaytarildi');
+    end if;
+    perform app.fin_gl_open_add('6390', -coalesce(a."fromCash", 0), null, jsonb_build_object('PAY', a.pid), 'adjust', 'pay:' || a.pid, 'Aniqlanmagan tushum');
+  end loop;
   -- (a2) pulsiz avans qo'llash (sverka 3-bo'limi: Dt 6310 Kt 4010) surat paytigacha. Boshlanish oyi (va keyingi oy) fakturasiga
   --     qo'llangani teskari qilinmaydi: suratda u «oldindan to'langan» bo'lib allaqachon 6310 da. Qaysi fakturaga ketgani —
   --     app.fin_credit_moves (o'zgarishlar jurnali); aniqlanmasa — avvalgidek (dekabr qarziga) va ogohlantirish.

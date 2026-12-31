@@ -215,7 +215,7 @@ select zz.chk('L1g upsert bilan belgi qo''yish yopilgan davr to''lovida ham o''t
   '^man_dec_late \| ERR 42501 \[fin:locked\].* \| ERR 42501 \[fin:locked\].* \| man_jan_ph \| man_dec_late/applied/true/2026-12-30,man_jan_ph/canceled/-/2027-01-01$');
 -- ---------- state-1: tushumga kirish / chiqish va hisoblangan to'lovning o'quvchisi ----------
 --   Biriktirilmagan to'lovni qaytarish ('refunded'), holatni to'g'ridan-to'g'ri o'zgartirish ('reversed', 'pending', 'failed' …) va
---   biriktirish (o'quvchi o'zgaradi) — o'sha kun tushumini o'zgartiradi: yopilgan davrda rad (davrni qayta ochish tartibi bilan). Bo'lish
+--   biriktirilganini boshqa o'quvchiga o'tkazish — o'sha kun tushumini o'zgartiradi: yopilgan davrda rad (davrni qayta ochish tartibi bilan). Bo'lish
 --   (ota qator 'split' — tushumda qoladi, bola qatorlari — yo'q) va ochiq davr — avvalgidek; server (webhook) — mustasno.
 set local session_replication_role = replica;
 insert into public.payments (id, "studentId", provider, amount, status, "payerName", matched, raw, "createdAt") values
@@ -241,13 +241,13 @@ select zz.chk('L8b yopilgan davr to''lovi holatini to''g''ridan-to''g''ri o''zga
   '^ERR 42501 \[fin:locked\] To‘lov \(21\.12\.2026 kuni\).* \| ERR 42501 \[fin:locked\].* \| ERR 42501 \[fin:locked\].* \| <null> \| <null> \| applied$');
 select zz.put('L8c1', zz.as('U_FM', $q$select public.assign_payment('pu_s2', 'T-1')::text$q$));
 select zz.put('L8c2', zz.as('U_FM', $q$select public.split_payment('pu_s3', 'click', '[{"sid":"T-1","amount":90000}]')::text$q$));
---   Audit 2026-12-17 (R4-5): bo'lish ham rad — jami tushum o'zgarmasa-da, yopilgan oyning biriktirilmagan puli o'quvchilarga bo'linib, o'sha
---   oyning o'quvchi kesimidagi puli (ma'lumotnoma, solishtiruv) orqaga o'zgarardi (avval «avvalgidek» — o'tardi).
-select zz.chk('L8c yopilgan davr biriktirilmagan to''lovini biriktirish (o''quvchi o''zgaradi) va bo''lish (o''quvchilarga bo''linadi) — rad; dekabr tushumi o''zgarmadi',
-  zz.get('L8c1') || ' | ' || case when zz.get('L8c2') like '{%' then zz.js(zz.get('L8c2')) ->> 'ok' else zz.get('L8c2') end || ' | '
-  || (select status from public.payments where id = 'pu_s2') || ':' || (select status from public.payments where id = 'pu_s3') || ' | '
+--   Reliz 77 (egasi, 2026-12-31): biriktirilmagan to'lovni biriktirish va bo'lish yopilgan davrda ham mumkin (to'liq sinov —
+--   test-qulf-biriktirish.sql). Avval ikkalasi ham rad etilardi.
+select zz.chk('L8c yopilgan davr biriktirilmagan to''lovini biriktirish va bo''lish — bugungi (02.01) sana bilan o''tadi; dekabr tushumi o''zgarmadi',
+  (zz.js(zz.get('L8c1')) ->> 'ok') || ':' || (zz.js(zz.get('L8c1')) ->> 'late') || ' | ' || (zz.js(zz.get('L8c2')) ->> 'ok') || ':' || (zz.js(zz.get('L8c2')) ->> 'late') || ' | '
+  || (select string_agg(status || '/' || "lateMatchDay", ':' order by id) from public.payments where id in ('pu_s2', 'pu_s3')) || ' | '
   || ((select count(*) || ':' || trim_scale(sum(amount)) from app.fin_receipts('2026-12-01', '2026-12-31')) = zz.get('L8r0'))::text,
-  '^ERR 42501 \[fin:locked\] To‘lov \(22\.12\.2026 kuni\).* \| ERR 42501 \[fin:locked\] To‘lov \(23\.12\.2026 kuni\).* \| unmatched:unmatched \| true$');
+  '^true:2027-01-02 \| true:2027-01-02 \| applied/2027-01-02:split/2027-01-02 \| true$');
 -- A4-01 (audit-10): qo'llangan to'lov holatini to'g'ridan-to'g'ri o'zgartirish ochiq davrda ham yo'q (moliya — 0 qator; Direktor — pay:direct):
 --   qo'llangan to'lov «↩ Qaytarish» (refund_invoice) orqali, faqat qo'llanmagan (fantom) yozuv «🚫 Bekor» qilinadi (L1g).
 select zz.chk('L8d ochiq davr (02.01): biriktirilmagan to''lovni qaytarish — avvalgidek; qo''llangan to''lov holatini to''g''ridan-to''g''ri o''zgartirish — rad',

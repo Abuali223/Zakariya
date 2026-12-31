@@ -24,7 +24,7 @@ VPS'da nusxalab ishga tushirasiz.
 | `iqror-sheets.service` | Google Sheets'ga avtomatik yozish (ixtiyoriy; o'rnatish — `sheets/README.md`) | `/etc/systemd/system/` |
 | `backup.sh` | Zaxira: maktab ma'lumotlari (`public` + `app`, Supabase konteyneridagi pg_dump — parol kerak emas) + kirish hisoblari (`auth`) + Storage fayllari (haftada bir to'liq nusxa + har kuni o'zgarganlar) va metama'lumoti + **sirlar** (`.env`, docker compose fayllari, `config.json`'lar, nginx, unit'lar); avval eski zaxiralar tozalanadi va diskdagi joy tekshiriladi; 60 kun saqlanadi | bir martalik: `bash ~/iqror-repo/migration/deploy/backup.sh` (→ `~/iqror-backups`); har kuni — root cron **root egali nusxani** ishlatadi: `30 22 * * * /usr/local/sbin/iqror-backup.sh >> /var/log/iqror-backup.log 2>&1` (→ `/opt/iqror/backups`; server UTC'da 22:30 = Toshkent 03:30). Nusxani `deploy.sh` har safar yangilaydi, qatorni `full-deploy.sh` o'rnatadi (pastda «Zaxira …») |
 | `server-1215.sh` (+ `server-1215-nginx.py`, `server-1215-compose.py`, `node-upgrade.sh`) | Reliz 58 (audit 2026-12-15) deploy'idan KEYINGI server qadamlari — avtomatik: auth `gotrueUrl`, nginx GoTrue chegarasi, `GOTRUE_RATE_LIMIT_HEADER`, begona telefon qatorlari (faqat tekshiruv), Node 20 → 24 LTS, xizmatlar holati. Har qadamda zaxira, tekshiruv, xato bo'lsa — o'zi qaytaradi | deploy'dan keyin: `bash ~/iqror-repo/migration/deploy/server-1215.sh --check`, so'ng `bash ~/iqror-repo/migration/deploy/server-1215.sh` (pastda) |
-| `lib.sh`, `rollback.sh`, `rollback-78-student-private.sql`, `sinov-ishga.cjs` | Deploy'ning umumiy qismlari; sayt va server kodini deploy'dan oldingi holatga qaytarish; yangi server kodini jonli xizmatga tegmasdan sinab ko'rish | serverda, repo'dan |
+| `lib.sh`, `rollback.sh`, `rollback-79-student-private.sql`, `sinov-ishga.cjs` | Deploy'ning umumiy qismlari; sayt va server kodini deploy'dan oldingi holatga qaytarish; yangi server kodini jonli xizmatga tegmasdan sinab ko'rish | serverda, repo'dan |
 | `install-alert-cron.sh` | Zaxira olinmasa Direktorga Telegram ogohlantirishi (har soatda tekshiradi) — bitta cron qatori | serverda bir marta |
 | `RESTORE.md` | Zaxiradan tiklash (yangi serverda): sirlar, baza, auth, storage, xizmatlar, tekshirish ro'yxati, RTO jurnali, har chorak mashq | — |
 
@@ -93,8 +93,8 @@ Orqaga qaytarish — avval faqat KOD (yangi baza eski sahifalarni ham qabul qila
 `bash ~/iqror-repo/migration/deploy/rollback.sh <vaqt>` — sayt va server kodi (node paketlari bilan) o'sha deploy'dan oldingi holatga
 qaytadi, xizmatlar qayta ishga tushadi va `/health` tekshiriladi; `config.json` (kalitlar) va baza o'zgarmaydi. Faqat server yoki faqat
 sayt: oxiriga `server` / `sayt`; mavjud arxivlar: `--royxat` (14 kun).
-**78-relizdan oldingi sahifaga qaytilsa** qabulxona o'quvchi kartasini o'qiy olmaydi va saqlay olmaydi (yangi baza bu huquqni toraytirgan):
-`rollback.sh` oxirida bitta tayyor buyruq chiqaradi (`rollback-78-student-private.sql` — faqat qoidalarni qaytaradi). Keyingi deploy yangi
+**79-relizdan oldingi sahifaga qaytilsa** qabulxona o'quvchi kartasini o'qiy olmaydi va saqlay olmaydi (yangi baza bu huquqni toraytirgan):
+`rollback.sh` oxirida bitta tayyor buyruq chiqaradi (`rollback-79-student-private.sql` — faqat qoidalarni qaytaradi). Keyingi deploy yangi
 qoidalarni o'zi tiklaydi.
 Bazani zaxiradan tiklash oddiy emas (sxemalarni o'chirib tiklash, storage policy'larini qayta yaratish, deploy'dan keyingi yozuvlar
 yo'qoladi) — faqat maslahatlashib.

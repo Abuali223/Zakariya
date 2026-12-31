@@ -229,7 +229,7 @@ grant execute on function public.delete_unpaid_invoice(text) to authenticated, s
 -- ---------- 3) assign_payment ----------
 create or replace function public.assign_payment(p_pay_id text, p_sid text)
 returns jsonb language plpgsql security definer set search_path = public, app, pg_temp as $$
-declare v_claims jsonb; v_pay record; v_sid text; v_res jsonb;
+declare v_claims jsonb; v_pay record; v_sid text; v_res jsonb; v_late date;   -- v_late: yopilgan davrdagi to'lov (fin-period.sql) — biriktirilgan kun
 begin
   v_claims := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
   if not (app.is_admin() or app.is_finance() or app.is_cashier() or coalesce(v_claims->>'role','') = 'service_role') then
@@ -245,13 +245,13 @@ begin
   select coalesce(nullif("studentId", ''), id) into v_sid from public.students
    where id = p_sid or "studentId" = p_sid order by (id = p_sid) desc limit 1;
   if v_sid is null then return jsonb_build_object('ok', false, 'reason', 'student-notfound'); end if;
-  update public.payments set "studentId" = v_sid, matched = true, status = 'applied' where id = p_pay_id;
+  update public.payments set "studentId" = v_sid, matched = true, status = 'applied' where id = p_pay_id returning "lateMatchDay" into v_late;
   -- A4-01 (audit-10): apply_payment musbat summani faqat ichki bayroq bilan qabul qiladi (RF-04). Qator yuqorida qulflangan va
   --   «unmatched»dan «applied»ga bir marta o'tdi — takror biriktirish rad etiladi. Bayroq faqat shu chaqiruv davomida.
   perform set_config('iqror.assign_rpc', '1', true);
   v_res := public.apply_payment(v_sid, v_pay.amount, coalesce(nullif(v_pay.provider, ''), 'click'), p_pay_id);
   perform set_config('iqror.assign_rpc', '', true);
-  return jsonb_build_object('ok', true, 'sid', v_sid, 'apply', v_res);
+  return jsonb_build_object('ok', true, 'sid', v_sid, 'apply', v_res) || case when v_late is not null then jsonb_build_object('late', v_late) else '{}'::jsonb end;
 end $$;
 revoke all on function public.assign_payment(text, text) from public, anon;
 grant execute on function public.assign_payment(text, text) to authenticated, service_role;

@@ -118,7 +118,7 @@ language sql stable security definer set search_path = public, app, pg_temp as $
 $$;
 -- Chaqiruvchi shu ikki kartadan birining telefonini yoki ota-ona / bola F.I.Sh ini oxirgi 30 kunda O'ZI o'zgartirgan bo'lsa — oxirgi o'zgarish
 --   vaqti (o'zgarishlar tarixidan; yozilgan ustunlar: student-docs.sql, admission-crm.sql). null — o'zgartirmagan.
---   Ism va F.I.Sh tarixga reliz 78 dan yoziladi: undan oldingi o'zgarish bu yerda ko'rinmaydi (telefon — ko'rinadi).
+--   Ism va F.I.Sh tarixga reliz 79 dan yoziladi: undan oldingi o'zgarish bu yerda ko'rinmaydi (telefon — ko'rinadi).
 create or replace function app.card_own_edit(p_a text, p_b text) returns timestamptz
 language sql stable security definer set search_path = public, app, pg_temp as $$
   select max(c.at) from public.change_log c

@@ -27,7 +27,7 @@ set default_transaction_read_only = on;
 \pset null ''
 \set bad 0
 \set err 0
-\set want_ver 78
+\set want_ver 79
 \set ver 0
 -- har band bo'yicha muammo qatorlari soni (c1 … c24) — sinov (test-kassa-checks.sql) shularni o'qiydi
 \set c1 0 \set c2 0 \set c3 0 \set c4 0 \set c5 0 \set c6 0 \set c7 0 \set c8 0 \set c9 0 \set c10 0 \set c11 0
@@ -384,7 +384,7 @@ select :bad + :ROW_COUNT as bad, :err + (:'ERROR' = 'true')::int as err, :ROW_CO
 
 -- <barmoq-izlari> Shu reliz toza zanjiridan olingan himoya mantig'i izlari (23-band). Qo'lda tahrirlanmaydi — qayta yozish:
 --   bash migration/kassa-fingerprints.sh   (lokal PostgreSQL'da vaqtinchalik bazaga --dev zanjirni quradi va shu blokni almashtiradi)
-\set fp_rel 78
+\set fp_rel 79
 \set fp_pg 16
 select $fp$
 constraint|cash_counts.cash_counts_counted_check|4771070363f33300
@@ -950,7 +950,7 @@ func|app.fin_gl_needs_article(p_acc text)|d86a20e77a267996
 func|app.fin_gl_norm(p_lines jsonb)|99d11db6b779b893
 func|app.fin_gl_open_acc_lines(p_id text)|f533f9e6e33f7b8b
 func|app.fin_gl_open_add(p_acc text, p_amt numeric, p_art text, p_an jsonb, p_origin text, p_ref text, p_note text)|4796dc538e7f4822
-func|app.fin_gl_open_calc(p_start date, p_snap text)|4a2eb6c8e482d1ee
+func|app.fin_gl_open_calc(p_start date, p_snap text)|a8af67b415706788
 func|app.fin_gl_open_check(p_id text)|6836e43140a51696
 func|app.fin_gl_open_current(p_start date)|c780b8e3b9050460
 func|app.fin_gl_open_fp_calc()|133cce689096a6e9
@@ -1007,13 +1007,13 @@ func|app.fin_lock_credit()|eaebccae37cd41b9
 func|app.fin_lock_hit(p_day date)|d7476176cd02b586
 func|app.fin_lock_invoices()|b67b32e96ab052c7
 func|app.fin_lock_pay_ready(p_through date, p_prev date, p_note text)|5874e314d36a9e5d
-func|app.fin_lock_payments()|060431a1a7a0040a
+func|app.fin_lock_payments()|4f737f99daee4f7c
 func|app.fin_lock_payroll()|144e0cda2abfd125
 func|app.fin_lock_ready(p_through date)|6190bd5e0a67239c
-func|app.fin_lock_receipt(p_day date)|5218ffb28599649f
+func|app.fin_lock_receipt(p_day date)|185ee951bf39e688
 func|app.fin_lock_refunds()|0e6b9a922873511e
 func|app.fin_lock_rows()|ad57178b2be317b2
-func|app.fin_lock_unmatched_ok(p_through date, p_prev date, p_note text, p_ack jsonb)|58d959e92f099fe8
+func|app.fin_lock_unmatched_ok(p_through date, p_prev date, p_note text, p_ack jsonb)|d5b904a4b0f1e306
 func|app.fin_now()|af9b775fb20c9237
 func|app.fin_old_pay_range()|d9050d24a7f40b70
 func|app.fin_pos_article(p_type text, p_position text)|00e2fbd7e33b404a
@@ -1138,7 +1138,7 @@ func|app.kassa_tuition_post(p_pay_id text, p_amount numeric, p_payer_name text, 
 func|app.kassa_undecided(p_desk text, p_from date, p_to date)|47bbc4950b3e43cf
 func|app.kassa_user_cards(p_uid text)|2fecd501adbfa623
 func|app.kassa_user_label(p_name text, p_ref_type text, p_ref_id text, p_uid text)|1619d01296fbe3b6
-func|app.kassa_version()|d2b39ee2202b8fd6
+func|app.kassa_version()|30b0b53772644767
 func|app.kassa_vtok()|83ce0606e28b4575
 func|app.kassa_week_kpi(p_desk text, p_from date, p_to date)|23dc58b8b45d39cc
 func|app.kassa_z_check()|6a51ccc32062081c
@@ -1232,7 +1232,7 @@ func|public.fin_ko4_cfg_save(p jsonb)|77926ad625ea121e
 func|public.fin_ko4_sign(p jsonb)|5202ce03d43736ef
 func|public.fin_ko4_state(p jsonb)|6b42f9764fe4ef3a
 func|public.fin_marketing_spend()|ccb31e572750a129
-func|public.fin_matrix(p_kind text, p_year integer)|1ea68c68fb505d88
+func|public.fin_matrix(p_kind text, p_year integer)|d19661748adbaffa
 func|public.fin_old_pay_add(p jsonb)|6d2bc5afec16b61d
 func|public.fin_old_pay_batch_void(p jsonb)|87fc0429cd092600
 func|public.fin_old_pay_import(p jsonb)|66df0be920c223ea

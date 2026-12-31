@@ -42,7 +42,7 @@ run(){   # kN | pay:dev|prod | legacy:dev|prod | ar | sl | hw | pb | f31 | vd | 
     vd) fresh dev "$spec" && one "$name.$var" e2e-vedomost.cjs "$var" ;;   # oylik vedomosti tartibi, hujjatlarni qayta chop etish (egasi 2026-12-24)
     kt) fresh dev "$spec" && one "$name" e2e-karta.cjs ;;   # maoshning karta va naqd qismi (reliz 72; egasi 2026-12-26)
     op) fresh dev "$spec" && one "$name" e2e-boshlangich.cjs ;;   # bosh kitobning boshlang'ich qoldig'i varag'i (2026-12-29)
-    ba) fresh dev "$spec" && one "$name" e2e-amallar.cjs ;;   # bazadagi bitta amallar: davomat, sinf rahbari, narxlar, shubhali skanlar (reliz 78)
+    ba) fresh dev "$spec" && one "$name" e2e-amallar.cjs ;;   # bazadagi bitta amallar: davomat, sinf rahbari, narxlar, shubhali skanlar (reliz 79)
     oq) fresh dev "$spec" && one "$name" e2e-oila.cjs ;;   # avans faqat aka-ukaga; telefoni mos kelmagan ota-ona — sinf rahbari tasdig'i (egasi 2026-12-29)
     hj) fresh dev "$spec" && one "$name" e2e-hujjat.cjs ;;   # bolaning hujjat raqamlari va sog'liq izohi: kim ko'radi, kim kiritadi (egasi 2026-12-29)
     pdf) fresh dev "$spec" && one "$name" e2e-pdf.cjs ;;   # hisobot va ro'yxatlar PDF da (reliz 68; egasi 2026-12-24)

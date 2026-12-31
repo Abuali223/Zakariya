@@ -298,7 +298,8 @@ Tartib muhim — yuqoridan pastga. Hamma amal Direktor hisobida, komissiya ishti
    bo‘lsin (pastdagi «Kechikib topilgan yozuv»). Noyabr va dekabr eski xarajatlari statiya tasnifi imzolangan bo‘lsin (F2.3: RP-09 dagi «Eski xarajatlar
    statiyasi (noyabr–yanvar)» qatorida ikkala oy — «imzolangan»; eski yozuvi yo‘q oy u yerda ko‘rinmaydi). Shundan keyin 31-dekabrgacha
    sanali to‘lov, xarajat, maosh to‘lovi va avans kiritilmaydi va o‘zgartirilmaydi (onlayn to‘lovlar bundan mustasno); o‘sha davr
-   to‘lovini qaytarish, biriktirish yoki holatini o‘zgartirish ham (tushum o‘zgaradi) — avval davr sababi bilan qayta ochiladi. Keyingi
+   to‘lovini qaytarish, boshqa o‘quvchiga o‘tkazish yoki holatini o‘zgartirish ham (tushum o‘zgaradi) — avval davr sababi bilan qayta
+   ochiladi. Biriktirilmagan to‘lovni o‘quvchiga biriktirish (bo‘lib biriktirish ham) — davr yopiq bo‘lsa ham mumkin (reliz 77). Keyingi
    oylarda: davr faqat shu sanagacha bo‘lgan barcha kassa kunlari sanab yopilgan bo‘lsa yopiladi; yopilgan davrdagi kassa kuni
    qayta ochilmaydi (avval Direktor davrni sababi bilan qayta ochadi).
 10. Hujjat raqamlari (K-, Ch-, D-) yangi yilda 1 dan boshlanadi — bu avtomatik.

@@ -5,7 +5,7 @@
 #   bash ~/iqror-repo/migration/deploy/rollback.sh <vaqt>            sayt + server kodi, so'ng xizmatlar qayta ishga tushadi
 #   bash ~/iqror-repo/migration/deploy/rollback.sh <vaqt> server     faqat server kodi     (… sayt — faqat sahifalar)
 #   <vaqt> — deploy chiqishining oxirida ham yoziladi. Arxivlar 14 kun saqlanadi. Yangi baza eski sahifa va eski server kodi bilan ishlaydi;
-#   istisno — 78-relizdan oldingi sahifa: qabulxona uchun bitta baza buyrug'i kerak, oxirida o'zi chiqadi (bazaga skriptning o'zi tegmaydi).
+#   istisno — 79-relizdan oldingi sahifa: qabulxona uchun bitta baza buyrug'i kerak, oxirida o'zi chiqadi (bazaga skriptning o'zi tegmaydi).
 #   Oldinga qaytish — oddiy deploy.
 # =====================================================================
 set -euo pipefail
@@ -35,12 +35,12 @@ if [ "$NIMA" != sayt ]; then
     svc_wait "$L" || rc=1
   fi
 fi
-# 78-relizdan oldingi sahifa (student_private_put ni bilmaydi) o'quvchi kartasini jadvaldan to'g'ridan-to'g'ri o'qiydi — yangi baza buni qabulxonaga bermaydi.
-RB78="$REPO/migration/deploy/rollback-78-student-private.sql"
-if [ "$NIMA" != server ] && [ -f "$RB78" ] && sudo test -f "$WEB/admin.html" && ! sudo grep -q student_private_put "$WEB/admin.html"; then
-  printf '%s\n' "⚠️  Qaytarilgan sahifa 78-relizdan oldingi: qabulxona va O'IBDO' o'quvchi telefonlarini ko'rmaydi va kartani saqlay olmaydi." \
+# 79-relizdan oldingi sahifa (student_private_put ni bilmaydi) o'quvchi kartasini jadvaldan to'g'ridan-to'g'ri o'qiydi — yangi baza buni qabulxonaga bermaydi.
+RB79="$REPO/migration/deploy/rollback-79-student-private.sql"
+if [ "$NIMA" != server ] && [ -f "$RB79" ] && sudo test -f "$WEB/admin.html" && ! sudo grep -q student_private_put "$WEB/admin.html"; then
+  printf '%s\n' "⚠️  Qaytarilgan sahifa 79-relizdan oldingi: qabulxona va O'IBDO' o'quvchi telefonlarini ko'rmaydi va kartani saqlay olmaydi." \
     "   Tuzatish (faqat ko'rish / yozish qoidalari, ma'lumotga tegmaydi; keyingi deploy yangi qoidalarni o'zi tiklaydi) — shu buyruqni bajaring:" \
-    "     sudo docker exec -i $DB_CONT psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 < $RB78"
+    "     sudo docker exec -i $DB_CONT psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 < $RB79"
 fi
 if [ "$rc" = 0 ]; then echo "✅ $T dagi holatga qaytarildi ($NIMA). Baza o'zgarmadi. Ochiq sahifalarni yangilang (Ctrl+Shift+R)."
 else echo "❌ To'liq qaytarilmadi — yuqoridagi qatorlarni o'qing. Log: sudo journalctl -u iqror-auth -u iqror-pay -u iqror-ai -n 50 --no-pager"; fi

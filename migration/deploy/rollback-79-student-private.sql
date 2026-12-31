@@ -1,10 +1,10 @@
 -- =====================================================================
--- rollback-78-student-private.sql — sayt 78-relizdan OLDINGI sahifaga qaytarilganda (rollback.sh; baza yangi qoladi) qabulxona va O'IBDO'
---   ishlashi uchun: o'quvchining maxfiy ma'lumot jadvali (student_private) qoidalarini 77-relizdagi holatga qaytaradi. Eski sahifa jadvalni
---   to'g'ridan-to'g'ri o'qiydi va yozadi, 78 qoidalari esa buni faqat Direktorga (va o'z farzandiga — ota-onaga) beradi.
+-- rollback-79-student-private.sql — sayt 79-relizdan OLDINGI sahifaga qaytarilganda (rollback.sh; baza yangi qoladi) qabulxona va O'IBDO'
+--   ishlashi uchun: o'quvchining maxfiy ma'lumot jadvali (student_private) qoidalarini 78-relizdagi holatga qaytaradi. Eski sahifa jadvalni
+--   to'g'ridan-to'g'ri o'qiydi va yozadi, 79 qoidalari esa buni faqat Direktorga (va o'z farzandiga — ota-onaga) beradi.
 --   Buyruqni rollback.sh o'zi chiqaradi:
---     sudo docker exec -i supabase-db psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 < ~/iqror-repo/migration/deploy/rollback-78-student-private.sql
---   DIQQAT: shundan keyin qabulxona va O'IBDO' JSHSHIR, metrika va sog'liq izohini yana ko'radi (77-relizdagidek).
+--     sudo docker exec -i supabase-db psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 < ~/iqror-repo/migration/deploy/rollback-79-student-private.sql
+--   DIQQAT: shundan keyin qabulxona va O'IBDO' JSHSHIR, metrika va sog'liq izohini yana ko'radi (78-relizdagidek).
 --   Faqat qoidalar o'zgaradi — ma'lumotga tegilmaydi. Qayta ishga tushirish xavfsiz. Oldinga qaytish: oddiy deploy (78 zanjiri) yangi
 --   qoidalarni o'zi tiklaydi — bu faylni bekor qilish shart emas.
 -- =====================================================================
@@ -21,4 +21,4 @@ create policy priv_upd on public.student_private for update using ((select app.i
   with check ((select app.is_admin()) or (select app.is_reception()));
 commit;
 notify pgrst, 'reload schema';
-\echo '✅ student_private qoidalari 77-relizdagi holatga qaytarildi. Ochiq sahifalarni yangilang.'
+\echo '✅ student_private qoidalari 78-relizdagi holatga qaytarildi. Ochiq sahifalarni yangilang.'

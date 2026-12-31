@@ -13825,6 +13825,19 @@ function histCands(pays, phone){ const k=phoneKey(phone); if(k.length<7) return 
     && String(x.studentId||'').trim() && phoneKey(x.payerPhone)===k).map(x=>String(x.studentId).trim()))]; }
 // PAY-WHY:END
 
+// UNM-OY:BEGIN — biriktirilmagan to'lovlar: tushgan kuni va oyi (sof, faqat ko'rinish; assets/js/unm-oy.test.mjs). Egasi (2026-12-30): «Briktirilmay qolgan
+//   to'lovlar qaysi oyda tushganini ko'rinadigan qilsak». Kun — payDay (kassa va davr qulfi bilan bir xil: pul tushgan payt, Toshkent vaqti).
+function unmDay(p){ const d=(p&&(p.receivedAt||p.createdAt))?payDay(p):''; return /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(d)?d:''; }
+function unmDayText(p){ return fmtDayUz(unmDay(p))||'—'; }
+// Eng eskisi birinchi (sanasi yo'qlari oxirida); berilgan massiv o'zgarmaydi.
+function unmSorted(list){ const k=p=>(unmDay(p)||'9999')+' '+String((p&&(p.receivedAt||p.createdAt))||''); return [...(list||[])].sort((a,b)=>{ const x=k(a), y=k(b); return x<y?-1:(x>y?1:0); }); }
+// Oylar bo'yicha son va jami: [{ m:'2026-08', label:'Avgust 2026', n, sum }] — eskisidan yangisiga; sanasi yo'qlar (m:'yoq') oxirida.
+function unmMonths(list){ const by=new Map();
+  unmSorted(list).forEach(p=>{ const m=unmDay(p).slice(0,7)||'yoq', g=by.get(m)||{ m, label:m==='yoq'?'Sanasi yo‘q':fmtMonthUz(m), n:0, sum:0 };
+    g.n++; g.sum+=Number(p&&p.amount)||0; by.set(m,g); });
+  return [...by.values()]; }
+// UNM-OY:END
+
 // Audit 2026-12-17 (R4-6): bo'lish ulushlari — har biri butun so'mga yaxlitlanadi, yaxlitlash qoldig'i (kasr summali to'lov, masalan Click
 //   1 000 000,40; farq < 1 so'm) OXIRGI o'quvchiga qo'shiladi: yig'indi to'lov summasiga tiyin aniqligida teng (server split_payment < 0.01
 //   talab qiladi). Avval ± 0.5 farq qabul qilinib, qoldiq jim yo'qolardi va bosh kitob taqsimotni ko'rmasdi. Qaytadi: { allocs, ok }.
@@ -13837,6 +13850,8 @@ function splitAllocsExact(picked, total){
   const sum2=allocs.reduce((a,x)=>a+x.amount,0);
   return { allocs, ok: Math.abs(sum2-total)<0.005 && allocs.every(a=>a.amount>0) };
 }
+// Yopilgan davrda tushgan to'lov biriktirildi (server «late» — biriktirilgan kun, fin-period.sql): yopilgan oy raqamlari o'zgarmaydi — shuni aytamiz.
+const lateNote=r=>(r&&r.late)?` (${fmtDayUz(r.late)} sanasi bilan; yopilgan oy hisoboti o‘zgarmadi)`:'';
 // Biriktirilmagan Click to'lovini o'quvchiga QO'LDA biriktirish (balansga qo'llash).
 async function openAssign(payment, students, reload){
   if(!payment) return;
@@ -13847,7 +13862,7 @@ async function openAssign(payment, students, reload){
   const fmtInt=n=>String(Math.round(Number(n)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
   $('#modal').innerHTML = `<div class="modal-h"><h3>To‘lovni biriktirish</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b">
-      <div class="small muted" style="margin-bottom:8px">To‘lovchi: <b>${esc(payment.payerName||'—')}</b>${[payment.payerPhone,payment.payerClass].map(v=>String(v||'').trim()).filter(Boolean).map(v=>' · '+esc(v)).join('')} · summa <b>${fmtSom(total)}</b></div>
+      <div class="small muted" style="margin-bottom:8px">To‘lovchi: <b>${esc(payment.payerName||'—')}</b>${[payment.payerPhone,payment.payerClass].map(v=>String(v||'').trim()).filter(Boolean).map(v=>' · '+esc(v)).join('')} · summa <b>${fmtSom(total)}</b> · tushgan kuni <b id="as-day">${esc(unmDayText(payment))}</b></div>
       ${(()=>{ const w=payWhy(payment); return w.t==='—' ? '' : `<div class="small" id="as-why" style="margin:-2px 0 10px">Sabab: <b>${esc(w.t)}</b>${w.h?` — <span class="muted">${esc(w.h)}</span>`:''}</div>`; })()}
       <div style="display:flex;gap:8px;margin-bottom:10px">
         <button type="button" class="btn sm gold" id="as-mode-1">👤 Bitta o‘quvchiga</button>
@@ -13899,7 +13914,7 @@ async function openAssign(payment, students, reload){
         catch(e2){ try{ await updateDoc(doc(db,'payments',payment._id),{ matched:false, studentId:'', status:'unmatched' }); }catch(_){} throw e2; }
         r={ok:true}; }
       if(!(r&&r.ok)){ busy=false; toast(r&&r.reason==='not-unmatched'?`Bu to‘lov allaqachon «${r.status}» holatida (boshqa xodim biriktirgan/qaytargan) — biriktirilmadi.`:('Biriktirilmadi: '+((r&&(r.reason||r.error))||'xato')),true); if(reload) reload(); return; }
-      toast('To‘lov biriktirildi ✓'); closeModal(); if(reload) reload();
+      toast('To‘lov biriktirildi ✓'+lateNote(r)); closeModal(); if(reload) reload();
     }catch(e){ busy=false; toast('Xatolik: '+errMsg(e),true); } };   // izohli rad etish (masalan fin:locked — yopilgan davr) — matni bilan
 
   // ---- Bir nechaga bo'lib (split): har o'quvchiga qismini ----
@@ -13913,7 +13928,7 @@ async function openAssign(payment, students, reload){
       const res=await rpc('split_payment', { p_pay_id:String(payment._id), p_provider:payment.provider||'click', p_allocs:allocs });
       if(res && res.ok===false && res.reason==='student-notfound') throw new Error(`o‘quvchi topilmadi (${res.sid||''}) — ro‘yxatni yangilab, qaytadan tanlang`);
       if(res && res.ok===false){ throw new Error(res.reason||res.error||'split-failed'); }
-      toast((res&&res.dup)?'Allaqachon bo‘lingan ✓':'To‘lov bo‘lib biriktirildi ✓'); closeModal(); if(reload) reload();
+      toast((res&&res.dup)?'Allaqachon bo‘lingan ✓':'To‘lov bo‘lib biriktirildi ✓'+lateNote(res)); closeModal(); if(reload) reload();
     }catch(e){ busy=false; if(dob){ dob.disabled=false; dob.textContent='Bo‘lib biriktirish'; } toast('Xatolik: '+errMsg(e),true); } };
 
   const updateFoot=()=>{
@@ -15707,6 +15722,7 @@ async function renderPayments(){
   // JORIY o'quvchi ma'lumotidan ko'rsatamiz (studentId — barqaror kalit).
   const stById={}; students.forEach(s=>{ stById[s.studentId||s._id]=s; });
   const nameOf=r=>{ const s=stById[r.studentId]; return (s&&s.name)||r.studentName||r.studentId||''; };
+  let unmM='';   // «Biriktirilmagan to'lovlar»: tanlangan oy ('' — hammasi); biriktirgandan keyin ro'yxat qayta yuklanganda saqlanadi
   // F2 (Direktor tekshiruvi): 395 qator / ~1 200 tugma — telefonda ~26 000 px. Dastlab LIST_PAGE qator (butun sinf guruhlari bilan) ko'rinadi,
   //   qolgan guruhlar yashirin (display:none — joylashtirilmaydi), «Ko'proq ko'rsatish» / «Hammasini» ochadi. Qayta yuklashda (to'lovdan keyin)
   //   ochilgan qism saqlanadi; oy / qidiruv / filtr o'zgarsa — chegara qaytadan.
@@ -15841,10 +15857,15 @@ async function renderPayments(){
         <td data-label="Summa"><b>${fmtSom(p.amount)}</b></td><td data-label="Provayder">${esc(PROV_LBL[p.provider]||p.provider||'')}</td>
         <td data-label="Izoh" class="small">${esc((p.raw&&p.raw.reverseNote)||'')}</td>
         ${SESSION.isAdmin?`<td class="td-actions"><button class="btn sm ghost2" data-ph="${esc(p.studentId||'')}" title="To‘lov / avans tarixi">📋</button><button class="btn sm danger" data-mrrev="${esc(p._id)}" title="Provayder qaytargan pulni fakturadan ayirish — refund yozilmaydi">↩ Fakturadan</button><button class="btn sm" data-mrdone="${esc(p._id)}">✓ Bajarildi</button></td>`:''}</tr>`).join('')}</tbody></table></div></div>` : '';
+    // Tushgan oyi bo'yicha: har oy — tugma (soni va jami), bosilsa shu oy qatorlari qoladi. Faqat ko'rinish: biriktirish va kassa hisobiga tegmaydi.
+    const unmMon=unmMonths(unmatched), unmTot=unmatched.reduce((a,u)=>a+(Number(u.amount)||0),0); if(!unmMon.some(g=>g.m===unmM)) unmM='';
+    const unmBtn=(m,label,n,sum)=>`<button type="button" class="btn sm ${unmM===m?'gold2':'ghost2'}" data-unm-m="${m}" aria-pressed="${unmM===m}">${esc(label)} · ${n} ta · ${fmtSom(sum)}</button>`;
+    const unmBar=`<div id="pm-unm-oy" role="group" aria-label="Tushgan oyi bo‘yicha" style="display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px">${unmMon.length>1?unmBtn('','Hammasi',unmatched.length,unmTot):''}${unmMon.map(g=>unmBtn(g.m,g.label,g.n,g.sum)).join('')}</div>`;
     const unmatchedCard = unmatched.length ? `<div class="card" style="margin-bottom:14px;border-color:var(--gold)"><div class="cls-card-head"><h3>⚠️ Biriktirilmagan to‘lovlar</h3><span class="cls-count">${unmatched.length} ta · o‘quvchi topilmadi (qo‘lda biriktiring)</span></div>
+      ${unmBar}
       ${accRO()?'':`<div class="small muted" id="pm-unm-note" style="padding:0 16px 6px">«Sabab» — to‘lov kelganda tizim nega o‘quvchini o‘zi topa olmagani (sichqonchani ustiga olib boring — batafsil). Eng ko‘p uchraydigani — to‘lovchi telefoni o‘quvchi kartasida yo‘q: biriktirgandan keyin shu telefondan keladigan to‘lovlar (ism mos bo‘lsa) o‘zi biriktiriladi.</div>`}
-      <div class="tablewrap"><table><thead><tr>${accRO()?'<th>Sana</th><th>Provayder</th>':'<th>To‘lovchi</th><th>Telefon</th><th>Sinf</th>'}<th>Summa</th>${accRO()?'':'<th>Sabab</th>'}<th></th></tr></thead><tbody>${unmatched.map(u=>{ const w=payWhy(u); return `<tr>
-        ${accRO()?`<td data-label="Sana">${esc(tkDay(u.createdAt)||'—')}</td><td data-label="Provayder">${esc(PROV_LBL[u.provider]||u.provider||'—')}</td>`:`<td data-label="To‘lovchi">${esc(u.payerName||'—')}</td><td data-label="Telefon">${esc(u.payerPhone||'—')}</td><td data-label="Sinf">${esc(u.payerClass||'—')}</td>`}
+      <div class="tablewrap"><table><thead><tr><th>Sana</th>${accRO()?'<th>Provayder</th>':'<th>To‘lovchi</th><th>Telefon</th><th>Sinf</th>'}<th>Summa</th>${accRO()?'':'<th>Sabab</th>'}<th></th></tr></thead><tbody>${unmSorted(unmatched).map(u=>{ const w=payWhy(u); const um=unmDay(u).slice(0,7)||'yoq'; return `<tr data-um="${um}"${unmM&&unmM!==um?' style="display:none"':''}>
+        <td data-label="Sana" style="white-space:nowrap">${esc(unmDayText(u))}</td>${accRO()?`<td data-label="Provayder">${esc(PROV_LBL[u.provider]||u.provider||'—')}</td>`:`<td data-label="To‘lovchi">${esc(u.payerName||'—')}</td><td data-label="Telefon">${esc(u.payerPhone||'—')}</td><td data-label="Sinf">${esc(u.payerClass||'—')}</td>`}
         <td data-label="Summa"><b>${fmtSom(u.amount)}</b></td>
         ${accRO()?'':`<td data-label="Sabab" class="small pay-why"${w.h?` title="${esc(w.h)}"`:''}>${esc(w.t)}</td>`}
         <td class="td-actions">${accRO()?'':`<button class="btn sm gold" data-assign="${esc(u._id)}">Biriktirish</button>`}${SESSION.isAdmin?` <button class="btn sm danger" data-refund-pay="${esc(u._id)}" title="Adashib tushgan to‘lovni qaytarish (direktor paroli)">↩ Qaytarish</button>`:''}</td></tr>`; }).join('')}</tbody></table></div></div>` : '';
@@ -15964,6 +15985,9 @@ async function renderPayments(){
         if(pmData && (pmData.cashFrom!==pmData.mB0 || pmData.cashTo!==pmData.mB1)) await load(); else draw();   // sana filtri tozalandi — kassa qatorlari qayta o'qiladi
         const cards=$('#pm-body')?$('#pm-body').querySelectorAll('.card'):[]; const last=cards[cards.length-1]; if(last) last.scrollIntoView({behavior:'smooth',block:'start'}); }); }
     $('#pm-body').querySelectorAll('[data-assign]').forEach(b=>b.addEventListener('click',()=>openAssign(unmatched.find(u=>u._id===b.dataset.assign), students, load)));
+    $('#pm-body').querySelectorAll('[data-unm-m]').forEach(b=>b.addEventListener('click',()=>{ unmM=b.dataset.unmM;
+      $('#pm-body').querySelectorAll('[data-unm-m]').forEach(x=>{ const on=x===b; x.classList.toggle('gold2',on); x.classList.toggle('ghost2',!on); x.setAttribute('aria-pressed',String(on)); });
+      $('#pm-body').querySelectorAll('tr[data-um]').forEach(tr=>{ tr.style.display=(!unmM||tr.dataset.um===unmM)?'':'none'; }); }));
     { const ob=$('#pm-orphan-del'); if(ob) ob.addEventListener('click',async()=>{
       // MUHIM: to'lov TUSHGAN orphanlarni o'chirmaymiz — ular real daromad (hisobotdan yo'qolib ketmasin).
       //   Ismi joriy o'quvchiga mos / noaniq keladiganlari ham ommaviy o'chirilmaydi (qarz haqiqiy bo'lishi mumkin —
