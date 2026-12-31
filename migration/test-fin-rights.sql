@@ -173,7 +173,7 @@ select zz.chk('R9 o''qituvchi buxgalter jadvallarini ko''rmaydi', zz.cnt('U_TCH'
 select zz.chk('V1 buxgalter to''lovlarni payments_acc orqali ko''radi (3), xom payments — 0',
   zz.cnt('U_ACC', 'payments_acc') || '/' || zz.cnt('U_ACC', 'payments'), '^3/0$');
 select zz.chk('V2 payments_acc ustunlari (to''lovchi matni — ism, «sinf», merchant_trans_id; telefon — yo''q; raw — tozalangan)', zz.cols('payments_acc'),
-  '^id,studentId,invoiceId,provider,amount,status,click_trans_id,merchant_prepare_id,merchant_confirm_id,transId,matched,createdAt,statusAt,cashDocId,fiscalNo,receivedAt,reversedAt,raw$');
+  '^id,studentId,invoiceId,provider,amount,status,click_trans_id,merchant_prepare_id,merchant_confirm_id,transId,matched,createdAt,statusAt,cashDocId,fiscalNo,receivedAt,reversedAt,lateMatchDay,raw$');
 -- "receivedAt" / "reversedAt" (F3.1, fin-prereq.sql) — kassa kuni yakunlangan payt bo'yicha, provayder qaytarishi qaytarilgan kunida:
 --   buxgalterning kassa hisoboti (sahifa — cashByMethod) app.fin_receipts bilan bir xil bo'lishi uchun ko'rinishda (avval "receivedAt"
 --   faqat Telegram hisoboti oynasi uchun edi va istisnoda turardi).

@@ -121,7 +121,7 @@ select zz.chk('A4 boshlang''ich qoldiq (sanalgan pul) karrali emas — rad, eng 
   '^ERR 22023 \[kassa:step\] Sanalgan qoldiq: naqd summa 500 so''mga karrali bo''lishi kerak\. 5 000 003 so''m emas, 5 000 000 yoki 5 000 500 so''m yozing$');
 select zz.chk('A5 karrali summa — o''tadi', zz.as('U_DIR', $q$select public.kassa_opening_set('{"amount":5000000,"startDay":"2027-01-04"}')::text$q$), '"ok": true');
 select zz.put('cp_bank', zz.as('U_FM', $q$select public.fin_counterparty_save(null, 'bank', 'Sinov Bank', '')::text$q$));
-select zz.chk('A6 kassa holatida qadam bor (sahifa shu bilan ishlaydi)', zz.st('cashStep') || ':' || zz.st('version'), '^500:77$');
+select zz.chk('A6 kassa holatida qadam bor (sahifa shu bilan ishlaydi)', zz.st('cashStep') || ':' || zz.st('version'), '^500:78$');
 
 -- ---------- (B) kirim va chiqim so'rovi ----------
 select zz.chk('B1 egasining holati: «Bankka topshirish» 3 so''m ortiq bilan — rad (kassir), hujjat yozilmaydi; pastki summa 0 bo''lsa faqat yuqorisi taklif qilinadi',
