@@ -5406,6 +5406,18 @@ Egasi (2026-12-30): «Briktirilmay qolgan to'lovlar qaysi oyda tushganini ko'rin
   ishga tushirilmadi. Haqiqiy brauzer, telefon va jonli saytda sinalmagan.
 - **Avvaldan bor cheklov:** tanlangan oyda birorta ham hisob-faktura bo'lmasa, sahifa bu ro'yxatni ko'rsatmaydi (yanvar boshida — oyni dekabrga qaytaring).
 
+## 161b) Oylik hisobot jadvalida qidiruv va filtr — 2026-12-31 (saytga hali chiqmagan)
+
+Egasi (2026-12-31): xodimni «Familiya Ism» bilan qidirganda bazada chiqmadi — «bu bo'limga ham qidiruv va filtr qo'yib ber».
+
+- **Xodimlar → «Oylik hisobot»:** jadval tepasida qidiruv (ism so'zlari istalgan tartibda; katta-kichik harf, apostrof turi, kirill / lotin va x / h farqsiz;
+  Kamera ID, maosh ID, lavozim), «lavozim» va «davomat» filtrlari, «Tozalash». Qator qayta chizilmaydi — faqat yashiriladi.
+- **Kamera ID'si yo'q xodim** jadvalga kirmaydi (avvaldan shunday) — qidirilsa, jadval tepasida alohida ko'rinadi, «💵 Oylik» / ✏️ tugmasi bilan (huquq — o'sha).
+- **«Maosh berish»:** «Xodim» ro'yxati ustida shu qidiruv; tanlash — ro'yxatning o'z change hodisasi orqali.
+- **Faqat sahifa** (`admin.html`, SA-QIDIRUV bloki): hisob, PDF, vedomost, saqlash, baza va server o'zgarmadi; `SERVER_VER` avvalgidek (76).
+- **Sinov:** `oylik-qidiruv.test.mjs`; butun sahifa jsdom'da (soxta baza) eski sahifa bilan solishtirildi — jadval, PDF, oyna raqamlari va yuborilgan so'rovlar bir xil.
+  Haqiqiy brauzer, telefon va jonli saytda sinalmagan.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

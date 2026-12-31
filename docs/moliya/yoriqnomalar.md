@@ -110,6 +110,9 @@ tizim «… so‘m qabul qilinsinmi?» deb so‘raydi — raqamni qayta tekshiri
    turi o‘zgargan bo‘lsa (endi yuridik shaxs hisoblansa) yoki chegara pasaytirilgan bo‘lsa pul berilmaydi: so‘rov o‘zi Direktor
    tasdig‘iga qaytadi (qizil xabar) — Direktor tasdiqlagach pulni bering.
 
+**Xodimni topish.** «Xodimlar davomati» → «Oylik hisobot» jadvali tepasida qidiruv (ism va familiya istalgan tartibda, ID), lavozim va davomat filtri bor.
+Kamera ID’si kiritilmagan xodim jadvalda yo‘q, qidirilganda alohida ko‘rinadi. «Maosh berish» oynasida ham shu qidiruv. Filtr PDF, vedomost va summalarni o‘zgartirmaydi.
+
 **Oylik vedomosti (reliz 66).** HR ma’lumotni yuborgach: «Xodimlar davomati» → «Oylik hisobot» → oyni tanlang → vedomost kartasida
 hisob-kitobni tekshirib vedomostni tayyorlang va moliya menejeriga yuboring. U tasdiqlagach — Direktor imzolaydi va tizimda tasdiqlaydi.
 Qaytarilsa — sababi kartada: tuzatib qayta yuborasiz (yangi versiya, 3 ish kuni qaytadan).

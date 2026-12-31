@@ -10442,6 +10442,67 @@ async function payrollGateInfo(mm, tid){
   if(line.needsDirector && !line.directorOkAt) return { newRule:true, ok:false, msg:'HR / Moliya menejerining o‘z maoshi — avval Direktor tasdiqlaydi («Tasdiqlash» bo‘limi)' };
   return { newRule:true, ok:true, line };
 }
+// SA-QIDIRUV:BEGIN — «Oylik hisobot» jadvali va «Maosh berish» oynasi uchun qidiruv / filtr (egasi, 2026-12-31: «Bazada chiqmadi. Bu bo'limga ham
+//   qidiruv va filtr qo'yib ber»). Ism so'zlari istalgan tartibda («Familiya Ism» = «Ism Familiya»), qisman ham; katta-kichik harf, apostrof turi va
+//   kirill / lotin farqsiz. Raqam — jadvalda ko'rinadigan ID (Kamera ID) boshidan, «IQX-010» ko'rinishida — maosh ID; Kamera ID ko'rinmaydigan
+//   ro'yxatlarda (payNum) faqat raqam ham maosh ID'ni topadi. Faqat KO'RINISH: hisob, PDF, vedomost va saqlanadigan yozuvlarga ta'siri yo'q.
+function saQNorm(s){ return translitLat(String(s==null?'':s).normalize('NFC')).replace(/[ʻʼʹʽ'‘’‛`´′]/g,'').replace(/x/g,'h'); }   // x = h: «Abduraxmonov» / «Abdurahmonov»
+function saQWords(s){ return saQNorm(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean); }
+function saQKey(p){ const c=x=>saQNorm(x).replace(/[^\p{L}\p{N}]/gu,''), cam=c(p.cam), pay=c(p.id), d=p.payNum?pay.replace(/^\D+/,''):'';
+  return { name:saQWords(p.name), pos:saQWords(p.pos), pay, num:[cam, d, d.replace(/^0+/,'')].filter(Boolean) }; }
+function saQParse(q){ const t=saQNorm(q).split(/[^\p{L}\p{N}-]+/u).filter(x=>/[\p{L}\p{N}]/u.test(x)), num=x=>/\d/.test(x), any=t.some(num);
+  const out=[]; t.forEach(x=>{ if(num(x)) out.push({ id:x.replace(/-/g,'').replace(/^id(?=\d)/,'') }); else x.split('-').filter(Boolean).forEach(w=>{ if(!(any && w==='id')) out.push({ w }); }); }); return out; }
+// k — saQKey natijasi, qs — saQParse natijasi.
+function saQHit(k, qs){ return qs.every(t=>t.id ? (k.num.some(n=>n.startsWith(t.id)) || (/\D/.test(t.id) && k.pay.startsWith(t.id))) : (k.name.some(n=>n.includes(t.w)) || k.pos.some(n=>n.startsWith(t.w)))); }
+const SA_FST=[['abs','Ruxsatsiz kelmagan kuni bor',o=>o.absent>0],['late','Kechikkan',o=>o.dm.late>0],['early','Erta ketgan',o=>o.dm.early>0],
+  ['leave','Ruxsat, kasallik yoki ta’tilda bo‘lgan',o=>(o.ruhsat||0)+(o.kasallik||0)+(o.mehnat||0)>0],['ded','Oyligidan ushlangan',o=>o.dm.total>0],['noded','Oyligidan ushlanmagan',o=>!(o.dm.total>0)]];
+// Jadvalga kirmaganlar: Kamera ID'si yo'q kartalar (saBuildRoster ularni olmaydi) — qidiruvda alohida ko'rsatiladi, «topilmadi» bo'lib qolmasin.
+function saNoCam(staff, teachers){ const f=(l,rt,pid,pos)=>(l||[]).filter(x=>!String(x.cameraId||'').trim()).map(x=>({ refType:rt, refId:String(x._id), id:String(x[pid]||x._id), name:x.name||'', pos:pos(x), cam:'', payNum:true, gone:x.payStatus==='chiqdi' }));
+  return f(staff,'staff','staffId',x=>x.position||'Xodim').concat(f(teachers,'teacher','teacherId',()=>'O‘qituvchi')).sort((a,b)=>a.name.localeCompare(b.name)); }
+function saFilterBar(rows){
+  const pos=new Map(); rows.forEach(o=>{ const l=String(o.r.pos||'').trim(), k=saQWords(l).join(' '); if(!k) return; const e=pos.get(k)||{ l, n:0 }; e.n++; pos.set(k,e); });
+  const st='flex:1 1 170px;width:auto;min-width:0';
+  return `<div id="sa-fbar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px 20px;max-width:1040px">
+      <input id="sa-q" class="search-inp" type="text" placeholder="Qidiruv: ism, familiya yoki ID…" aria-label="Xodimni qidirish" autocomplete="off" style="flex:2 1 230px;width:auto;min-width:0">
+      <select id="sa-fpos" class="search-inp" aria-label="Lavozim bo‘yicha filtr" style="${st}"><option value="">Barcha lavozimlar</option>${[...pos.entries()].sort((a,b)=>b[1].n-a[1].n||a[1].l.localeCompare(b[1].l)).map(([k,e])=>`<option value="${esc(k)}">${esc(e.l)} (${e.n})</option>`).join('')}</select>
+      <select id="sa-fst" class="search-inp" aria-label="Davomat bo‘yicha filtr" style="${st}"><option value="">Davomat: hammasi</option>${SA_FST.map(([k,l,f])=>`<option value="${k}">${esc(l)} (${rows.filter(f).length})</option>`).join('')}</select>
+      <button type="button" class="btn sm ghost" id="sa-fclr" style="display:none">✕ Tozalash</button>
+      <div id="sa-finfo" class="small muted" role="status" style="flex:1 0 100%;display:none"></div>
+      <div id="sa-fout" style="flex:1 0 100%;display:none"></div>
+    </div>`; }
+// Qatorlar qayta chizilmaydi — faqat yashiriladi (tugmalar, yorliqlar va raqamlar o'z joyida qoladi). acts(p) — jadvalda yo'q xodim uchun tugmalar.
+function saFilterWire(root, rows, outside, acts){
+  const el=id=>root.querySelector('#'+id), q=el('sa-q'), fp=el('sa-fpos'), fs=el('sa-fst'); if(!q) return;
+  const trs=[...root.querySelectorAll('tr[data-sai]')], wrap=trs[0]&&trs[0].closest('.tablewrap');
+  const keys=rows.map(o=>saQKey({ name:o.r.name||o.r.cam, pos:o.r.pos, cam:o.r.cam, id:o.r.payId })), okeys=outside.map(saQKey), pk=k=>k.pos.join(' ');
+  const draw=()=>{
+    const qs=saQParse(q.value), p=fp.value, s=(SA_FST.find(x=>x[0]===fs.value)||[])[2], on=!!(qs.length||p||s);
+    let n=0, nq=0; trs.forEach(tr=>{ const i=Number(tr.dataset.sai), hq=saQHit(keys[i], qs), ok=hq && (!p||pk(keys[i])===p) && (!s||s(rows[i])); if(hq) nq++; if(ok) n++; tr.style.display=ok?'':'none'; });
+    const outQ=qs.length ? outside.filter((x,i)=>saQHit(okeys[i], qs)) : [], out=s ? [] : outQ.filter(x=>!p||saQWords(x.pos).join(' ')===p), hid=nq+outQ.length-n-out.length;
+    if(wrap) wrap.style.display=n?'':'none';
+    el('sa-fclr').style.display=on?'':'none';
+    const info=el('sa-finfo'); info.style.display=on?'':'none';
+    info.innerHTML=!on ? '' : (n ? `${rows.length} xodimdan <b>${n}</b> tasi ko‘rinmoqda. PDF hisobot va vedomostga hamma xodim kiradi.` : (out.length ? 'Jadvalda mos xodim yo‘q.' : 'Mos xodim topilmadi.'))
+      +((p||s)&&qs.length&&hid>0 ? ` Shu ismga mos yana ${hid} kishi filtr sababli ko‘rinmayapti.` : '');
+    const box=el('sa-fout'); box.style.display=out.length?'':'none';
+    box.innerHTML=!out.length ? '' : `<div class="small" style="border:1px solid #F0D9A8;background:#FFFBEB;border-radius:12px;padding:10px 14px"><b>Bu jadvalda yo‘q: Kamera ID kiritilmagan</b>${out.slice(0,20).map(x=>`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><span style="flex:1 1 150px">${esc(x.name||x.id)} <span class="muted">${esc(x.pos)} · ${esc(x.id)}${x.gone?' · ishdan chiqqan':''}</span></span><span style="display:flex;gap:8px">${acts(x)}</span></div>`).join('')}${out.length>20?`<div class="muted" style="margin-top:8px">Yana ${out.length-20} ta. Ismni to‘liqroq yozing.</div>`:''}</div>`; };
+  [q,fp,fs].forEach(x=>{ fmemApply(x.id); if(x!==q && x.selectedIndex<0) x.value=''; x.addEventListener(x===q?'input':'change', draw); });   // qayta yuklanganda (oylik berilgach, oy almashganda) filtr saqlanadi
+  el('sa-fclr').onclick=()=>{ [q,fp,fs].forEach(x=>{ x.value=''; FILTER_MEM[x.id]=''; }); draw(); q.focus(); };
+  draw();
+}
+// «Maosh berish» oynasi: qidiruvdan tanlangan xodim ro'yxatning (#sp-t) o'zida tanlanadi va uning odatdagi change hodisasi ishlaydi — hisob o'zgarmagan.
+function spSearchWire(payees){
+  const inp=$('#sp-q'), box=$('#sp-q-list'), sel=$('#sp-t'); if(!inp||!box||!sel) return;
+  const keys=payees.map(p=>saQKey({ name:p.name, pos:p.kind==='teacher'?'O‘qituvchi':'', cam:p.cameraId, id:p.id, payNum:true }));
+  const pick=i=>{ inp.value=''; box.innerHTML=''; if(sel.selectedIndex===i) return; sel.selectedIndex=i; sel.dispatchEvent(new Event('change')); };
+  const hits=()=>{ const qs=saQParse(inp.value); return qs.length ? payees.map((p,i)=>i).filter(i=>saQHit(keys[i], qs)) : []; };
+  inp.addEventListener('input', ()=>{ const h=hits(); if(!inp.value.trim()){ box.innerHTML=''; return; }
+    box.innerHTML=h.slice(0,20).map(i=>`<button type="button" data-sp-pick="${i}" style="display:block;width:100%;text-align:left;font:inherit;background:#fff;color:inherit;padding:8px 10px;border:1px solid var(--border-2);border-radius:8px;margin-bottom:4px;cursor:pointer"><b>${esc(payees[i].name)}</b> <span class="small muted">${esc(payees[i].id)}${payees[i].cameraId?` · Kamera ID ${esc(payees[i].cameraId)}`:''}</span></button>`).join('')
+      + (h.length>20?`<div class="small muted">Yana ${h.length-20} ta. Ismni to‘liqroq yozing.</div>`:'') || '<div class="small muted">Topilmadi.</div>';
+    box.querySelectorAll('[data-sp-pick]').forEach(b=>{ b.onclick=()=>pick(Number(b.dataset.spPick)); }); });
+  inp.addEventListener('keydown', e=>{ if(e.key!=='Enter') return; e.preventDefault(); const h=hits(); if(h.length===1) pick(h[0]); });
+}
+// SA-QIDIRUV:END
 async function renderStaffAttendance(){
   const canEdit = SESSION.isAdmin || SESSION.role==='hr';
   $('#view').innerHTML = `<div class="page-head"><h2>Xodimlar davomati</h2></div>
@@ -10701,7 +10762,7 @@ async function renderStaffAttendance(){
     const { roster, bodyRows, readFail, workSet, camDown, monHol, dupIds, idOwners, leaves } = C;
     const dupCard=dupIds.length?`<div class="card" style="margin-bottom:12px;border-left:4px solid #B42318;background:#FFF5F5;padding:12px 16px"><b style="color:#B42318">⛔ Takroriy ID — maosh/avans aralashadi:</b> ${dupIds.map(k=>`<b>${esc(k)}</b> (${idOwners[k].map(n=>esc(n)).join(', ')})`).join('; ')}.<div class="small muted" style="margin-top:4px">Shu ID'li xodimlarga maosh berish BLOKLANGAN. Bir martalik tuzatish: ✏️ bilan kartani oching → «Yangi noyob ID berish». O‘qituvchi + xodim juftligida tugma prefiksi jadvaliga mos KELMAYDIGAN kartada (IQT- ID’li xodim yoki IQX- ID’li o‘qituvchi); prefiksi mos karta ID’ni saqlaydi. Keyin ID pasport kabi o‘zgarmaydi. Eski maosh/avans yozuvlari eski ID'da qoladi — kerak bo‘lsa Buxgalteriyada tekshiring.</div></div>`:'';
     const camDownCard=camDown.size?`<div class="card" style="margin-bottom:12px;border-left:4px solid #B45309;background:#FFFBEB;padding:12px 16px"><b>📷 Kamera ishlamagan kunlar:</b> ${[...camDown].sort().map(d=>esc(d.slice(8))+'.'+esc(d.slice(5,7))).join(', ')}.<div class="small muted" style="margin-top:4px">Bu kunlarda ishlashi kerak bo‘lganlarning 30% dan kami kamerada ko‘ringan (kamera yoki internet uzilgan bo‘lishi mumkin). Shuning uchun skani yo‘q xodimga yo‘qlama yozilmadi va maoshidan ushlanmadi. Kimdir haqiqatan kelmagan bo‘lsa, ruxsat yoki «O‘z hisobidan» belgisi bilan kiriting.</div></div>`:'';
-    const bodyHtml = bodyRows.map(o=>`<tr>
+    const bodyHtml = bodyRows.map((o,i)=>`<tr data-sai="${i}">
         <td data-label="Xodim">${esc(o.r.name||o.r.cam)}${personRules(o.r).flexible?` <span class="chip" style="background:#EAF4FF;color:#0369A1;font-size:11px" title="Erkin ish soati — kech/erta/yo‘qlama kesilmaydi">⏱ Erkin</span>`:''}<div class="small muted">${esc(o.r.pos)} · ID ${esc(o.r.cam)}</div></td>
         <td data-label="Ishlagan kun" style="font-variant-numeric:tabular-nums">${o.present||'<span class="muted">0</span>'}</td>
         <td data-label="Ish vaqti">${o.workMin?fmtDur(o.workMin):'<span class="muted">—</span>'}</td>
@@ -10727,6 +10788,7 @@ async function renderStaffAttendance(){
     const failCard=readFail.length?`<div class="card" style="margin-bottom:12px;border-left:4px solid #B45309;background:#FFFBF2;padding:12px 16px"><b style="color:#B45309">⚠️ O‘qilmadi: ${readFail.map(x=>esc(x)).join(', ')}</b> — quyidagi ushlanma/qoldiq raqamlari TO‘LIQ EMAS. Sahifani yangilang.</div>`:'';
     $('#sa-body').innerHTML='<div id="pr-card"></div>'+failCard+dupCard+camDownCard+`<div class="card">
       <div class="cls-card-head"><h3>${esc(mon)}</h3><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="cls-count">${roster.length} xodim · ish kunlari (shu kungacha): ${workSet.size} (Dush–Juma)${monHol.length?` · 🎉 bayram / ta’til: ${holRuns(monHol).map(g=>esc((g.from===g.to?g.from.slice(8):g.from.slice(8)+'–'+g.to.slice(8))+' '+g.name)).join(', ')}`:''}</span>${roster.length?`<button class="btn sm gold" id="sa-pdf" title="Oylik davomat hisobotini PDF/chop etish — kechikish, tanaffus, ushlanma, oylik">🖨 PDF / Hisobot</button>`:''}</div></div>
+      ${roster.length?saFilterBar(bodyRows):''}
       ${!roster.length?`<div class="empty" style="padding:20px">Xodimlarga «Kamera ID» kiriting — hisobot shundan keyin chiqadi.</div>`:
       `<div class="tablewrap"><table><thead><tr><th>Xodim</th><th>Ishlagan kun</th><th>Ish vaqti</th><th>Tanaffus</th><th>Ruxsat (haqsiz)</th><th>Haqli ta’til</th><th>Ruxsatsiz</th><th>O‘rt. kelish</th><th>Kechikish</th><th>Erta ketish</th><th>Ushlanma</th><th>O‘rinbosarlik</th><th>Oylik (hisob)</th></tr></thead><tbody>${bodyHtml}</tbody></table></div>
       <div class="small muted" style="padding:10px 16px"><b>Oylik SOATBAY hisoblanadi:</b> soatlik stavka = oylik ÷ (oydagi ish kunlari × kunlik sof soat). Kunlik sof soat = ish vaqti − ruxsat etilgan tanaffus (masalan 08:00–17:00, 1 soat tushlik → 8 soat). Xodim qancha soat ishlasa — shuncha oylik. <b>Ushlanma</b> = ishlamagan vaqt shu soatbay stavkada: yo‘qlama (to‘liq kun) + kech kelish (${SA_RULES.lateGraceMin} daq grace keyin) + erta ketish (${SA_RULES.earlyGraceMin} daq grace keyin) + «O‘z hisobidan» chiqish (kiritilgan daqiqa). «Sababli» chiqish — kesilmaydi. <b>«O‘rinbosarlik»</b> = kelmagan o‘qituvchi o‘rniga dars o‘tib bergan o‘qituvchi(lar)ga HAR o‘tilgan dars uchun qat'iy haq (standart <b>40 000 so‘m</b>, «Narx jadvali»da sozlanadi) qo‘shiladi. Bir kunda bir nechta o‘qituvchi bo‘lishi mumkin — har biri o‘z dars soni uchun. Kelmaganning o‘sha kungi oyligi davomat orqali alohida to‘liq ushlanadi. Kunlik hisobotda, «Kelmadi» qatorida «↪ O‘rnini bosgan» tugmasi bilan belgilanadi. <b>Oylik (hisob)</b> = nominal oylik (holat/sana bo‘yicha prorata) − ushlanma + o‘rinbosarlik ± <b>oldingi oylardan qolgan qoldiq</b> (avval kam berilgan maosh kelasi oyga to‘planib boradi — «Maosh berish»da haqiqatda berilgan summa kiritiladi). «Ruxsatsiz» = ish kuni bo‘lib kelmagan va ruxsat/kasallik kiritilmagan kunlar. <b>Xodimga shaxsiy ish vaqti/ish kunlari belgilansa — o‘shalar qo‘llanadi</b> (xodim kartochkasida). Maosh berishda avtomatik ayiriladi (tahrirlasa bo‘ladi).</div>`}
@@ -10735,6 +10797,7 @@ async function renderStaffAttendance(){
       <div class="cls-card-head"><h3>Oydagi ruxsat / kasalliklar</h3><span class="cls-count">${lvSorted.length} ta</span></div>
       ${lvSorted.length?`<div class="tablewrap"><table><thead><tr><th>Xodim</th><th>Tur</th><th>Dan</th><th>Gacha</th><th>Sabab</th>${canEdit?'<th></th>':''}</tr></thead><tbody>${lvRows}</tbody></table></div>`:`<div class="empty" style="padding:16px">Bu oyda ruxsat/kasallik kiritilmagan.${canEdit?' «+ Ruxsat / Kasallik» tugmasi bilan qo‘shing.':''}</div>`}
     </div>`;
+    saFilterWire($('#sa-body'), bodyRows, saNoCam(C.staff, C.teachers), x=>(canPaySalary()?`<button class="btn sm gold" data-paysal="${esc(x.id)}" data-payref="${esc(x.refType)}:${esc(x.refId)}" title="Oylik berish + chek (shu xodimga)">💵 Oylik</button>`:'')+(canEdit?`<button class="btn sm" data-editperson="${esc(x.refType)}:${esc(x.refId)}" title="Xodimni tahrirlash">✏️</button>`:''));
     if(canEdit) $('#sa-body').querySelectorAll('[data-lvdel]').forEach(b=>b.onclick=async()=>{ if(!confirm('Ushbu yozuv o‘chirilsinmi?')) return; try{ await deleteDoc(doc(db,'staff_leaves',b.dataset.lvdel)); toast('O‘chirildi ✓'); loadMonth(); }catch(e){ toast('Xatolik: '+errMsg(e),true); } });
     // Vedomost (HR → kassir → Moliya menejeri → Direktor) — shu hisobdan; PDF'da «Tayyorladi / Tasdiqladi».
     renderPayrollCard(document.getElementById('pr-card'), mon, C, loadMonth);
@@ -12334,6 +12397,8 @@ async function openSalaryPayout(opts){
   const kHold=kassaHold();   // g9 (g4b qoldig'i): kassa ushlab turilgan — usul tanlanadi (karta / bank yozuvi naqd deb rad etilmasin)
   $('#modal').innerHTML=`<div class="modal-h"><h3>Maosh berish (xodimga)</h3><button class="x" id="m-x">×</button></div>
     <div class="modal-b">
+      <input type="text" id="sp-q" placeholder="Xodimni qidirish: ism, familiya yoki ID…" aria-label="Xodimni qidirish" autocomplete="off" style="${fld};width:100%;margin-bottom:6px">
+      <div id="sp-q-list" style="max-height:190px;overflow:auto;margin-bottom:6px"></div>
       <label class="small" style="font-weight:700;display:flex;flex-direction:column;gap:6px">Xodim<select id="sp-t" style="${fld};background:#fff">${payees.map(p=>`<option value="${esc(p.id)}" ${presel&&String(p.id)===presel?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
       <div class="grid2" style="margin-top:8px">
         <label class="small" style="font-weight:700;display:flex;flex-direction:column;gap:6px">Qaysi oy uchun<input type="month" id="sp-month" value="${esc(M)}" style="${fld}"></label>
@@ -12510,6 +12575,7 @@ async function openSalaryPayout(opts){
         +(dm.camDown?`<br><span style="color:#B45309">📷 ${dm.camDown} kun kamera ishlamagan — o‘sha kunlar yo‘qlama hisoblanmadi</span>`:''); }
     done();
   };
+  spSearchWire(payees);
   $('#sp-t').onchange=()=>{ mthTouched=false; loadDed(); }; $('#sp-month').onchange=()=>{ mthTouched=false; loadDed(); };
   { const hm=$('#sp-hmethod'); if(hm) hm.addEventListener('change', ()=>{ mthTouched=true; paidTouched=false; calc(); }); } if($('#sp-ded')) $('#sp-ded').oninput=calc;
   if($('#sp-paid')) $('#sp-paid').oninput=()=>{ paidTouched=true; carryShow(); };
