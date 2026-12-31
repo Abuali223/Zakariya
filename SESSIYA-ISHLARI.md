@@ -5401,12 +5401,12 @@ Egasi (2026-12-30): «Briktirilmay qolgan to'lovlar qaysi oyda tushganini ko'rin
 - **Oy tugmalari** jadval tepasida: «Avgust 2026 · 2 ta · … so'm». Bosilsa — faqat shu oy; «Hammasi» — qaytadi. Biriktirgandan keyin tanlangan oy saqlanadi, oyda
   to'lov qolmasa — «Hammasi». Qatorlar eskisidan yangisiga.
 - **«Biriktirish» oynasida** — «tushgan kuni».
-- **Faqat sahifa** (`admin.html`): biriktirish, moslash va kassa hisobi, baza, server o'zgarmadi; `SERVER_VER` avvalgidek (76).
+- **Faqat sahifa** (`admin.html`): biriktirish, moslash va kassa hisobi, baza, server o'zgarmadi; `SERVER_VER` ga tegmaydi.
 - **Sinov:** `unm-oy.test.mjs`; sahifa kodi lokal PostgreSQL 16 da (RLS bilan) to'rt rolda — brauzersiz. `e2e-biriktirish.cjs` kengaydi, lekin brauzer yo'qligi uchun
   ishga tushirilmadi. Haqiqiy brauzer, telefon va jonli saytda sinalmagan.
 - **Avvaldan bor cheklov:** tanlangan oyda birorta ham hisob-faktura bo'lmasa, sahifa bu ro'yxatni ko'rsatmaydi (yanvar boshida — oyni dekabrga qaytaring).
 
-## 161b) Davr yopilgandan keyin ham to'lov biriktirish (reliz 77) — 2026-12-31 (tayyor, chiqarilmagan)
+## 161b) Davr yopilgandan keyin ham to'lov biriktirish (reliz 77) — 2026-12-31
 
 Egasi (2026-12-31): «briktirishdan boshqa ishlarni quluflasak bo'laveradi. faqat briktish qolsin. … kelasi oylarda ham shunday bo'lsa, barcha oylarniki solishtirib
 briktirib chiqaveramiz.»
@@ -5423,7 +5423,19 @@ briktirib chiqaveramiz.»
   «o'quv to'lovi» bo'lib ko'rinadi).
 - **Sinov:** `test-qulf-biriktirish.sql`, `test-qulf-biriktirish-race.sh`, `qulf-biriktirish.test.mjs`; hamma SQL va node to'plamlari. Haqiqiy brauzerda va jonli bazada sinalmagan.
 
-## 162) To'lovlar, xavfsizlik, yangilash tartibi (reliz 78) — 2026-12-29 (saytga hali CHIQARILMAGAN)
+## 161c) Oylik hisobot jadvalida qidiruv va filtr — 2026-12-31
+
+Egasi (2026-12-31): xodimni «Familiya Ism» bilan qidirganda bazada chiqmadi — «bu bo'limga ham qidiruv va filtr qo'yib ber».
+
+- **Xodimlar → «Oylik hisobot»:** jadval tepasida qidiruv (ism so'zlari istalgan tartibda; katta-kichik harf, apostrof turi, kirill / lotin va x / h farqsiz;
+  Kamera ID, maosh ID, lavozim), «lavozim» va «davomat» filtrlari, «Tozalash». Qator qayta chizilmaydi — faqat yashiriladi.
+- **Kamera ID'si yo'q xodim** jadvalga kirmaydi (avvaldan shunday) — qidirilsa, jadval tepasida alohida ko'rinadi, «💵 Oylik» / ✏️ tugmasi bilan (huquq — o'sha).
+- **«Maosh berish»:** «Xodim» ro'yxati ustida shu qidiruv; tanlash — ro'yxatning o'z change hodisasi orqali.
+- **Faqat sahifa** (`admin.html`, SA-QIDIRUV bloki): hisob, PDF, vedomost, saqlash, baza va server o'zgarmadi; `SERVER_VER` ga tegmaydi.
+- **Sinov:** `oylik-qidiruv.test.mjs`; butun sahifa jsdom'da (soxta baza) eski sahifa bilan solishtirildi — jadval, PDF, oyna raqamlari va yuborilgan so'rovlar bir xil.
+  Haqiqiy brauzer, telefon va jonli saytda sinalmagan.
+
+## 162) To'lovlar, xavfsizlik, yangilash tartibi (reliz 78) — 2026-12-29
 
 Rejaning 2-bosqichi (§161 dagi topshiriq bo'yicha).
 
@@ -5447,7 +5459,7 @@ Rejaning 2-bosqichi (§161 dagi topshiriq bo'yicha).
   fakturalarni yana 1 so'mgacha aniq summaga qaytaradi. Shuning uchun reliz chiqqach xodimlar sahifani yangilashi shart; qaytarilgan bo'lsa — bu tugma bosilmaydi yoki shu oqibati bilan bosiladi.
 - **Sinov:** SQL 96 to'plam, node 102 fayl, sahifa ssenariylari 44 o'tish (brauzersiz, joylashuv o'lchovlarisiz), 23d0a9c dan yangilash. Haqiqiy brauzer, Click, SMS va jonli server bilan sinalmagan.
 
-## 163) Panel, baza va tezlik (reliz 79) — 2026-12-29 (saytga hali CHIQARILMAGAN)
+## 163) Panel, baza va tezlik (reliz 79) — 2026-12-29
 
 Rejaning 3-bosqichi (§161 dagi topshiriq bo'yicha).
 
