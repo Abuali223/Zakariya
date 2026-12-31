@@ -13502,6 +13502,8 @@ function splitAllocsExact(picked, total){
   const sum2=allocs.reduce((a,x)=>a+x.amount,0);
   return { allocs, ok: Math.abs(sum2-total)<0.005 && allocs.every(a=>a.amount>0) };
 }
+// Yopilgan davrda tushgan to'lov biriktirildi (server «late» — biriktirilgan kun, fin-period.sql): yopilgan oy raqamlari o'zgarmaydi — shuni aytamiz.
+const lateNote=r=>(r&&r.late)?` (${fmtDayUz(r.late)} sanasi bilan; yopilgan oy hisoboti o‘zgarmadi)`:'';
 // Biriktirilmagan Click to'lovini o'quvchiga QO'LDA biriktirish (balansga qo'llash).
 async function openAssign(payment, students, reload){
   if(!payment) return;
@@ -13564,7 +13566,7 @@ async function openAssign(payment, students, reload){
         catch(e2){ try{ await updateDoc(doc(db,'payments',payment._id),{ matched:false, studentId:'', status:'unmatched' }); }catch(_){} throw e2; }
         r={ok:true}; }
       if(!(r&&r.ok)){ busy=false; toast(r&&r.reason==='not-unmatched'?`Bu to‘lov allaqachon «${r.status}» holatida (boshqa xodim biriktirgan/qaytargan) — biriktirilmadi.`:('Biriktirilmadi: '+((r&&(r.reason||r.error))||'xato')),true); if(reload) reload(); return; }
-      toast('To‘lov biriktirildi ✓'); closeModal(); if(reload) reload();
+      toast('To‘lov biriktirildi ✓'+lateNote(r)); closeModal(); if(reload) reload();
     }catch(e){ busy=false; toast('Xatolik: '+errMsg(e),true); } };   // izohli rad etish (masalan fin:locked — yopilgan davr) — matni bilan
 
   // ---- Bir nechaga bo'lib (split): har o'quvchiga qismini ----
@@ -13577,7 +13579,7 @@ async function openAssign(payment, students, reload){
     try{
       const res=await rpc('split_payment', { p_pay_id:String(payment._id), p_provider:payment.provider||'click', p_allocs:allocs });
       if(res && res.ok===false){ throw new Error(res.reason||res.error||'split-failed'); }
-      toast((res&&res.dup)?'Allaqachon bo‘lingan ✓':'To‘lov bo‘lib biriktirildi ✓'); closeModal(); if(reload) reload();
+      toast((res&&res.dup)?'Allaqachon bo‘lingan ✓':'To‘lov bo‘lib biriktirildi ✓'+lateNote(res)); closeModal(); if(reload) reload();
     }catch(e){ busy=false; if(dob){ dob.disabled=false; dob.textContent='Bo‘lib biriktirish'; } toast('Xatolik: '+errMsg(e),true); } };
 
   const updateFoot=()=>{

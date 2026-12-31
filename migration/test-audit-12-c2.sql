@@ -8,7 +8,7 @@
 --   (D) R4-7  reverse_payment provayder qaytarishida to'lovning O'Z taqsimoti bo'yicha qaytaradi (naqd to'langan faktura qarzga aylanmaydi;
 --             avans qismi — avansdan; avans keyin boshqa oyga sarflangan bo'lsa — «unrecovered», qo'lda qaytarish navbati);
 --   (E) R4-6  split_payment yig'indisi tiyin aniqligida (± 0.5 emas) — qoldiq yo'qolmaydi, bosh kitob taqsimotni ko'radi;
---   (F) R4-5  split_payment yopilgan davr qulfini tekshiradi (assign_payment kabi).
+--   (F) R4-5  split_payment yopilgan davrda assign_payment kabi (reliz 77 dan — ikkalasi ham ochiq, test-qulf-biriktirish.sql).
 --   R8-7 (reattribute_avans / split_payment o'zaro qulflanishi) — parallel seanslar kerak: migration/test-audit-12-c2-race.sh.
 --   Har chaqiruv haqiqiy rol bilan (authenticated + JWT sub) — RLS va GRANT haqiqiy. SYSTEM — to'lov serveri (service_role da'vosi).
 --   Migratsiya EMAS (run-all.sql'da yo'q). FAQAT BO'SH sinov bazasida, kanonik zanjirdan keyin:
@@ -251,19 +251,18 @@ select zz.chk('E03 bosh kitob: bo''lingan to''lov taqsimoti mos — «pay_alloc_
             where l.account = '4010' and l.credit > 0 and l.analytics ->> 'PAY' = 'click_c2s01'$q$),
   '^0 \| - \| T-G=500000,T-H=500000.4$');
 
--- ===== (F) R4-5: bo'lish yopilgan davr qulfini tekshiradi =====
+-- ===== (F) R4-5 → reliz 77: yopilgan davr tushumini bo'lish = biriktirish kabi (ikkalasi ham ochiq; belgisi bilan) =====
 select zz.clock('2027-02-03 10:00+05');
 select zz.chk('F01 Direktor yanvarni yopdi (31.01 gacha)', zz.js(zz.as('U_DIR', $q$select public.fin_period_lock('2027-01-31', 'Yanvar yopildi; biriktirilmagan: 2 ta')::text$q$)) ->> 'lockedThrough', '^2027-01-31$');
-select zz.chk('F02 yopilgan davr (20.01) tushumini biriktirish ham, BO''LISH ham — rad (fin:locked); hech narsa yozilmadi',
-  zz.as('U_KAS', $q$select public.assign_payment('click_c2s02','T-Y')::text$q$) || ' | '
-  || zz.as('U_KAS', $q$select public.split_payment('click_c2s03','click','[{"sid":"T-Y","amount":300000},{"sid":"T-Z","amount":300000}]')::text$q$) || ' | '
-  || zz.p('click_c2s03') || ' | ' || zz.q($q$select count(*) from public.payments where id like 'click_c2s03:s:%'$q$) || ' | ' || zz.inv('T-Y__2027-01') || ' ' || zz.inv('T-Z__2027-01'),
-  '^ERR 42501 \[fin:locked\].* \| ERR 42501 \[fin:locked\] To‘lov \(20\.01\.2027 kuni\) yopilgan davrga tegishli.* \| unmatched:click:600000:- \| 0 \| T-Y__2027-01=pending:0/1000000 T-Z__2027-01=pending:0/1000000$');
-select zz.chk('F03 Direktor davrni sababi bilan qayta ochgach — bo''lish o''tadi',
-  left(zz.as('U_DIR', $q$select public.fin_period_lock('2026-12-31', 'Sinov: yanvar tushumi biriktiriladi')::text$q$), 0)
-  || zz.jf(zz.as('U_KAS', $q$select public.split_payment('click_c2s03','click','[{"sid":"T-Y","amount":300000},{"sid":"T-Z","amount":300000}]')::text$q$), 'ok') || ' | '
-  || zz.inv('T-Y__2027-01') || ' ' || zz.inv('T-Z__2027-01'),
-  '^true \| T-Y__2027-01=partial:300000/1000000 T-Z__2027-01=partial:300000/1000000$');
+select zz.chk('F02 yopilgan davr (20.01) tushumini biriktirish ham, BO''LISH ham — bugungi sana bilan o''tadi',
+  zz.jf(zz.as('U_KAS', $q$select public.assign_payment('click_c2s02','T-Y')::text$q$), 'late') || ' | '
+  || zz.jf(zz.as('U_KAS', $q$select public.split_payment('click_c2s03','click','[{"sid":"T-Y","amount":300000},{"sid":"T-Z","amount":300000}]')::text$q$), 'late') || ' | '
+  || zz.p('click_c2s03') || ' | ' || zz.q($q$select count(*) from public.payments where id like 'click_c2s03:s:%'$q$) || ' | ' || zz.inv('T-Z__2027-01'),
+  '^2027-02-03 \| 2027-02-03 \| split:click:600000:- \| 2 \| T-Z__2027-01=partial:300000/1000000$');
+select zz.chk('F03 takror — ikkinchi marta qo''llanmaydi',
+  zz.jf(zz.as('U_KAS', $q$select public.split_payment('click_c2s03','click','[{"sid":"T-Y","amount":300000},{"sid":"T-Z","amount":300000}]')::text$q$), 'dup') || ' | '
+  || zz.jf(zz.as('U_KAS', $q$select public.assign_payment('click_c2s02','T-Z')::text$q$), 'reason') || ' | ' || zz.inv('T-Z__2027-01'),
+  '^true \| not-unmatched \| T-Z__2027-01=partial:300000/1000000$');
 
 select case when ok then 'PASS' else 'FAIL' end || ' | ' || name || case when ok then '' else ' | got=' || got || ' | want~' || pat end from zz.res order by n;
 select 'JAMI: ' || count(*) filter (where ok) || ' PASS / ' || count(*) filter (where not ok) || ' FAIL' from zz.res;

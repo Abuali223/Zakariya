@@ -5406,6 +5406,23 @@ Egasi (2026-12-30): «Briktirilmay qolgan to'lovlar qaysi oyda tushganini ko'rin
   ishga tushirilmadi. Haqiqiy brauzer, telefon va jonli saytda sinalmagan.
 - **Avvaldan bor cheklov:** tanlangan oyda birorta ham hisob-faktura bo'lmasa, sahifa bu ro'yxatni ko'rsatmaydi (yanvar boshida — oyni dekabrga qaytaring).
 
+## 161b) Davr yopilgandan keyin ham to'lov biriktirish (reliz 77) — 2026-12-31 (tayyor, chiqarilmagan)
+
+Egasi (2026-12-31): «briktirishdan boshqa ishlarni quluflasak bo'laveradi. faqat briktish qolsin. … kelasi oylarda ham shunday bo'lsa, barcha oylarniki solishtirib
+briktirib chiqaveramiz.»
+
+- **Ochiq:** yopilgan davrda tushgan, hali biriktirilmagan to'lovni o'quvchiga biriktirish va bir nechtasiga bo'lish — bitta yoki bir necha oy yopilgandan keyin ham.
+  Kim — avvalgidek: kassir, g'aznachi, Moliya menejeri, Direktor (`assign_payment`, `split_payment`).
+- **Yopiq qoladi:** qaytarish, bekor qilish, biriktirilganini boshqa o'quvchiga o'tkazish, summa / kanal / kun / holat, yangi yozuv, faktura summasi, vedomost.
+- **Sana:** to'lovning o'z kuni o'zgarmaydi; biriktirilgan kun — `payments."lateMatchDay"` (faqat trigger `app.fin_lock_payments` qo'yadi). Sahifa xabarida ham aytiladi.
+- **Yopilgan oy raqamlari:** tushum, kanal solishtiruvi, surat, faktura hisoblanishi, bosh kitob — o'zgarmaydi. Statiya matritsasi (`fin-matrix.sql`): yopilgan oyda
+  «aniqlanmagan» (OP-16) turadi, biriktirilgan oyda OP-16 minus, IN-01 plyus. Boshlang'ich qoldiq (`fin-gl-opening.sql`, a5): biriktirishdan keyin qayta surat
+  olinsa ham biriktirishdan oldingi holat. Bosh kitob — avvaldan bor qoida: tuzatish biriktirilgan kunda (`payment / match` yoki storno + yangi versiya).
+- **O'zgaradi (maqsad shu):** o'quvchining qarzi va avansi, qarzdorlar ro'yxati; o'quvchi ma'lumotnomasida to'lov o'zi tushgan kuni bilan chiqadi.
+- **Baza:** bitta yangi ustun (bo'sh); eski qatorlar o'zgarmaydi. Qaytarish — oldingi zanjir (sinaldi; ustun qoladi, biriktirilganlari joyida; matritsada ular yopilgan oyda
+  «o'quv to'lovi» bo'lib ko'rinadi).
+- **Sinov:** `test-qulf-biriktirish.sql`, `test-qulf-biriktirish-race.sh`, `qulf-biriktirish.test.mjs`; hamma SQL va node to'plamlari. Haqiqiy brauzerda va jonli bazada sinalmagan.
+
 ## Tekshiruv usullari (shu sessiyada ishlatilgan)
 - **PG16** lokal: `migration/run-all.sql` to'liq build + funksional SQL testlar (pul RPC'lari service_role claim bilan).
 - **JS birlik testlari**: haqiqiy funksiyalar `admin.html`dan ajratib olinib (billingInterval/attMetrics/personRules/tzHMParts, Hik id, readBody, redactPII) — barchasi o'tdi.

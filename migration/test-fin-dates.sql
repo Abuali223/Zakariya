@@ -303,12 +303,11 @@ select zz.chk('K04 oy oxiri ro''yxati — biriktirilmagan tushumlar tushgan oy b
 select zz.chk('K05 davr surati: biriktirilmagan to''lov kuni — tushgan kun (yarim tundan o''tgani 1-dekabr)',
   (select string_agg((u ->> 'id') || ' ' || (u ->> 'day'), ', ' order by u ->> 'id') from jsonb_array_elements(app.fin_snapshot_data('2026-12-03') -> 'unmatched') u),
   '^click_a 2026-12-01, un_p 2026-11-30$');
--- davr qulfi: 30-noyabrgacha yopiladi; 30-noyabrda tushgan biriktirilmagan to'lovni biriktirish — rad, yarim tundan o'tganini (1-dekabr) — ruxsat
+-- davr qulfi: 30-noyabrgacha yopiladi; 30-noyabrda tushgan biriktirilmagan to'lovni qaytarish — rad (K09), biriktirish —
+--   biriktirilgan kun belgisi bilan (K11, reliz 77); yarim tundan o'tgani (1-dekabr) — ochiq kunda, belgisiz (K08)
 select zz.clock('2026-12-04 10:00+05');
 select zz.chk('K06 Direktor 30-noyabrgacha yopdi',
   zz.as('U_DIR', $q$select public.fin_period_lock('2026-11-30', 'F3.1 sinovi; biriktirilmagan: 1 ta')::text$q$), '"ok": true');
-select zz.chk('K07 yopilgan kunda (30-noyabr) tushgan biriktirilmagan to''lovni biriktirish — fin:locked',
-  zz.as('U_DIR', $q$select public.assign_payment('un_p', 'IQ-0401')::text$q$), '^ERR 42501 .*yopilgan davr');
 select zz.as('U_DIR', $q$select public.assign_payment('click_a', 'IQ-0401')::text$q$) as asg \gset
 select zz.chk('K08 30-noyabr 23:59:50 da boshlanib 1-dekabrda tushgan to''lov — ochiq kunda: biriktiriladi',
   :'asg' || ' | ' || (select p.status || ' ' || p."studentId" from public.payments p where p.id = 'click_a'),
@@ -321,6 +320,8 @@ update public.payments set status = 'unmatched' where id = 'click_e';
 select zz.chk('K09 kassadan qaytarish so''rovi: yopilgan kunda (30-noyabr) tushgan biriktirilmagan to''lov — fin:locked',
   zz.as('U_DIR', $q$select public.kassa_refund_request('{"target":"payment","id":"un_p","amount":120000,"reason":"Sinov qaytarish","payee":"Sinov Tolovchi","clientRef":"zz-f31-r001"}')::text$q$),
   '^ERR 42501 .*yopilgan davr');
+select zz.chk('K11 o''sha to''lovni biriktirish — mumkin: 4-dekabr belgisi bilan; 1-dekabrda tushgani (K08) — belgisiz',
+  (zz.as('U_DIR', $q$select public.assign_payment('un_p', 'IQ-0401')::text$q$)::jsonb ->> 'late') || ' | ' || coalesce(:'asg'::jsonb ->> 'late', '-'), '^2026-12-04 \| -$');
 select zz.chk('K10 kassadan qaytarish so''rovi: yopilgan kunda boshlanib, ochiq kunda (4-dekabr) tushgan to''lov — so''rov yoziladi',
   zz.as('U_DIR', $q$select public.kassa_refund_request('{"target":"payment","id":"click_e","amount":50000,"reason":"Sinov qaytarish","payee":"Sinov Tolovchi","clientRef":"zz-f31-r002"}')::text$q$),
   '"ok": true');

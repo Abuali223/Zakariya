@@ -19,7 +19,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-matrix.sql ALOHIDA ishga tush
 --                chiqimida (kassadan — KO-2, kassagacha — qaytarishlar jurnali); yagona tushum ta'rifi uni sanamaydi, lekin pul
 --                oqimida ikkala harakat ham bor (aks holda qaytarish juftsiz qolib, sof natija kam chiqardi). F3.1: kun — yakunlangan
 --                payt bo'yicha (app.pay_rday); provayder qaytargan to'lov (holati «reversed», "reversedAt" bor) — tushgan oyida tushum
---                bo'lib qoladi, qaytarilgan oyida o'sha usulda manfiy IN-01 (qaytarish hujjati yo'q — pulni provayder qaytaradi);
+--                bo'lib qoladi, qaytarilgan oyida o'sha usulda manfiy IN-01 (qaytarish hujjati yo'q — pulni provayder qaytaradi).
+--                Reliz 77: davr yopilgandan keyin biriktirilgan to'lov ("lateMatchDay", fin-period.sql) o'z oyida OP-16 bo'lib qoladi —
+--                yopilgan oy ustuni o'zgarmaydi; biriktirilgan oyda OP-16 minus, IN-01 plyus (oy jami — 0; bosh kitobdagi kabi);
 --     xarajatlar — «Buxgalteriya» reyestri: bank, karta, kassagacha naqd, eski yozuv (usuli yo'q — «boshqa») va hisobdor orqali
 --                (avans hisoboti, «Д-» dalolatnoma — pul oldin OP-06 bilan kassadan chiqqan: bu ustun — sarflangan pulning statiyasi,
 --                pul jamiga qo'shilmaydi); statiya — yozuvdagi, yo'q bo'lsa eski toifadan (fin_category_map — «taxminiy» belgisi);
@@ -94,7 +96,7 @@ begin
      where c.status = 'posted' and c.form in ('KO1', 'KO2') and l.cash and not k."isTest" and c."businessDay" between v_from and v_to
     union all
     -- o'quv to'lovlari — kassa orderisiz (qaytarilgani ham — yuqoridagi izoh)
-    select 'payments', 'in', case when p.status in ('unmatched', 'refunded') then 'OP-16' else 'IN-01' end,
+    select 'payments', 'in', case when p.status in ('unmatched', 'refunded') or p."lateMatchDay" is not null then 'OP-16' else 'IN-01' end,
            case lower(coalesce(p.provider, ''))
              when 'cash' then 'cash' when 'naqd' then 'cash' when 'terminal' then 'card' when 'card' then 'card'
              when 'click' then 'online' when 'uzum' then 'online' when 'payme' then 'online'
@@ -109,6 +111,20 @@ begin
        and coalesce(p.provider, '') not in ('credit', 'grant', 'reattr')
        and not exists (select 1 from public.cash_docs c where c.id = p."cashDocId" and c.form in ('KO1', 'KO2'))
        and pd.d between v_from and v_to
+    union all
+    -- davr yopilgandan keyin biriktirilgan (yoki bo'lingan) to'lov: biriktirilgan oyda OP-16 dan IN-01 ga o'tadi (pul harakati emas — jami 0)
+    select 'payments', 'in', x.art,
+           case lower(coalesce(p.provider, ''))
+             when 'cash' then 'cash' when 'naqd' then 'cash' when 'terminal' then 'card' when 'card' then 'card'
+             when 'click' then 'online' when 'uzum' then 'online' when 'payme' then 'online'
+             when 'bank' then 'bank' when 'transfer' then 'bank' when 'offset' then 'offset' else 'other' end,
+           to_char(p."lateMatchDay", 'YYYY-MM'), x.sgn * p.amount, false, p.id, lower(coalesce(p.provider, ''))
+      from public.payments p
+      cross join (values ('OP-16', -1), ('IN-01', 1)) x(art, sgn)
+     where p."lateMatchDay" between v_from and v_to
+       and app.pay_was_receipt(p.id, p.status, p.provider, p.amount, p."reversedAt")
+       and coalesce(p.provider, '') not in ('credit', 'grant', 'reattr')
+       and not exists (select 1 from public.cash_docs c where c.id = p."cashDocId" and c.form in ('KO1', 'KO2'))
     union all
     -- F3.1: provayder qaytarishi (qaytarish hujjati yo'q — pulni provayder qaytaradi) — qaytarilgan oyda, o'sha usulda, manfiy; tushum
     --   qatori o'z oyida qoladi (yuqorida, app.pay_was_receipt). Statiya — tushum qatoridagidek (holati 'reversed' — IN-01).

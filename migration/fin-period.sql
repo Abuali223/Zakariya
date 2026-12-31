@@ -17,7 +17,8 @@ do $iqror_guard$ begin raise exception 'iqror: fin-period.sql ALOHIDA ishga tush
 --   fin_period_lock(date, note) — davr qulfi: shu sanagacha (shu kun ham) pul yozuvlari kiritilmaydi va o'zgartirilmaydi
 --                                 (42501; server — webhook'lar — mustasno). Orqaga surish — faqat sabab bilan.
 --   Qulf qamrovi (1a): to'lovlar (yangi yozuvning kassa kuni; mavjud to'lovning kuni, summasi, kanali, bekor qilinishi; tushumga
---   kirish-chiqishi — qaytarish, holatni to'g'ridan-to'g'ri o'zgartirish — va hisoblangan to'lovning o'quvchisi, state-1), «Buxgalteriya»
+--   kirish-chiqishi — qaytarish, holatni to'g'ridan-to'g'ri o'zgartirish — va hisoblangan to'lovning o'quvchisi, state-1; BIRIKTIRILMAGAN
+--   to'lovni o'quvchiga biriktirish va bo'lish — mumkin, reliz 77: pastda app.fin_lock_payments), «Buxgalteriya»
 --   xarajatlari, maosh to'lovlari, xodim avanslari (yangi yozuv, o'zgartirish, o'chirish). Kassa hujjatlari doim bugungi kunga yoziladi — ularga qulf kerak emas; lekin:
 --   davr faqat shu sanagacha bo'lgan kassa kunlari yopilgan bo'lsa yopiladi (app.fin_lock_ready), yopilgan davrdagi kassa kuni
 --   qayta ochilmaydi va birinchi kassa kuni yopilgan davrga qo'yilmaydi (kassa-day.sql: kassa_day_reopen, kassa_opening_set).
@@ -36,6 +37,10 @@ alter table public.fin_snapshots add column if not exists version int not null d
 alter table public.fin_snapshots add column if not exists late boolean not null default false;   -- "asOfDay" dan KEYIN olingan: keyingi kunlar harakati aralashgan bo'lishi mumkin
 alter table public.fin_snapshots add column if not exists early boolean not null default false;  -- "asOfDay" hali TUGAMASDAN olingan: kunning keyingi yozuvlari suratda yo'q
 alter table public.fin_snapshots add column if not exists locked boolean;                        -- olingan paytda davr shu kungacha yopilganmidi (null — bu ustundan oldingi surat)
+-- Reliz 77: yopilgan davrda tushgan biriktirilmagan to'lov shu kuni o'quvchiga biriktirilgan (bo'sh — davr yopilmasdan biriktirilgan yoki hali
+--   biriktirilmagan). Faqat trigger qo'yadi (app.fin_lock_payments). Yopilgan oy hisobotlari shu belgi bo'yicha o'zgarmaydi: fin-matrix.sql
+--   (statiya matritsasi), fin-gl-opening.sql (boshlang'ich qoldiq); bosh kitobda yopilgan oyga baribir yozilmaydi (fin-gl-sync.sql).
+alter table public.payments add column if not exists "lateMatchDay" date;
 create unique index if not exists fin_snapshots_day_ver on public.fin_snapshots ("asOfDay", version) where "asOfDay" is not null;
 
 -- ---------- Surat mazmuni ----------
@@ -136,8 +141,8 @@ end $$;
 revoke all on function app.fin_text_day(text) from public, anon, authenticated;
 
 -- state-1: mavjud to'lov tushumga kirsa yoki undan chiqsa (app.counts_as_receipt — biriktirilmagan to'lovni qaytarish 'refunded', holatni
---   to'g'ridan-to'g'ri 'reversed' / 'pending' / 'failed' … qilish), yoki hisoblangan to'lovning o'quvchisi o'zgarsa (biriktirish) — o'sha
---   kun tushumi o'zgaradi. Kun yopilgan davrda bo'lsa — rad (fin_lock_check bilan bir xil qulf qoidasi; server / webhook mustasno): yopilgan
+--   to'g'ridan-to'g'ri 'reversed' / 'pending' / 'failed' … qilish), yoki biriktirilgan to'lov boshqa o'quvchiga o'tkazilsa — o'sha
+--   kun tushumi o'zgaradi (biriktirilmaganini birinchi marta biriktirish — mumkin, app.fin_lock_payments). Kun yopilgan davrda bo'lsa — rad (fin_lock_check bilan bir xil qulf qoidasi; server / webhook mustasno): yopilgan
 --   davr jim o'zgarmaydi — kerak bo'lsa Direktor «Davr»da davrni sababi bilan qayta ochadi (fin_period_lock), amaldan keyin qayta yopadi.
 --   To'lovlar triggeri va naqd qaytarish so'rovi (kassa-links.sql: kassa_refund_request — biriktirilmagan to'lov) chaqiradi.
 create or replace function app.fin_lock_receipt(p_day date) returns void
@@ -147,7 +152,7 @@ begin
   if p_day is null or app.is_system() then return; end if;
   select o."lockedThrough" into v_lock from public.fin_org o where o.id = 'main' for share;
   if v_lock is not null and p_day <= v_lock then
-    raise exception 'To‘lov (% kuni) yopilgan davrga tegishli (% gacha yopilgan): uning holati yoki o''quvchisi o''zgarsa (qaytarish, bekor qilish, biriktirish) o''sha oy tushumi o''zgaradi. Kerak bo''lsa Direktor «Davr»da davrni sababi bilan qayta ochadi, amaldan keyin qayta yopadi',
+    raise exception 'To‘lov (% kuni) yopilgan davrga tegishli (% gacha yopilgan): uning holati yoki o''quvchisi o''zgarsa (qaytarish, bekor qilish, boshqa o''quvchiga o''tkazish) o''sha oy tushumi o''zgaradi. Biriktirilmagan to''lovni o''quvchiga biriktirish mumkin. Kerak bo''lsa Direktor «Davr»da davrni sababi bilan qayta ochadi, amaldan keyin qayta yopadi',
       to_char(p_day, 'DD.MM.YYYY'), to_char(v_lock, 'DD.MM.YYYY') using errcode = '42501', hint = 'fin:locked';
   end if;
 end $$;
@@ -159,6 +164,10 @@ revoke all on function app.fin_lock_receipt(date) from public, anon, authenticat
 --   qaytarilsa — eski ham, yangi kun ham yopilgan davrga tushmasin (aks holda yopilgan oy tushumi orqaga o'zgarardi yoki yangi kunga
 --   yopilgan davr yozuvi «ko'chib» kelardi). state-1: to'lov tushumga kirsa / chiqsa yoki hisoblangan to'lovning o'quvchisi o'zgarsa —
 --   ham (app.fin_lock_receipt).
+--   Reliz 77 (egasi, 2026-12-31): yopilgan davrda ham BITTA amal ochiq — biriktirilmagan ('unmatched', o'quvchisiz) to'lovni o'quvchiga
+--   birinchi marta biriktirish (assign_payment) yoki bo'lish (split_payment). To'lovning kuni, summasi va kanali o'zgarmaydi — o'sha oy tushumi
+--   ham; qarz / avansga qo'llanish — bugungi amal. Qator "lateMatchDay" (bugun) bilan belgilanadi. Biriktirilgani keyin boshqa o'quvchiga
+--   o'tmaydi, qaytarilmaydi va bekor qilinmaydi (yuqoridagi qoidalar). Kim biriktira oladi — funksiyalarning o'zida, avvalgidek.
 --   Mijozning setDoc'i — upsert (INSERT … ON CONFLICT DO UPDATE): mavjud qator uchun taklif qilingan INSERT qatori tekshirilmaydi
 --   (createdAt unda — hozirgi payt, raw esa eski: oddiy belgi qo'yish ham «yopilgan davr» bo'lib rad etilardi); o'zgarishni BEFORE
 --   UPDATE tarmog'i tekshiradi, oddiy INSERT esa noyoblik xatosi bilan to'xtaydi.
@@ -166,7 +175,7 @@ revoke all on function app.fin_lock_receipt(date) from public, anon, authenticat
 --   (trg_pay_received — oxirgi BEFORE trigger), shuning uchun u o'sha qoida bilan shu yerda hisoblanadi (app.pay_recv_calc).
 create or replace function app.fin_lock_payments() returns trigger
 language plpgsql security definer set search_path = public, app, pg_temp as $$
-declare v_new date := app.pay_rday(coalesce(new."createdAt", app.fin_now()), app.pay_recv_calc(new, old), new.raw); v_old date; v_was boolean;
+declare v_new date := app.pay_rday(coalesce(new."createdAt", app.fin_now()), app.pay_recv_calc(new, old), new.raw); v_old date; v_was boolean; v_lock date;
 begin
   if tg_op = 'INSERT' then
     if not exists (select 1 from public.payments p where p.id = new.id) then
@@ -180,6 +189,14 @@ begin
       perform app.fin_lock_check(v_new, 'To‘lov');
     end if;
     v_was := app.counts_as_receipt(old.id, old.status, old.provider, old.amount);
+    -- birinchi marta biriktirish / bo'lish (reliz 77). Qulf qatori FOR SHARE: davr shu payt yopilayotgan bo'lsa — tugashini kutadi
+    if v_was and coalesce(old.status, '') = 'unmatched' and coalesce(old."studentId", '') = ''
+       and v_new is not distinct from v_old and new.amount is not distinct from old.amount and new.provider is not distinct from old.provider
+       and ((new.status = 'applied' and coalesce(new."studentId", '') <> '') or (new.status = 'split' and coalesce(new."studentId", '') = '')) then
+      select o."lockedThrough" into v_lock from public.fin_org o where o.id = 'main' for share;
+      if v_lock is not null and v_old <= v_lock then new."lateMatchDay" := app.fin_today(); end if;
+      return new;
+    end if;
     if v_was is distinct from app.counts_as_receipt(new.id, new.status, new.provider, new.amount)
        or (v_was and new."studentId" is distinct from old."studentId") then
       perform app.fin_lock_receipt(v_old);
@@ -419,8 +436,8 @@ end $$;
 revoke all on function app.fin_lock_pay_ready(date, date, text) from public, anon, authenticated;
 
 -- Davrni yopishdan oldin: shu sanagacha tushgan, o'quvchiga BIRIKTIRILMAGAN to'lovlar (Click, Uzum, bank …) bo'lsa — Direktor soni va
---   jamini ko'rib, bilib tasdiqlaydi: yopilgach ular biriktirilmaydi, bo'linmaydi va qaytarilmaydi (app.fin_lock_receipt), to'lagan oila
---   qarzdor bo'lib ko'rinib turadi. To'siq emas (egasi hech qachon topilmaydigan to'lov ham bo'ladi). Tasdiq — ikki yo'ldan biri:
+--   jamini ko'rib, bilib tasdiqlaydi: yopilgach ular qaytarilmaydi (app.fin_lock_receipt); biriktirish mumkin (reliz 77), lekin biriktirilguncha
+--   to'lagan oila qarzdor bo'lib ko'rinib turadi. To'siq emas (egasi hech qachon topilmaydigan to'lov ham bo'ladi). Tasdiq — ikki yo'ldan biri:
 --     p_ack {unmatched: soni, unmatchedSum: jami} (sahifa oynasi) yoki izohda «biriktirilmagan: N ta» (eski sahifada ham ishlaydi).
 --   Soni o'zgargan bo'lsa — qayta so'raladi. Faqat yangi yopilayotgan kunlar (p_prev — avvalgi qulf). Boshqa tekshiruvlardan keyin chaqiriladi.
 create or replace function app.fin_lock_unmatched_ok(p_through date, p_prev date, p_note text, p_ack jsonb) returns void
@@ -435,7 +452,7 @@ begin
   if v_n = 0 then return; end if;
   if coalesce(p_ack ->> 'unmatched', '') = v_n::text and coalesce(p_ack ->> 'unmatchedSum', '') = trim_scale(v_s)::text then return; end if;
   if coalesce(p_note, '') ~* ('biriktirilmagan[^0-9]{0,5}' || v_n || '([^0-9]|$)') then return; end if;
-  raise exception 'O''quvchiga biriktirilmagan to''lovlar bor: % ta, jami % so''m (eng eskisi % kuni). Davr yopilgach ularni o''quvchiga biriktirib ham, qaytarib ham bo''lmaydi (davrni qayta ochmaguncha), to''lagan oila qarzdor bo''lib ko''rinib turadi. Avval «To''lovlar»da biriktiring. Baribir yopish uchun izohga «biriktirilmagan: % ta» deb yozib, qayta bosing',
+  raise exception 'O''quvchiga biriktirilmagan to''lovlar bor: % ta, jami % so''m (eng eskisi % kuni). Ularni davr yopilgandan keyin ham «To''lovlar»da o''quvchiga biriktirish mumkin, lekin qaytarib bo''lmaydi (davrni qayta ochmaguncha). Biriktirilguncha to''lagan oila qarzdor bo''lib ko''rinib turadi. Baribir yopish uchun izohga «biriktirilmagan: % ta» deb yozib, qayta bosing',
     v_n, trim_scale(v_s), to_char(v_first, 'DD.MM.YYYY'), v_n
     using errcode = 'P0001', hint = 'fin:unmatched', detail = jsonb_build_object('unmatched', v_n, 'unmatchedSum', trim_scale(v_s)::text)::text;
 end $$;

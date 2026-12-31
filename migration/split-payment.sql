@@ -30,6 +30,7 @@ declare
   v_sid text; v_amt numeric; v_total numeric := 0; v_n int := 0;
   v_child_id text; v_res jsonb; v_results jsonb := '[]'::jsonb;
   v_pname text; v_provider text;
+  v_late date;
   v_agg jsonb := '{}'::jsonb;   -- { kanonik_sid: yig'ilgan_summa } — bir sid ikki marta kelsa QO'SHILADI (yo'qolmaydi)
   v_prev numeric;
   v_k text;
@@ -53,14 +54,8 @@ begin
   if v_pay.status not in ('unmatched', '') then
     return jsonb_build_object('ok', false, 'reason', 'not-splittable', 'status', v_pay.status);
   end if;
-  -- Audit 2026-12-17 (R4-5): yopilgan davr qulfi — biriktirish (assign_payment: to'lov qatorining o'quvchisi o'zgaradi -> trigger
-  --   app.fin_lock_payments -> fin_lock_receipt) bilan BIR XIL. Bo'lishda ota qatorning o'quvchisi o'zgarmaydi (holat 'unmatched' -> 'split',
-  --   ikkalasi ham tushum), bolalar esa bugungi yangi qatorlar — trigger qulfni ko'rmasdi: yopilgan oyning biriktirilmagan tushumi o'quvchilarga
-  --   bo'linib, o'sha oyning o'quvchi kesimidagi pul (ma'lumotnoma, solishtiruv) orqaga o'zgarardi. Kun — to'lovning kassa kuni (app.pay_rday);
-  --   server (service_role) mustasno (fin_lock_receipt o'zi). Moliya moduli yo'q bazada — avvalgidek.
-  if to_regprocedure('app.fin_lock_receipt(date)') is not null then
-    perform app.fin_lock_receipt(app.pay_rday(p."createdAt", p."receivedAt", p.raw)) from public.payments p where p.id = p_pay_id;
-  end if;
+  -- Davr qulfi: yopilgan davrda tushgan biriktirilmagan to'lov ham bo'linadi (reliz 77) — ota qatorni trigger "lateMatchDay" bilan belgilaydi
+  --   (fin-period.sql: app.fin_lock_payments), bola qatorlar — bugungi yozuv.
   v_provider := coalesce(nullif(p_provider, ''), nullif(v_pay.provider, ''), 'click');
   v_pname := v_pay.pname;
 
@@ -111,9 +106,9 @@ begin
   end loop;
 
   -- Original to'lovni 'split' deb belgilaymiz (P/unmatched dan chiqadi; child yozuvlar hisoblanadi).
-  update public.payments set status = 'split', matched = true where id = p_pay_id;
+  update public.payments set status = 'split', matched = true where id = p_pay_id returning "lateMatchDay" into v_late;
 
-  return jsonb_build_object('ok', true, 'total', v_total, 'count', v_n, 'children', v_results);
+  return jsonb_build_object('ok', true, 'total', v_total, 'count', v_n, 'children', v_results) || case when v_late is not null then jsonb_build_object('late', v_late) else '{}'::jsonb end;
 end $$;
 revoke all on function public.split_payment(text, text, jsonb) from public;
 grant execute on function public.split_payment(text, text, jsonb) to authenticated, service_role;

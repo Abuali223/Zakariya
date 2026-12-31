@@ -269,6 +269,9 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --        hisobini yoki qaytarishni to'liq yopish — istisno (app.kassa_staff_left); 500 so'mdan kam sanash farqi hujjati yoziladi, lekin
 --        ogohlantirish emas (app.kassa_undecided, oylik hisobotda «small»); bank qatori ↔ KO-2 «Bankka topshirish» 500 so'mdan kam farq
 --        bilan bog'lanadi; sozlama fin_org.extra.cashStep. (67–70 — kassa bazasi o'zgarmagan sayt relizlari.)
+--   77 — davr yopilgandan keyin ham biriktirilmagan to'lov o'quvchiga biriktiriladi yoki bo'linadi (egasi, 2026-12-31): app.fin_lock_payments,
+--        payments."lateMatchDay" (biriktirilgan kun), assign_payment / split_payment javobida «late». Yopilgan oy raqamlari o'zgarmaydi: fin_matrix
+--        (OP-16 → IN-01 biriktirilgan oyda), boshlang'ich qoldiq (qayta surat olinsa ham). Qaytarish, bekor qilish, boshqa o'quvchiga o'tkazish — yopiq.
 --   76 — yil yakuni: tasdiqlanmagan (boshlangan) vedomost bilan davr yopilmaydi (fin:payroll_open), biriktirilmagan to'lovlar soni ko'rib
 --        tasdiqlanadi (fin:unmatched, p.ack), suratda «early» / «locked» belgisi va ogohlantirishlar; boshlang'ich qoldiqda (fin-gl-opening.sql)
 --        suratgacha o'tgan yanvar to'lovi, qaytarish, avans va ish haqi amallari teskari hisoblanadi. (72–75 — kassa bazasi o'zgarmagan sayt relizlari.)
@@ -290,5 +293,5 @@ do $iqror_guard$ begin raise exception 'iqror: fin-version.sql ALOHIDA ishga tus
 --          Ekran — «Bosh kitob» → «Pul oqimi».
 -- =====================================================================
 create or replace function app.kassa_version() returns int
-language sql immutable set search_path = public, app, pg_temp as $$ select 76 $$;
+language sql immutable set search_path = public, app, pg_temp as $$ select 77 $$;
 revoke all on function app.kassa_version() from public, anon, authenticated;
